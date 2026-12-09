@@ -53,11 +53,22 @@ var fixtures = []fixture{
 // table with a tenant_id column gets FORCE ROW LEVEL SECURITY, a policy and a fixture.
 var globalTables = []string{"memberships"}
 
+// tenantPolicyExpr is the policy expression every tenant table must use for both USING
+// and WITH CHECK, in the normalised form Postgres stores in pg_policies.qual and
+// pg_policies.with_check. It was read back from the clients policy in
+// db/migrations/00002_clients.sql, not typed by hand. The source form in a migration is
+//
+//	tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+//
+// Pinning the text means a lax expression (USING (true), or a WITH CHECK that passes
+// with no tenant set) fails the meta-test even before any behavioural test runs.
+const tenantPolicyExpr = `(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)`
+
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
-// that every policy applies to all commands with both USING and WITH CHECK, that
-// app_owner owns the table, and that the table has a fixture. It also fails on a
-// fixture that names no such table.
+// that app_owner owns the table, that every policy is permissive, applies to all
+// commands and all roles, and uses tenantPolicyExpr for both USING and WITH CHECK, and
+// that the table has a fixture. It also fails on a fixture that names no such table.
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -94,16 +105,25 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				t.Errorf("table %s: has no row-level security policy", table)
 			}
 			// Every policy, not just one: permissive policies are ORed, so one extra
-			// policy that is narrower in command or looser in check undoes the rest.
+			// policy that is narrower in command, scoped to one role, or looser in its
+			// expression undoes the rest. A policy TO app_owner USING (true), for
+			// example, gives the owner every row despite FORCE, and the behavioural
+			// tests, which run as app_runtime, would never see it.
 			for _, p := range policies {
 				if p.cmd != "ALL" {
 					t.Errorf("table %s: policy %s applies to %s, want ALL", table, p.name, p.cmd)
 				}
-				if !p.hasUsing {
-					t.Errorf("table %s: policy %s has no USING expression", table, p.name)
+				if p.roles != "{public}" {
+					t.Errorf("table %s: policy %s applies to roles %s, want {public}", table, p.name, p.roles)
 				}
-				if !p.hasCheck {
-					t.Errorf("table %s: policy %s has no WITH CHECK expression", table, p.name)
+				if p.permissive != "PERMISSIVE" {
+					t.Errorf("table %s: policy %s is %s, want PERMISSIVE", table, p.name, p.permissive)
+				}
+				if p.using == nil || *p.using != tenantPolicyExpr {
+					t.Errorf("table %s: policy %s USING = %s, want %s", table, p.name, show(p.using), tenantPolicyExpr)
+				}
+				if p.check == nil || *p.check != tenantPolicyExpr {
+					t.Errorf("table %s: policy %s WITH CHECK = %s, want %s", table, p.name, show(p.check), tenantPolicyExpr)
 				}
 			}
 
@@ -139,7 +159,8 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	}
 }
 
-// TestTenantCannotReadOtherTenant: a row written by A is invisible to B.
+// TestTenantCannotReadOtherTenant: a row written by A is invisible to B, as app_runtime
+// and as app_owner (FORCE ROW LEVEL SECURITY gives the owner no bypass).
 func TestTenantCannotReadOtherTenant(t *testing.T) {
 	d := testdb.New(t)
 	r := rls.New(d.Runtime)
@@ -148,18 +169,20 @@ func TestTenantCannotReadOtherTenant(t *testing.T) {
 			a, b := seedTenantPair(t, d)
 			insertAs(t, r, f, a)
 
-			if n := countAs(t, d.Runtime, a, f.table); n != 1 {
-				t.Fatalf("tenant A sees %d rows of %s after inserting one, want 1", n, f.table)
-			}
-			if n := countAs(t, d.Runtime, b, f.table); n != 0 {
-				t.Fatalf("tenant B sees %d rows of %s belonging to tenant A, want 0", n, f.table)
+			for _, p := range rolePools(d) {
+				if n := countAs(t, p.pool, a, f.table); n != 1 {
+					t.Fatalf("%s: tenant A sees %d rows of %s after inserting one, want 1", p.role, n, f.table)
+				}
+				if n := countAs(t, p.pool, b, f.table); n != 0 {
+					t.Fatalf("%s: tenant B sees %d rows of %s belonging to tenant A, want 0", p.role, n, f.table)
+				}
 			}
 		})
 	}
 }
 
-// TestUnsetTenantReadsNothing: a plain query on the runtime pool, with no tenant set,
-// sees no rows at all. The policy fails closed.
+// TestUnsetTenantReadsNothing: a plain query with no tenant set sees no rows at all, on
+// the runtime pool and on the owner pool. The policy fails closed.
 func TestUnsetTenantReadsNothing(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -169,18 +192,31 @@ func TestUnsetTenantReadsNothing(t *testing.T) {
 			a, _ := seedTenantPair(t, d)
 			insertAs(t, r, f, a)
 
-			if n := countAs(t, d.Runtime, a, f.table); n != 1 {
-				t.Fatalf("tenant A sees %d rows of %s after inserting one, want 1", n, f.table)
-			}
-			var n int64
-			if err := d.Runtime.QueryRow(ctx, "SELECT count(*) FROM "+ident(f.table)).Scan(&n); err != nil {
-				t.Fatalf("plain count of %s: %v", f.table, err)
-			}
-			if n != 0 {
-				t.Fatalf("a query with no tenant set sees %d rows of %s, want 0", n, f.table)
+			for _, p := range rolePools(d) {
+				if n := countAs(t, p.pool, a, f.table); n != 1 {
+					t.Fatalf("%s: tenant A sees %d rows of %s after inserting one, want 1", p.role, n, f.table)
+				}
+				var n int64
+				if err := p.pool.QueryRow(ctx, "SELECT count(*) FROM "+ident(f.table)).Scan(&n); err != nil {
+					t.Fatalf("%s: plain count of %s: %v", p.role, f.table, err)
+				}
+				if n != 0 {
+					t.Fatalf("%s: a query with no tenant set sees %d rows of %s, want 0", p.role, n, f.table)
+				}
 			}
 		})
 	}
+}
+
+type rolePool struct {
+	role string
+	pool *pgxpool.Pool
+}
+
+// rolePools returns both pools. app_runtime is what the API uses; app_owner is checked
+// too because FORCE ROW LEVEL SECURITY must give the table owner no way round the policy.
+func rolePools(d testdb.DB) []rolePool {
+	return []rolePool{{"app_runtime", d.Runtime}, {"app_owner", d.Owner}}
 }
 
 // TestTenantCannotWriteOtherTenant: inside WithTenant(B), inserting a row that carries
@@ -452,14 +488,21 @@ func tenantTables(t *testing.T, pool *pgxpool.Pool) []string {
 }
 
 type policy struct {
-	name, cmd          string
-	hasUsing, hasCheck bool
+	name, cmd, roles, permissive string
+	using, check                 *string // nil when the policy has no such expression
+}
+
+func show(expr *string) string {
+	if expr == nil {
+		return "<none>"
+	}
+	return *expr
 }
 
 func tablePolicies(t *testing.T, pool *pgxpool.Pool, table string) []policy {
 	t.Helper()
 	rows, err := pool.Query(context.Background(), `
-		SELECT policyname, cmd, qual IS NOT NULL, with_check IS NOT NULL
+		SELECT policyname, cmd, roles::text, permissive, qual, with_check
 		FROM pg_catalog.pg_policies
 		WHERE schemaname = 'public' AND tablename = $1
 		ORDER BY policyname`, table)
@@ -468,7 +511,7 @@ func tablePolicies(t *testing.T, pool *pgxpool.Pool, table string) []policy {
 	}
 	ps, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (policy, error) {
 		var p policy
-		err := row.Scan(&p.name, &p.cmd, &p.hasUsing, &p.hasCheck)
+		err := row.Scan(&p.name, &p.cmd, &p.roles, &p.permissive, &p.using, &p.check)
 		return p, err
 	})
 	if err != nil {
