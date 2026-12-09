@@ -77,8 +77,27 @@ async function nextEmail(
   return { ...received, link };
 }
 
+/**
+ * Waits, polling every frame, until no finite animation is running. Mid-entrance a sheet or scrim
+ * is partly transparent and axe would measure those colours. Infinite ones (skeleton pulse) never
+ * finish and are ignored. This cannot see an entrance that has not started yet: React Aria sets
+ * `data-entering` a few frames after mounting, so specs that open a sheet before axe also run
+ * under reduced motion, where the sheet is instant (DESIGN.md section 10).
+ */
+async function animationsSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document
+      .getAnimations()
+      .every(
+        (animation) =>
+          animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
+  );
+}
+
 /** Serious and critical axe violations against WCAG 2.2 A and AA, as `id: help (n nodes)`. */
 async function seriousViolations(page: Page): Promise<string[]> {
+  await animationsSettled(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
     .analyze();

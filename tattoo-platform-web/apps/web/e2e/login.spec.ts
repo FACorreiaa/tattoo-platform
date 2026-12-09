@@ -83,11 +83,12 @@ test("signs out from the menu sheet on a phone", async ({ page }) => {
   await signIn(page, say);
   await page.waitForURL("**/app");
 
+  // Instant sheet: React Aria starts the entrance a few frames after mounting, and axe must not
+  // measure a half-transparent title (see animationsSettled in support.ts).
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: say("shell_menu_open") }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("link", { name: say("nav_clients") })).toHaveAttribute("aria-current", "page");
-  // Mid-entrance the sheet and scrim are partly transparent, and axe would measure those colours.
-  await expect(page.locator("[data-entering]")).toHaveCount(0);
   expect(await seriousViolations(page), "axe with the menu sheet open").toStrictEqual([]);
   await sheet.getByRole("button", { name: say("session_sign_out") }).click();
   await page.waitForURL("**/login");
