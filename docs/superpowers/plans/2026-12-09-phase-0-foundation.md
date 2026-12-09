@@ -116,7 +116,7 @@ git commit -m "docs: add README, architecture, agent guide and design system"
   - `httpx.NewServer(deps httpx.Deps) *echo.Echo` — registers strict handlers, request-id + slog request logging, recover, error handler emitting `{"code","message"}`.
   - `httpx.Deps` struct grows per task (`Tenancy`, `Identity`, `Clients`, `Mailer`, `Config`).
   - `oapi-codegen.yaml`: `package: api`, `generate: {models, echo5-server, strict-server, embedded-spec}`, `output: internal/api/api.gen.go`, `compatibility.always-prefix-enum-values: true` (copy shape from `apps/aaru/aaru-server-v2/oapi-codegen.yaml`, without its type-mappings).
-  - Taskfile targets: `db:up` (compose up postgres:18 + run `tattoo-platform-api/db/bootstrap/roles.sql`), `migrate`, `seed`, `gen` (sqlc + oapi-codegen + api-client), `dev` (api + web), `test`, `lint`.
+  - Taskfile targets: `db:up` (compose up postgres:18 + run `tattoo-platform-api/db/bootstrap/roles.sql`), `migrate`, `seed`, `gen` (sqlc + oapi-codegen + api-client), `dev` (api + web), `dev:api`, `dev:web`, `test`, `lint`. Add `tattoo-platform-api/.env.example` with dev values: `DATABASE_URL=postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable`, `MIGRATE_DATABASE_URL=postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable`, `TEST_DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`, `ENV=dev`. Compose superuser is `postgres`/`postgres`; dev database `tattoo` owned by `app_owner` is created by Task 3's `db:up` step.
 
 - [ ] **Step 1: Write failing test** `TestHealthz`: `httptest` request `GET /healthz` → 200, body `{"status":"ok"}`, response header `X-Request-Id` non-empty.
 - [ ] **Step 2: Run** `cd tattoo-platform-api && go test ./internal/platform/httpx/ -run TestHealthz` → FAIL (package missing).
@@ -187,7 +187,7 @@ type fixture struct {
 ```
 
 - [ ] **Step 1: Write tests** (run as `Runtime` pool):
-  - `TestEveryTenantTableHasForcedRLS`: query `information_schema.columns` for every table in `public` with a `tenant_id` column; for each assert `pg_class.relrowsecurity AND relforcerowsecurity` and ≥1 row in `pg_policies`. Also assert every such table has a `fixture` entry (fails when a new table forgets to join the suite).
+  - `TestEveryTenantTableHasForcedRLS`: query `information_schema.columns` for every table in `public` with a `tenant_id` column, excluding the explicit global allowlist `globalTables = []string{"memberships"}` (global by design, see Global Constraints); for each assert `pg_class.relrowsecurity AND relforcerowsecurity` and ≥1 row in `pg_policies`. Also assert every such table has a `fixture` entry (fails when a new table forgets to join the suite).
   - `TestTenantCannotReadOtherTenant`: per fixture, insert under A; `WithTenant(B)` → `select count(*) from <table>` = 0.
   - `TestUnsetTenantReadsNothing`: per fixture, insert under A; Runtime pool plain query count = 0.
   - `TestTenantCannotWriteOtherTenant`: per fixture, `WithTenant(B, insert with tenant_id A)` → error containing `row-level security`.
