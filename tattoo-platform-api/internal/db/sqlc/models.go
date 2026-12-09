@@ -10,6 +10,16 @@ import (
 	"github.com/google/uuid"
 )
 
+type Client struct {
+	TenantID        uuid.UUID
+	ID              uuid.UUID
+	Name            string
+	Email           *string
+	PhoneE164       *string
+	InstagramHandle *string
+	CreatedAt       time.Time
+}
+
 type Membership struct {
 	UserID    uuid.UUID
 	TenantID  uuid.UUID
