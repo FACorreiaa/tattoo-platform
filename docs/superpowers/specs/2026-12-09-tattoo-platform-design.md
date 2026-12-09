@@ -1,0 +1,179 @@
+# Tattoo studio platform — MVP plan
+
+## Context
+
+Tattoo artists run their business across Instagram (portfolio, DMs), WhatsApp (messages), Google Calendar (appointments) and nothing at all for client loyalty. Goal: one platform, same codebase, each studio an isolated space, synced outward where APIs allow. A pilot artist (pt-PT) asked for: VIP client ranking + YouTube-members-style tiers with discounts and individual promo/invite messages; a shop that sells watermarked designs with an exclusivity price; an AI intake assistant for when they are away (referral, source, art, size, body placement) with a "croqui" so the client can show placement.
+
+MVP serves **both** a sales demo and a real pilot with one or more artists → demo-grade polish on production-grade foundations. UI/UX is the selling point; clean code and performance are non-negotiable.
+
+`apps/tattoo-platform/` is empty, not a git repo. Architecture pass done by a Fable 5.2 Plan agent, merged here.
+
+## Decisions (made by user)
+
+- MVP features: VIP CRM + campaigns, AI intake + croqui, design shop, agenda (Google Calendar sync) + portfolio (Instagram cross-post).
+- Tenancy: shared Postgres + Row-Level Security.
+- i18n day one: **pt-PT (default), EN, ES**.
+- Messages: platform-sent **email** + **assisted WhatsApp** (prefilled `wa.me` links, artist taps send per client). WhatsApp Cloud API adapter later, after Meta business verification.
+- Payments: **Stripe Connect** (cards, MB WAY, Multibanco), test mode for demo, live for pilot.
+- Web first, Go API.
+
+## Stack (my picks — correct me)
+
+| Layer | Pick | Why |
+|---|---|---|
+| API | Go, **Echo v5**, pgx/v5 + sqlc, goose, caarlos0/env, oapi-codegen strict server, **River** jobs | Every sibling app uses it (aaru, lumina, north, norviq, shield-app). RLS needs explicit tx control → pgx. "Laravel-Go"/Goravel rejected: ORM hides transactions, no sibling uses it, magic fights clean code. |
+| Web | **React 19 on Vite+** monorepo, TanStack Query, React Router, Tailwind v4, openapi-typescript + openapi-fetch | Copies `shield-app/shield-app-web` layout; you named Vite+; React keeps React Native open. |
+| UI | React Aria Components (new dep), Paraglide JS i18n (used in LuminaVaultWebApp) | Accessible primitives; typed, tree-shaken messages. |
+| Email | Resend (port `norviq/.../internal/platform/mailer`) | Existing pattern. |
+| Storage | Cloudflare R2 presigned (port `postitheka/internal/media/store.go`) | Instagram fetches media by URL; private bucket for shop originals. |
+| LLM | Anthropic Messages API, `claude-haiku-5-5` per `platform/infra/docs/llm-haiku-trial.md` | Platform rule. No temperature/top_p/top_k/prefill. Adapter named for wire format, not vendor. |
+| Mobile | **Deferred.** Lean native Swift first for artist app (Apple-heavy users), Kotlin later | OpenAPI contract + bearer-capable sessions keep Swift/Kotlin or RN open. Client-facing pages are mobile-first web (clients arrive from Instagram bio links). |
+
+## Repo layout
+
+```
+tattoo-platform/
+  README.md ARCHITECTURE.md AGENTS.md CLAUDE.md(→AGENTS.md) DESIGN.md
+  docs/superpowers/specs/2026-12-09-tattoo-platform-design.md   # this plan, committed
+  api/
+    api/openapi.yaml
+    cmd/{server,worker,seed}/
+    db/{migrations,queries}/
+    internal/features/{identity,tenancy,clients,vip,campaigns,intake,agenda,portfolio,shop,billing}/
+    internal/platform/{db,rls,jobs,mailer,storage,llm,imaging,i18n,httpx,ratelimit,metrics}/
+    internal/adapters/{resend,messagesapi,gcal,instagram,stripe,r2,fake}/
+  web/
+    apps/web/src/{routes/(studio),routes/(public),features,ui,i18n}
+    packages/{api-client,ui-tokens}
+```
+Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deploy manifests live in `platform/infra`, never in this repo.
+
+## Tenancy + RLS (built from scratch — no sibling has RLS)
+
+- Tenant = studio. `memberships(user_id, tenant_id, role: owner|artist|assistant)`. Clients belong to one tenant; same person at two studios = two unrelated rows. No client-to-client contact anywhere.
+- Roles: `app_owner` (migrations, owns tables), `app_runtime` (non-superuser, no BYPASSRLS, owns nothing).
+- Every tenant table: `tenant_id uuid not null`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid` → unset fails closed (zero rows).
+- `rls.WithTenant(ctx, pool, tenantID, fn func(q *sqlc.Queries) error)`: opens tx, `set_config('app.tenant_id', $1, true)` (transaction-local — pool reuses connections), runs fn. Feature code never touches the pool; lint forbids it outside `platform/db`.
+- Composite FKs `(tenant_id, id)`; tenant-scoped uniqueness.
+- River: tables outside RLS; job args carry `tenant_id`; worker middleware wraps `Work` in `WithTenant`. Cross-tenant periodic work (nightly scoring) fans out one job per tenant.
+- Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`.
+- Routing: cert-manager HTTP-01 can't issue wildcards → single origin. Public `/{slug}`, `/{slug}/intake|shop|book|p/{post}`; console `/app/...`. Reserved-slug list.
+- **Isolation suite** (CI, as `app_runtime`): two tenants, every table — A reads 0 rows of B; unset setting → 0 rows; cross-tenant write fails. Meta-test fails if any table with `tenant_id` lacks FORCE RLS + policy.
+
+## Data model (core)
+
+- Identity: `users, passkeys, magic_links, sessions, tenants(slug, locale, stripe_account_id), memberships`
+- CRM: `clients(name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)`, `client_events(kind, value_cents, occurred_at)` append-only ledger, `consents(channel, status, proof, wording_version, at)`
+- VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)`
+- Campaigns: `campaigns(kind, channel, audience, template)`, `campaign_messages(client_id, channel, status, wa_link, sent_at)`
+- Intake: `intakes(status, structured jsonb, transcript, client_id)`, `intake_assets(kind, placement jsonb)`, `llm_usage(tokens, cost_micros)`
+- Agenda: `availability_rules, appointments(starts_at, ends_at, status, deposit_cents, gcal_event_id), calendar_connections, busy_blocks`
+- Portfolio: `posts, media, social_connections, crossposts(status, ig_media_id)`
+- Shop: `designs(price_cents, exclusive_price_cents, state, original_key, preview_key), orders(kind, state, stripe_pi, expires_at), licenses(type, terms_version), download_grants`
+
+## Ports and adapters
+
+Each integration = port in its feature package + **fake** (demo tenant, tests) + real adapter:
+`Mailer` (in-memory outbox w/ console viewer | Resend) · `ChatModel` (scripted dialogue | Messages API) · `Calendar` (static busy | Google) · `SocialPublisher` (mark published | Instagram, ported from `postitheka/internal/publisher/instagram`) · `Payments` (instant success | Stripe Connect) · `BlobStore` (local disk | R2) · `Messenger` (assisted wa.me now | WhatsApp Cloud API later).
+
+## Features
+
+**VIP + campaigns** (artist's top ask)
+- Score from first-party data only (Instagram doesn't expose who liked a post), rolling 24 months:
+  `(40·sessions + 1·spend_per_€10 + 10·bookings_kept + 15·shop_purchases + 25·referrals_converted + 2·replies) × recency` (1.0 <90d, 0.75 <180d, 0.5 <365d, 0.3 beyond). Components stored → console shows *why* a client ranks.
+- Default tiers (editable): Bronze 50 / Silver 150 (5%) / Gold 350 (10%, priority booking) / Black 700 (15%, first refusal on exclusives). Badges everywhere the client appears; discount auto-applies at checkout/deposit.
+- Ranking view: top-20 leaderboard, toggle "most active" / "already tattooed", tier distribution chart.
+- Campaign: audience by tier/segment + template (promo, promo reminder, "new post — like & share"), one personalised message per client ("Como cliente Gold VIP…"). Email via River job; WhatsApp "send queue" screen, one card per client, tap → prefilled wa.me, mark sent, next.
+- Consent per channel with proof; no consent → excluded from audience. Email carries List-Unsubscribe + tokenised link. GDPR: studio = controller, platform = processor; export + erase per client ship in MVP.
+
+**AI intake + croqui**
+- Public `/{slug}/intake` chat, AI disclosure upfront. Tools: `submit_intake` (referral, source, idea, size cm, placement, references, budget range, availability), `request_croqui`. Studio locale + FAQ in system prompt. No health questions.
+- Croqui: client-side canvas over front/back SVG body outline; upload art, move/scale/rotate (pointer + pinch). Saves composite PNG + `{side, x, y, scale, rotation, region}` normalised. AI-generated mockups = later.
+- Cost/abuse (unauth endpoint, shared $20 cap): per-IP + per-session rate limit, 12-turn cap, low output cap, per-tenant + global daily budget from `llm_usage`. Budget hit or API error → same screen becomes plain form with same fields + croqui. Demo tenant always uses fake.
+- Artist inbox: leads new → replied → booked → archived; one action converts lead → client + draft appointment.
+
+**Agenda**
+- Availability rules, appointments, optional Stripe deposit; public booking request confirmed by artist.
+- Google: push events to chosen calendar (store event id); periodic River job reads free/busy into `busy_blocks`. Each side owns its own truth — no merge logic.
+- Reminders 48h/24h: email + assisted-WhatsApp card.
+
+**Portfolio**
+- Posts with 1–20 media; direct-to-R2 presigned PUT; River job makes variants.
+- Instagram cross-post via ported publisher (Business/Creator accounts; pilot artists get a role on the Meta app → no App Review needed for pilot; 60-day token refreshed by periodic job). Public gallery at `/{slug}`.
+
+**Design shop**
+- Stripe Connect Express, destination charges + platform fee.
+- Watermark: River job, pure Go (`image/draw`, `x/image`) — no libvips/ffmpeg in cluster. Tiled diagonal mark + studio handle on downscaled preview; input megapixel cap. Originals in private bucket only. Accept JPEG/PNG/WebP (iOS converts HEIC on selection).
+- Exclusivity: `UPDATE designs SET state='reserved' WHERE id=$1 AND state='available'` — row count picks winner. Order holds reservation with `expires_at`; sweeper releases expired. Exclusive = cards + MB WAY only by default (Multibanco settles in days).
+- Fulfil only on webhook (dedupe via `stripe_events`): `sold`, retire from catalogue, license row (terms version), download grant → 5-min presigned URL. Non-exclusive = personal-use license, stays listed.
+
+## Cross-cutting
+
+- Auth: email magic link, passkey offered after first login (go-webauthn, as norviq/lumina). Opaque session token in httpOnly cookie, also accepted as bearer (future mobile). Clients have no accounts in MVP; signed links for orders/bookings.
+- i18n: Paraglide catalogs pt-PT/EN/ES; Go email templates per locale; CI fails on missing key; `Intl` for money/dates.
+- Design system (written with the `impeccable` skill → DESIGN.md): dark-first editorial — warm near-blacks, one ink accent, high-contrast serif display + grotesque UI, big imagery. Tokens in `packages/ui-tokens` as Tailwind v4 `@theme`. WCAG 2.2 AA, visible focus, reduced motion, 44px targets.
+- Budgets: API p95 <150ms read / <300ms write. Public pages LCP <2.0s on 4G, <90KB gz JS first load; console routes split, <200KB initial. CI enforces bundle size.
+- Observability: structured logs (request, tenant, job ids); Prometheus for HTTP, River, LLM cost, webhook lag; alert at 70% LLM budget.
+- Tests: real Postgres (`TEST_DATABASE_URL`), RLS suite, port contract tests vs fakes, stub servers for LLM/Stripe/Google/Instagram (never real keys), Playwright smoke for 4 public flows.
+- CI: lint, sqlc + OpenAPI drift check, tests, bundle budget, image build → promote PR pins SHA in infra.
+
+## Execution
+
+### Step 0 — docs by Fable (your request: "advise the plan with Fable to write a guide for agents, README and architecture")
+Read as: after approval, Fable 5.2 agents (Agent tool, `model: fable`) write the docs. Correct me if you meant otherwise.
+1. `git init`; commit this plan as `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`.
+2. Run `superpowers:writing-plans` for the task-level plan of Phase 0.
+3. Fable agents in parallel, each given this design + template paths:
+   - **README.md** — what it is, quickstart, env table, seed + demo login, commands.
+   - **ARCHITECTURE.md** (model: `shield-app/docs/ARCHITECTURE.md`, `north/north-client/ARCHITECTURE.md`) — context, system diagram, tenancy/RLS, data model, API conventions, ports/adapters, jobs, infra, decision log.
+   - **AGENTS.md** (model: `skyvisor/AGENTS.md`, philosophy from `north/north-client/AGENTS.md`) — vision, layout, hard rules (`WithTenant` only, no pool access, ports before vendors, LLM param rule, backward-compatible migrations, fakes for demo, i18n keys in all 3 locales), how to add a feature, pitfalls, commands. `CLAUDE.md` = pointer.
+   - **DESIGN.md** (model: `shield-app/DESIGN.md`, via `impeccable` skill) — principles, voice, palette, type, shape, screens, motion, a11y, "don't" list.
+4. I review all four for consistency before commit.
+
+### Phases (each a demoable slice)
+
+| Phase | Slice | Exit criteria |
+|---|---|---|
+| 0 Foundation | Docs, skeletons, tenancy + RLS, auth, i18n, tokens, CI, `cmd/seed` demo studio | Log in to seeded studio in pt-PT/EN/ES; RLS suite green |
+| 1 CRM + VIP | Clients, event ledger, score, tiers, ranking, campaigns, consent, unsubscribe | Tiered promo sent by email; WhatsApp queue worked through |
+| 2 Intake, agenda, portfolio | Chat + form fallback, croqui, inbox, appointments, Google sync, reminders, IG cross-post | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
+| 3 Shop | Connect onboarding, watermark job, checkout, exclusivity, downloads | Test-mode exclusive purchase retires design; two concurrent buyers → one winner |
+| 4 Pilot | Infra, backups, live Stripe, GDPR export/erase, load + a11y pass | One real artist live in production |
+
+Long-lead items started in Phase 2: Meta App Review (IG publish), Google OAuth verification (Calendar scopes are sensitive; pilots as test users meanwhile).
+
+### Phase 4 deploy checklist (from `platform/infra`, never an app-local infra copy)
+- `argocd/apps/tattoo-production.yaml`: `-data` (prune false) + `-production` on `charts/norviq-app`; namespace `horus`; resource names prefixed.
+- `cluster/network-policies/horus.yaml`: `allow-web-ingress-<app>`, `allow-<app>-postgres` (matchLabels only).
+- Postgres StatefulSet on PV `/data/pg-<app>` (mkdir on `lumina-green`, owner 999:999), backup cronjob, runtime role per `docs/runbook-db-roles.md`; migrations PreSync after pg_dump → backward compatible.
+- Sealed secrets in `secrets/<app>/` (namespace + name bound): Anthropic key (add row to `llm-haiku-trial.md`), Resend, Stripe, Google, Instagram, R2.
+- Traefik Ingress + letsencrypt-prod, A record at registrar.
+
+## Non-goals (MVP)
+Native apps, live video, Apple photo/video integration, AI-generated mockups, WhatsApp Cloud API, Instagram DM inbox (API is reply-only within 24h), client accounts, multi-location studios, platform subscription billing.
+
+## Risks
+| Risk | Mitigation |
+|---|---|
+| Meta App Review | Pilot artists get a role on Meta app; submit during Phase 2 |
+| Google OAuth verification | Test users for pilot; start verification Phase 2 |
+| $20 shared LLM cap | Budgets, turn caps, form fallback, fake for demo |
+| RLS mistakes | Single DB entry point, FORCE RLS, fail-closed policy, meta-test, runtime role owns nothing |
+| GDPR (EU/PT) | Consent with proof, DPA template, export/erase, no health data in intake |
+| Multibanco delay | Excluded from exclusive purchases by default |
+
+## Open questions (not blocking Phase 0 — defaults in brackets)
+1. Product name + domain [codename `tattoo-platform`].
+2. Platform fee on sales/deposits; artist subscription [0% during pilot].
+3. Who drafts license terms (exclusive vs personal use), jurisdiction [PT].
+4. Do pilot artists have Instagram Business/Creator + Google Calendar?
+5. Email sending domain; studios send under own name? [platform domain, studio as From name].
+6. Deposits default required or optional; refund policy [optional].
+
+## Verification
+- `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.
+- Contract tests: each fake and real adapter (vs stub servers) pass the same port suite.
+- Playwright on phone viewport: intake (chat + fallback form + croqui), booking request, shop exclusive purchase (Stripe test mode), unsubscribe.
+- Demo walkthrough on seeded tenant in pt-PT, EN, ES; missing-key CI check green.
+- Lighthouse on public pages within budget; bundle-size check in CI.
+- Concurrency test: parallel exclusive checkouts → exactly one sold.
