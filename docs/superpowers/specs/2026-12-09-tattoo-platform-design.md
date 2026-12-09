@@ -123,7 +123,7 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Auth: email magic link, passkey offered after first login (go-webauthn, as norviq/lumina). Opaque session token in httpOnly cookie, also accepted as bearer (future mobile). Clients have no accounts in MVP; signed links for orders/bookings.
 - i18n: Paraglide catalogs pt-PT/EN/ES; Go email templates per locale; CI fails on missing key; `Intl` for money/dates.
 - Design system (written with the `impeccable` skill → DESIGN.md): dark-first editorial — warm near-blacks, one ink accent, high-contrast serif display + grotesque UI, big imagery. Tokens in `packages/ui-tokens` as Tailwind v4 `@theme`. WCAG 2.2 AA, visible focus, reduced motion, 44px targets.
-- Budgets: API p95 <150ms read / <300ms write. Public pages LCP <2.0s on 4G, <90KB gz JS first load; console routes split, <200KB initial. CI enforces bundle size.
+- Budgets: API p95 <150ms read / <300ms write. Public pages LCP <2.0s on 4G, <90KB gz JS first load (target; CI gates `/$slug` at 100 KiB since React + TanStack Router alone are 91.5 KiB, Phase 0 Task 13); console routes split, <200KB initial. CI enforces bundle size.
 - Observability: structured logs (request, tenant, job ids); Prometheus for HTTP, River, LLM cost, webhook lag; alert at 70% LLM budget.
 - Tests: real Postgres (`TEST_DATABASE_URL`), RLS suite, port contract tests vs fakes, stub servers for LLM/Stripe/Google/Instagram (never real keys), Playwright smoke for 4 public flows.
 - CI: lint, sqlc + OpenAPI drift check, tests, bundle budget, image build → promote PR pins SHA in infra.

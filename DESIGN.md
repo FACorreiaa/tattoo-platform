@@ -270,8 +270,10 @@ Motion explains a change. It never decorates.
 | `ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Anything entering or responding to input |
 | `ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | Anything moving from one place to another |
 
-- Animate `opacity` and `transform` only. No bounce, no parallax, no scroll-triggered
-  reveals, no looping animation apart from the skeleton and the spinner.
+- Movement (entrances, exits, anything that changes place or visibility) animates `opacity`
+  and `transform` only. Colour changes on hover, press and focus may transition at
+  `duration-fast`. No bounce, no parallax, no scroll-triggered reveals, no looping
+  animation apart from the skeleton and the spinner.
 - Exits are faster than entrances: use `duration-fast` to leave.
 - Under `prefers-reduced-motion: reduce` every duration token becomes `0ms`. Skeletons
   stop pulsing and the spinner becomes a static "A carregar…" label.

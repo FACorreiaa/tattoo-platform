@@ -33,9 +33,13 @@ demo studio.
 
 ## Quickstart
 
-Needs Go 1.27.5, Docker, [Task](https://taskfile.dev) and the Vite+ CLI (`vp`).
+Needs Go 1.27.5, Docker, [Task](https://taskfile.dev) and the Vite+ CLI (`vp`). `task gen` also
+needs [sqlc](https://sqlc.dev) v1.31.1, and `task lint` needs golangci-lint v2.15.0, built from source
+under Go 1.27 (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0`).
 
 ```bash
+cp tattoo-platform-api/.env.example tattoo-platform-api/.env   # the Taskfile reads it
+(cd tattoo-platform-web && vp install)
 task db:up && task migrate && task seed && task dev
 ```
 
@@ -90,8 +94,8 @@ From the repo root:
 | `task dev` | Run API and web together |
 | `task dev:api` | Run the API only |
 | `task dev:web` | Run the web app only |
-| `task test` | Run the test suites |
-| `task lint` | Run the linters |
+| `task test` | API tests with the race detector, including the tenant isolation suite |
+| `task lint` | golangci-lint (with the `pgxpool` depguard rule) and gofumpt for the API; oxlint, oxfmt and the i18n key check for the web |
 
 In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager directly
 (see `tattoo-platform-web/AGENTS.md`):
@@ -102,8 +106,13 @@ In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager direc
 | `vp check` | Format, lint and type checks |
 | `vp test` | Unit tests |
 | `vp run web#dev` | Web dev server only |
-| `vp run web#e2e` | Playwright end-to-end tests (needs the API and seed running) |
-| `vp run ready` | Format, lint, test and build in one go. CI also checks i18n keys, client drift, bundle size and e2e. |
+| `vp run web#e2e` | Playwright end-to-end tests at a phone viewport. Needs a migrated database, `task` on `PATH` (it reseeds) and Chromium (`vp exec playwright install chromium` in `apps/web`); starts the API and web servers unless they are running |
+| `vp run ready` | i18n key check, format, lint, type checks, tests, build and the bundle budget in one go |
+| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 100 KiB or `/app` over 200 KiB gzipped |
+
+CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
+`-race` against Postgres 18, build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
+API-client drift, build with the route tree and bundle budget, e2e on a freshly seeded database).
 
 ## Repo layout
 
@@ -115,7 +124,7 @@ tattoo-platform/
   docs/superpowers/          spec and phase plans
   tattoo-platform-api/       Go module tt-platform-api
     api/openapi.yaml         the API contract; server and client are generated from it
-    cmd/server, cmd/seed
+    cmd/server, cmd/migrate, cmd/seed
     db/bootstrap, db/migrations, db/queries
     internal/features/       tenancy, identity, clients
     internal/platform/       db, rls, testdb, i18n, mailer, httpx
