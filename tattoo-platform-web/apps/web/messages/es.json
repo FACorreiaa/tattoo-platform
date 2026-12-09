@@ -28,6 +28,7 @@
   "session_failed_body": "Comprueba la conexión y vuelve a intentarlo.",
   "session_signed_in_as": "Has entrado como {email}.",
   "session_sign_out": "Cerrar sesión",
+  "session_sign_out_failed": "No se ha podido cerrar la sesión. Sigues con la sesión iniciada; inténtalo de nuevo.",
   "no_studio_title": "Todavía no tienes un estudio",
   "no_studio_body": "Cuando un estudio te añada a su equipo, aparecerá aquí. Habla con quien gestiona el estudio.",
   "chooser_title": "Elige un estudio",

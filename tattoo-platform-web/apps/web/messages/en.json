@@ -28,6 +28,7 @@
   "session_failed_body": "Check your connection and try again.",
   "session_signed_in_as": "Signed in as {email}.",
   "session_sign_out": "Sign out",
+  "session_sign_out_failed": "We couldn't sign you out. You are still signed in; try again.",
   "no_studio_title": "You don't have a studio yet",
   "no_studio_body": "When a studio adds you to its team, it appears here. Ask the person who runs the studio.",
   "chooser_title": "Choose a studio",

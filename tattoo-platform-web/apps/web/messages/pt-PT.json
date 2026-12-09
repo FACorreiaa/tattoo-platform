@@ -28,6 +28,7 @@
   "session_failed_body": "Verifica a ligação e tenta outra vez.",
   "session_signed_in_as": "Entraste como {email}.",
   "session_sign_out": "Terminar sessão",
+  "session_sign_out_failed": "Não foi possível terminar a sessão. A sessão continua aberta; tenta outra vez.",
   "no_studio_title": "Ainda não tens um estúdio",
   "no_studio_body": "Quando um estúdio te adicionar à equipa, ele aparece aqui. Fala com quem gere o estúdio.",
   "chooser_title": "Escolhe um estúdio",

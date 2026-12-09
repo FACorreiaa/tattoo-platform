@@ -85,6 +85,37 @@ describe(RequireSession, () => {
     expect(app.pathname()).toBe("/login");
   });
 
+  it("stays signed in and says so when the logout request fails", async () => {
+    expect.assertions(3);
+
+    const seen = stubApi({
+      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }),
+      "POST /auth/logout": json(500, { code: "internal", message: "x" }),
+    });
+    const app = open();
+    fireEvent.click(await screen.findByRole("button", { name: m.session_sign_out() }));
+
+    // The cookie is HttpOnly: only the server ends the session, so a failed request must not look
+    // like a sign-out on a shared device.
+    await expect(screen.findByText(m.session_sign_out_failed())).resolves.toBeDefined();
+    expect(app.pathname()).toBe("/app");
+    expect(seen.map(({ key }) => key)).toContain("POST /auth/logout");
+  });
+
+  it("treats a logout answered 401 as signed out: the session was already gone", async () => {
+    expect.assertions(1);
+
+    stubApi({
+      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }),
+      "POST /auth/logout": json(401, UNAUTHENTICATED),
+    });
+    const app = open();
+    fireEvent.click(await screen.findByRole("button", { name: m.session_sign_out() }));
+    await screen.findByText("login page");
+
+    expect(app.pathname()).toBe("/login");
+  });
+
   it("offers a failed load a retry instead of signing the user out", async () => {
     expect.assertions(2);
 
