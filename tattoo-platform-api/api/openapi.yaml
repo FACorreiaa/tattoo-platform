@@ -14,6 +14,29 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
+  /public/studios/{slug}:
+    get:
+      operationId: getPublicStudio
+      summary: Public studio profile by slug (case-insensitive)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStudio"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   schemas:
     Health:
@@ -23,6 +46,16 @@ components:
         status:
           type: string
           enum: [ok]
+    PublicStudio:
+      type: object
+      required: [slug, name, defaultLocale]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        defaultLocale:
+          type: string
     Error:
       type: object
       required: [code, message]

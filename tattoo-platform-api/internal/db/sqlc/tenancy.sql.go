@@ -82,3 +82,28 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	)
 	return i, err
 }
+
+const getTenantBySlug = `-- name: GetTenantBySlug :one
+SELECT id, slug, name, default_locale
+FROM tenants
+WHERE slug = lower($1::text)
+`
+
+type GetTenantBySlugRow struct {
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	DefaultLocale string
+}
+
+func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (GetTenantBySlugRow, error) {
+	row := q.db.QueryRow(ctx, getTenantBySlug, slug)
+	var i GetTenantBySlugRow
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.DefaultLocale,
+	)
+	return i, err
+}

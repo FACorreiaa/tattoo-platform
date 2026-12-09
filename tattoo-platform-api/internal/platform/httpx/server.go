@@ -9,15 +9,20 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/tenancy"
 )
 
 // Deps are the server's dependencies. It grows per task (Tenancy, Identity,
 // Clients, Mailer, Config).
-type Deps struct{}
+type Deps struct {
+	Tenancy *tenancy.Service
+}
 
-// handlers implements the generated strict server interface.
+// handlers implements the generated strict server interface. Feature operations
+// are delegated to the feature's handler.
 type handlers struct {
-	deps Deps
+	deps    Deps
+	tenancy *tenancy.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -25,6 +30,11 @@ var _ api.StrictServerInterface = (*handlers)(nil)
 // GetHealth is the liveness probe.
 func (h *handlers) GetHealth(_ context.Context, _ api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: api.HealthStatusOk}, nil
+}
+
+// GetPublicStudio is the public studio lookup.
+func (h *handlers) GetPublicStudio(ctx context.Context, req api.GetPublicStudioRequestObject) (api.GetPublicStudioResponseObject, error) {
+	return h.tenancy.GetPublicStudio(ctx, req)
 }
 
 // NewServer returns an Echo instance with the strict handlers, request id,
@@ -46,7 +56,7 @@ func NewServer(deps Deps) *echo.Echo {
 	}))
 	e.Use(middleware.Recover())
 
-	api.RegisterHandlers(e, api.NewStrictHandler(&handlers{deps: deps}, nil))
+	api.RegisterHandlers(e, api.NewStrictHandler(&handlers{deps: deps, tenancy: tenancy.NewHandler(deps.Tenancy)}, nil))
 	return e
 }
 

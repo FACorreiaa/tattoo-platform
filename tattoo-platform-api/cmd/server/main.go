@@ -12,7 +12,10 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/rls"
 )
 
 func main() {
@@ -32,7 +35,14 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	e := httpx.NewServer(httpx.Deps{})
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	runner := rls.New(pool)
+
+	e := httpx.NewServer(httpx.Deps{Tenancy: tenancy.NewService(runner)})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.

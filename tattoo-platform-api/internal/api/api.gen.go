@@ -17,6 +17,7 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/labstack/echo/v5"
+	"github.com/oapi-codegen/runtime"
 )
 
 // Defines values for HealthStatus.
@@ -34,6 +35,13 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Error defines model for Error.
+type Error struct {
+	// Code Stable snake_case identifier clients switch on.
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -42,11 +50,21 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// PublicStudio defines model for PublicStudio.
+type PublicStudio struct {
+	DefaultLocale string `json:"defaultLocale"`
+	Name          string `json:"name"`
+	Slug          string `json:"slug"`
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx *echo.Context) error
+	// GetPublicStudio Public studio profile by slug (case-insensitive)
+	// (GET /public/studios/{slug})
+	GetPublicStudio(ctx *echo.Context, slug string) error
 }
 
 // ServerInterfaceWrapper converts echo contexts to parameters.
@@ -60,6 +78,22 @@ func (w *ServerInterfaceWrapper) GetHealth(ctx *echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetHealth(ctx)
+	return err
+}
+
+// GetPublicStudio converts echo context to params.
+func (w *ServerInterfaceWrapper) GetPublicStudio(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetPublicStudio(ctx, slug)
 	return err
 }
 
@@ -111,6 +145,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	}
 
 	router.GET(options.BaseURL+"/healthz", wrapper.GetHealth, options.OperationMiddlewares["getHealth"]...)
+	router.GET(options.BaseURL+"/public/studios/:slug", wrapper.GetPublicStudio, options.OperationMiddlewares["getPublicStudio"]...)
 
 }
 
@@ -135,11 +170,50 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type GetPublicStudioRequestObject struct {
+	Slug string `json:"slug"`
+}
+
+type GetPublicStudioResponseObject interface {
+	VisitGetPublicStudioResponse(w http.ResponseWriter) error
+}
+
+type GetPublicStudio200JSONResponse PublicStudio
+
+func (response GetPublicStudio200JSONResponse) VisitGetPublicStudioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicStudio404JSONResponse Error
+
+func (response GetPublicStudio404JSONResponse) VisitGetPublicStudioResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// GetPublicStudio Public studio profile by slug (case-insensitive)
+	// (GET /public/studios/{slug})
+	GetPublicStudio(ctx context.Context, request GetPublicStudioRequestObject) (GetPublicStudioResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx *echo.Context, request any) (any, error)
@@ -177,16 +251,45 @@ func (sh *strictHandler) GetHealth(ctx *echo.Context) error {
 	return nil
 }
 
+// GetPublicStudio operation middleware
+func (sh *strictHandler) GetPublicStudio(ctx *echo.Context, slug string) error {
+	var request GetPublicStudioRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPublicStudio(ctx.Request().Context(), request.(GetPublicStudioRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicStudio")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetPublicStudioResponseObject); ok {
+		return validResponse.VisitGetPublicStudioResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"RFAxbsMwDPyKce1o2G6zaevUBuiQIVvRQVGYWKktqiIdIA3890JyAE88gHfk3d3heIwcKKjA3CGup9EW",
-	"+EF20D6jmDhSUk8LRa1OBVGYRpgv8A++a+gtEgxEkw9nzHONRL+TT3TMnIdq5fHhQk4xZ6IPJ84H1euQ",
-	"d3urylztBqsnTmP1ttuixpWSeA4w6JqXpsNcgyMFGz0MNk3XbFAjWu2LubYv/v8yPpPmkVNY9Ry2Rxi8",
-	"kz4iZqcSOcgS8LXr8nAclEIR2hgH74q0vQiHtamMnhOdYPDUrlW2y1bax4eS8kjiko+6ZNj3VAmlq3dU",
-	"eamm2JTOZBpHm24w+PRXCiRSxcQHyifm/wEA",
+	"tFRNb9QwEP0r1sCBSiEJtKfcOCCoVKFK7a2qKq8z2Uyb2MYzXlRW+9+RnSzb/Shc4JRRJvPem/dGWYNx",
+	"o3cWrTA0a2DT46hz+TkEF1Lhg/MYhDC/Nq7F9GyRTSAv5Cw0cCN6MaBiq5/wwWhGRS1aoY4wKDNQwlf8",
+	"g8T0ytkSCpBnj9AASyC7hE0BIzLrZcY+6G0KCPg9UsAWmrtJwe77+99YbvGIRhLWV9SD9MfiWbTEXKGN",
+	"YwJzTy8AXiGcp04RXcfFQOZGYkvumK7FTsdBrpzRw6nFCrB6PN3gIS7/bkX+akYpDuiO5aZpsl0WKiRJ",
+	"EtxqEefU9aClc2FUn64voYAVBp6CrcsPZZ0EOY9We4IGzsu6PIcCvJY+r1n12e6fqV6ipEdyQafbuGyh",
+	"gS8ocyJJPntneTLoY11PN2UFbR7U3g9k8mj1yM7ujjJVbwN20MCbane11dTlambIW+4f522PijGsyKAi",
+	"VtGX2UiO46jDMzRwRSu0yKx8cAvMzcrnZCvO0XK1TlZv/rTh3ikkd4IeUTAwNHdroCQkObaNq9mGt8tT",
+	"QsTixbaH2d//R/f21L/mYe6W6Rou6ot/Rj39aE5wfnMzpeo1K+mJVfJMvUt/gLn1YJ08dC7a9uww1Wml",
+	"LYQPrqMB1eJ5C6IZ35NltExCKzxLEja/BgA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

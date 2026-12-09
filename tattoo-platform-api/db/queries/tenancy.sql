@@ -12,3 +12,8 @@ RETURNING *;
 INSERT INTO memberships (user_id, tenant_id, role)
 VALUES ($1, $2, $3)
 RETURNING *;
+
+-- name: GetTenantBySlug :one
+SELECT id, slug, name, default_locale
+FROM tenants
+WHERE slug = lower(@slug::text);
