@@ -1,7 +1,7 @@
 {
   "login_link.subject": "Tu enlace de acceso",
   "login_link.greeting": "¡Hola!",
-  "login_link.body": "Usa el botón de abajo para entrar en tu cuenta.",
+  "login_link.body": "Usa este enlace para entrar en tu cuenta.",
   "login_link.button": "Entrar",
   "login_link.fallback": "Si el botón no funciona, copia este enlace en tu navegador:",
   "login_link.expiry": "Este enlace caduca en %d minutos y solo se puede usar una vez.",

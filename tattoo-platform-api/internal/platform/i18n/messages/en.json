@@ -1,7 +1,7 @@
 {
   "login_link.subject": "Your sign-in link",
   "login_link.greeting": "Hi there!",
-  "login_link.body": "Use the button below to sign in to your account.",
+  "login_link.body": "Use this link to sign in to your account.",
   "login_link.button": "Sign in",
   "login_link.fallback": "If the button doesn't work, copy this link into your browser:",
   "login_link.expiry": "This link expires in %d minutes and can only be used once.",
