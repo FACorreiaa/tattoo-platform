@@ -21,7 +21,7 @@
 - Tenant tables: `tenant_id uuid not null`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`.
 - `set_config('app.tenant_id', $1, true)` — transaction-local only. Never session-level `SET`.
 - DB roles: `app_owner` (migrations, owns all objects), `app_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing). API and worker connect as `app_runtime`.
-- Feature code never touches `*pgxpool.Pool`; only `internal/platform/db` and `internal/platform/rls` may (lint-enforced, Task 13).
+- Feature code never touches `*pgxpool.Pool`; it holds an `*rls.Runner`. Only `internal/platform/{db,rls,testdb}`, `internal/rlstest`, `internal/platform/httpx` wiring and `cmd/**` may import pgxpool (lint-enforced, Task 13).
 - Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
@@ -90,7 +90,7 @@ tattoo-platform-web/
 - Consumes: spec; this plan (commands from Task 2's Taskfile, file map above).
 - Produces: hard rules every later task follows; `DESIGN.md` tokens consumed by Task 10.
 
-- [ ] **Step 1: Dispatch four Fable agents in parallel** (`Agent`, `model: "fable"`, `subagent_type: general-purpose`). Each gets the spec path, this plan path, and its template(s):
+- [ ] **Step 1: One Fable implementer writes all five files** (`model: "fable"`; one author keeps them consistent). Inputs: the spec path, this plan path, and per-file templates:
   - README.md ← `apps/skyvisor/README.md` style; sections: what it is (pt-PT artist pain, one line per feature), quickstart (`task db:up && task migrate && task seed && task dev`), env var table (from Task 2 `Config`), demo login (`demo@estudio.test` via dev outbox), command table, repo layout.
   - ARCHITECTURE.md ← `apps/shield-app/docs/ARCHITECTURE.md`, `apps/north/north-client/ARCHITECTURE.md`; sections: context, system diagram (mermaid), tenancy + RLS (roles, policy, `WithTenant`, SECURITY DEFINER lookups, routing), data model, API conventions (OpenAPI-first, error shape `{code,message}`), ports/adapters table, jobs (River, tenant per job), infra (pointer to `platform/infra`, horus, no wildcard certs), decision log (Echo over Goravel, React/Vite+ over SvelteKit, RLS over DB-per-tenant, assisted WhatsApp, TanStack Router).
   - AGENTS.md ← `apps/skyvisor/AGENTS.md` (shape), `apps/north/north-client/AGENTS.md` (philosophy); sections: read-first list, hard rules (Global Constraints above verbatim + LLM rule from `platform/infra/docs/llm-haiku-trial.md` + "infra changes only in platform/infra"), layout, how to add a feature (migration → queries → sqlc → openapi → handler → web route → messages in 3 locales → RLS suite picks it up), pitfalls, commands. `CLAUDE.md` contains only `@AGENTS.md`.
@@ -154,8 +154,9 @@ git commit -m "docs: add README, architecture, agent guide and design system"
 **Interfaces:**
 - Consumes: `testdb.New`, sqlc `*sqlc.Queries`.
 - Produces:
-  - `rls.WithTenant(ctx context.Context, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error` — `BeginTx`, `select set_config('app.tenant_id', $1, true)`, `fn(sqlc.New(tx))`, commit; rollback on error or panic (re-panic). `uuid.Nil` → returns `rls.ErrNoTenant` without touching DB.
-  - `rls.Global(ctx context.Context, pool *pgxpool.Pool, fn func(q *sqlc.Queries) error) error` — same tx wrapper, no setting; for global tables only.
+  - `rls.New(pool *pgxpool.Pool) *rls.Runner`.
+  - `(*rls.Runner).WithTenant(ctx context.Context, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error` — `BeginTx`, `select set_config('app.tenant_id', $1, true)`, `fn(sqlc.New(tx))`, commit; rollback on error or panic (re-panic). `uuid.Nil` → returns `rls.ErrNoTenant` without touching DB.
+  - `(*rls.Runner).Global(ctx context.Context, fn func(q *sqlc.Queries) error) error` — same tx wrapper, no setting; for global tables only.
   - `00002_clients.sql`: `clients(tenant_id uuid not null references tenants, id uuid not null default gen_random_uuid(), name text not null, email text null, phone_e164 text null, instagram_handle text null, created_at timestamptz not null default now(), primary key (tenant_id, id), unique (tenant_id, email))`; ENABLE + FORCE RLS; policy `clients_tenant` FOR ALL USING and WITH CHECK the Global Constraints expression; grants to app_runtime.
   - Queries: `CreateClient(tenant_id, name, email) RETURNING *` (tenant_id passed explicitly, policy checks it), `ListClients() ORDER BY name`, `CountClients()`.
 
@@ -248,7 +249,7 @@ type fixture struct {
   - `mailer.Message{To, Subject, Text, HTML, Purpose string}`; `mailer.Mailer interface{ Send(ctx, Message) error }`; `mailer.Outbox` (in-memory, mutex, `Latest(to string) (Message, bool)`); `mailer.Resend{APIKey, From, BaseURL string; Client *http.Client}` ported from `apps/norviq/norviq-backend-v2/internal/platform/mailer/mailer.go`; `mailer.Settings{APIKey "RESEND_API_KEY"; FromEmail "MAIL_FROM"; FromName "MAIL_FROM_NAME" default "Tattoo Platform"}`; `mailer.New(s Settings, env string) Mailer` → Outbox when `env=dev` or unconfigured, else Resend.
   - `config.Config` gains `Mailer mailer.Settings` (`envPrefix` none).
   - `identity.NewToken() (raw string, hash []byte)`; `identity.HashToken(raw string) []byte`.
-  - `identity.Service.RequestLink(ctx, email, locale string) error` — normalise email; unknown user → return nil without sending (no account auto-creation in Phase 0); known → insert magic link, render `login_link` in `i18n.Negotiate(locale, user.locale, acceptLanguage, tenantDefault)` and send mail with `{PublicBaseURL}/auth/verify?token=…`. Rate limit 5 requests per email per hour (count in `magic_links`) → silently drop.
+  - `identity.Service.RequestLink(ctx, email, locale, acceptLanguage string) error` — normalise email; unknown user → return nil without sending (no account auto-creation in Phase 0); known → insert magic link, render `login_link` in `i18n.Negotiate(locale, user.locale, acceptLanguage, tenantDefault)` (tenantDefault = `default_locale` of the user's earliest membership, `""` if none) and send mail with `{PublicBaseURL}/auth/verify?token=…`. Rate limit 5 requests per email per hour (count in `magic_links`) → silently drop.
   - `identity.Service.VerifyLink(ctx, raw string) (sessionRaw string, err error)` — `UPDATE magic_links SET used_at=now() WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now() RETURNING user_id`; no row → `ErrInvalidLink`; create session, `active_tenant_id` = first membership by `created_at`.
   - `identity.Middleware(svc) echo.MiddlewareFunc` — reads cookie `tp_session` or Bearer; valid → `tenancy.WithPrincipal` (TenantID = active tenant, Role from membership); sliding expiry update at most once per hour.
   - OpenAPI: `POST /auth/magic-link {email, locale?}` → 202 always; `POST /auth/magic-link/verify {token}` → 204 + Set-Cookie | 401 `{code:"invalid_link"}`; `POST /auth/logout` → 204 clears cookie; `GET /me` → `Me{email, locale, activeTenant: PublicStudio|null, memberships:[{tenant:PublicStudio, role}]}`; `PUT /me/active-tenant {slug}` → 204 | 403 `{code:"not_a_member"}`; `GET /dev/outbox/latest?email=` (only registered when `ENV=dev`) → `{subject, text}`.
