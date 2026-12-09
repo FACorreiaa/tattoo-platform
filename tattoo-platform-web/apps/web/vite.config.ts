@@ -31,6 +31,8 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
   },
+  // tools/check-bundle.ts reads the manifest to size each route's first load.
+  build: { manifest: true },
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy },
   test: {

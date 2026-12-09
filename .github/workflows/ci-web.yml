@@ -1,0 +1,166 @@
+name: CI web
+
+# Lint, typecheck, test, i18n, generated code, build + budget and e2e are independent jobs, so they
+# run at the same time and the slowest one sets the wall time.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tattoo-platform-web/**"
+      # The e2e job runs the real API, and the api-client is generated from its contract.
+      - "tattoo-platform-api/**"
+      - "Taskfile.yml"
+      - ".github/workflows/ci-web.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "tattoo-platform-web/**"
+      - "tattoo-platform-api/**"
+      - "Taskfile.yml"
+      - ".github/workflows/ci-web.yml"
+
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: tattoo-platform-web
+
+# setup-vp runs `vp install`, whose postinstall compiles the Paraglide messages. Never install
+# with --ignore-scripts here.
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - run: vp lint --deny-warnings
+      - run: vp fmt --check
+
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - run: vp run typecheck
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - run: vp test
+
+  i18n:
+    name: Messages in every locale
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - run: vp run check:i18n
+
+  # Generated code matches its source: the API client and tattoo-platform-api/api/openapi.yaml.
+  generated:
+    name: API client is current
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - name: API client matches the OpenAPI contract
+        run: |
+          set -euo pipefail
+          vp run @tp/api-client#generate
+          if ! git diff --exit-code -- packages/api-client/src/schema.gen.ts; then
+            echo "Run 'task gen' and commit the result." >&2
+            exit 1
+          fi
+
+  build:
+    name: Build & bundle budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - run: vp run -r build
+      # The router plugin regenerates routeTree.gen.ts during the build; a diff means a route was
+      # added or renamed without committing the regenerated tree.
+      - name: Route tree is committed
+        run: git diff --exit-code -- apps/web/src/routeTree.gen.ts
+      # Public studio page and console first-load JS, gzipped; prints a table either way.
+      - run: node tools/check-bundle.ts
+
+  # The real API on a fresh database with the demo seed, the Vite dev server in front, Chromium at
+  # a phone viewport. playwright.config.ts starts both servers; globalSetup reseeds.
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tattoo-platform-api/go.mod
+          cache-dependency-path: tattoo-platform-api/go.sum
+      - name: Install task
+        run: go install github.com/go-task/task/v3/cmd/task@v3.55.0
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+
+      # What `task db:up` does, against the service container instead of docker compose. The
+      # Taskfile reads tattoo-platform-api/.env; the example's dev URLs fit this database.
+      - name: Database, roles and migrations
+        working-directory: .
+        run: |
+          set -euo pipefail
+          cp tattoo-platform-api/.env.example tattoo-platform-api/.env
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tattoo-platform-api/db/bootstrap/roles.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE tattoo OWNER app_owner"
+          task migrate
+
+      - run: vp exec playwright install --with-deps chromium
+        working-directory: tattoo-platform-web/apps/web
+      - run: vp run web#e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-playwright-report
+          path: tattoo-platform-web/apps/web/test-results/
+          retention-days: 7

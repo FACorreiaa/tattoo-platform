@@ -51,12 +51,26 @@ tasks:
       - vp run web#dev
 
   test:
-    desc: Run all tests
+    desc: API tests with the race detector, as CI runs them (TEST_DATABASE_URL from .env)
     dir: tattoo-platform-api
     cmds:
-      - go test ./... -count=1
+      - go test ./... -count=1 -race
 
   lint:
-    desc: Lint everything
+    desc: Lint everything, as CI does (golangci-lint v2.15.0 incl. depguard and gofumpt; oxlint, oxfmt, i18n)
     cmds:
-      - 'echo "lint: added in Task 13"'
+      - task: lint:api
+      - task: lint:web
+
+  lint:api:
+    dir: tattoo-platform-api
+    cmds:
+      - golangci-lint run
+      - golangci-lint fmt --diff ./...
+
+  lint:web:
+    dir: tattoo-platform-web
+    cmds:
+      - vp lint --deny-warnings
+      - vp fmt --check
+      - vp run check:i18n

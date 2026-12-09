@@ -1,0 +1,89 @@
+name: CI api
+
+on:
+  push:
+    branches: [main]
+    paths: ["tattoo-platform-api/**", ".github/workflows/ci-api.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["tattoo-platform-api/**", ".github/workflows/ci-api.yml"]
+
+concurrency:
+  group: ci-api-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: tattoo-platform-api
+
+jobs:
+  test:
+    name: Test & Build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    env:
+      # A superuser connection: testdb creates app_owner and app_runtime from db/bootstrap/roles.sql
+      # and a database per test, then runs the isolation suite as app_runtime.
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # With CI set, database tests fail instead of skipping when TEST_DATABASE_URL is missing.
+      CI: "true"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tattoo-platform-api/go.mod
+          cache-dependency-path: tattoo-platform-api/go.sum
+
+      # Generated code is committed (AGENTS.md section 3). A stale file means the build compiles
+      # against queries or a contract that no longer match their sources.
+      - name: sqlc output is current
+        run: go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 diff
+
+      - name: oapi-codegen output is current
+        run: |
+          set -euo pipefail
+          go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
+          if ! git diff --exit-code -- internal/api; then
+            echo "Run 'task gen' and commit the result." >&2
+            exit 1
+          fi
+
+      # Includes internal/rlstest, the tenant isolation suite.
+      - name: Test
+        run: go test ./... -count=1 -race
+
+      - name: Build
+        run: CGO_ENABLED=0 go build -trimpath ./cmd/...
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tattoo-platform-api/go.mod
+          cache: false
+      # Built from source: released binaries are compiled with go1.26 and reject go1.27-only
+      # files (same as shield-app and norviq).
+      - name: Install golangci-lint
+        run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+      # Includes depguard: feature code never imports pgxpool.
+      - name: golangci-lint
+        run: golangci-lint run
+      # `run` does not report formatting; this fails on any gofumpt drift.
+      - name: Formatting
+        run: golangci-lint fmt --diff ./...
+
+  # The image build and the promote PR into platform/infra arrive with the Phase 4 deploy.
