@@ -142,9 +142,10 @@ export default defineConfig({
         rules: { "react/only-export-components": "off" },
       },
       {
-        // The primitives wrap React Aria Components and forward every prop by design.
+        // The primitives wrap React Aria Components and forward every prop by design, the button's
+        // `type` included (React Aria sets it).
         files: ["apps/web/src/ui/**"],
-        rules: { "react/jsx-props-no-spreading": "off" },
+        rules: { "react/jsx-props-no-spreading": "off", "react/button-has-type": "off" },
       },
       {
         // Vitest rules apply to Vitest files only.

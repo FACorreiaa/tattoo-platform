@@ -1,16 +1,17 @@
 import { cva } from "class-variance-authority";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 
 import { cn } from "@/lib/cn.ts";
 
 type Tier = "bronze" | "silver" | "gold" | "black";
 
-interface BadgeProps {
-  /** A VIP tier: its colour, and its name when there are no children. */
-  tier?: Tier | undefined;
-  children?: ReactNode;
-  className?: string | undefined;
-}
+/**
+ * A tier badge prints the tier name and takes no children, so colour is never the only signal. A plain
+ * badge has no tier and must say something.
+ */
+type BadgeProps =
+  | { tier: Tier; children?: never; className?: string | undefined }
+  | { tier?: never; children: string | number; className?: string | undefined };
 
 /** Tier names are proper nouns and are not translated (DESIGN.md section 2). */
 const TIER_NAME: Record<Tier, string> = { bronze: "Bronze", silver: "Silver", gold: "Gold", black: "Black" };
@@ -31,11 +32,11 @@ const badge = cva(
   },
 );
 
-/** A static label. With a tier it always prints the tier name, so colour is never the only signal. */
+/** A static, non-interactive label. With a tier it always prints the tier name. */
 function Badge({ tier, children, className }: BadgeProps): ReactElement {
   return (
     <span className={cn(badge({ tier: tier ?? "none" }), className)}>
-      {children ?? (tier === undefined ? undefined : TIER_NAME[tier])}
+      {tier === undefined ? children : TIER_NAME[tier]}
     </span>
   );
 }
