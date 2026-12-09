@@ -1,0 +1,238 @@
+# AGENTS.md — Tattoo Platform
+
+**Read this before editing anything.** These are the rules every task follows.
+"Tattoo Platform" is a placeholder name; `tattoo-platform` is the codename and does not change.
+
+## 1. Read first
+
+| When | Read |
+|---|---|
+| Always | This file |
+| Touching the database, tenancy, auth, jobs or integrations | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Touching anything a person sees | [DESIGN.md](DESIGN.md) |
+| Running web tooling | `tattoo-platform-web/AGENTS.md` (Vite+ and the `vp` CLI) |
+| Unsure what the product should do | `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md` |
+| Working on a phase | Its plan in `docs/superpowers/plans/` |
+| Writing LLM provider code | `platform/infra/docs/llm-haiku-trial.md` (outside this repo) |
+| Anything about deploys, secrets or the cluster | `~/Work/production/CLAUDE.md` and `platform/infra` |
+
+The spec governs, except for these deviations decided after it was written: top-level
+folders are `tattoo-platform-api/` and `tattoo-platform-web/` (not `api/`, `web/`); the
+database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
+`rls.WithTenant(ctx, pool, …)`); TanStack Router (not React Router); passkeys move to
+Phase 4; the tenant's locale column is `default_locale`; and the global-table list is
+the one in section 3.
+
+## 2. What we are building
+
+A multi-tenant SaaS for tattoo studios: VIP client ranking and campaigns, AI intake with a
+placement sketch, agenda, portfolio and a design shop. It has to work as a sales demo and
+as a real pilot, so it is demo-grade polish on production-grade foundations.
+
+- **Tenant isolation is the product's spine.** A studio seeing another studio's client is
+  the worst bug we can ship. Postgres enforces it; application code never gets the chance to forget.
+- **The interface is the selling point.** Follow DESIGN.md exactly and use its tokens.
+- **Simple and explicit over clever.** Explicit transactions, explicit dependencies,
+  explicit errors. No ORM, no magic. Build the feature, not a framework for it.
+- **Every integration is a port with a fake.** The demo studio and the tests run with no
+  external service.
+
+## 3. Hard rules
+
+### Global constraints (from the Phase 0 plan, verbatim)
+
+- Locales: `pt-PT` (default/base), `en`, `es`. Every message key exists in all three; CI fails otherwise.
+- Tenant tables: `tenant_id uuid not null`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid`.
+- `set_config('app.tenant_id', $1, true)` — transaction-local only. Never session-level `SET`.
+- DB roles: `app_owner` (migrations, owns all objects), `app_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing). API and worker connect as `app_runtime`.
+- Feature code never touches `*pgxpool.Pool`; it holds an `*rls.Runner`. Only `internal/platform/{db,rls,testdb}`, `internal/rlstest`, `internal/platform/httpx` wiring and `cmd/**` may import pgxpool (lint-enforced, Task 13).
+- Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
+- Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
+- Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
+- Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
+- Magic link: 32 random bytes, base64url; only SHA-256 hash stored; TTL 15 min; single use. Session token: 32 random bytes, hash stored, cookie `tp_session` HttpOnly, SameSite=Lax, Secure when `ENV=prod`, 30-day sliding expiry. Also accepted as `Authorization: Bearer`.
+- Integrations are ports with fakes; tests never use real keys or real network (stub servers only).
+- No Anthropic/LLM code in Phase 0.
+- Performance budget: public route first-load JS < 90 KB gz; `/app` initial < 200 KB gz (enforced Task 13).
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+### Database access
+
+The only way to the database is an `*rls.Runner` from `rls.New(pool)`:
+
+```go
+runner.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error { … }) // tenant tables
+runner.Global(ctx, func(q *sqlc.Queries) error { … })               // the five global tables only
+```
+
+- `WithTenant` with `uuid.Nil` returns `rls.ErrNoTenant` and never reaches the database.
+- The tenant id is never taken from the client. Authenticated routes read it from
+  `tenancy.PrincipalFrom(ctx)`; public `/{slug}` routes resolve the slug on the server;
+  jobs read it from their arguments.
+- `Global` is for the five global tables only. Never use it on a table with an RLS policy.
+- Every new tenant table gets a `fixture` entry in `internal/rlstest/isolation_test.go` in
+  the same change. A meta-test fails if one is missing.
+- Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
+- Migrations must be backward compatible with the image that is already running: in
+  production they run before the new pods start. Add first, remove in a later release.
+
+### Contract and generated code
+
+- `tattoo-platform-api/api/openapi.yaml` is the source of truth. Change it first, then
+  run `task gen`. Never hand-edit `internal/api/api.gen.go`, `internal/db/sqlc/` or
+  `packages/api-client/src/schema.gen.ts`.
+- Generated code is committed. CI regenerates and fails on any diff.
+- Errors are always `{"code": "snake_case", "message": "…"}`. Clients switch on `code`.
+
+### Integrations
+
+- Define the port (a small interface) in the package that uses it, write the fake, then
+  the real adapter. Fake and real adapter pass the same contract test.
+- Name LLM and speech adapters for the wire format, not the vendor, so swapping a
+  provider is configuration (`OpenAICompatibleTranscriptionProvider` in Norviq is the model).
+- The demo studio always runs on fakes.
+- No paid speech API, ever. The cluster has its own transcription service; see
+  `~/Work/production/CLAUDE.md`.
+
+### LLM (from Phase 2; none in Phase 0)
+
+Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provider code.
+
+- Call Anthropic's Messages API directly with `claude-haiku-5-5`. Env names are shared
+  across all apps: `ANTHROPIC_API_KEY`, `ANTHROPIC_FIRST`, `ANTHROPIC_MODEL`,
+  `ANTHROPIC_EFFORT`, `ANTHROPIC_THINKING`, `ANTHROPIC_SCOPE`.
+- **Never send `temperature`, `top_p` or `top_k`, and never prefill the assistant turn.**
+  Haiku 5.5 answers any of them with a 400. Don't add them back.
+- Thinking is adaptive. Turn it off when `max_tokens` < 1024.
+- A `refusal`, an empty `max_tokens` reply and any non-2xx all count as failure. A 400
+  mentioning "usage limit" or "credit balance" means the shared $20 cap was hit. Here,
+  failure means the intake chat becomes the plain form.
+- Tests use fake keys and local stub servers only. No test calls the real API.
+- Record tokens and cost per call in `llm_usage`; the per-tenant and global daily budgets
+  read from it.
+
+### Infra
+
+- **Infra changes only in `platform/infra`** (`~/Work/production/platform/infra`). Merging
+  to its `main` deploys. Never create a `*-infra/` folder or deploy manifests in this repo:
+  they deploy nothing and the work is lost.
+- Sealed secrets are bound to namespace and secret name. A value sealed for the wrong
+  namespace decrypts to nothing, with no error.
+- No wildcard certificates on the cluster, so there are no studio subdomains. Everything
+  is one origin with path routing.
+
+### Web
+
+- Use `vp` for everything. Never call pnpm, npm or yarn directly, and import from
+  `vite-plus`, not `vite` or `vitest`.
+- All visible text comes from Paraglide messages. No string literals in components.
+- Colours, type, spacing, radii and motion come from the tokens in `@tp/ui-tokens`.
+  No hex values and no arbitrary Tailwind values in components.
+- Interactive controls are React Aria Components, at least 44 px tall, with the focus ring
+  from DESIGN.md.
+- Routes under `/app` are lazy-loaded. Public routes must not import console code.
+
+## 4. Layout
+
+```
+tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
+  api/openapi.yaml                   contract
+  cmd/server/  cmd/seed/             binaries (cmd/worker arrives with River)
+  db/bootstrap/roles.sql             creates app_owner and app_runtime
+  db/migrations/  db/queries/        goose SQL, sqlc queries
+  internal/api/                      generated server (committed)
+  internal/db/sqlc/                  generated queries (committed)
+  internal/config/                   env config
+  internal/platform/                 db, rls, testdb, i18n, mailer, httpx
+  internal/features/                 tenancy, identity, clients (one package per feature)
+  internal/rlstest/                  isolation suite
+tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
+  apps/web/src/routes/               TanStack Router, file-based
+  apps/web/src/features/             feature code (session, clients, i18n)
+  apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
+  apps/web/messages/                 pt-PT.json, en.json, es.json
+  apps/web/e2e/                      Playwright
+  packages/api-client/               @tp/api-client, generated
+  packages/ui-tokens/                @tp/ui-tokens, theme.css
+  tools/                             check-i18n.ts, check-bundle.ts
+```
+
+`internal/platform/` knows nothing about features, except `httpx`, which wires them
+into the server through `httpx.Deps`. Features may import platform packages
+and `tenancy` (for the principal); they do not import each other's internals. Later
+phases add `internal/adapters/` for vendor code and more platform packages (jobs,
+storage, llm, imaging); do not create them before a task needs them.
+
+## 5. How to add a feature
+
+1. **Migration.** `db/migrations/0000N_<name>.sql`. A tenant table needs `tenant_id uuid
+   not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, one
+   policy `FOR ALL` with the constraint expression in both `USING` and `WITH CHECK`, and
+   grants to `app_runtime`. Copy `00002_clients.sql`.
+2. **Queries.** `db/queries/<feature>.sql`. Inserts pass `tenant_id` explicitly; the
+   policy checks it.
+3. **sqlc.** `task gen`.
+4. **OpenAPI.** Add paths and schemas to `api/openapi.yaml` with an `operationId`, then
+   `task gen` again.
+5. **Handler.** `internal/features/<feature>/{service.go,handler.go}`. The service holds
+   an `*rls.Runner`; the handler takes the tenant from `tenancy.PrincipalFrom(ctx)` and
+   implements the generated strict-server interface. Register it in `httpx.Deps`.
+   Write the failing test first; tests use `testdb.New(t)` and the runtime pool.
+6. **Web route.** A file in `apps/web/src/routes/`, feature code in
+   `apps/web/src/features/<feature>/`, data through `@tp/api-client` and TanStack Query.
+7. **Messages in three locales.** Add every key to `pt-PT.json`, `en.json` and `es.json`.
+   Emails also need `internal/platform/i18n/messages/` and templates.
+8. **RLS suite picks it up.** Add the table's `fixture` to `internal/rlstest`. Run
+   `task test` and `task lint`.
+
+## 6. Pitfalls
+
+- **Leaving a tenant setting on a pooled connection.** Session-level `SET` survives into
+  the next request, which may belong to another studio. Only `set_config(…, true)` inside
+  the transaction `WithTenant` opens.
+- **`ENABLE` without `FORCE`.** The table owner then bypasses the policy. The seed writes
+  through `WithTenant` on the owner pool for this reason.
+- **Testing as the wrong role.** A test on the owner pool proves nothing about isolation.
+  Isolation tests run on `testdb.DB.Runtime`.
+- **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
+  unknown addresses, and the web shows the same text for both.
+- **Assuming one studio per user.** A user can have zero or several memberships. Zero must
+  render a "no studio yet" state, not an error.
+- **Adding a key to one locale.** CI fails. pt-PT is the base, not English.
+- **Translating by rule of thumb.** pt-PT is not pt-BR: "o teu link", "ecrã", "telemóvel".
+- **Slugs that shadow routes.** Run every new slug through `tenancy.NormalizeSlug`.
+- **Importing an image or video library that needs cgo, libvips or ffmpeg.** None exist
+  in the cluster. Image work is pure Go.
+- **Following the spec's paths.** The top-level folders are `tattoo-platform-api/` and
+  `tattoo-platform-web/`.
+- **Editing the Vite+ block in `tattoo-platform-web/AGENTS.md`.** It is managed by Vite+.
+
+## 7. Commands
+
+```bash
+# repo root
+task db:up      # Postgres 18 + roles
+task migrate    # goose, as app_owner
+task seed       # demo studio, idempotent
+task gen        # sqlc + oapi-codegen + api-client
+task dev        # api on :8080, web on :5173
+task test
+task lint
+
+# API, one package
+cd tattoo-platform-api && go test ./internal/rlstest/
+
+# web
+cd tattoo-platform-web && vp install
+vp check && vp test
+vp run web#dev
+vp run web#e2e      # needs API and seed running
+vp run ready        # fmt + lint + test + build
+```
+
+Database tests need `TEST_DATABASE_URL` (a superuser connection). Without it they skip
+locally and fail in CI.
+
+Before you say a task is done: `task lint && task test`, and for web changes `vp run ready`
+in `tattoo-platform-web/`. Commit with Conventional Commits (`feat(api): …`, `feat(web): …`,
+`test(api): …`, `docs: …`, `ci: …`).

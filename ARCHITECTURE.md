@@ -1,0 +1,309 @@
+# Tattoo Platform — Architecture
+
+How the system is put together and why. Rules for day-to-day work are in
+[AGENTS.md](AGENTS.md); the product scope is in the
+[spec](docs/superpowers/specs/2026-12-09-tattoo-platform-design.md). "Tattoo Platform" is a
+placeholder name.
+
+Each section marks what **exists in Phase 0** and what is **planned**. Do not look for
+planned paths in the tree; they arrive with the phase that needs them.
+
+## Context
+
+Tattoo artists run their business across Instagram, WhatsApp and Google Calendar, with
+nothing for client loyalty. A pilot artist in Portugal asked for VIP ranking with tiers
+and personal promo messages, a shop for watermarked designs with an exclusivity price,
+and an AI intake assistant with a placement sketch ("croqui").
+
+Fixed by the owner:
+
+- One codebase, many studios. Each studio is a tenant in a shared Postgres, isolated by
+  Row-Level Security.
+- The MVP is both a sales demo and a real pilot.
+- Locales pt-PT (default), English and Spanish from day one.
+- Web first. Native apps are deferred; the OpenAPI contract and bearer-capable sessions
+  keep them open.
+- Messages are platform-sent email plus assisted WhatsApp. Payments are Stripe Connect.
+
+| Layer | Choice |
+|---|---|
+| API | Go 1.27.5, Echo v5, oapi-codegen strict server, pgx/v5 + sqlc, goose, caarlos0/env |
+| Jobs | River (planned, Phase 1) |
+| Database | Postgres 18 |
+| Web | React 19 on Vite+, TanStack Router and Query, Tailwind v4, React Aria Components, Paraglide JS |
+| Client | openapi-typescript + openapi-fetch, generated from the contract |
+
+## System diagram
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    PUB["Public pages /{slug}"]
+    CON["Console /app"]
+  end
+  subgraph Cluster["maat cluster, namespace horus (Phase 4)"]
+    WEB["web: React build"]
+    API["api: cmd/server"]
+    WRK["worker: cmd/worker, River (planned)"]
+    PG[("Postgres 18, RLS")]
+  end
+  subgraph External["External, each behind a port with a fake"]
+    MAIL["Resend"]
+    LLM["Anthropic Messages API"]
+    GCAL["Google Calendar"]
+    IG["Instagram"]
+    PAY["Stripe Connect"]
+    R2["Cloudflare R2"]
+  end
+  PUB --> WEB
+  CON --> WEB
+  PUB -- "/api" --> API
+  CON -- "/api, cookie tp_session" --> API
+  API -- "app_runtime" --> PG
+  WRK -- "app_runtime" --> PG
+  API --> MAIL
+  API -.-> LLM
+  API -.-> PAY
+  WRK -.-> GCAL
+  WRK -.-> IG
+  WRK -.-> R2
+  PAY -. webhook .-> API
+```
+
+Solid lines exist in Phase 0; dotted lines are planned. Browser and API share one
+origin: the web app calls `/api/...`, and the prefix is stripped before the request
+reaches the API. The Vite dev server does this locally; how the web build is served and
+the prefix stripped in production is a Phase 4 decision.
+
+## Tenancy and RLS
+
+No sibling app has RLS, so this is built from scratch and is the part to get right.
+
+### Model
+
+- Tenant = studio. `memberships(user_id, tenant_id, role)` with role `owner`, `artist`
+  or `assistant`. A user can belong to zero, one or several studios.
+- Clients belong to exactly one tenant. The same person at two studios is two unrelated
+  rows. There is no client-to-client contact anywhere.
+- A session carries an `active_tenant_id`. `PUT /me/active-tenant` switches it and
+  rejects a studio the user is not a member of.
+
+### Roles
+
+| Role | Attributes | Used by |
+|---|---|---|
+| `app_owner` | LOGIN, NOSUPERUSER. Owns every table. | Migrations and the seed |
+| `app_runtime` | LOGIN, NOSUPERUSER, NOBYPASSRLS. Owns nothing. | API and worker |
+
+`db/bootstrap/roles.sql` creates both, idempotently, and is run by a superuser.
+
+### Policy
+
+Every tenant table has `tenant_id uuid not null`, `ENABLE` and `FORCE ROW LEVEL SECURITY`
+and one policy, `FOR ALL`, with this expression as both `USING` and `WITH CHECK`:
+
+```sql
+tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
+```
+
+An unset setting yields NULL, the comparison is never true, and the query sees zero rows.
+It fails closed. `FORCE` makes the policy apply to the table owner too.
+
+Tenant tables use composite keys `(tenant_id, id)`, composite foreign keys, and
+tenant-scoped uniqueness (for example `unique (tenant_id, email)`).
+
+### The single entry point
+
+`internal/platform/rls` is the only way feature code reaches the database:
+
+```go
+rls.New(pool *pgxpool.Pool) *rls.Runner
+(*rls.Runner).WithTenant(ctx, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error
+(*rls.Runner).Global(ctx, fn func(q *sqlc.Queries) error) error
+```
+
+- `WithTenant` begins a transaction, runs `select set_config('app.tenant_id', $1, true)`,
+  calls `fn` with queries bound to that transaction, and commits. It rolls back on error
+  or panic. `uuid.Nil` returns `rls.ErrNoTenant` without touching the database.
+- The third argument `true` makes the setting transaction-local. The pool reuses
+  connections, so a session-level `SET` would leak one studio's id into another request.
+- `Global` is the same wrapper without the setting, for the global tables only.
+- Feature packages hold an `*rls.Runner` and never import pgxpool. A depguard rule allows
+  that import only in `internal/platform/{db,rls,testdb}`, `internal/rlstest`,
+  `internal/platform/httpx` and `cmd/**`.
+
+### Global tables and pre-tenant lookups
+
+`users`, `tenants`, `memberships`, `magic_links` and `sessions` have no RLS policy. They
+are read through `Global`. (`memberships` has a `tenant_id` column because it links users
+to studios, but it is not a tenant table.) Resolving a slug to a studio is a plain query on
+`tenants`.
+
+Some later lookups must reach *into* an RLS table before a tenant is known: an unsubscribe
+token, a Stripe webhook keyed by connected account, an OAuth callback. Those use narrow
+`SECURITY DEFINER` functions that return only ids, after which the caller enters
+`WithTenant`. **Planned; none in Phase 0.**
+
+### Request flow
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant M as identity.Middleware
+  participant H as Handler
+  participant R as rls.Runner
+  participant P as Postgres
+  B->>M: GET /clients (cookie tp_session or Bearer)
+  M->>P: Global: session by token hash, membership
+  M->>H: ctx with tenancy.Principal{UserID, TenantID, Role}
+  H->>R: WithTenant(ctx, principal.TenantID, fn)
+  R->>P: BEGIN, set_config('app.tenant_id', id, true)
+  R->>P: ListClients (policy filters rows)
+  R->>P: COMMIT (setting is gone)
+  H->>B: 200 {items, total}
+```
+
+The tenant id is never supplied by the client. Authenticated routes take it from the
+principal, public `/{slug}` routes resolve the slug on the server, and jobs carry it in
+their arguments.
+
+### Routing
+
+cert-manager on the cluster issues certificates by HTTP-01, which cannot issue wildcards,
+so there are no studio subdomains. Everything is one origin:
+
+- Public: `/{slug}`, and later `/{slug}/intake`, `/{slug}/shop`, `/{slug}/book`, `/{slug}/p/{post}`.
+- Console: `/app/...`. Auth: `/login`, `/auth/verify`.
+- Slugs match `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, are stored lowercase, and cannot be
+  one of `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
+  The regex is a database check; the reserved list is enforced in `tenancy.NormalizeSlug`.
+  Static routes win over `/$slug` in the router.
+
+### Proof
+
+`internal/rlstest` runs in CI as `app_runtime`, with two tenants, over every tenant table:
+
+- A reads zero rows of B.
+- An unset setting reads zero rows.
+- A write with another tenant's id fails with a row-level security error.
+- A meta-test fails if any tenant table (a table with a `tenant_id` column, other than
+  the global `memberships`) lacks FORCE RLS, a policy, or a fixture in the suite.
+
+`TestWithTenantDoesNotLeakToNextUse` pins the pooled-connection case with a pool of one.
+
+## Data model
+
+**Phase 0:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `tenants` | global | `slug` unique, `name`, `default_locale` in (`pt-PT`, `en`, `es`) |
+| `users` | global | `email` unique, stored trimmed and lowercase; `locale` nullable |
+| `memberships` | global | pk `(user_id, tenant_id)`, `role` |
+| `magic_links` | global | pk `token_hash`, `expires_at`, `used_at` |
+| `sessions` | global | pk `token_hash`, `active_tenant_id`, sliding `expires_at` |
+| `clients` | tenant | pk `(tenant_id, id)`, `name`, `email`, `phone_e164`, `instagram_handle` |
+
+**Planned, all tenant-scoped unless noted** (columns in the spec):
+
+- CRM: `client_events` (append-only ledger), `consents`
+- VIP: `vip_tiers`, `client_scores`
+- Campaigns: `campaigns`, `campaign_messages`
+- Intake: `intakes`, `intake_assets`, `llm_usage`
+- Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
+- Portfolio: `posts`, `media`, `social_connections`, `crossposts`
+- Shop: `designs`, `orders`, `licenses`, `download_grants`
+- Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4), River's own tables
+
+Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
+
+## API conventions
+
+- **OpenAPI first.** `tattoo-platform-api/api/openapi.yaml` is written by hand and is the
+  contract. oapi-codegen generates the Echo v5 strict server into `internal/api/api.gen.go`;
+  openapi-typescript generates `packages/api-client/src/schema.gen.ts`. Both are committed
+  and CI fails on drift.
+- **Errors** are always `{"code": "…", "message": "…"}` with a stable snake_case `code`
+  (`studio_not_found`, `invalid_link`, `unauthenticated`, `no_active_studio`,
+  `not_a_member`). Clients branch on `code`; `message` is for logs and developers.
+- **Auth.** An opaque session token in the `tp_session` cookie (HttpOnly, SameSite=Lax,
+  Secure when `ENV=prod`), also accepted as `Authorization: Bearer` for future native
+  clients. Only the SHA-256 hash is stored. Magic links are single use with a 15-minute
+  TTL. Passkeys are planned for Phase 4.
+- **No enumeration.** `POST /auth/magic-link` returns 202 whether or not the email exists.
+- **Locale.** `i18n.Negotiate(explicit, userLocale, acceptLanguage, tenantDefault)` picks
+  the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
+- **JSON** fields are camelCase. List responses are `{items, total}`.
+- **Every request** gets an `X-Request-Id` and one structured log line.
+
+Phase 0 endpoints: `GET /healthz`, `GET /public/studios/{slug}`, `POST /auth/magic-link`,
+`POST /auth/magic-link/verify`, `POST /auth/logout`, `GET /me`, `PUT /me/active-tenant`,
+`GET /clients`, and `GET /dev/outbox/latest` (registered only when `ENV=dev`).
+
+## Ports and adapters
+
+Each integration is a port (a small interface owned by the code that uses it), a fake
+and a real adapter. The demo studio and all tests run on fakes; real adapters are tested
+against local stub servers, never real keys. Fake and real pass the same contract suite.
+
+| Port | Fake | Real adapter | Phase |
+|---|---|---|---|
+| `Mailer` | In-memory outbox, readable at `/dev/outbox/latest` | Resend | 0 |
+| `ChatModel` | Scripted dialogue | Anthropic Messages API, `claude-haiku-5-5` | 2 |
+| `Calendar` | Static busy blocks | Google Calendar | 2 |
+| `SocialPublisher` | Marks the post published | Instagram | 2 |
+| `BlobStore` | Local disk | Cloudflare R2, presigned URLs | 2 |
+| `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
+| `Payments` | Instant success | Stripe Connect Express | 3 |
+
+`mailer.New(settings, env)` returns the outbox when `env` is `dev` or Resend is not
+configured. The LLM adapter is named for the wire format, not the vendor, so changing
+provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: no
+`temperature`, `top_p`, `top_k` or assistant prefill.
+
+## Jobs
+
+**Planned (Phase 1).** River on the same Postgres, run by `cmd/worker` as `app_runtime`.
+
+- River's tables are outside RLS.
+- Every job's arguments carry `tenant_id`. A worker middleware wraps `Work` in
+  `WithTenant`, so a job sees exactly one studio.
+- Work that spans studios (nightly scoring, token refresh) is a periodic job that only
+  fans out one job per tenant.
+- Jobs are idempotent; webhooks dedupe through `stripe_events`.
+- Image work (watermarks, variants) is pure Go. The cluster has no libvips or ffmpeg.
+
+## Infra
+
+**Planned (Phase 4).** Nothing deploys from this repo. Manifests live in
+`~/Work/production/platform/infra`, where ArgoCD auto-syncs `main`. Never add a local
+`*-infra/` copy.
+
+- Cluster `maat`, node `lumina-green`, namespace `horus`. The app runs on the
+  `charts/norviq-app` chart; Postgres is a StatefulSet with a backup cronjob.
+- `horus` is default-deny ingress: the app needs its own `allow-web-ingress-<app>` and
+  `allow-<app>-postgres` entries in `cluster/network-policies/horus.yaml`.
+- Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
+  every migration must be backward compatible with the running image.
+- Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
+- TLS is Traefik with letsencrypt-prod over HTTP-01. No wildcard certificates, hence
+  path routing.
+- CI builds an image; a promote PR pins its SHA in the infra values files. Production
+  runs whatever SHA is pinned there.
+
+The full checklist is in the spec under "Phase 4 deploy checklist".
+
+## Decision log
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| 1 | Echo v5 with pgx and sqlc | Every sibling Go app uses it. RLS needs explicit control of transactions. | Goravel ("Laravel for Go"): its ORM hides transactions, and no sibling uses it. |
+| 2 | React on Vite+ | Same layout as `shield-app-web`; React keeps React Native open for mobile. | SvelteKit: no path to React Native, and the owner asked for Vite+. |
+| 3 | Shared Postgres with RLS | One database to migrate, back up and run on a single node. Isolation is enforced by Postgres and proven by a test suite. | Database per tenant: a migration, connection pool and backup per studio. |
+| 4 | Assisted WhatsApp (`wa.me` links the artist taps) | Works on day one with the artist's own number. | WhatsApp Cloud API now: needs Meta business verification. It stays behind the `Messenger` port for later. |
+| 5 | TanStack Router | Matches `shield-app-web`; typed, file-based routes and route-level code splitting for the bundle budget. | React Router, which the spec named. |
+| 6 | Single origin, path routing | HTTP-01 cannot issue wildcard certificates. | Studio subdomains. |
+| 7 | Magic link only in Phase 0 | Smallest auth that supports the demo. | Passkeys now; deferred to Phase 4. |
+| 8 | OpenAPI-first with committed generated code | One contract for Go, TypeScript and future Swift or Kotlin clients; drift fails CI. | Code-first annotations. |
+| 9 | Fakes for every integration | The demo runs offline and tests never touch a real key. | Sandboxes and recorded cassettes as the default. |
+| 10 | Opaque session tokens, hashed at rest | Revocable, and a database leak exposes no usable token. | JWTs. |
