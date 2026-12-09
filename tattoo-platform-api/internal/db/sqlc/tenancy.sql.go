@@ -83,6 +83,23 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const ensureMembership = `-- name: EnsureMembership :exec
+INSERT INTO memberships (user_id, tenant_id, role)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type EnsureMembershipParams struct {
+	UserID   uuid.UUID
+	TenantID uuid.UUID
+	Role     string
+}
+
+func (q *Queries) EnsureMembership(ctx context.Context, arg EnsureMembershipParams) error {
+	_, err := q.db.Exec(ctx, ensureMembership, arg.UserID, arg.TenantID, arg.Role)
+	return err
+}
+
 const getTenantBySlug = `-- name: GetTenantBySlug :one
 SELECT id, slug, name, default_locale
 FROM tenants
@@ -104,6 +121,59 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (GetTenantBy
 		&i.Slug,
 		&i.Name,
 		&i.DefaultLocale,
+	)
+	return i, err
+}
+
+const upsertTenantBySlug = `-- name: UpsertTenantBySlug :one
+INSERT INTO tenants (slug, name, default_locale)
+VALUES ($1, $2, $3)
+ON CONFLICT (slug) DO UPDATE
+SET name = EXCLUDED.name,
+    default_locale = EXCLUDED.default_locale
+RETURNING id, slug, name, default_locale, created_at
+`
+
+type UpsertTenantBySlugParams struct {
+	Slug          string
+	Name          string
+	DefaultLocale string
+}
+
+func (q *Queries) UpsertTenantBySlug(ctx context.Context, arg UpsertTenantBySlugParams) (Tenant, error) {
+	row := q.db.QueryRow(ctx, upsertTenantBySlug, arg.Slug, arg.Name, arg.DefaultLocale)
+	var i Tenant
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Name,
+		&i.DefaultLocale,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const upsertUserByEmail = `-- name: UpsertUserByEmail :one
+INSERT INTO users (email, locale)
+VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE
+SET locale = EXCLUDED.locale
+RETURNING id, email, locale, created_at
+`
+
+type UpsertUserByEmailParams struct {
+	Email  string
+	Locale *string
+}
+
+func (q *Queries) UpsertUserByEmail(ctx context.Context, arg UpsertUserByEmailParams) (User, error) {
+	row := q.db.QueryRow(ctx, upsertUserByEmail, arg.Email, arg.Locale)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Locale,
+		&i.CreatedAt,
 	)
 	return i, err
 }

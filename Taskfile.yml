@@ -21,8 +21,9 @@ tasks:
 
   seed:
     desc: Demo studio, idempotent
+    dir: tattoo-platform-api
     cmds:
-      - 'echo "seed: added in Task 9"'
+      - go run ./cmd/seed
 
   gen:
     desc: oapi-codegen and sqlc (api-client is added in a later task)

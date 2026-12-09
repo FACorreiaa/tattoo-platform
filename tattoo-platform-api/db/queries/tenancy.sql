@@ -17,3 +17,23 @@ RETURNING *;
 SELECT id, slug, name, default_locale
 FROM tenants
 WHERE slug = lower(@slug::text);
+
+-- name: UpsertTenantBySlug :one
+INSERT INTO tenants (slug, name, default_locale)
+VALUES ($1, $2, $3)
+ON CONFLICT (slug) DO UPDATE
+SET name = EXCLUDED.name,
+    default_locale = EXCLUDED.default_locale
+RETURNING *;
+
+-- name: UpsertUserByEmail :one
+INSERT INTO users (email, locale)
+VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE
+SET locale = EXCLUDED.locale
+RETURNING *;
+
+-- name: EnsureMembership :exec
+INSERT INTO memberships (user_id, tenant_id, role)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING;

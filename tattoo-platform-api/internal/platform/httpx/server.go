@@ -11,6 +11,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/mailer"
@@ -24,6 +25,8 @@ type Deps struct {
 	Env      string
 	Tenancy  *tenancy.Service
 	Identity *identity.Service
+	// Clients serves GET /clients. Nil only in tests that do not reach it.
+	Clients *clients.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -33,6 +36,7 @@ type Deps struct {
 type handlers struct {
 	tenancy  *tenancy.Handler
 	identity *identity.Handler
+	clients  *clients.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -70,6 +74,11 @@ func (h *handlers) GetMe(ctx context.Context, req api.GetMeRequestObject) (api.G
 // SetActiveTenant switches the active studio.
 func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantRequestObject) (api.SetActiveTenantResponseObject, error) {
 	return h.identity.SetActiveTenant(ctx, req)
+}
+
+// ListClients lists the active studio's clients.
+func (h *handlers) ListClients(ctx context.Context, req api.ListClientsRequestObject) (api.ListClientsResponseObject, error) {
+	return h.clients.ListClients(ctx, req)
 }
 
 // maxBodyBytes is the global request body limit.
@@ -113,6 +122,7 @@ func NewServer(deps Deps) *echo.Echo {
 	h := &handlers{
 		tenancy:  tenancy.NewHandler(deps.Tenancy),
 		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
+		clients:  deps.Clients,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, nil))
 

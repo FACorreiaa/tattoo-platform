@@ -18,6 +18,7 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/labstack/echo/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
 // Defines values for HealthStatus.
@@ -54,6 +55,20 @@ func (e MembershipRole) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Client defines model for Client.
+type Client struct {
+	Email           *string            `json:"email,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	InstagramHandle *string            `json:"instagramHandle,omitempty"`
+	Name            string             `json:"name"`
+}
+
+// ClientList defines model for ClientList.
+type ClientList struct {
+	Items []Client `json:"items"`
+	Total int      `json:"total"`
 }
 
 // Error defines model for Error.
@@ -140,6 +155,9 @@ type ServerInterface interface {
 	// VerifyMagicLink Exchange a sign-in link token for a session
 	// (POST /auth/magic-link/verify)
 	VerifyMagicLink(ctx *echo.Context) error
+	// ListClients The active studio's clients, ordered by name
+	// (GET /clients)
+	ListClients(ctx *echo.Context) error
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx *echo.Context) error
@@ -203,6 +221,15 @@ func (w *ServerInterfaceWrapper) VerifyMagicLink(ctx *echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.VerifyMagicLink(ctx)
+	return err
+}
+
+// ListClients converts echo context to params.
+func (w *ServerInterfaceWrapper) ListClients(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListClients(ctx)
 	return err
 }
 
@@ -303,6 +330,7 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.POST(options.BaseURL+"/auth/logout", wrapper.Logout, options.OperationMiddlewares["logout"]...)
 	router.GET(options.BaseURL+"/me", wrapper.GetMe, options.OperationMiddlewares["getMe"]...)
 	router.PUT(options.BaseURL+"/me/active-tenant", wrapper.SetActiveTenant, options.OperationMiddlewares["setActiveTenant"]...)
+	router.GET(options.BaseURL+"/clients", wrapper.ListClients, options.OperationMiddlewares["listClients"]...)
 
 }
 
@@ -404,6 +432,55 @@ func (response VerifyMagicLink401JSONResponse) VisitVerifyMagicLinkResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientsRequestObject struct {
+}
+
+type ListClientsResponseObject interface {
+	VisitListClientsResponse(w http.ResponseWriter) error
+}
+
+type ListClients200JSONResponse ClientList
+
+func (response ListClients200JSONResponse) VisitListClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClients401JSONResponse Error
+
+func (response ListClients401JSONResponse) VisitListClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClients403JSONResponse Error
+
+func (response ListClients403JSONResponse) VisitListClientsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -555,6 +632,9 @@ type StrictServerInterface interface {
 	// VerifyMagicLink Exchange a sign-in link token for a session
 	// (POST /auth/magic-link/verify)
 	VerifyMagicLink(ctx context.Context, request VerifyMagicLinkRequestObject) (VerifyMagicLinkResponseObject, error)
+	// ListClients The active studio's clients, ordered by name
+	// (GET /clients)
+	ListClients(ctx context.Context, request ListClientsRequestObject) (ListClientsResponseObject, error)
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -698,6 +778,29 @@ func (sh *strictHandler) VerifyMagicLink(ctx *echo.Context) error {
 	return nil
 }
 
+// ListClients operation middleware
+func (sh *strictHandler) ListClients(ctx *echo.Context) error {
+	var request ListClientsRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListClients(ctx.Request().Context(), request.(ListClientsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClients")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListClientsResponseObject); ok {
+		return validResponse.VisitListClientsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(ctx *echo.Context) error {
 	var request GetHealthRequestObject
@@ -820,28 +923,31 @@ func (sh *strictHandler) GetPublicStudio(ctx *echo.Context, slug string) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"1FjdbttGE32VwX4fkAagJcXxlXrlFkGbwo6DOuhNahgrciRuTM4yO0MpquF3L2aXkvVD2W4QB+2Vae5y",
-	"/s6Zs7O6NbmvG09IwmZ8azgvsbbx8U0IPuhDE3yDQRzG17kvUP8WyHlwjThPZmwuxU4qBCZ7g9e5ZQRX",
-	"IImbOgyQV07tAy+c5CV4GpjMyLJBMzYswdHM3GWmRmY7i7Z31u4yE/Bz6wIWZvwxRXC//2pty08+YS5q",
-	"61e0lZT7wbNYaeMTUlurMX+zYeCAw+6rPkfndubyM0c3v+PnFln2XWJtXdWTVGYqn9vqCfkmC73ecd+f",
-	"zcXN8QOSpRiNraqLqRl/vDX/Dzg1Y/O/4T3kww7v4ft2Urn8UtrCeXN3lRlqq0ohNWMJLd5lT8pjmxMf",
-	"SoSWMbxgYPEBC0g7oQk4xYCU44+gfmBRIkFLjKLM2Hbdy5R6goFL1/C+14tQoPqaLJNZKRHuP4CFZcgD",
-	"WsFCfTnBOhp5qDjn68/N3TocG4JdHsBqXZNsG47t0PsRXbvaQzb4CreouyAM6iKIYzVumR2LOrrqqZqs",
-	"KfF0IuxkJ6s0Yih98W99vpdBgVPbVnJ2iPiZIVv3L3DVzh5vlbirs5LtuOsL9xLldAOgg038D7z3ufkD",
-	"g5suH9cK8TdIj/tJ2/Yd6T5H01h4caIlNh+siPfwvrIy9aGG0/dvTWbmGDi1y2jwajDSGH2DZBtnxub1",
-	"YDR4bTLTWCljWEPbSjms/My3KWifgtfQrbbd28KMzVla11C58cQppePRSc9p4WaEBfhWBqAqwcgaDjiG",
-	"AisULMBSEVs39/7GIeQV2pBatkRbYIjGL1GOfo4b9L/7EiXdSJTuK6cW6mT0Kh1nJNgpZdNULo8JDT+x",
-	"p/vz8LGmSUdlNLud6DsvwClZR/CDnlzQkpYTSdQXFi8HEV9u69qGpRmbN6vM2xCQZFWcuCshUSuRjipH",
-	"N5tobHs+rRZ2yWCJFxgYjkfHsHBSgiXAupElTHyxzFQipcQAPgB50VWb574lgdIySOkYbFEEZM6AfYwL",
-	"qWi8IwHCOQYIOEdbMSxKl5cQ9Y8BvziWAVxQtQQbXYGUVhRgdTO3lSvgt8uLd/rGwslo1BXHUVy7DqlF",
-	"Xg7+JJPtEK1rn3U7RaoGW6NEWny8NY7MuOPJSg3G5jTPsZGjM0uzVueGhwhylRoOWX7yxfKb8WRPAe62",
-	"W7s7anca6LgH3ZgLFgM4BeWBlpGVLG4aMeowgwlWnmYM4jegHZhI/9Hz0197O4K/j/sBuHd7QekENvbQ",
-	"kaOYa28jDOdRYg+r044Em+cB+IDQPwnmwzrpaFsmO02U5npDOLvh6b+kjprTir0t3ZBfUKYTY6FyhF8a",
-	"DXeHKLp9nyVf8tLSDHeIAvGchKkPurCpomW8Hvylgc+whyy/oHQ3iD2Uvl3XdB4O1IUxzF2OsTTNbsJn",
-	"bo6k/d0EP8GUU40PpXOOz5nKOR5KY3WI6T1gYL4Xsb7m2I1Fj98ofzTeTKXUBUgjPHAcauNgsjnFd8Uf",
-	"pl1H91N20/ZAsTNwPpMMHRhrv1qG4r0di38dgBrN6++jU0qI1TFmOwKAn6axpqNGipO8XNvrtGOPZamU",
-	"8YzuFOkFbxMsEaqJ96hhesXDW71a3D3U4FsXr/6BSOf5+3Gouyo9/Vi4ekYB2bl19itiXO1QP/keHFzh",
-	"uh6FtWYdymnpWsGe+pb29SSltDLRBD91FeqvEp0Ry3jkiJHYKfov48H79wA=",
+	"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",
+	"oj2eGfJI3gj6b8NE998BAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

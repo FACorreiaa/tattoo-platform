@@ -12,6 +12,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/db"
@@ -56,6 +57,7 @@ func run() error {
 		Env:      cfg.Env,
 		Tenancy:  tenancy.NewService(runner),
 		Identity: identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
+		Clients:  clients.NewHandler(clients.NewService(runner)),
 		Outbox:   outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)

@@ -23,20 +23,28 @@ func (q *Queries) CountClients(ctx context.Context) (int64, error) {
 }
 
 const createClient = `-- name: CreateClient :one
-INSERT INTO clients (tenant_id, name, email)
-VALUES ($1, $2, $3)
+INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle)
+VALUES ($1, $2, $3, $4, $5)
 RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at
 `
 
 type CreateClientParams struct {
-	TenantID uuid.UUID
-	Name     string
-	Email    *string
+	TenantID        uuid.UUID
+	Name            string
+	Email           *string
+	PhoneE164       *string
+	InstagramHandle *string
 }
 
 // tenant_id is passed explicitly; the policy's WITH CHECK rejects any other tenant's id.
 func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) (Client, error) {
-	row := q.db.QueryRow(ctx, createClient, arg.TenantID, arg.Name, arg.Email)
+	row := q.db.QueryRow(ctx, createClient,
+		arg.TenantID,
+		arg.Name,
+		arg.Email,
+		arg.PhoneE164,
+		arg.InstagramHandle,
+	)
 	var i Client
 	err := row.Scan(
 		&i.TenantID,
@@ -52,7 +60,7 @@ func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) (Cli
 
 const listClients = `-- name: ListClients :many
 SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at FROM clients
-ORDER BY name
+ORDER BY name, id
 `
 
 func (q *Queries) ListClients(ctx context.Context) ([]Client, error) {
@@ -81,4 +89,44 @@ func (q *Queries) ListClients(ctx context.Context) ([]Client, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertClientByEmail = `-- name: UpsertClientByEmail :one
+INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, email) DO UPDATE
+SET name = EXCLUDED.name,
+    phone_e164 = EXCLUDED.phone_e164,
+    instagram_handle = EXCLUDED.instagram_handle
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at
+`
+
+type UpsertClientByEmailParams struct {
+	TenantID        uuid.UUID
+	Name            string
+	Email           *string
+	PhoneE164       *string
+	InstagramHandle *string
+}
+
+// Idempotent insert for the demo seed, keyed on the (tenant_id, email) uniqueness rule.
+func (q *Queries) UpsertClientByEmail(ctx context.Context, arg UpsertClientByEmailParams) (Client, error) {
+	row := q.db.QueryRow(ctx, upsertClientByEmail,
+		arg.TenantID,
+		arg.Name,
+		arg.Email,
+		arg.PhoneE164,
+		arg.InstagramHandle,
+	)
+	var i Client
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+	)
+	return i, err
 }

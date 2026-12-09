@@ -150,8 +150,55 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /clients:
+    get:
+      operationId: listClients
+      summary: The active studio's clients, ordered by name
+      description: No pagination in Phase 0.
+      responses:
+        "200":
+          description: The clients and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The user has no active studio (code no_active_studio).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   schemas:
+    Client:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        instagramHandle:
+          type: string
+    ClientList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Client"
+        total:
+          type: integer
     Health:
       type: object
       required: [status]
