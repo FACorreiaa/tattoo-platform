@@ -1,5 +1,5 @@
-import type { ReactElement } from "react";
-import { Button, Label, ListBox, ListBoxItem, Popover, Select, SelectValue } from "react-aria-components";
+import type { ChangeEvent, ReactElement } from "react";
+import { useEffect, useRef } from "react";
 
 import { m } from "@/paraglide/messages.js";
 
@@ -7,13 +7,21 @@ import type { AppLocale } from "./locale.ts";
 import { ENDONYMS, LOCALES, setLocale } from "./locale.ts";
 import { useLocale } from "./useLocale.ts";
 
-function isAppLocale(key: unknown): key is AppLocale {
-  return LOCALES.some((locale) => locale === key);
+const SWITCHER_ID = "locale-switcher";
+
+// Set just before a change and read by the next mount: `LocaleBoundary` remounts the tree on a change,
+// so the select that was focused is replaced and its successor must take focus back.
+const refocus = { pending: false };
+
+function isAppLocale(value: string): value is AppLocale {
+  return LOCALES.some((locale) => locale === value);
 }
 
-function choose(key: unknown): void {
-  if (isAppLocale(key)) {
-    setLocale(key);
+function choose(event: ChangeEvent<HTMLSelectElement>): void {
+  const { value } = event.target;
+  if (isAppLocale(value)) {
+    refocus.pending = true;
+    setLocale(value);
   }
 }
 
@@ -22,7 +30,7 @@ function Chevron(): ReactElement {
   return (
     <svg
       aria-hidden="true"
-      className="size-5 shrink-0 text-fg-muted"
+      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-fg-muted"
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -36,34 +44,39 @@ function Chevron(): ReactElement {
 }
 
 /**
- * The language picker. A React Aria `Select` styled as a TextField (`surface-raised`, `line-strong`
- * border, 44 px) whose menu is a `surface-overlay` popover. Options are endonyms, so each language names
- * itself and is never translated; the label is.
+ * The language picker: a native `select` styled as a TextField (`surface-raised`, `line-strong` border,
+ * 44 px, the shared focus ring), so phones get their own picker and no menu code ships. Options are
+ * endonyms, so each language names itself and is never translated; the label is.
  */
 function LocaleSwitcher(): ReactElement {
   const locale = useLocale();
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (refocus.pending) {
+      refocus.pending = false;
+      select.current?.focus();
+    }
+  }, []);
   return (
-    <Select onChange={choose} value={locale}>
-      <Label className="sr-only">{m.locale_switcher_label()}</Label>
-      <Button className="inline-flex min-h-11 w-full items-center justify-between gap-2 rounded-md border border-line-strong bg-surface-raised px-3 text-base text-fg transition-colors duration-fast ease-out data-pressed:bg-surface-overlay">
-        <SelectValue />
-        <Chevron />
-      </Button>
-      <Popover className="min-w-(--trigger-width) rounded-lg border border-line-strong bg-surface-overlay p-1 shadow-overlay">
-        <ListBox className="outline-none">
-          {LOCALES.map((id) => (
-            <ListBoxItem
-              className="flex min-h-11 cursor-default items-center rounded-md px-3 text-base text-fg outline-none data-focused:bg-surface-raised data-selected:font-semibold data-selected:text-accent-text"
-              id={id}
-              key={id}
-              textValue={ENDONYMS[id]}
-            >
-              {ENDONYMS[id]}
-            </ListBoxItem>
-          ))}
-        </ListBox>
-      </Popover>
-    </Select>
+    <div className="relative">
+      <label className="sr-only" htmlFor={SWITCHER_ID}>
+        {m.locale_switcher_label()}
+      </label>
+      <select
+        className="min-h-11 w-full appearance-none rounded-md border border-line-strong bg-surface-raised py-0 pr-10 pl-3 text-base text-fg transition-colors duration-fast ease-out"
+        id={SWITCHER_ID}
+        onChange={choose}
+        ref={select}
+        value={locale}
+      >
+        {LOCALES.map((id) => (
+          <option key={id} value={id}>
+            {ENDONYMS[id]}
+          </option>
+        ))}
+      </select>
+      <Chevron />
+    </div>
   );
 }
 

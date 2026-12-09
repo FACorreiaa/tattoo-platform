@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 
 import { LOCALE_STORAGE_KEY } from "./locale.ts";
+import { LocaleBoundary } from "./LocaleBoundary.tsx";
 import { LocaleSwitcher } from "./LocaleSwitcher.tsx";
 
 describe(LocaleSwitcher, () => {
@@ -19,26 +20,40 @@ describe(LocaleSwitcher, () => {
 
   it("offers the three endonyms", () => {
     render(<LocaleSwitcher />);
-    fireEvent.click(screen.getByRole("button"));
     const names = screen.getAllByRole("option").map((option) => option.textContent);
 
     expect(names).toStrictEqual(["Português", "English", "Español"]);
   });
 
-  it("has an accessible name and a 44 px trigger", () => {
+  it("has an accessible name from messages and a 44 px target", () => {
     render(<LocaleSwitcher />);
-    const trigger = screen.getByRole("button", { name: new RegExp(m.locale_switcher_label(), "u") });
+    const select = screen.getByRole("combobox", { name: m.locale_switcher_label() });
 
-    expect(trigger.hasAttribute("aria-labelledby")).toBe(true);
-    expect(trigger.classList.contains("min-h-11")).toBe(true);
+    expect(select.classList.contains("min-h-11")).toBe(true);
+    expect(select.classList.contains("appearance-none")).toBe(true);
   });
 
   it("persists English as tp.locale and sets the document language", () => {
     render(<LocaleSwitcher />);
-    fireEvent.click(screen.getByRole("button"));
-    fireEvent.click(screen.getByRole("option", { name: "English" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "en" } });
 
     expect(localStorage.getItem("tp.locale")).toBe("en");
     expect(document.documentElement.lang).toBe("en");
+  });
+
+  it("takes focus back after the tree remounts for the new locale", () => {
+    render(
+      <LocaleBoundary>
+        <LocaleSwitcher />
+      </LocaleBoundary>,
+    );
+    const before = screen.getByRole("combobox");
+    before.focus();
+    fireEvent.change(before, { target: { value: "es" } });
+    const after = screen.getByRole("combobox");
+
+    expect(after).not.toBe(before);
+    expect(document.activeElement).toBe(after);
+    expect(after.id).toBe("locale-switcher");
   });
 });
