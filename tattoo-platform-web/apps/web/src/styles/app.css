@@ -1,0 +1,18 @@
+@import "tailwindcss";
+@import "@tp/ui-tokens/theme.css";
+@import "./fonts.css";
+
+/* One theme, and it is dark (DESIGN.md section 1). */
+:root {
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-canvas);
+    color: var(--color-fg);
+    font-family: var(--font-ui);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}

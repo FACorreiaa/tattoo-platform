@@ -4,15 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "ready": "vp fmt && vp lint && vp run test -r && vp run build -r",
-    "dev": "vp run website#dev",
-    "prepare": "vp config"
-  },
-  "engines": {
-    "node": ">=22.12.0"
+    "ready": "vp check && vp test && vp run -r build",
+    "dev": "vp run web#dev",
+    "typecheck": "vp check --no-fmt --no-lint",
+    "lint": "vp lint --deny-warnings",
+    "fmt:check": "vp fmt --check",
+    "build": "vp run -r build",
+    "test": "vp test",
+    "e2e": "vp run web#e2e"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
+    "vite": "catalog:",
     "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   },
   "packageManager": "pnpm@12.28.0"
 }

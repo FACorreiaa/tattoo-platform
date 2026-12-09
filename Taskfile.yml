@@ -26,10 +26,11 @@ tasks:
       - go run ./cmd/seed
 
   gen:
-    desc: oapi-codegen and sqlc (api-client is added in a later task)
+    desc: oapi-codegen, sqlc and the web api-client
     cmds:
       - cd tattoo-platform-api && go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
       - cd tattoo-platform-api && sqlc generate
+      - cd tattoo-platform-web && vp run @tp/api-client#generate
 
   dev:
     desc: API on :8080 and web on :5173
@@ -44,7 +45,7 @@ tasks:
       - go run ./cmd/server
 
   dev:web:
-    desc: Web only (the app is renamed to "web" in Task 10)
+    desc: Web only
     dir: tattoo-platform-web
     cmds:
       - vp run web#dev

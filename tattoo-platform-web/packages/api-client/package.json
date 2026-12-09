@@ -1,0 +1,22 @@
+{
+  "name": "@tp/api-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed client for the Tattoo Platform API, generated from tattoo-platform-api/api/openapi.yaml.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generate": "openapi-typescript ../../../tattoo-platform-api/api/openapi.yaml -o src/schema.gen.ts",
+    "test": "vp test"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite-plus": "catalog:"
+  }
+}

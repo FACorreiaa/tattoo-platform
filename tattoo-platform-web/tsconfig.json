@@ -1,9 +1,8 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "noEmit": true,
-    "module": "nodenext",
-    "moduleResolution": "nodenext",
-    "allowImportingTsExtensions": true,
-    "esModuleInterop": true
-  }
+    "lib": ["es2023"],
+    "types": ["node"]
+  },
+  "include": ["vite.config.ts"]
 }
