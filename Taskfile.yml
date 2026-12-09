@@ -5,14 +5,19 @@ dotenv: ["tattoo-platform-api/.env"]
 
 tasks:
   db:up:
-    desc: Postgres 18 (Task 3 adds the role bootstrap and dev database)
+    desc: Postgres 18, cluster roles and the dev database (idempotent)
     cmds:
       - docker compose up -d --wait postgres
+      - docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 < tattoo-platform-api/db/bootstrap/roles.sql
+      - |
+        echo "SELECT 'CREATE DATABASE tattoo OWNER app_owner' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'tattoo') \\gexec" \
+          | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1
 
   migrate:
     desc: goose migrations as app_owner
+    dir: tattoo-platform-api
     cmds:
-      - 'echo "migrate: added in Task 3"'
+      - go run ./cmd/migrate
 
   seed:
     desc: Demo studio, idempotent
@@ -20,9 +25,10 @@ tasks:
       - 'echo "seed: added in Task 9"'
 
   gen:
-    desc: oapi-codegen (sqlc and api-client are added in later tasks)
+    desc: oapi-codegen and sqlc (api-client is added in a later task)
     cmds:
       - cd tattoo-platform-api && go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
+      - cd tattoo-platform-api && sqlc generate
 
   dev:
     desc: API on :8080 and web on :5173
@@ -42,8 +48,9 @@ tasks:
 
   test:
     desc: Run all tests
+    dir: tattoo-platform-api
     cmds:
-      - 'echo "test: wired in Task 13"'
+      - go test ./... -count=1
 
   lint:
     desc: Lint everything
