@@ -28,4 +28,14 @@ describe(createApiClient, () => {
     expect(request).toHaveProperty("credentials", "include");
     expect(data).toStrictEqual({ status: "ok" });
   });
+
+  it("reads the global fetch on every call, so a client made at import time still meets a later stub", async () => {
+    expect.assertions(1);
+
+    const client = createApiClient("http://x");
+    const seen = stubFetch({ status: "ok" });
+    await client.GET("/healthz");
+
+    expect(seen).toHaveLength(1);
+  });
 });
