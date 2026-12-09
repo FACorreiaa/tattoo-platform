@@ -1,0 +1,51 @@
+version: "3"
+
+# Copy tattoo-platform-api/.env.example to tattoo-platform-api/.env first.
+dotenv: ["tattoo-platform-api/.env"]
+
+tasks:
+  db:up:
+    desc: Postgres 18 (Task 3 adds the role bootstrap and dev database)
+    cmds:
+      - docker compose up -d --wait postgres
+
+  migrate:
+    desc: goose migrations as app_owner
+    cmds:
+      - 'echo "migrate: added in Task 3"'
+
+  seed:
+    desc: Demo studio, idempotent
+    cmds:
+      - 'echo "seed: added in Task 9"'
+
+  gen:
+    desc: oapi-codegen (sqlc and api-client are added in later tasks)
+    cmds:
+      - cd tattoo-platform-api && go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
+
+  dev:
+    desc: API on :8080 and web on :5173
+    deps: [dev:api, dev:web]
+
+  dev:api:
+    desc: API only
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/server
+
+  dev:web:
+    desc: Web only (the app is renamed to "web" in Task 10)
+    dir: tattoo-platform-web
+    cmds:
+      - vp run web#dev
+
+  test:
+    desc: Run all tests
+    cmds:
+      - 'echo "test: wired in Task 13"'
+
+  lint:
+    desc: Lint everything
+    cmds:
+      - 'echo "lint: added in Task 13"'
