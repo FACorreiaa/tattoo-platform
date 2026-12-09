@@ -257,8 +257,9 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
-`mailer.New(settings, env)` returns the outbox when `env` is `dev` or Resend is not
-configured. The LLM adapter is named for the wire format, not the vendor, so changing
+`mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
+returns Resend, and an unconfigured mailer is a startup error, so production never
+drops sign-in links into an in-memory outbox. The LLM adapter is named for the wire format, not the vendor, so changing
 provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: no
 `temperature`, `top_p`, `top_k` or assistant prefill.
 
