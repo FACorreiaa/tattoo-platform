@@ -56,4 +56,13 @@ describe(LocaleSwitcher, () => {
     expect(document.activeElement).toBe(after);
     expect(after.id).toBe("locale-switcher");
   });
+
+  it("does not take focus on its next mount when the chosen locale was already active", () => {
+    const { unmount } = render(<LocaleSwitcher />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "pt-PT" } });
+    unmount();
+    render(<LocaleSwitcher />);
+
+    expect(document.activeElement).not.toBe(screen.getByRole("combobox"));
+  });
 });

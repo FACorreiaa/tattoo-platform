@@ -2,16 +2,14 @@ import type { ChangeEvent, ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
 import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
 
 import type { AppLocale } from "./locale.ts";
 import { ENDONYMS, LOCALES, setLocale } from "./locale.ts";
+import { refocus } from "./refocus.ts";
 import { useLocale } from "./useLocale.ts";
 
 const SWITCHER_ID = "locale-switcher";
-
-// Set just before a change and read by the next mount: `LocaleBoundary` remounts the tree on a change,
-// so the select that was focused is replaced and its successor must take focus back.
-const refocus = { pending: false };
 
 function isAppLocale(value: string): value is AppLocale {
   return LOCALES.some((locale) => locale === value);
@@ -19,7 +17,7 @@ function isAppLocale(value: string): value is AppLocale {
 
 function choose(event: ChangeEvent<HTMLSelectElement>): void {
   const { value } = event.target;
-  if (isAppLocale(value)) {
+  if (isAppLocale(value) && value !== getLocale()) {
     refocus.pending = true;
     setLocale(value);
   }
