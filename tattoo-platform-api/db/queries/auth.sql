@@ -102,3 +102,11 @@ FROM memberships m
 JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = $1
 ORDER BY m.created_at, m.tenant_id;
+
+-- name: DeleteMagicLinksOfEmails :execrows
+-- For the seed only: clears the sign-in links of the seeded users, so a reseed puts them
+-- back under the hourly rate limit. Sessions are left alone.
+DELETE FROM magic_links ml
+USING users u
+WHERE ml.user_id = u.id
+  AND u.email = ANY (@emails::text[]);

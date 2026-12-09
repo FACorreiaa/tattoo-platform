@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"tt-platform-api/internal/platform/testdb"
@@ -79,6 +80,40 @@ func TestSeedIsIdempotent(t *testing.T) {
 	}
 	if n := count(t, d, `SELECT count(*) FROM users WHERE email IN ('demo@estudio.test','outro@estudio.test') AND locale IS NULL`); n != 2 {
 		t.Errorf("seed users = %d, want 2 with null locale", n)
+	}
+}
+
+// The web end-to-end suite signs in as the seeded owners several times a run, and each
+// request counts towards the five-links-an-hour limit. Reseeding clears their links so
+// every run starts under it; other users' links are left alone.
+func TestSeedClearsSeededUsersMagicLinks(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO users (email) VALUES ('other@example.test')`); err != nil {
+		t.Fatal(err)
+	}
+	for i, email := range []string{"demo@estudio.test", "demo@estudio.test", "outro@estudio.test", "other@example.test"} {
+		if _, err := d.Owner.Exec(ctx, `INSERT INTO magic_links (token_hash, user_id, expires_at)
+			SELECT sha256(convert_to($1, 'UTF8')), id, now() + interval '15 minutes' FROM users WHERE email = $2`,
+			fmt.Sprintf("token-%d", i), email); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := count(t, d, `SELECT count(*) FROM magic_links ml JOIN users u ON u.id = ml.user_id
+		WHERE u.email IN ('demo@estudio.test', 'outro@estudio.test')`); n != 0 {
+		t.Errorf("seeded users have %d magic links after Run, want 0", n)
+	}
+	if n := count(t, d, `SELECT count(*) FROM magic_links ml JOIN users u ON u.id = ml.user_id
+		WHERE u.email = 'other@example.test'`); n != 1 {
+		t.Errorf("other user has %d magic links after Run, want 1", n)
 	}
 }
 

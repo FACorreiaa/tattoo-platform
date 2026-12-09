@@ -56,11 +56,30 @@ var studios = []studio{
 	}},
 }
 
-// Run upserts both studios, their owners and their clients. It is safe to run any number
-// of times: tenants upsert on slug, users on email, memberships do nothing on conflict
-// and clients upsert on (tenant_id, email). ownerPool must be the app_owner pool.
+// Run upserts both studios, their owners and their clients, then deletes the owners'
+// magic links. It is safe to run any number of times: tenants upsert on slug, users on
+// email, memberships do nothing on conflict and clients upsert on (tenant_id, email).
+// Deleting the links resets the owners' five-an-hour sign-in limit, so the web
+// end-to-end suite can sign in repeatedly; their sessions are kept. ownerPool must be
+// the app_owner pool.
 func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
+	if err := seedStudios(ctx, runner); err != nil {
+		return err
+	}
+	owners := make([]string, 0, len(studios))
+	for _, s := range studios {
+		owners = append(owners, s.ownerEmail)
+	}
+	return runner.Global(ctx, func(q *sqlc.Queries) error {
+		if _, err := q.DeleteMagicLinksOfEmails(ctx, owners); err != nil {
+			return fmt.Errorf("clear seeded users' magic links: %w", err)
+		}
+		return nil
+	})
+}
+
+func seedStudios(ctx context.Context, runner *rls.Runner) error {
 	for _, s := range studios {
 		slug, err := tenancy.NormalizeSlug(s.slug)
 		if err != nil {

@@ -77,6 +77,23 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const deleteMagicLinksOfEmails = `-- name: DeleteMagicLinksOfEmails :execrows
+DELETE FROM magic_links ml
+USING users u
+WHERE ml.user_id = u.id
+  AND u.email = ANY ($1::text[])
+`
+
+// For the seed only: clears the sign-in links of the seeded users, so a reseed puts them
+// back under the hourly rate limit. Sessions are left alone.
+func (q *Queries) DeleteMagicLinksOfEmails(ctx context.Context, emails []string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMagicLinksOfEmails, emails)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteSession = `-- name: DeleteSession :exec
 DELETE FROM sessions
 WHERE token_hash = $1
