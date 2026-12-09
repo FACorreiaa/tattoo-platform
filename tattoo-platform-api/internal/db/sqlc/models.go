@@ -5,15 +5,16 @@
 package sqlc
 
 import (
+	"time"
+
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Membership struct {
 	UserID    uuid.UUID
 	TenantID  uuid.UUID
 	Role      string
-	CreatedAt pgtype.Timestamptz
+	CreatedAt time.Time
 }
 
 type Tenant struct {
@@ -21,12 +22,12 @@ type Tenant struct {
 	Slug          string
 	Name          string
 	DefaultLocale string
-	CreatedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
 }
 
 type User struct {
 	ID        uuid.UUID
 	Email     string
 	Locale    *string
-	CreatedAt pgtype.Timestamptz
+	CreatedAt time.Time
 }
