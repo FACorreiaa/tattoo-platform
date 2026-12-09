@@ -50,7 +50,7 @@ func do(e http.Handler, r req) *httptest.ResponseRecorder {
 	} else {
 		body = bytes.NewReader(nil)
 	}
-	hr := httptest.NewRequest(r.method, r.path, body)
+	hr := httptest.NewRequestWithContext(context.Background(), r.method, r.path, body)
 	if r.body != "" {
 		hr.Header.Set("Content-Type", "application/json")
 	}
@@ -66,8 +66,9 @@ func withCookie(raw string) map[string]string {
 	return map[string]string{"Cookie": "tp_session=" + raw}
 }
 
-// signIn requests and verifies a link over HTTP and returns the session cookie value.
-func signIn(t *testing.T, f fixture, e http.Handler, email string) string {
+// signIn requests and verifies a link for ana@example.com over HTTP and returns the session cookie value.
+func signIn(t *testing.T, f fixture, e http.Handler) string {
+	const email = "ana@example.com"
 	t.Helper()
 	if rec := do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"` + email + `"}`}); rec.Code != http.StatusAccepted {
 		t.Fatalf("magic-link: %d %s", rec.Code, rec.Body)
@@ -216,7 +217,7 @@ func TestMeWithoutMembership(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)})
 	if rec.Code != http.StatusOK {
@@ -234,7 +235,7 @@ func TestMeWithMemberships(t *testing.T) {
 	f.member(t, u, f.tenant(t, "zeta", "es"), "owner")
 	f.member(t, u, f.tenant(t, "alpha", "pt-PT"), "artist")
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)})
 	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"email":"ana@example.com","locale":"en",` +
@@ -254,7 +255,7 @@ func TestSwitchActiveTenantRequiresMembership(t *testing.T) {
 	f.member(t, u, first, "owner")
 	f.member(t, u, second, "artist")
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodPut, path: "/me/active-tenant", body: `{"slug":" SECOND "}`, header: withCookie(raw)})
 	if rec.Code != http.StatusNoContent {
@@ -297,7 +298,7 @@ func TestBearerTokenAuthenticates(t *testing.T) {
 	tn := f.tenant(t, "demo", "pt-PT")
 	f.member(t, u, tn, "owner")
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 
 	bearer := map[string]string{"Authorization": "Bearer " + raw}
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: bearer})
@@ -316,7 +317,7 @@ func TestExpiredSessionIsUnauthenticated(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 	f.exec(t, `UPDATE sessions SET expires_at = now() - interval '1 second', last_seen_at = now() - interval '2 hours'`)
 
 	assertError(t, do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)}), http.StatusUnauthorized, "unauthenticated")
@@ -333,7 +334,7 @@ func TestSlidingExpiry(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 	expires := func() time.Time {
 		var at time.Time
 		if err := f.d.Owner.QueryRow(context.Background(), `SELECT expires_at FROM sessions`).Scan(&at); err != nil {
@@ -362,8 +363,8 @@ func TestLogoutDeletesSession(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
-	other := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
+	other := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodPost, path: "/auth/logout", header: withCookie(raw)})
 	if rec.Code != http.StatusNoContent {
@@ -391,7 +392,7 @@ func TestMembershipRemovedClearsActiveTenant(t *testing.T) {
 	tn := f.tenant(t, "demo", "pt-PT")
 	f.member(t, u, tn, "owner")
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 
 	if p := probe(t, e, withCookie(raw)); p.Tenant != tn.ID || p.Role != "owner" {
 		t.Fatalf("principal before removal = %+v", p)
@@ -501,7 +502,7 @@ func TestSlidingExpiryReissuesCookie(t *testing.T) {
 			f := newFixture(t)
 			f.user(t, "ana@example.com", nil)
 			e := f.server(t, tc.env)
-			raw := signIn(t, f, e, "ana@example.com")
+			raw := signIn(t, f, e)
 
 			// Not due a slide: no cookie.
 			if sc := do(e, req{method: http.MethodGet, path: "/probe", header: withCookie(raw)}).Header().Get("Set-Cookie"); sc != "" {
@@ -541,7 +542,7 @@ func TestBodyOver64KBIs413(t *testing.T) {
 
 	// With a Content-Length, and chunked (no length, so the limit trips while reading).
 	for _, chunked := range []bool{false, true} {
-		r := httptest.NewRequest(http.MethodPost, "/auth/magic-link", strings.NewReader(big))
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/auth/magic-link", strings.NewReader(big))
 		r.Header.Set("Content-Type", "application/json")
 		if chunked {
 			r.ContentLength = -1
@@ -564,7 +565,7 @@ func TestLogoutOnSlidingSessionOnlyClearsCookie(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
-	raw := signIn(t, f, e, "ana@example.com")
+	raw := signIn(t, f, e)
 	f.exec(t, `UPDATE sessions SET last_seen_at = now() - interval '2 hours'`)
 
 	rec := do(e, req{method: http.MethodPost, path: "/auth/logout", header: withCookie(raw)})

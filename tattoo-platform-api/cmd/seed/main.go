@@ -25,23 +25,25 @@ type config struct {
 }
 
 func main() {
-	cfg, err := env.ParseAs[config]()
-	if err != nil {
-		slog.Error("load config", "err", err)
-		os.Exit(1)
-	}
-	ctx := context.Background()
-	pool, err := db.Open(ctx, cfg.MigrateDatabaseURL)
-	if err != nil {
-		slog.Error("open database", "err", err)
-		os.Exit(1)
-	}
-	defer pool.Close()
-	if err := Run(ctx, pool); err != nil {
+	if err := run(context.Background()); err != nil {
 		slog.Error("seed", "err", err)
 		os.Exit(1)
 	}
 	slog.Info("seed applied", "demo_clients", len(demoClients))
+}
+
+// run is main without the exit, so the pool is closed on every path.
+func run(ctx context.Context) error {
+	cfg, err := env.ParseAs[config]()
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	pool, err := db.Open(ctx, cfg.MigrateDatabaseURL)
+	if err != nil {
+		return fmt.Errorf("open database: %w", err)
+	}
+	defer pool.Close()
+	return Run(ctx, pool)
 }
 
 type studio struct {

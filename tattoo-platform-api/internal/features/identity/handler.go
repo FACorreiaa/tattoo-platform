@@ -33,7 +33,8 @@ const sessionMaxAge = sessionTTLDays * 24 * 60 * 60
 
 // sessionCookie renders the tp_session cookie. maxAge < 0 clears it (Max-Age=0).
 func sessionCookie(value string, maxAge int, secure bool) string {
-	c := http.Cookie{
+	// Secure is a flag because dev serves plain http on localhost; the server sets it from ENV.
+	c := http.Cookie{ //nolint:gosec // G124: Secure comes from config, off only for local http in dev.
 		Name:     CookieName,
 		Value:    value,
 		Path:     "/",

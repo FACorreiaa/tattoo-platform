@@ -149,7 +149,7 @@ func TestNewToken(t *testing.T) {
 		t.Fatalf("raw %q: %d bytes, err %v; want 32 bytes of base64url", raw, len(b), err)
 	}
 	want := sha256.Sum256([]byte(raw))
-	if string(hash) != string(want[:]) || string(identity.HashToken(raw)) != string(want[:]) {
+	if !bytes.Equal(hash, want[:]) || !bytes.Equal(identity.HashToken(raw), want[:]) {
 		t.Fatal("hash is not SHA-256 of the raw token")
 	}
 	if other, _ := identity.NewToken(); other == raw {

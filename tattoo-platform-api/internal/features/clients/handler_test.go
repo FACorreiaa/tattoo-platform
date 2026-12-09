@@ -106,8 +106,8 @@ func (f fixture) session(t *testing.T, email string) string {
 	return raw
 }
 
-func (f fixture) get(path, session string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(http.MethodGet, path, nil)
+func (f fixture) getClients(session string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/clients", nil)
 	if session != "" {
 		r.Header.Set("Cookie", "tp_session="+session)
 	}
@@ -139,7 +139,7 @@ func TestListClientsScopedToActiveTenant(t *testing.T) {
 	f.client(t, b, "Cliente do Bravo", nil, nil)
 	f.client(t, b, "Outro do Bravo", nil, nil)
 
-	rec := f.get("/clients", f.session(t, "owner@alpha.test"))
+	rec := f.getClients(f.session(t, "owner@alpha.test"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
@@ -177,7 +177,7 @@ func TestListClientsEmptyIsArray(t *testing.T) {
 	f := newFixture(t)
 	a := f.tenant(t, "alpha")
 	f.user(t, "owner@alpha.test", &a)
-	rec := f.get("/clients", f.session(t, "owner@alpha.test"))
+	rec := f.getClients(f.session(t, "owner@alpha.test"))
 	if rec.Code != http.StatusOK || rec.Body.String() != "{\"items\":[],\"total\":0}\n" {
 		t.Fatalf("%d %q", rec.Code, rec.Body)
 	}
@@ -193,12 +193,12 @@ func assertError(t *testing.T, rec *httptest.ResponseRecorder, status int, code 
 
 func TestListClientsUnauthenticated(t *testing.T) {
 	f := newFixture(t)
-	assertError(t, f.get("/clients", ""), http.StatusUnauthorized, "unauthenticated")
-	assertError(t, f.get("/clients", "not-a-session"), http.StatusUnauthorized, "unauthenticated")
+	assertError(t, f.getClients(""), http.StatusUnauthorized, "unauthenticated")
+	assertError(t, f.getClients("not-a-session"), http.StatusUnauthorized, "unauthenticated")
 }
 
 func TestListClientsNoActiveStudio(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "lonely@example.test", nil)
-	assertError(t, f.get("/clients", f.session(t, "lonely@example.test")), http.StatusForbidden, "no_active_studio")
+	assertError(t, f.getClients(f.session(t, "lonely@example.test")), http.StatusForbidden, "no_active_studio")
 }

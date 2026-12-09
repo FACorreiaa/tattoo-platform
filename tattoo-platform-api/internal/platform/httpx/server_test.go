@@ -2,6 +2,7 @@ package httpx_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -19,7 +20,7 @@ func TestHealthz(t *testing.T) {
 	e := httpx.NewServer(httpx.Deps{})
 
 	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -36,7 +37,7 @@ func TestUnknownRouteUsesErrorShape(t *testing.T) {
 	e := httpx.NewServer(httpx.Deps{})
 
 	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/nope", nil))
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
@@ -64,7 +65,7 @@ func TestUnknownErrorIs500WithoutLeak(t *testing.T) {
 
 	for _, path := range []string{"/boom", "/panic"} {
 		rec := httptest.NewRecorder()
-		r := httptest.NewRequest(http.MethodGet, path, nil)
+		r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
 		r.Header.Set("X-Request-Id", "rid-"+path[1:])
 		e.ServeHTTP(rec, r)
 
@@ -97,7 +98,7 @@ func TestBadRequestIsInvalidRequest(t *testing.T) {
 	e := httpx.NewServer(httpx.Deps{})
 	e.GET("/bad", func(*echo.Context) error { return echo.ErrBadRequest })
 	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bad", nil))
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/bad", nil))
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusBadRequest || got != `{"code":"invalid_request","message":"Bad Request"}` {
 		t.Fatalf("status %d body %q", rec.Code, got)
 	}
@@ -110,7 +111,7 @@ func TestRequestIDInContext(t *testing.T) {
 	})
 
 	rec := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "/rid", nil)
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/rid", nil)
 	r.Header.Set("X-Request-Id", "abc123")
 	e.ServeHTTP(rec, r)
 	if rec.Body.String() != "abc123" {
@@ -118,7 +119,7 @@ func TestRequestIDInContext(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/rid", nil))
+	e.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/rid", nil))
 	if got := rec.Body.String(); got == "" || got != rec.Header().Get("X-Request-Id") {
 		t.Fatalf("generated id: context %q, header %q", got, rec.Header().Get("X-Request-Id"))
 	}

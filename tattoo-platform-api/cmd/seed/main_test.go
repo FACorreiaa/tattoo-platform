@@ -8,10 +8,10 @@ import (
 	"tt-platform-api/internal/platform/testdb"
 )
 
-func count(t *testing.T, d testdb.DB, sql string, args ...any) int {
+func count(t *testing.T, d testdb.DB, sql string) int {
 	t.Helper()
 	var n int
-	if err := d.Owner.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+	if err := d.Owner.QueryRow(context.Background(), sql).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
