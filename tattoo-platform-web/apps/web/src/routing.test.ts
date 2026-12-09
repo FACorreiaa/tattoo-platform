@@ -1,0 +1,26 @@
+import { createMemoryHistory, createRouter } from "@tanstack/react-router";
+import { describe, expect, it } from "vite-plus/test";
+
+import { routeTree } from "@/routeTree.gen.ts";
+
+const STUDIO_PAGE = "/$slug/";
+
+function routeIdFor(pathname: string): string | undefined {
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: [pathname] }) });
+  const id: unknown = router.getMatchedRoutes(pathname)[2]?.id;
+  return typeof id === "string" ? id : undefined;
+}
+
+describe("route precedence", () => {
+  it.each([
+    ["/login", "/login"],
+    ["/app", "/app/"],
+    ["/auth/verify", "/auth/verify"],
+  ])("%s is its own route, never the studio page", (pathname, id) => {
+    expect(routeIdFor(pathname)).toBe(id);
+  });
+
+  it("sends any other single segment to the studio page", () => {
+    expect(routeIdFor("/demo")).toBe(STUDIO_PAGE);
+  });
+});

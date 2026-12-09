@@ -1,0 +1,102 @@
+import { readFileSync } from "node:fs";
+
+import { AxeBuilder } from "@axe-core/playwright";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { expect } from "@playwright/test";
+
+const LOCALES = ["pt-PT", "en", "es"] as const;
+type Locale = (typeof LOCALES)[number];
+
+/** A message by key, `{name}` placeholders filled, as Paraglide renders it. Throws on a missing key. */
+type Copy = (key: string, values?: Readonly<Record<string, string>>) => string;
+
+const DEMO_OWNER = "demo@estudio.test";
+const LINK = /http:\/\/localhost:5173\/auth\/verify\?token=[\w-]+/u;
+const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
+
+function isCatalogue(value: unknown): value is Readonly<Record<string, string>> {
+  return typeof value === "object" && value !== null && Object.values(value).every((text) => typeof text === "string");
+}
+
+/** A locale's messages, read from the same JSON the app compiles. */
+function copy(locale: Locale): Copy {
+  const parsed: unknown = JSON.parse(readFileSync(new URL(`../messages/${locale}.json`, import.meta.url), "utf8"));
+  if (!isCatalogue(parsed)) {
+    throw new TypeError(`messages/${locale}.json is not a flat catalogue`);
+  }
+  return (key, values = {}) => {
+    const text = parsed[key];
+    if (text === undefined) {
+      throw new Error(`messages/${locale}.json has no "${key}"`);
+    }
+    return text.replaceAll(PLACEHOLDER, (_match, name: string) => values[name] ?? "");
+  };
+}
+
+interface Outbox {
+  subject: string;
+  text: string;
+}
+
+function isOutbox(value: unknown): value is Outbox {
+  return typeof value === "object" && value !== null && "subject" in value && "text" in value;
+}
+
+/** The last email the dev API "sent" to `email`, or undefined if there is none. */
+async function latestEmail(request: APIRequestContext, email: string): Promise<Outbox | undefined> {
+  const response = await request.get(`/api/dev/outbox/latest?email=${encodeURIComponent(email)}`);
+  if (response.status() === 404) {
+    return undefined;
+  }
+  const body: unknown = await response.json();
+  if (!response.ok() || !isOutbox(body)) {
+    throw new Error(`GET /dev/outbox/latest answered ${response.status()}`);
+  }
+  return body;
+}
+
+/**
+ * Waits up to 5 s for an email to `email` that differs from `before` (the API sends asynchronously),
+ * and returns it with the sign-in link it carries.
+ */
+async function nextEmail(
+  request: APIRequestContext,
+  email: string,
+  before: Outbox | undefined,
+): Promise<Outbox & { link: string }> {
+  const fresh = async (): Promise<Outbox | undefined> => {
+    const latest = await latestEmail(request, email);
+    return latest === undefined || latest.text === before?.text ? undefined : latest;
+  };
+  await expect.poll(fresh, { timeout: 5000, intervals: [100, 200, 400] }).toBeDefined();
+  const received = await fresh();
+  const link = LINK.exec(received?.text ?? "")?.[0];
+  if (received === undefined || link === undefined) {
+    throw new Error(`no sign-in link in the email to ${email}`);
+  }
+  return { ...received, link };
+}
+
+/** Serious and critical axe violations against WCAG 2.2 A and AA, as `id: help (n nodes)`. */
+async function seriousViolations(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+    .analyze();
+  return results.violations
+    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+    .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`);
+}
+
+/** Asks for a link on `/login` as `email` and opens it; ends on the page the link leads to. */
+async function signIn(page: Page, say: Copy, email = DEMO_OWNER): Promise<string> {
+  const before = await latestEmail(page.request, email);
+  await page.goto("/login");
+  await page.getByLabel(say("login_email_label")).fill(email);
+  await page.getByRole("button", { name: say("login_submit") }).click();
+  const { link } = await nextEmail(page.request, email, before);
+  await page.goto(link);
+  return link;
+}
+
+export type { Copy, Locale, Outbox };
+export { copy, DEMO_OWNER, LOCALES, latestEmail, nextEmail, seriousViolations, signIn };

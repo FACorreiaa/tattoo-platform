@@ -1,0 +1,97 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import type { Locale } from "./support.ts";
+import { copy, DEMO_OWNER, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
+
+// The specs share the demo owner and its sign-in links, so they run one after another.
+test.describe.configure({ mode: "serial" });
+
+const DEMO_STUDIO = "Estúdio Tinta Demo";
+const DEMO_CLIENTS = 24;
+const SUBJECTS: Readonly<Record<Locale, string>> = {
+  "pt-PT": "O teu link de acesso",
+  en: "Your sign-in link",
+  es: "Tu enlace de acceso",
+};
+
+/** The links the run signed in with; the reuse test spends one a second time. */
+const usedLinks: string[] = [];
+
+async function signInIn(page: Page, locale: Locale): Promise<void> {
+  const say = copy(locale);
+  await page.goto("/login");
+  await page.locator("#locale-switcher").selectOption(locale);
+  await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("login_title"));
+
+  expect(await seriousViolations(page), "axe on /login").toStrictEqual([]);
+
+  const before = await latestEmail(page.request, DEMO_OWNER);
+  await page.getByLabel(say("login_email_label")).fill(DEMO_OWNER);
+  await page.getByRole("button", { name: say("login_submit") }).click();
+  await expect(page.getByRole("heading", { name: say("login_sent_title") })).toBeVisible();
+  await expect(page.getByText(say("login_sent_body", { email: DEMO_OWNER }))).toBeVisible();
+
+  const email = await nextEmail(page.request, DEMO_OWNER, before);
+  expect(email.subject, "the email is in the chosen language").toBe(SUBJECTS[locale]);
+  usedLinks.push(email.link);
+  await page.goto(email.link);
+}
+
+async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
+  const say = copy(locale);
+  await page.waitForURL("**/app");
+  expect(page.url(), "the token is gone from the address bar").not.toContain("token");
+  await expect(page.locator("html")).toHaveAttribute("lang", locale);
+  await expect(page.locator("header").getByText(DEMO_STUDIO)).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
+  await expect(page.getByTestId("client-row")).toHaveCount(DEMO_CLIENTS);
+  const total = say("clients_total", { count: String(DEMO_CLIENTS) });
+  await expect(page.getByText(total)).toBeVisible();
+  await expect(page.getByText("Outro Estúdio")).toHaveCount(0);
+
+  expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
+}
+
+for (const locale of LOCALES) {
+  test(`${locale}: signs in to the demo studio by magic link`, async ({ page }) => {
+    await signInIn(page, locale);
+    await expectDemoConsole(page, locale);
+  });
+}
+
+test("a link that was already used says so and offers a new one", async ({ page }) => {
+  const say = copy("pt-PT");
+  const link = usedLinks.at(-1);
+  expect(link, "an earlier test signed in").toBeDefined();
+  await page.goto(link ?? "/auth/verify");
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("verify_invalid_title"));
+  await expect(page.getByText(say("verify_invalid_body"))).toBeVisible();
+  await page.getByRole("link", { name: say("verify_new_link") }).click();
+  await page.waitForURL("**/login");
+});
+
+test("the console sends a signed-out visitor to /login", async ({ page }) => {
+  await page.goto("/app");
+  await page.waitForURL("**/login");
+});
+
+test("signs out from the menu sheet on a phone", async ({ page }) => {
+  const say = copy("pt-PT");
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+
+  await page.getByRole("button", { name: say("shell_menu_open") }).click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.getByRole("link", { name: say("nav_clients") })).toHaveAttribute("aria-current", "page");
+  // Mid-entrance the sheet and scrim are partly transparent, and axe would measure those colours.
+  await expect(page.locator("[data-entering]")).toHaveCount(0);
+  expect(await seriousViolations(page), "axe with the menu sheet open").toStrictEqual([]);
+  await sheet.getByRole("button", { name: say("session_sign_out") }).click();
+  await page.waitForURL("**/login");
+
+  await page.goto("/app");
+  await page.waitForURL("**/login");
+});

@@ -1,8 +1,10 @@
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import type { TextFieldProps as AriaTextFieldProps } from "react-aria-components";
 import { FieldError, Input, Label, Text, TextField as AriaTextField } from "react-aria-components";
 
 import { cn } from "@/lib/cn.ts";
+
+import { ErrorIcon } from "./ErrorNote.tsx";
 
 interface TextFieldProps extends Omit<AriaTextFieldProps, "children" | "className" | "isInvalid"> {
   /** Always visible above the field. A placeholder never replaces it. */
@@ -13,24 +15,8 @@ interface TextFieldProps extends Omit<AriaTextFieldProps, "children" | "classNam
   description?: string | undefined;
   placeholder?: string | undefined;
   className?: string | undefined;
-}
-
-/** The DESIGN.md danger mark: a 1.5 px outline circle with an exclamation, in `currentColor`. */
-function ErrorIcon(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className="size-5 shrink-0"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <circle cx="10" cy="10" r="7.25" />
-      <path d="M10 6.5v4M10 13.5h.01" />
-    </svg>
-  );
+  /** The `input` itself, for moving focus to the field (the component's own ref is its wrapper). */
+  inputRef?: Ref<HTMLInputElement> | undefined;
 }
 
 /** The danger icon and message: the `error` prop if given, else React Aria's own validation messages. */
@@ -52,7 +38,15 @@ function ErrorMessage({ error }: { error: string | undefined }): ReactElement {
  * `error` prop forces it invalid; without one, React Aria's own validation (`isRequired`, `type`,
  * `validate`) still applies, so `isInvalid` is passed only when there is an error.
  */
-function TextField({ label, error, description, placeholder, className, ...props }: TextFieldProps): ReactElement {
+function TextField({
+  label,
+  error,
+  description,
+  placeholder,
+  className,
+  inputRef,
+  ...props
+}: TextFieldProps): ReactElement {
   const message = error === "" ? undefined : error;
   return (
     <AriaTextField
@@ -65,6 +59,7 @@ function TextField({ label, error, description, placeholder, className, ...props
           <Label className="text-sm font-medium text-fg-muted">{label}</Label>
           <Input
             {...(placeholder === undefined ? {} : { placeholder })}
+            ref={inputRef}
             className="min-h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-base text-fg transition-colors duration-fast ease-out placeholder:text-fg-subtle data-disabled:cursor-not-allowed data-disabled:text-fg-subtle data-invalid:border-danger"
           />
           <ErrorMessage error={message} />

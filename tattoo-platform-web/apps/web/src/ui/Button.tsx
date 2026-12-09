@@ -1,34 +1,16 @@
-import { cva } from "class-variance-authority";
 import type { JSX, ReactElement, ReactNode } from "react";
 import type { ButtonProps as AriaButtonProps, ButtonRenderProps } from "react-aria-components";
 import { Button as AriaButton, composeRenderProps } from "react-aria-components";
 
-import { cn } from "@/lib/cn.ts";
 import { m } from "@/paraglide/messages.js";
 
-type ButtonVariant = "primary" | "ghost";
+import type { ButtonVariant } from "./buttonStyles.ts";
+import { buttonStyles } from "./buttonStyles.ts";
 
 interface ButtonProps extends AriaButtonProps {
   /** `primary` is the one vermilion action on a screen; everything else is `ghost`. */
   variant?: ButtonVariant;
 }
-
-// Both variants carry a 1px border (transparent on primary) so they are the same size side by side.
-// Disabled reads from the label colour, the fill and the cursor, and the element is `disabled`.
-const button = cva(
-  "relative inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-4 font-ui text-base font-medium transition-colors duration-fast ease-out data-disabled:cursor-not-allowed data-disabled:border-transparent data-disabled:bg-surface-raised data-disabled:text-fg-subtle data-pending:cursor-progress",
-  {
-    variants: {
-      variant: {
-        primary:
-          "border-transparent bg-accent text-on-accent data-hovered:bg-accent-hover data-pressed:bg-accent-pressed",
-        ghost:
-          "border-line-strong bg-transparent text-fg data-hovered:bg-surface-raised data-pressed:bg-surface-overlay",
-      },
-    },
-    defaultVariants: { variant: "ghost" },
-  },
-);
 
 /** A 20 px, 1.5 px-stroke arc in `currentColor`. The one looping animation DESIGN.md allows. */
 function Spinner(): ReactElement {
@@ -82,7 +64,7 @@ function Button({ variant = "ghost", className, children, ...props }: ButtonProp
     <AriaButton
       {...props}
       render={renderButton}
-      className={composeRenderProps(className, (custom) => cn(button({ variant }), custom))}
+      className={composeRenderProps(className, (custom) => buttonStyles(variant, custom))}
     >
       {composeRenderProps(children, (content, { isPending }) => (isPending ? <Pending>{content}</Pending> : content))}
     </AriaButton>

@@ -125,8 +125,8 @@ export default defineConfig({
     },
     overrides: [
       {
-        // Config files must default-export; tools run in Node.
-        files: ["**/*.config.ts", "tools/**", "apps/web/scripts/**"],
+        // Config files must default-export (Playwright's globalSetup too); tools and e2e helpers run in Node.
+        files: ["**/*.config.ts", "tools/**", "apps/web/scripts/**", "apps/web/e2e/**"],
         rules: {
           // Command-line scripts talk to the terminal and may import the app's shared options.
           "eslint/no-console": "off",

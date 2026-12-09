@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -9,8 +8,9 @@ import { createAppRouter } from "./router.tsx";
 
 import "./styles/app.css";
 
-const queryClient = new QueryClient();
-const router = createAppRouter(queryClient);
+// No QueryClient here: TanStack Query belongs to the console and loads with the lazy `/app` chunk, so
+// public pages (login, the studio page) do not ship it.
+const router = createAppRouter();
 
 syncDocumentLanguage();
 
@@ -21,9 +21,7 @@ if (root === null) {
 createRoot(root).render(
   <StrictMode>
     <LocaleBoundary>
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
+      <RouterProvider router={router} />
     </LocaleBoundary>
   </StrictMode>,
 );
