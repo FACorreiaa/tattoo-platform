@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,7 @@ const (
 	sessionTTLDays  = 30 // session lifetime, renewed by sliding expiry
 	maxLinksPerHour = 5  // per user, rolling hour, counted in magic_links
 	maxEmailLength  = 254
+	sendTimeout     = 10 * time.Second // bound on one background email send
 )
 
 var (
@@ -37,6 +39,9 @@ var (
 // Config is what the service needs from process configuration.
 type Config struct {
 	PublicBaseURL string // origin of the web app; links point at {PublicBaseURL}/auth/verify
+	// Dispatch runs the login-link send after RequestLink has returned. Nil means a new
+	// goroutine; tests pass a synchronous function so they need no waiting.
+	Dispatch func(func())
 }
 
 // Service signs users in and resolves sessions. All its tables are global, so it uses
@@ -49,6 +54,9 @@ type Service struct {
 
 // NewService returns a Service.
 func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
+	if cfg.Dispatch == nil {
+		cfg.Dispatch = func(f func()) { go f() }
+	}
 	return &Service{db: db, mail: mail, cfg: cfg}
 }
 
@@ -70,6 +78,10 @@ func NormalizeEmail(s string) (email string, ok bool) {
 // nothing: there is no account auto-creation in Phase 0. The returned error is for
 // logging only; the handler answers 202 regardless, because errors here can only
 // happen for known addresses and surfacing them would reveal which emails exist.
+//
+// The database work (lookup, rate limit, insert) and rendering run before it returns;
+// the send itself is dispatched to run afterwards, so a known address does not answer
+// measurably slower than an unknown one. Send failures are logged, never returned.
 //
 // The email locale is i18n.Negotiate(locale, the user's locale, acceptLanguage, the
 // default locale of the user's earliest studio).
@@ -130,10 +142,29 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 	if err != nil {
 		return fmt.Errorf("identity: render login link: %w", err)
 	}
-	if err := s.mail.Send(ctx, mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}); err != nil {
-		return fmt.Errorf("identity: send login link: %w", err)
-	}
+	msg := mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}
+	// Phase 1: River job. Until then a goroutine; an in-flight send is lost if the
+	// process stops, and the user simply asks for another link.
+	s.cfg.Dispatch(func() { s.send(ctx, msg) })
 	return nil
+}
+
+// send delivers m on a context detached from the request, which has usually finished
+// by now: it keeps the request's values (the request id) but not its cancellation, and
+// gets its own sendTimeout. Failures and panics are logged with a redacted address.
+func (s *Service) send(reqCtx context.Context, m mailer.Message) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(reqCtx), sendTimeout)
+	defer cancel()
+	defer func() {
+		if r := recover(); r != nil {
+			slog.ErrorContext(ctx, "login link send panicked", "request_id", requestid.From(ctx),
+				"recipient", mailer.RedactEmail(m.To), "panic", fmt.Sprint(r))
+		}
+	}()
+	if err := s.mail.Send(ctx, m); err != nil {
+		slog.ErrorContext(ctx, "login link send failed", "request_id", requestid.From(ctx),
+			"recipient", mailer.RedactEmail(m.To), "err", err)
+	}
 }
 
 // VerifyLink spends a magic link and opens a session, returning the raw session token.
@@ -171,8 +202,9 @@ func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
 // authenticate resolves a raw session token to a principal. ok is false for an
 // unknown or expired session. The active tenant is re-checked against memberships on
 // every call: if the membership is gone the principal has no tenant (uuid.Nil) and no
-// role. A session last seen over an hour ago slides to expire 30 days from now.
-func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Principal, ok bool, err error) {
+// role. A session last seen over an hour ago slides to expire 30 days from now, and
+// slid reports that it did.
+func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Principal, ok, slid bool, err error) {
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		row, err := q.GetSessionPrincipal(ctx, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -182,9 +214,11 @@ func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Prin
 			return err
 		}
 		if row.Stale {
-			if err := q.TouchSession(ctx, sqlc.TouchSessionParams{TokenHash: hash, TtlDays: sessionTTLDays}); err != nil {
+			n, err := q.TouchSession(ctx, sqlc.TouchSessionParams{TokenHash: hash, TtlDays: sessionTTLDays})
+			if err != nil {
 				return err
 			}
+			slid = n == 1
 		}
 		p = tenancy.Principal{UserID: row.UserID}
 		if row.ActiveTenantID != nil && row.Role != "" {
@@ -194,9 +228,9 @@ func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Prin
 		return nil
 	})
 	if err != nil {
-		return tenancy.Principal{}, false, fmt.Errorf("identity: authenticate: %w", err)
+		return tenancy.Principal{}, false, false, fmt.Errorf("identity: authenticate: %w", err)
 	}
-	return p, ok, nil
+	return p, ok, slid, nil
 }
 
 // logout deletes the session.

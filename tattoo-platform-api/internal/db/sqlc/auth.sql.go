@@ -287,7 +287,7 @@ func (q *Queries) SetActiveTenantBySlug(ctx context.Context, arg SetActiveTenant
 	return tenant_id, err
 }
 
-const touchSession = `-- name: TouchSession :exec
+const touchSession = `-- name: TouchSession :execrows
 UPDATE sessions
 SET last_seen_at = now(),
     expires_at   = now() + make_interval(days => $1::int)
@@ -302,8 +302,11 @@ type TouchSessionParams struct {
 }
 
 // Sliding expiry, at most once an hour. The expires_at guard means an expired session
-// can never be revived.
-func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
-	_, err := q.db.Exec(ctx, touchSession, arg.TtlDays, arg.TokenHash)
-	return err
+// can never be revived. One affected row means the session slid.
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchSession, arg.TtlDays, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -1,14 +1,18 @@
 package identity_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"log/slog"
 	"regexp"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -16,6 +20,7 @@ import (
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
@@ -31,18 +36,29 @@ type fixture struct {
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
-	return newFixtureWithMailer(t, nil)
+	return newFixtureWith(t, nil, synchronous)
 }
 
-// newFixtureWithMailer uses m instead of the Outbox when m is not nil.
+// newFixtureWithMailer uses m instead of the Outbox, still sending synchronously.
 func newFixtureWithMailer(t *testing.T, m mailer.Mailer) fixture {
+	t.Helper()
+	return newFixtureWith(t, m, synchronous)
+}
+
+// synchronous runs the email send before RequestLink returns, so tests can read the
+// outbox straight after the call without waiting.
+func synchronous(f func()) { f() }
+
+// newFixtureWith uses m instead of the Outbox when m is not nil, and dispatch for the
+// email send; nil dispatch is the production default, a goroutine.
+func newFixtureWith(t *testing.T, m mailer.Mailer, dispatch func(func())) fixture {
 	t.Helper()
 	d := testdb.New(t)
 	o := mailer.NewOutbox()
 	if m == nil {
 		m = o
 	}
-	svc := identity.NewService(rls.New(d.Runtime), m, identity.Config{PublicBaseURL: baseURL + "/"})
+	svc := identity.NewService(rls.New(d.Runtime), m, identity.Config{PublicBaseURL: baseURL + "/", Dispatch: dispatch})
 	return fixture{d: d, svc: svc, outbox: o}
 }
 
@@ -330,11 +346,97 @@ type failingMailer struct{}
 
 func (failingMailer) Send(context.Context, mailer.Message) error { return errors.New("smtp down") }
 
-func TestRequestLinkSendFailureReturnsError(t *testing.T) {
+// captureLogs points slog's default logger at a buffer for the test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestRequestLinkSendFailureIsLogged(t *testing.T) {
+	logs := captureLogs(t)
 	f := newFixtureWithMailer(t, failingMailer{})
 	f.user(t, "ana@example.com", nil)
-	if err := f.svc.RequestLink(context.Background(), "ana@example.com", "", ""); err == nil {
-		t.Fatal("err = nil, want the send error (the handler hides it)")
+	ctx := requestid.With(context.Background(), "rid-send")
+	if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
+		t.Fatalf("err = %v; a send failure happens after the response and is only logged", err)
+	}
+	var found bool
+	for line := range strings.Lines(logs.String()) {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) == nil && rec["msg"] == "login link send failed" &&
+			rec["request_id"] == "rid-send" && rec["recipient"] == "<redacted>@<redacted>.com" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no send-failure log line with request id and redacted recipient: %s", logs)
+	}
+	if strings.Contains(logs.String(), "ana@example.com") {
+		t.Fatalf("log leaks the address: %s", logs)
+	}
+}
+
+// recordingMailer records the context each send ran on.
+type recordingMailer struct {
+	err         error
+	hasDeadline bool
+	deadline    time.Time
+	requestID   string
+}
+
+func (r *recordingMailer) Send(ctx context.Context, _ mailer.Message) error {
+	r.err = ctx.Err()
+	r.deadline, r.hasDeadline = ctx.Deadline()
+	r.requestID = requestid.From(ctx)
+	return nil
+}
+
+// The send runs after the request has finished, so it must not inherit the request's
+// cancellation; it gets its own 10-second deadline and keeps the request id.
+func TestRequestLinkSendSurvivesRequestCancel(t *testing.T) {
+	rec := &recordingMailer{}
+	var pending []func()
+	f := newFixtureWith(t, rec, func(fn func()) { pending = append(pending, fn) })
+	f.user(t, "ana@example.com", nil)
+
+	ctx, cancel := context.WithCancel(requestid.With(context.Background(), "rid-detached"))
+	if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 1 {
+		t.Fatalf("%d sends dispatched, want 1", len(pending))
+	}
+	cancel() // the response has gone out
+	before := time.Now()
+	pending[0]()
+	after := time.Now()
+
+	if rec.err != nil {
+		t.Fatalf("send ran on a cancelled context: %v", rec.err)
+	}
+	if !rec.hasDeadline || rec.deadline.Before(before.Add(10*time.Second)) || rec.deadline.After(after.Add(10*time.Second)) {
+		t.Fatalf("send deadline = %v after dispatch (set %v), want 10s", rec.deadline.Sub(before), rec.hasDeadline)
+	}
+	if rec.requestID != "rid-detached" {
+		t.Fatalf("request id on the send context = %q", rec.requestID)
+	}
+}
+
+// Unknown addresses and rate-limited users dispatch nothing.
+func TestRequestLinkDispatchesOnlyForKnownUsers(t *testing.T) {
+	n := 0
+	f := newFixtureWith(t, nil, func(fn func()) { n++; fn() })
+	f.user(t, "ana@example.com", nil)
+	for range 7 {
+		_ = f.svc.RequestLink(context.Background(), "ana@example.com", "", "")
+	}
+	_ = f.svc.RequestLink(context.Background(), "ghost@example.com", "", "")
+	if n != 5 {
+		t.Fatalf("%d sends dispatched, want 5", n)
 	}
 }
 

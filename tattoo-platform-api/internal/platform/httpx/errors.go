@@ -49,10 +49,14 @@ func errorHandler(c *echo.Context, err error) {
 }
 
 // codeFor turns a status into a snake_case code: 404 becomes "not_found". 400, which
-// Echo returns when a body or parameter does not bind, is "invalid_request".
+// Echo returns when a body or parameter does not bind, is "invalid_request", and 413
+// is "payload_too_large" (its current RFC 9110 name).
 func codeFor(status int) string {
-	if status == http.StatusBadRequest {
+	switch status {
+	case http.StatusBadRequest:
 		return "invalid_request"
+	case http.StatusRequestEntityTooLarge:
+		return "payload_too_large"
 	}
 	text := http.StatusText(status)
 	if text == "" {

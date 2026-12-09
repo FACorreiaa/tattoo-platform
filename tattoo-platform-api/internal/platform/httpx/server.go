@@ -72,6 +72,9 @@ func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantR
 	return h.identity.SetActiveTenant(ctx, req)
 }
 
+// maxBodyBytes is the global request body limit.
+const maxBodyBytes = 64 << 10
+
 // RequestIDFrom returns the request id on ctx, or "". Feature packages cannot import
 // httpx (it imports them), so they call requestid.From, which this wraps.
 func RequestIDFrom(ctx context.Context) string { return requestid.From(ctx) }
@@ -99,8 +102,12 @@ func NewServer(deps Deps) *echo.Echo {
 		LogValuesFunc: logRequest,
 	}))
 	e.Use(middleware.Recover())
+	// Every JSON body is small; this caps what an unauthenticated caller can make the
+	// server read. Over the limit is 413 payload_too_large. Upload routes, when they
+	// come, need their own limit.
+	e.Use(middleware.BodyLimit(maxBodyBytes))
 	if deps.Identity != nil {
-		e.Use(identity.Middleware(deps.Identity))
+		e.Use(identity.Middleware(deps.Identity, deps.Env == "prod"))
 	}
 
 	h := &handlers{

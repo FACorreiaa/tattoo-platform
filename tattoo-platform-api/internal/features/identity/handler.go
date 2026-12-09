@@ -28,18 +28,25 @@ func unauthenticated() api.Error {
 	return api.Error{Code: "unauthenticated", Message: "sign in required"}
 }
 
-// cookie renders the session cookie. maxAge < 0 clears it (Max-Age=0).
-func (h *Handler) cookie(value string, maxAge int) string {
+// sessionMaxAge is the cookie's Max-Age in seconds, the session TTL.
+const sessionMaxAge = sessionTTLDays * 24 * 60 * 60
+
+// sessionCookie renders the tp_session cookie. maxAge < 0 clears it (Max-Age=0).
+func sessionCookie(value string, maxAge int, secure bool) string {
 	c := http.Cookie{
 		Name:     CookieName,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		Secure:   h.secureCookie,
+		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
 	}
 	return c.String()
+}
+
+func (h *Handler) cookie(value string, maxAge int) string {
+	return sessionCookie(value, maxAge, h.secureCookie)
 }
 
 // RequestMagicLink always answers 202 with an empty body, so the response never says
@@ -76,7 +83,7 @@ func (h *Handler) VerifyMagicLink(ctx context.Context, req api.VerifyMagicLinkRe
 		return nil, err
 	}
 	return api.VerifyMagicLink204Response{Headers: api.VerifyMagicLink204ResponseHeaders{
-		SetCookie: h.cookie(raw, sessionTTLDays*24*60*60),
+		SetCookie: h.cookie(raw, sessionMaxAge),
 	}}, nil
 }
 

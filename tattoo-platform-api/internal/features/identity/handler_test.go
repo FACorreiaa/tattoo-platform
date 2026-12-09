@@ -17,6 +17,7 @@ import (
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/i18n"
+	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -436,4 +437,139 @@ func TestDevOutboxNotRegisteredInProd(t *testing.T) {
 		t.Fatalf("setup: outbox has %d messages", n)
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=ana@example.com"}), http.StatusNotFound, "not_found")
+}
+
+// blockingMailer holds every send until release is closed.
+type blockingMailer struct {
+	started chan struct{}
+	release chan struct{}
+	done    chan struct{}
+}
+
+func (b *blockingMailer) Send(ctx context.Context, _ mailer.Message) error {
+	b.started <- struct{}{}
+	<-b.release
+	b.done <- struct{}{}
+	return nil
+}
+
+// The 202 must not wait for the mail provider: a known address would otherwise answer
+// measurably slower than an unknown one.
+func TestRequestMagicLinkReturnsBeforeSendCompletes(t *testing.T) {
+	bm := &blockingMailer{started: make(chan struct{}, 1), release: make(chan struct{}), done: make(chan struct{}, 1)}
+	f := newFixtureWith(t, bm, nil) // nil: the production dispatcher, a goroutine
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+	released := false
+	t.Cleanup(func() {
+		if !released {
+			close(bm.release)
+		}
+	})
+
+	responded := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		responded <- do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
+	}()
+	var rec *httptest.ResponseRecorder
+	select {
+	case rec = <-responded:
+	case <-time.After(5 * time.Second): // a timeout, not a sleep: the response should be immediate
+		t.Fatal("POST /auth/magic-link is still waiting on the blocked mailer")
+	}
+	if rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
+		t.Fatalf("status %d body %q, want 202 and an empty body", rec.Code, rec.Body)
+	}
+
+	<-bm.started // the send was dispatched and is blocked
+	select {
+	case <-bm.done:
+		t.Fatal("send finished before it was released")
+	default:
+	}
+	close(bm.release)
+	released = true
+	<-bm.done
+}
+
+func TestSlidingExpiryReissuesCookie(t *testing.T) {
+	for _, tc := range []struct {
+		env    string
+		secure bool
+	}{{"dev", false}, {"prod", true}} {
+		t.Run(tc.env, func(t *testing.T) {
+			f := newFixture(t)
+			f.user(t, "ana@example.com", nil)
+			e := f.server(t, tc.env)
+			raw := signIn(t, f, e, "ana@example.com")
+
+			// Not due a slide: no cookie.
+			if sc := do(e, req{method: http.MethodGet, path: "/probe", header: withCookie(raw)}).Header().Get("Set-Cookie"); sc != "" {
+				t.Fatalf("fresh session re-issued the cookie: %q", sc)
+			}
+
+			// Slid on a cookie request: the same token with a fresh 30-day Max-Age.
+			f.exec(t, `UPDATE sessions SET last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`)
+			sc := do(e, req{method: http.MethodGet, path: "/probe", header: withCookie(raw)}).Header().Get("Set-Cookie")
+			for _, want := range []string{"tp_session=" + raw + ";", "Path=/", "Max-Age=2592000", "HttpOnly", "SameSite=Lax"} {
+				if !strings.Contains(sc, want) {
+					t.Errorf("re-issued Set-Cookie %q lacks %q", sc, want)
+				}
+			}
+			if got := strings.Contains(sc, "Secure"); got != tc.secure {
+				t.Errorf("re-issued Set-Cookie %q: Secure = %v, want %v", sc, got, tc.secure)
+			}
+
+			// Slid on a Bearer request: the session slides but no cookie is set.
+			f.exec(t, `UPDATE sessions SET last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`)
+			rec := do(e, req{method: http.MethodGet, path: "/probe", header: map[string]string{"Authorization": "Bearer " + raw}})
+			if sc := rec.Header().Get("Set-Cookie"); sc != "" {
+				t.Fatalf("Bearer request was given a cookie: %q", sc)
+			}
+			if n := f.count(t, `SELECT count(*) FROM sessions WHERE expires_at > now() + interval '29 days'`); n != 1 {
+				t.Fatal("Bearer request did not slide the session")
+			}
+		})
+	}
+}
+
+func TestBodyOver64KBIs413(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+	big := `{"email":"ana@example.com","locale":"` + strings.Repeat("a", 64<<10) + `"}`
+
+	// With a Content-Length, and chunked (no length, so the limit trips while reading).
+	for _, chunked := range []bool{false, true} {
+		r := httptest.NewRequest(http.MethodPost, "/auth/magic-link", strings.NewReader(big))
+		r.Header.Set("Content-Type", "application/json")
+		if chunked {
+			r.ContentLength = -1
+		}
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, r)
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusRequestEntityTooLarge ||
+			got != `{"code":"payload_too_large","message":"Request Entity Too Large"}` {
+			t.Fatalf("chunked=%v: status %d body %s, want 413 payload_too_large", chunked, rec.Code, got)
+		}
+	}
+	if n := len(f.outbox.All()); n != 0 {
+		t.Fatalf("an oversized request sent %d messages", n)
+	}
+}
+
+// Logout on a session that is due a slide: the middleware's re-issued cookie must not
+// survive next to the clearing one.
+func TestLogoutOnSlidingSessionOnlyClearsCookie(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+	raw := signIn(t, f, e, "ana@example.com")
+	f.exec(t, `UPDATE sessions SET last_seen_at = now() - interval '2 hours'`)
+
+	rec := do(e, req{method: http.MethodPost, path: "/auth/logout", header: withCookie(raw)})
+	cookies := rec.Header().Values("Set-Cookie")
+	if rec.Code != http.StatusNoContent || len(cookies) != 1 || !strings.Contains(cookies[0], "Max-Age=0") {
+		t.Fatalf("status %d, Set-Cookie %q; want 204 and only the clearing cookie", rec.Code, cookies)
+	}
 }

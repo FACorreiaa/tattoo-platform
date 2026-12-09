@@ -58,9 +58,9 @@ FROM sessions s
 LEFT JOIN memberships m ON m.user_id = s.user_id AND m.tenant_id = s.active_tenant_id
 WHERE s.token_hash = $1 AND s.expires_at > now();
 
--- name: TouchSession :exec
+-- name: TouchSession :execrows
 -- Sliding expiry, at most once an hour. The expires_at guard means an expired session
--- can never be revived.
+-- can never be revived. One affected row means the session slid.
 UPDATE sessions
 SET last_seen_at = now(),
     expires_at   = now() + make_interval(days => @ttl_days::int)
