@@ -4,11 +4,16 @@
 
 **Goal:** Repo with agent docs, a Go API and a React web app where a seeded demo studio's owner logs in by magic link in pt-PT, EN or ES and sees their studio, with Postgres RLS isolating every tenant table and CI proving it.
 
-**Architecture:** Go module `tattoo-api` in `api/` (Echo v5 + oapi-codegen strict server, pgx/v5 + sqlc, goose, River later). Every tenant-scoped query runs through `rls.WithTenant`, which sets `app.tenant_id` transaction-locally; the runtime DB role owns nothing and tables use FORCE RLS. Web is a Vite+ / bun monorepo in `web/` (React 19, TanStack Router + Query, Tailwind v4, Paraglide, React Aria Components) consuming a client generated from `api/api/openapi.yaml`.
+**Architecture:** Go module `tt-platform-api` in `tattoo-platform-api/` (Echo v5 + oapi-codegen strict server, pgx/v5 + sqlc, goose, River later). Every tenant-scoped query runs through `rls.WithTenant`, which sets `app.tenant_id` transaction-locally; the runtime DB role owns nothing and tables use FORCE RLS. Web is a Vite+ / pnpm monorepo in `tattoo-platform-web/` (React 19, TanStack Router + Query, Tailwind v4, Paraglide, React Aria Components) consuming a client generated from `tattoo-platform-api/api/openapi.yaml`.
 
-**Tech Stack:** Go 1.27.4, labstack/echo/v5 v5.4.7, jackc/pgx/v5 v5.13.0, pressly/goose/v3 v3.30.2, sqlc v1.31.1, oapi-codegen/v2 v2.8.2, caarlos0/env/v11, stretchr/testify v1.12.1, Postgres 18; vite-plus 1.6.0, bun 1.4.4, React ^19.3.1, @tanstack/react-router ^1.170, @tanstack/react-query ^5.107, tailwindcss ^4.3.5, @inlang/paraglide-js ^2.18, react-aria-components, openapi-fetch ^0.17, openapi-typescript ^7.13, Playwright ^1.65.
+**Tech Stack:** Go 1.27.5, labstack/echo/v5 v5.4.7, jackc/pgx/v5 v5.13.0, pressly/goose/v3 v3.30.2, sqlc v1.31.1, oapi-codegen/v2 v2.8.2, caarlos0/env/v11, stretchr/testify v1.12.1, Postgres 18; vite-plus (pin the version installed in the scaffold, ≥1.9.0), pnpm 12.28.0, React ^19.3.1, @tanstack/react-router ^1.170, @tanstack/react-query ^5.107, tailwindcss ^4.3.5, @inlang/paraglide-js ^2.18, react-aria-components, openapi-fetch ^0.17, openapi-typescript ^7.13, Playwright ^1.65.
 
 **Spec:** `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`
+
+## Starting state (user scaffold, commit 336fafe)
+
+- `tattoo-platform-api/`: `go.mod` module `tt-platform-api`, go 1.27.5, echo/v5 v5.4.7; root `main.go` is a broken hello-world (newlines collapsed). Task 2 deletes it in favour of `cmd/server/main.go`.
+- `tattoo-platform-web/`: `vp create` monorepo, pnpm 12.28.0, `pnpm-workspace.yaml` catalog (currently `latest` — pin it), `apps/website` (vanilla TS template), `packages/utils` (template), Vite+ `AGENTS.md`/`CLAUDE.md`/`GEMINI.md` (keep: Vite+ usage guide). Task 10 renames `apps/website` → `apps/web` (package name `web`, root `dev` script `vp run web#dev`), converts it to React, removes `packages/utils`. The nested `.git` was empty and has been removed; Vite+ git hooks (`.vite-hooks`) are not wired into the outer repo — CI is the gate.
 
 ## Global Constraints
 
@@ -42,7 +47,7 @@
 ```
 AGENTS.md  CLAUDE.md  README.md  ARCHITECTURE.md  DESIGN.md  Taskfile.yml  docker-compose.yml  .gitignore
 .github/workflows/{ci-api.yml,ci-web.yml}
-api/
+tattoo-platform-api/
   go.mod  sqlc.yaml  oapi-codegen.yaml  .golangci.yml
   api/openapi.yaml
   cmd/server/main.go           # wire config → pool → echo → listen
@@ -64,8 +69,8 @@ api/
   internal/features/clients/{service.go,handler.go}
   internal/api/api.gen.go      # generated, committed
   internal/rlstest/isolation_test.go
-web/
-  package.json  vite.config.ts  tsconfig.base.json  bun.lock
+tattoo-platform-web/
+  package.json  vite.config.ts  tsconfig.base.json  pnpm-workspace.yaml  pnpm-lock.yaml
   apps/web/{package.json,vite.config.ts,index.html,playwright.config.ts,project.inlang/settings.json,messages/{pt-PT,en,es}.json}
   apps/web/src/{main.tsx,router.tsx,routes/**,features/**,ui/**,styles/app.css}
   apps/web/e2e/login.spec.ts
@@ -101,8 +106,9 @@ git commit -m "docs: add README, architecture, agent guide and design system"
 ### Task 2: API skeleton with health endpoint
 
 **Files:**
-- Create: `api/go.mod`, `api/oapi-codegen.yaml`, `api/api/openapi.yaml`, `api/internal/config/config.go`, `api/internal/platform/httpx/{server.go,errors.go}`, `api/cmd/server/main.go`, `api/internal/api/api.gen.go`, `Taskfile.yml`, `docker-compose.yml`
-- Test: `api/internal/platform/httpx/server_test.go`
+- Modify: `tattoo-platform-api/go.mod`; Delete: `tattoo-platform-api/main.go`
+- Create: `tattoo-platform-api/oapi-codegen.yaml`, `tattoo-platform-api/api/openapi.yaml`, `tattoo-platform-api/internal/config/config.go`, `tattoo-platform-api/internal/platform/httpx/{server.go,errors.go}`, `tattoo-platform-api/cmd/server/main.go`, `tattoo-platform-api/internal/api/api.gen.go`, `Taskfile.yml`, `docker-compose.yml`
+- Test: `tattoo-platform-api/internal/platform/httpx/server_test.go`
 
 **Interfaces:**
 - Produces:
@@ -110,10 +116,10 @@ git commit -m "docs: add README, architecture, agent guide and design system"
   - `httpx.NewServer(deps httpx.Deps) *echo.Echo` — registers strict handlers, request-id + slog request logging, recover, error handler emitting `{"code","message"}`.
   - `httpx.Deps` struct grows per task (`Tenancy`, `Identity`, `Clients`, `Mailer`, `Config`).
   - `oapi-codegen.yaml`: `package: api`, `generate: {models, echo5-server, strict-server, embedded-spec}`, `output: internal/api/api.gen.go`, `compatibility.always-prefix-enum-values: true` (copy shape from `apps/aaru/aaru-server-v2/oapi-codegen.yaml`, without its type-mappings).
-  - Taskfile targets: `db:up` (compose up postgres:18 + run `api/db/bootstrap/roles.sql`), `migrate`, `seed`, `gen` (sqlc + oapi-codegen + api-client), `dev` (api + web), `test`, `lint`.
+  - Taskfile targets: `db:up` (compose up postgres:18 + run `tattoo-platform-api/db/bootstrap/roles.sql`), `migrate`, `seed`, `gen` (sqlc + oapi-codegen + api-client), `dev` (api + web), `test`, `lint`.
 
 - [ ] **Step 1: Write failing test** `TestHealthz`: `httptest` request `GET /healthz` → 200, body `{"status":"ok"}`, response header `X-Request-Id` non-empty.
-- [ ] **Step 2: Run** `cd api && go test ./internal/platform/httpx/ -run TestHealthz` → FAIL (package missing).
+- [ ] **Step 2: Run** `cd tattoo-platform-api && go test ./internal/platform/httpx/ -run TestHealthz` → FAIL (package missing).
 - [ ] **Step 3: Implement** spec path `/healthz` (operationId `getHealth`), generate, implement handler, `cmd/server/main.go` wiring with graceful shutdown on SIGTERM (10 s).
 - [ ] **Step 4: Run** test → PASS; `go build ./...` OK; `task db:up` brings Postgres up on 5432.
 - [ ] **Step 5: Commit** `feat(api): skeleton server with health endpoint`.
@@ -121,8 +127,8 @@ git commit -m "docs: add README, architecture, agent guide and design system"
 ### Task 3: Database roles, migrations runner, test DB helper
 
 **Files:**
-- Create: `api/db/bootstrap/roles.sql`, `api/db/migrations/{embed.go,00001_tenancy.sql}`, `api/internal/platform/db/{pool.go,migrate.go}`, `api/internal/platform/testdb/testdb.go`, `api/sqlc.yaml`, `api/db/queries/tenancy.sql`
-- Test: `api/internal/platform/db/migrate_test.go`
+- Create: `tattoo-platform-api/db/bootstrap/roles.sql`, `tattoo-platform-api/db/migrations/{embed.go,00001_tenancy.sql}`, `tattoo-platform-api/internal/platform/db/{pool.go,migrate.go}`, `tattoo-platform-api/internal/platform/testdb/testdb.go`, `tattoo-platform-api/sqlc.yaml`, `tattoo-platform-api/db/queries/tenancy.sql`
+- Test: `tattoo-platform-api/internal/platform/db/migrate_test.go`
 
 **Interfaces:**
 - Produces:
@@ -142,8 +148,8 @@ git commit -m "docs: add README, architecture, agent guide and design system"
 ### Task 4: `rls.WithTenant` and the first tenant table
 
 **Files:**
-- Create: `api/internal/platform/rls/rls.go`, `api/db/migrations/00002_clients.sql`, `api/db/queries/clients.sql`
-- Test: `api/internal/platform/rls/rls_test.go`
+- Create: `tattoo-platform-api/internal/platform/rls/rls.go`, `tattoo-platform-api/db/migrations/00002_clients.sql`, `tattoo-platform-api/db/queries/clients.sql`
+- Test: `tattoo-platform-api/internal/platform/rls/rls_test.go`
 
 **Interfaces:**
 - Consumes: `testdb.New`, sqlc `*sqlc.Queries`.
@@ -166,7 +172,7 @@ git commit -m "docs: add README, architecture, agent guide and design system"
 ### Task 5: RLS isolation suite and meta-test
 
 **Files:**
-- Create: `api/internal/rlstest/isolation_test.go`
+- Create: `tattoo-platform-api/internal/rlstest/isolation_test.go`
 
 **Interfaces:**
 - Consumes: `testdb.New`, `rls.WithTenant`.
@@ -190,10 +196,10 @@ type fixture struct {
 ### Task 6: Studio slugs and public studio lookup
 
 **Files:**
-- Create: `api/internal/features/tenancy/{slug.go,service.go,handler.go,context.go}`
-- Modify: `api/db/queries/tenancy.sql` (add `GetTenantBySlug`)
-- Modify: `api/api/openapi.yaml`, `api/internal/platform/httpx/server.go`
-- Test: `api/internal/features/tenancy/{slug_test.go,service_test.go,handler_test.go}`
+- Create: `tattoo-platform-api/internal/features/tenancy/{slug.go,service.go,handler.go,context.go}`
+- Modify: `tattoo-platform-api/db/queries/tenancy.sql` (add `GetTenantBySlug`)
+- Modify: `tattoo-platform-api/api/openapi.yaml`, `tattoo-platform-api/internal/platform/httpx/server.go`
+- Test: `tattoo-platform-api/internal/features/tenancy/{slug_test.go,service_test.go,handler_test.go}`
 
 **Interfaces:**
 - Produces:
@@ -212,8 +218,8 @@ type fixture struct {
 ### Task 7: Server-side i18n and localized login email
 
 **Files:**
-- Create: `api/internal/platform/i18n/{locale.go,render.go,messages/{pt-PT,en,es}.json,templates/login_link.txt.tmpl,templates/login_link.html.tmpl}`
-- Test: `api/internal/platform/i18n/{locale_test.go,render_test.go}`
+- Create: `tattoo-platform-api/internal/platform/i18n/{locale.go,render.go,messages/{pt-PT,en,es}.json,templates/login_link.txt.tmpl,templates/login_link.html.tmpl}`
+- Test: `tattoo-platform-api/internal/platform/i18n/{locale_test.go,render_test.go}`
 
 **Interfaces:**
 - Produces:
@@ -231,9 +237,9 @@ type fixture struct {
 ### Task 8: Magic-link auth, sessions, `/me`
 
 **Files:**
-- Create: `api/db/migrations/00003_auth.sql`, `api/db/queries/auth.sql`, `api/internal/platform/mailer/{mailer.go,outbox.go,resend.go}`, `api/internal/features/identity/{tokens.go,service.go,handler.go,middleware.go}`
-- Modify: `api/api/openapi.yaml`, `httpx/server.go`, `config.go`
-- Test: `api/internal/platform/mailer/resend_test.go`, `api/internal/features/identity/{service_test.go,handler_test.go}`
+- Create: `tattoo-platform-api/db/migrations/00003_auth.sql`, `tattoo-platform-api/db/queries/auth.sql`, `tattoo-platform-api/internal/platform/mailer/{mailer.go,outbox.go,resend.go}`, `tattoo-platform-api/internal/features/identity/{tokens.go,service.go,handler.go,middleware.go}`
+- Modify: `tattoo-platform-api/api/openapi.yaml`, `httpx/server.go`, `config.go`
+- Test: `tattoo-platform-api/internal/platform/mailer/resend_test.go`, `tattoo-platform-api/internal/features/identity/{service_test.go,handler_test.go}`
 
 **Interfaces:**
 - Consumes: `tenancy.WithPrincipal`, `rls.Global`, `i18n.Negotiate`, `i18n.Render(locale, "login_link", data)` (Task 7).
@@ -264,9 +270,9 @@ type fixture struct {
 ### Task 9: Clients list endpoint and demo seed
 
 **Files:**
-- Create: `api/internal/features/clients/{service.go,handler.go}`, `api/cmd/seed/main.go`
-- Modify: `api/api/openapi.yaml`, `httpx/server.go`
-- Test: `api/internal/features/clients/handler_test.go`, `api/cmd/seed/main_test.go`
+- Create: `tattoo-platform-api/internal/features/clients/{service.go,handler.go}`, `tattoo-platform-api/cmd/seed/main.go`
+- Modify: `tattoo-platform-api/api/openapi.yaml`, `httpx/server.go`
+- Test: `tattoo-platform-api/internal/features/clients/handler_test.go`, `tattoo-platform-api/cmd/seed/main_test.go`
 
 **Interfaces:**
 - Consumes: `rls.WithTenant`, `tenancy.PrincipalFrom`, `identity.Middleware`.
@@ -284,20 +290,20 @@ type fixture struct {
 ### Task 10: Web monorepo, design tokens, UI primitives
 
 **Files:**
-- Create: `web/{package.json,vite.config.ts,tsconfig.base.json,tsconfig.json}`, `web/packages/ui-tokens/{package.json,theme.css}`, `web/packages/api-client/{package.json,src/index.ts,src/schema.gen.ts}`, `web/apps/web/{package.json,vite.config.ts,index.html,tsconfig.json}`, `web/apps/web/src/{main.tsx,router.tsx,styles/app.css,ui/{Button.tsx,TextField.tsx,Badge.tsx,Shell.tsx}}`
-- Test: `web/apps/web/src/ui/Button.test.tsx`, `web/packages/api-client/src/client.test.ts`
+- Create: `tattoo-platform-web/{package.json,vite.config.ts,tsconfig.base.json,tsconfig.json}`, `tattoo-platform-web/packages/ui-tokens/{package.json,theme.css}`, `tattoo-platform-web/packages/api-client/{package.json,src/index.ts,src/schema.gen.ts}`, `tattoo-platform-web/apps/web/{package.json,vite.config.ts,index.html,tsconfig.json}`, `tattoo-platform-web/apps/web/src/{main.tsx,router.tsx,styles/app.css,ui/{Button.tsx,TextField.tsx,Badge.tsx,Shell.tsx}}`
+- Test: `tattoo-platform-web/apps/web/src/ui/Button.test.tsx`, `tattoo-platform-web/packages/api-client/src/client.test.ts`
 
 **Interfaces:**
-- Consumes: DESIGN.md token table (Task 1); `api/api/openapi.yaml`.
+- Consumes: DESIGN.md token table (Task 1); `tattoo-platform-api/api/openapi.yaml`.
 - Produces:
-  - Root `package.json` mirrors `apps/shield-app/shield-app-web/package.json` (workspaces `packages/*`, `apps/*`, `tools/*`; scripts `ready/dev/typecheck/lint/fmt:check/build/test/e2e`; catalog vite-plus 1.6.0; bun 1.4.4). Root `vite.config.ts` copies shield's `fmt` + `lint` blocks (all stable oxlint categories at error).
+  - Root `package.json` mirrors `apps/shield-app/shield-app-web/package.json` (workspaces `packages/*`, `apps/*`, `tools/*`; scripts `ready/dev/typecheck/lint/fmt:check/build/test/e2e`; pnpm workspace + catalog in `pnpm-workspace.yaml`, catalog entries pinned to exact versions instead of `latest`). Root `vite.config.ts` copies shield's `fmt` + `lint` blocks (all stable oxlint categories at error).
   - `@tp/ui-tokens/theme.css`: Tailwind v4 `@theme { --color-*, --font-display, --font-ui, --text-*, --radius-*, --ease-*, --duration-* }` exactly from DESIGN.md; `@media (prefers-reduced-motion: reduce)` zeroes durations.
-  - `@tp/api-client`: `createApiClient(baseUrl = "/api"): Client<paths>` using openapi-fetch with `credentials: "include"`; `generate` script `openapi-typescript ../../../api/api/openapi.yaml -o src/schema.gen.ts`.
+  - `@tp/api-client`: `createApiClient(baseUrl = "/api"): Client<paths>` using openapi-fetch with `credentials: "include"`; `generate` script `openapi-typescript ../../../tattoo-platform-api/api/openapi.yaml -o src/schema.gen.ts`.
   - `apps/web` dev server proxies `/api` → `http://localhost:8080` (rewrite strip `/api`). TanStack Router file-based (`@tanstack/router-plugin`), QueryClient in `main.tsx`.
   - UI primitives on react-aria-components: `Button({variant: "primary"|"ghost", ...AriaButtonProps})`, `TextField({label, error?, ...})`, `Badge({tier?: "bronze"|"silver"|"gold"|"black"})`, `Shell({nav, children})`. Min hit area 44 px.
 
 - [ ] **Step 1: Failing tests:** `Button.test.tsx`: renders accessible name, `onPress` fires on click and Enter, has class giving `min-height: 44px` token. `client.test.ts`: `createApiClient("http://x").GET("/healthz")` hits `http://x/healthz` (mock fetch) with `credentials: "include"`.
-- [ ] **Step 2: Run** `cd web && bun install && vp test` → FAIL.
+- [ ] **Step 2: Run** `cd tattoo-platform-web && vp install && vp test` → FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `vp test` PASS, `vp check` PASS, `vp run web#dev` serves.
 - [ ] **Step 5: Commit** `feat(web): Vite+ monorepo, design tokens, api client and UI primitives`.
@@ -305,9 +311,9 @@ type fixture struct {
 ### Task 11: Web i18n (Paraglide, pt-PT/EN/ES)
 
 **Files:**
-- Create: `web/apps/web/project.inlang/settings.json`, `web/apps/web/messages/{pt-PT,en,es}.json`, `web/apps/web/src/features/i18n/{LocaleSwitcher.tsx,locale.ts}`, `web/tools/check-i18n.ts`
-- Modify: `web/apps/web/vite.config.ts` (add `paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" })`)
-- Test: `web/apps/web/src/features/i18n/locale.test.ts`
+- Create: `tattoo-platform-web/apps/web/project.inlang/settings.json`, `tattoo-platform-web/apps/web/messages/{pt-PT,en,es}.json`, `tattoo-platform-web/apps/web/src/features/i18n/{LocaleSwitcher.tsx,locale.ts}`, `tattoo-platform-web/tools/check-i18n.ts`
+- Modify: `tattoo-platform-web/apps/web/vite.config.ts` (add `paraglideVitePlugin({ project: "./project.inlang", outdir: "./src/paraglide" })`)
+- Test: `tattoo-platform-web/apps/web/src/features/i18n/locale.test.ts`
 
 **Interfaces:**
 - Produces:
@@ -319,14 +325,14 @@ type fixture struct {
 - [ ] **Step 1: Failing tests:** `resolveInitialLocale(null, ["pt-BR"]) === "pt-PT"`, `(null, ["es-AR","en"]) === "es"`, `(null, ["de"]) === "pt-PT"`, `("en", ["es"]) === "en"`, `("xx", ["es"]) === "es"`.
 - [ ] **Step 2: Run** → FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `vp test` PASS; `bun tools/check-i18n.ts` exit 0; deleting a key from `es.json` makes it exit 1 (revert).
+- [ ] **Step 4: Run** `vp test` PASS; `node tools/check-i18n.ts` exit 0; deleting a key from `es.json` makes it exit 1 (revert).
 - [ ] **Step 5: Commit** `feat(web): Paraglide i18n with pt-PT, English and Spanish`.
 
 ### Task 12: Login, console shell and public studio page
 
 **Files:**
-- Create: `web/apps/web/src/routes/{__root.tsx,login.tsx,auth.verify.tsx,app.tsx,app.index.tsx,$slug.index.tsx}`, `web/apps/web/src/features/session/{useMe.ts,RequireSession.tsx}`, `web/apps/web/src/features/clients/ClientList.tsx`, `web/apps/web/e2e/login.spec.ts`, `web/apps/web/playwright.config.ts`
-- Test: `web/apps/web/e2e/login.spec.ts`, `web/apps/web/src/features/session/RequireSession.test.tsx`
+- Create: `tattoo-platform-web/apps/web/src/routes/{__root.tsx,login.tsx,auth.verify.tsx,app.tsx,app.index.tsx,$slug.index.tsx}`, `tattoo-platform-web/apps/web/src/features/session/{useMe.ts,RequireSession.tsx}`, `tattoo-platform-web/apps/web/src/features/clients/ClientList.tsx`, `tattoo-platform-web/apps/web/e2e/login.spec.ts`, `tattoo-platform-web/apps/web/playwright.config.ts`
+- Test: `tattoo-platform-web/apps/web/e2e/login.spec.ts`, `tattoo-platform-web/apps/web/src/features/session/RequireSession.test.tsx`
 
 **Interfaces:**
 - Consumes: `createApiClient`, UI primitives, Paraglide `m.*`, `/auth/*`, `/me`, `/clients`, `/public/studios/{slug}`, `/dev/outbox/latest`.
@@ -346,18 +352,18 @@ type fixture struct {
 ### Task 13: CI, lint guards and budgets
 
 **Files:**
-- Create: `.github/workflows/ci-api.yml`, `.github/workflows/ci-web.yml`, `api/.golangci.yml`, `web/tools/check-bundle.ts`
+- Create: `.github/workflows/ci-api.yml`, `.github/workflows/ci-web.yml`, `tattoo-platform-api/.golangci.yml`, `tattoo-platform-web/tools/check-bundle.ts`
 
 **Interfaces:**
 - Consumes: everything above.
 - Produces:
-  - `ci-api.yml` modelled on `apps/shield-app/.github/workflows/ci-backend.yml`: paths `api/**`; service `postgres:18`; `TEST_DATABASE_URL`; `CI=true`; steps: sqlc v1.31.1 `diff`, oapi-codegen regenerate + `git diff --exit-code internal/api`, `go test ./... -count=1 -race`, `CGO_ENABLED=0 go build ./cmd/...`; lint job golangci-lint v2.15.0 + `fmt --diff`.
+  - `ci-api.yml` modelled on `apps/shield-app/.github/workflows/ci-backend.yml`: paths `tattoo-platform-api/**`; service `postgres:18`; `TEST_DATABASE_URL`; `CI=true`; steps: sqlc v1.31.1 `diff`, oapi-codegen regenerate + `git diff --exit-code internal/api`, `go test ./... -count=1 -race`, `CGO_ENABLED=0 go build ./cmd/...`; lint job golangci-lint v2.15.0 + `fmt --diff`.
   - `.golangci.yml`: `depguard` rule — `github.com/jackc/pgx/v5/pgxpool` allowed only in `internal/platform/{db,rls,testdb}`, `cmd/**`, `internal/rlstest`, `internal/platform/httpx` (Deps wiring); denied in `internal/features/**`.
-  - `ci-web.yml` modelled on `apps/shield-app/.github/workflows/ci-web.yml`: lint, typecheck, test, `bun tools/check-i18n.ts`, api-client drift (`generate` + `git diff --exit-code`), build + `bun tools/check-bundle.ts`, e2e job with postgres service + API + seed.
+  - `ci-web.yml` modelled on `apps/shield-app/.github/workflows/ci-web.yml`: lint, typecheck, test, `node tools/check-i18n.ts`, api-client drift (`generate` + `git diff --exit-code`), build + `node tools/check-bundle.ts`, e2e job with postgres service + API + seed.
   - `check-bundle.ts`: reads Vite manifest; public entry (root + `$slug` route) gz JS < 90 KB; `/app` initial gz < 200 KB; exit 1 with table on breach.
 
 - [ ] **Step 1: Verify guards fail when they should:** add `import "github.com/jackc/pgx/v5/pgxpool"` in `internal/features/clients/service.go` → `golangci-lint run` reports depguard (revert). Lower budget constant to 1 KB → `check-bundle.ts` exits 1 (revert).
-- [ ] **Step 2: Run locally** `task lint && task test` and `cd web && vp run ready` → all green.
+- [ ] **Step 2: Run locally** `task lint && task test` and `cd tattoo-platform-web && vp run ready` → all green.
 - [ ] **Step 3: Commit** `ci: api and web pipelines with RLS, i18n, drift and bundle checks`.
 - [ ] **Step 4: Update README.md** quickstart/commands if anything drifted from Task 1; commit `docs: sync README with final commands`.
 
