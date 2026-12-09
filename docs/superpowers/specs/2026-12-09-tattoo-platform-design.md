@@ -16,6 +16,7 @@ MVP serves **both** a sales demo and a real pilot with one or more artists → d
 - Messages: platform-sent **email** + **assisted WhatsApp** (prefilled `wa.me` links, artist taps send per client). WhatsApp Cloud API adapter later, after Meta business verification.
 - Payments: **Stripe Connect** (cards, MB WAY, Multibanco), test mode for demo, live for pilot.
 - Web first, Go API.
+- Guest artists (2026-12-09): guests come and go; the same guest returns for several spots. **The studio keeps everything** that comes in during a spot (clients, leads, bookings; studio stays GDPR controller); the guest loses access when the spot ends. **While visiting, a guest sees only their own work**: their own bookings, leads and clients, plus the studio agenda; never the studio's client list, VIP ranking, campaigns or shop revenue.
 
 ## Stack (my picks — correct me)
 
@@ -50,11 +51,12 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 
 ## Tenancy + RLS (built from scratch — no sibling has RLS)
 
-- Tenant = studio. `memberships(user_id, tenant_id, role: owner|artist|assistant)`. Clients belong to one tenant; same person at two studios = two unrelated rows. No client-to-client contact anywhere.
+- Tenant = studio. `memberships(user_id, tenant_id, role: owner|artist|assistant|guest)`. A user can belong to several studios (a guest usually also owns their own studio on the platform). Clients belong to one tenant; same person at two studios = two unrelated rows. No client-to-client contact anywhere.
 - Roles: `app_owner` (migrations, owns tables), `app_runtime` (non-superuser, no BYPASSRLS, owns nothing).
 - Every tenant table: `tenant_id uuid not null`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid` → unset fails closed (zero rows).
 - `rls.WithTenant(ctx, pool, tenantID, fn func(q *sqlc.Queries) error)`: opens tx, `set_config('app.tenant_id', $1, true)` (transaction-local — pool reuses connections), runs fn. Feature code never touches the pool; lint forbids it outside `platform/db`.
 - Composite FKs `(tenant_id, id)`; tenant-scoped uniqueness.
+- **Within-tenant scoping for guests (Phase 1).** `WithTenant` grows to take the principal and also sets `app.user_id` and `app.role` with `set_config(…, true)`; jobs run as role `system`. Each tenant table gets a `RESTRICTIVE` policy declaring its guest stance: *scoped* (guest sees rows assigned to them: `artist_user_id = app.user_id`, or for clients a row in `client_artists`) or *denied* (VIP scores, campaigns, shop orders, billing). The policy admits `app.role` in `owner|artist|assistant|system`, admits `guest` only through the scope predicate, and an unset role matches nothing → fails closed like the tenant policy. Meta-test: every tenant table declares a guest stance; no silent default.
 - River: tables outside RLS; job args carry `tenant_id`; worker middleware wraps `Work` in `WithTenant`. Cross-tenant periodic work (nightly scoring) fans out one job per tenant.
 - Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`.
 - Routing: cert-manager HTTP-01 can't issue wildcards → single origin. Public `/{slug}`, `/{slug}/intake|shop|book|p/{post}`; console `/app/...`. Reserved-slug list.
@@ -63,6 +65,7 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 ## Data model (core)
 
 - Identity: `users, passkeys, magic_links, sessions, tenants(slug, locale, stripe_account_id), memberships`
+- Guests: `guest_spots(user_id, starts_at, ends_at, status: invited|confirmed|cancelled, announce)` (tenant table, history of every visit); `client_artists(client_id, user_id)` links a client to the artists who work with them; work rows (`appointments`, `intakes`, `posts`) carry `artist_user_id`.
 - CRM: `clients(name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)`, `client_events(kind, value_cents, occurred_at)` append-only ledger, `consents(channel, status, proof, wording_version, at)`
 - VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)`
 - Campaigns: `campaigns(kind, channel, audience, template)`, `campaign_messages(client_id, channel, status, wa_link, sent_at)`
@@ -107,6 +110,14 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Exclusivity: `UPDATE designs SET state='reserved' WHERE id=$1 AND state='available'` — row count picks winner. Order holds reservation with `expires_at`; sweeper releases expired. Exclusive = cards + MB WAY only by default (Multibanco settles in days).
 - Fulfil only on webhook (dedupe via `stripe_events`): `sold`, retire from catalogue, license row (terms version), download grant → 5-min presigned URL. Non-exclusive = personal-use license, stays listed.
 
+**Guest artists** (guest spots)
+- Owner invites a guest by email (magic link) and schedules one or more spots (dates, optional announce). Guest accepts → spot `confirmed`. Same guest, many spots over time; one membership, many `guest_spots` rows.
+- Access window: a guest can act in the host studio only while a confirmed spot is current, from 14 days before `starts_at` (answer leads, take bookings) to 7 days after `ends_at` (aftercare follow-ups); both editable per studio. Checked on every request by a narrow `SECURITY DEFINER` function `guest_access_active(user_id, tenant_id) → bool`; outside the window the studio shows in the guest's studio switcher as an upcoming/past spot with no data. Owner ending a spot early cuts access on the next request.
+- While active, guest sees: own appointments, leads, clients (via `client_artists`), the studio agenda (others' slots as busy, no client names), own portfolio posts. Never: studio client list, VIP ranking/scores, campaigns, shop, revenue, settings.
+- Leaving: nothing moves. Clients, leads, bookings stay with the studio. Posts made during the spot stay on the studio gallery credited to the guest; the studio can unpublish. The guest's own studio is untouched; no cross-studio copy of clients.
+- Public: `/{slug}` lists upcoming announced spots ("Guest: @artist, 12–20 Jan") with booking/intake routed to that guest (Phase 2). Campaign kind "guest spot announcement" to studio clients, consent rules as any campaign (Phase 1).
+- Money (MVP): deposits for guest bookings go to the studio's Stripe account; studio settles with the guest outside the platform. Guest clients' activity counts toward the studio's VIP scores.
+
 ## Cross-cutting
 
 - Auth: email magic link, passkey offered after first login (go-webauthn, as norviq/lumina). Opaque session token in httpOnly cookie, also accepted as bearer (future mobile). Clients have no accounts in MVP; signed links for orders/bookings.
@@ -135,8 +146,8 @@ Read as: after approval, Fable 5.2 agents (Agent tool, `model: fable`) write the
 | Phase | Slice | Exit criteria |
 |---|---|---|
 | 0 Foundation | Docs, skeletons, tenancy + RLS, auth, i18n, tokens, CI, `cmd/seed` demo studio | Log in to seeded studio in pt-PT/EN/ES; RLS suite green |
-| 1 CRM + VIP | Clients, event ledger, score, tiers, ranking, campaigns, consent, unsubscribe | Tiered promo sent by email; WhatsApp queue worked through |
-| 2 Intake, agenda, portfolio | Chat + form fallback, croqui, inbox, appointments, Google sync, reminders, IG cross-post | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
+| 1 CRM + VIP + guests | Clients, event ledger, score, tiers, ranking, campaigns, consent, unsubscribe; guest role, invites, `guest_spots`, access window, guest RLS scoping, guest-spot announcement | Tiered promo sent by email; WhatsApp queue worked through; invited guest sees only their own clients during the spot and nothing after it |
+| 2 Intake, agenda, portfolio | Chat + form fallback, croqui, inbox, appointments, Google sync, reminders, IG cross-post; booking/intake with a guest, guest spots on public page, guest posts credited | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
 | 3 Shop | Connect onboarding, watermark job, checkout, exclusivity, downloads | Test-mode exclusive purchase retires design; two concurrent buyers → one winner |
 | 4 Pilot | Infra, backups, live Stripe, GDPR export/erase, load + a11y pass | One real artist live in production |
 
@@ -150,7 +161,7 @@ Long-lead items started in Phase 2: Meta App Review (IG publish), Google OAuth v
 - Traefik Ingress + letsencrypt-prod, A record at registrar.
 
 ## Non-goals (MVP)
-Native apps, live video, Apple photo/video integration, AI-generated mockups, WhatsApp Cloud API, Instagram DM inbox (API is reply-only within 24h), client accounts, multi-location studios, platform subscription billing.
+Native apps, live video, Apple photo/video integration, AI-generated mockups, WhatsApp Cloud API, Instagram DM inbox (API is reply-only within 24h), client accounts, multi-location studios, platform subscription billing, revenue splits or payouts to guests, guests selling designs in the host shop, moving clients between studios.
 
 ## Risks
 | Risk | Mitigation |
@@ -161,6 +172,7 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 | RLS mistakes | Single DB entry point, FORCE RLS, fail-closed policy, meta-test, runtime role owns nothing |
 | GDPR (EU/PT) | Consent with proof, DPA template, export/erase, no health data in intake |
 | Multibanco delay | Excluded from exclusive purchases by default |
+| Guest sees studio data | Restrictive guest policies in Postgres (fail closed on unset role), access window checked per request, isolation-suite guest cases |
 
 ## Open questions (not blocking Phase 0 — defaults in brackets)
 1. Product name + domain [codename `tattoo-platform`].
@@ -169,9 +181,12 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 4. Do pilot artists have Instagram Business/Creator + Google Calendar?
 5. Email sending domain; studios send under own name? [platform domain, studio as From name].
 6. Deposits default required or optional; refund policy [optional].
+7. Guest access window around a spot [14 days before, 7 days after; editable per studio].
+8. Can a guest message the clients they tattooed after the spot, through the studio? [no; studio decides].
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.
+- Guest cases in the isolation suite: active guest reads only assigned rows; denied tables return 0 rows; outside the window `guest_access_active` is false and requests get 403; unset `app.role` returns 0 rows.
 - Contract tests: each fake and real adapter (vs stub servers) pass the same port suite.
 - Playwright on phone viewport: intake (chat + fallback form + croqui), booking request, shop exclusive purchase (Stripe test mode), unsubscribe.
 - Demo walkthrough on seeded tenant in pt-PT, EN, ES; missing-key CI check green.
