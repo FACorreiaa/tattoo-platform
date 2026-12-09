@@ -45,6 +45,9 @@ task db:up && task migrate && task seed && task dev
 - `dev` runs the API on `http://localhost:8080` and the web app on `http://localhost:5173`.
   The web dev server proxies `/api` to the API.
 
+The connection strings for local development are in `tattoo-platform-api/.env.example`
+and listed under [Environment](#environment).
+
 ### Demo login
 
 1. Open `http://localhost:5173/login` and enter `demo@estudio.test`.
@@ -63,15 +66,16 @@ Read by `tattoo-platform-api/internal/config`.
 |---|---|---|
 | `ENV` | `dev` | `dev` registers `/dev/outbox/latest` and uses the in-memory mailer. `prod` sets the `Secure` cookie flag. |
 | `HTTP_ADDR` | `:8080` | API listen address |
-| `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as |
-| `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only |
+| `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as. Dev: `postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable` |
+| `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only. Dev: `postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable` |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
 | `RESEND_API_KEY` | none | Unset means mail goes to the in-memory outbox |
 | `MAIL_FROM` | none | Sender address |
 | `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |
-| `TEST_DATABASE_URL` | none | Superuser connection for tests. Locally: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
+| `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 
-In development the role passwords equal the role names (`app_owner`, `app_runtime`).
+The dev values (with `ENV=dev`) are in `tattoo-platform-api/.env.example`. The local
+database is `tattoo`, and the role passwords equal the role names.
 
 ## Commands
 
@@ -84,6 +88,8 @@ From the repo root:
 | `task seed` | Create or refresh the demo studio |
 | `task gen` | Regenerate sqlc code, the Go server from OpenAPI, and the TypeScript API client |
 | `task dev` | Run API and web together |
+| `task dev:api` | Run the API only |
+| `task dev:web` | Run the web app only |
 | `task test` | Run the test suites |
 | `task lint` | Run the linters |
 

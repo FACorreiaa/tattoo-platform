@@ -71,7 +71,8 @@ runner.Global(ctx, func(q *sqlc.Queries) error { … })               // the fiv
   jobs read it from their arguments.
 - `Global` is for the five global tables only. Never use it on a table with an RLS policy.
 - Every new tenant table gets a `fixture` entry in `internal/rlstest/isolation_test.go` in
-  the same change. A meta-test fails if one is missing.
+  the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
+  (`memberships` only) is not a way out: never add a tenant table to it.
 - Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
 - Migrations must be backward compatible with the image that is already running: in
   production they run before the new pods start. Add first, remove in a later release.
@@ -216,6 +217,8 @@ task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
+task dev:api    # api only
+task dev:web    # web only
 task test
 task lint
 

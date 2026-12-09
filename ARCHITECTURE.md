@@ -186,8 +186,9 @@ so there are no studio subdomains. Everything is one origin:
 - A reads zero rows of B.
 - An unset setting reads zero rows.
 - A write with another tenant's id fails with a row-level security error.
-- A meta-test fails if any tenant table (a table with a `tenant_id` column, other than
-  the global `memberships`) lacks FORCE RLS, a policy, or a fixture in the suite.
+- A meta-test (`TestEveryTenantTableHasForcedRLS`) fails if any table with a `tenant_id`
+  column lacks FORCE RLS, a policy, or a fixture in the suite. Its explicit allowlist
+  `globalTables = []string{"memberships"}` holds the only exception.
 
 `TestWithTenantDoesNotLeakToNextUse` pins the pooled-connection case with a pool of one.
 
