@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
+import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { m } from "@/paraglide/messages.js";
 import { Badge } from "@/ui/Badge.tsx";
 import { Shell } from "@/ui/Shell.tsx";
 
@@ -11,7 +13,7 @@ const INACTIVE = { className: "font-medium text-fg-muted hover:text-fg" };
 /** The active item: `accent-text` at weight 600 on `surface-raised`, and `aria-current="page"`. */
 function PlaceholderNav(): ReactElement {
   return (
-    <ul className="flex gap-2 lg:flex-col">
+    <ul className="flex items-center gap-2 lg:flex-col lg:items-stretch">
       <li>
         <Link
           to="/"
@@ -19,8 +21,11 @@ function PlaceholderNav(): ReactElement {
           activeProps={ACTIVE}
           inactiveProps={INACTIVE}
         >
-          Início
+          {m.shell_nav_home()}
         </Link>
+      </li>
+      <li className="ml-auto lg:mt-4 lg:ml-0">
+        <LocaleSwitcher />
       </li>
     </ul>
   );
@@ -33,10 +38,8 @@ function Index(): ReactElement {
   return (
     <Shell nav={NAV}>
       <div className="flex max-w-(--container-prose) flex-col gap-6">
-        <h1 className="font-display text-4xl font-normal tracking-display md:text-5xl">Tattoo Platform</h1>
-        <p className="text-lg text-fg-muted">
-          Fundação da interface: cores, tipografia e componentes vêm dos tokens do DESIGN.md.
-        </p>
+        <h1 className="font-display text-4xl font-normal tracking-display md:text-5xl">{m.app_name()}</h1>
+        <p className="text-lg text-fg-muted">{m.index_intro()}</p>
         <ul className="flex flex-wrap gap-2">
           <li>
             <Badge tier="bronze" />

@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { m } from "@/paraglide/messages.js";
+
 import { Button } from "./Button.tsx";
 
 /** Enter goes down and comes up, as on a real keyboard; React Aria presses on key up. */
@@ -121,7 +123,7 @@ describe(Button, () => {
 
       expect(spinner?.classList.contains("animate-spin")).toBe(true);
       expect(spinner?.classList.contains("motion-reduce:hidden")).toBe(true);
-      expect(still?.textContent).toBe("A carregar…");
+      expect(still?.textContent).toBe(m.common_loading());
       expect(still?.classList.contains("hidden")).toBe(true);
       expect(still?.classList.contains("motion-reduce:inline")).toBe(true);
     });

@@ -1,0 +1,9 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "app_name": "Tattoo Platform",
+  "common_loading": "Loading…",
+  "shell_skip_to_content": "Skip to content",
+  "shell_nav_home": "Home",
+  "index_intro": "Interface foundation: colours, typography and components come from the DESIGN.md tokens.",
+  "locale_switcher_label": "Language"
+}

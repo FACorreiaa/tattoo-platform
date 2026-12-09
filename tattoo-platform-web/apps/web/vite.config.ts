@@ -1,9 +1,12 @@
 import { fileURLToPath } from "node:url";
 
+import { paraglideVitePlugin } from "@inlang/paraglide-js";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
+
+import { paraglideOptions } from "./paraglide.options.ts";
 
 const apiTarget = process.env["TP_API_URL"] ?? "http://localhost:8080";
 
@@ -18,7 +21,13 @@ const apiProxy = {
 
 export default defineConfig({
   // The router plugin must run before React's so generated routes are transformed too.
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
+  plugins: [
+    tanstackRouter({ target: "react", autoCodeSplitting: true }),
+    react(),
+    tailwindcss(),
+    // Regenerates src/paraglide from messages/*.json on every dev, build and test run.
+    paraglideVitePlugin({ ...paraglideOptions, strategy: [...paraglideOptions.strategy] }),
+  ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
   },

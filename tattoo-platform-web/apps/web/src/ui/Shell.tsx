@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 
+import { m } from "@/paraglide/messages.js";
+
 interface ShellProps {
   /** The navigation's content; the shell supplies the `nav` landmark around it. */
   nav: ReactNode;
@@ -20,7 +22,7 @@ function Shell({ nav, children }: ShellProps): ReactElement {
         href={`#${MAIN_ID}`}
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-surface-overlay focus:px-4 focus:text-base focus:font-medium focus:text-fg"
       >
-        Saltar para o conteúdo
+        {m.shell_skip_to_content()}
       </a>
       <header className="bg-surface px-4 py-3 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:px-4 lg:py-6">
         <nav>{nav}</nav>

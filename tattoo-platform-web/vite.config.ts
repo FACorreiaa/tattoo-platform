@@ -1,6 +1,8 @@
 import { defineConfig } from "vite-plus";
 
-const generated = ["**/dist/**", "**/*.gen.*", "**/routeTree.gen.ts"];
+// Paraglide output is regenerated from messages/*.json; i18n-plugins holds the vendored inlang
+// message-format plugin (MIT, minified upstream build).
+const generated = ["**/dist/**", "**/*.gen.*", "**/routeTree.gen.ts", "**/paraglide/**", "**/i18n-plugins/**"];
 // Vite+ manages its block in these; tattoo-platform-web/AGENTS.md says not to edit it.
 const agentDocs = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
 const testFiles = ["**/*.test.{ts,tsx}"];
@@ -74,8 +76,6 @@ export default defineConfig({
       // TypeScript signatures carry parameter and return types.
       "jsdoc/require-param": "off",
       "jsdoc/require-returns": "off",
-      // No i18n layer yet; Task 11 (Paraglide) switches it on.
-      "react/jsx-no-literals": "off",
       // Key order carries meaning: configs, CVA variants.
       "eslint/sort-keys": "off",
       // The conditional-render idiom; eslint/no-nested-ternary stays on.
@@ -126,8 +126,13 @@ export default defineConfig({
     overrides: [
       {
         // Config files must default-export; tools run in Node.
-        files: ["**/*.config.ts", "tools/**"],
+        files: ["**/*.config.ts", "tools/**", "apps/web/scripts/**"],
         rules: {
+          // Command-line scripts talk to the terminal and may import the app's shared options.
+          "eslint/no-console": "off",
+          "node/no-top-level-await": "off",
+          "unicorn/no-process-exit": "off",
+          "import/no-relative-parent-imports": "off",
           "import/no-default-export": "off",
           "import/no-nodejs-modules": "off",
           "node/no-process-env": "off",
@@ -152,6 +157,8 @@ export default defineConfig({
         files: testFiles,
         plugins: ["vitest"],
         rules: {
+          // Test data is literal text, in whatever locale the test needs.
+          "react/jsx-no-literals": "off",
           // The rule set's other side, prefer-importing-vitest-globals, stays on; and require-hook
           // stays on against no-hooks.
           "vitest/no-importing-vitest-globals": "off",

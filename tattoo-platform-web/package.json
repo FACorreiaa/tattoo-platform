@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "ready": "vp check && vp test && vp run -r build",
+    "i18n:compile": "vp run web#i18n:compile",
+    "check:i18n": "node tools/check-i18n.ts",
+    "ready": "vp run i18n:compile && vp run check:i18n && vp check && vp test && vp run -r build",
     "dev": "vp run web#dev",
-    "typecheck": "vp check --no-fmt --no-lint",
+    "typecheck": "vp run i18n:compile && vp check --no-fmt --no-lint",
     "lint": "vp lint --deny-warnings",
     "fmt:check": "vp fmt --check",
     "build": "vp run -r build",

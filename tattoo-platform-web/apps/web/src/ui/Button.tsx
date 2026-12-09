@@ -4,14 +4,13 @@ import type { ButtonProps as AriaButtonProps, ButtonRenderProps } from "react-ar
 import { Button as AriaButton, composeRenderProps } from "react-aria-components";
 
 import { cn } from "@/lib/cn.ts";
+import { m } from "@/paraglide/messages.js";
 
 type ButtonVariant = "primary" | "ghost";
 
 interface ButtonProps extends AriaButtonProps {
   /** `primary` is the one vermilion action on a screen; everything else is `ghost`. */
   variant?: ButtonVariant;
-  /** Shown instead of the spinner under reduced motion. Task 11 moves it to a Paraglide message. */
-  pendingLabel?: string;
 }
 
 // Both variants carry a 1px border (transparent on primary) so they are the same size side by side.
@@ -52,16 +51,16 @@ function Spinner(): ReactElement {
 /**
  * Pending (DESIGN.md section 8): the label stays in place at zero opacity, so the width and the
  * accessible name do not change, and a spinner sits over it; under reduced motion, a static label
- * instead. React Aria keeps the button focusable, ignores presses and sets `aria-disabled`.
+ * instead (`common_loading`, in the active locale). React Aria keeps the button focusable, ignores presses and sets `aria-disabled`.
  */
-function Pending({ label, children }: { label: string; children: ReactNode }): ReactElement {
+function Pending({ children }: { children: ReactNode }): ReactElement {
   return (
     <>
       <span className="inline-flex items-center gap-2 opacity-0">{children}</span>
       <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
         <Spinner />
         <span data-slot="pending-label" className="hidden motion-reduce:inline">
-          {label}
+          {m.common_loading()}
         </span>
       </span>
     </>
@@ -78,22 +77,14 @@ function renderButton(dom: JSX.IntrinsicElements["button"], { isPending }: Butto
 }
 
 /** A React Aria button: 44 px tall, the shared focus ring, hover and press from its data attributes. */
-function Button({
-  variant = "ghost",
-  pendingLabel = "A carregar…",
-  className,
-  children,
-  ...props
-}: ButtonProps): ReactElement {
+function Button({ variant = "ghost", className, children, ...props }: ButtonProps): ReactElement {
   return (
     <AriaButton
       {...props}
       render={renderButton}
       className={composeRenderProps(className, (custom) => cn(button({ variant }), custom))}
     >
-      {composeRenderProps(children, (content, { isPending }) =>
-        isPending ? <Pending label={pendingLabel}>{content}</Pending> : content,
-      )}
+      {composeRenderProps(children, (content, { isPending }) => (isPending ? <Pending>{content}</Pending> : content))}
     </AriaButton>
   );
 }
