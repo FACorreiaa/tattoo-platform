@@ -64,13 +64,13 @@ Read by `tattoo-platform-api/internal/config`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ENV` | `dev` | `dev` registers `/dev/outbox/latest` and uses the in-memory mailer. `prod` sets the `Secure` cookie flag. |
+| `ENV` | required | One of `dev`, `staging`, `prod`; anything else stops the server. `dev` registers `/dev/outbox/latest` and uses the in-memory mailer. Every other value sets the `Secure` cookie flag and needs the Resend settings. |
 | `HTTP_ADDR` | `:8080` | API listen address |
 | `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as. Dev: `postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable` |
 | `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only. Dev: `postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable` |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
-| `RESEND_API_KEY` | none | Unset means mail goes to the in-memory outbox |
-| `MAIL_FROM` | none | Sender address |
+| `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
+| `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
 | `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |
 | `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 

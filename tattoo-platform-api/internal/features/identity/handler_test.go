@@ -161,7 +161,7 @@ func TestVerifySetsSessionCookie(t *testing.T) {
 	for _, tc := range []struct {
 		env    string
 		secure bool
-	}{{"dev", false}, {"prod", true}} {
+	}{{"dev", false}, {"staging", true}, {"prod", true}} {
 		t.Run(tc.env, func(t *testing.T) {
 			f := newFixture(t)
 			f.user(t, "ana@example.com", nil)
@@ -496,7 +496,7 @@ func TestSlidingExpiryReissuesCookie(t *testing.T) {
 	for _, tc := range []struct {
 		env    string
 		secure bool
-	}{{"dev", false}, {"prod", true}} {
+	}{{"dev", false}, {"staging", true}, {"prod", true}} {
 		t.Run(tc.env, func(t *testing.T) {
 			f := newFixture(t)
 			f.user(t, "ana@example.com", nil)
@@ -571,5 +571,84 @@ func TestLogoutOnSlidingSessionOnlyClearsCookie(t *testing.T) {
 	cookies := rec.Header().Values("Set-Cookie")
 	if rec.Code != http.StatusNoContent || len(cookies) != 1 || !strings.Contains(cookies[0], "Max-Age=0") {
 		t.Fatalf("status %d, Set-Cookie %q; want 204 and only the clearing cookie", rec.Code, cookies)
+	}
+}
+
+// The handler answers before any database work: with the dispatcher holding the work
+// back, a 202 has gone out and no link row or message exists.
+func TestRequestMagicLinkDoesNoDBWorkBeforeResponding(t *testing.T) {
+	var pending []func()
+	f := newFixtureWith(t, nil, func(fn func()) { pending = append(pending, fn) })
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+
+	rec := do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 0 || len(f.outbox.All()) != 0 {
+		t.Fatalf("before dispatch: %d links, %d messages; want none", c, len(f.outbox.All()))
+	}
+	for _, fn := range pending {
+		fn()
+	}
+	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 1 || len(f.outbox.All()) != 1 {
+		t.Fatalf("after dispatch: %d links, %d messages; want 1, 1", c, len(f.outbox.All()))
+	}
+}
+
+// signalMailer reports each completed send.
+type signalMailer struct{ done chan struct{} }
+
+func (m signalMailer) Send(context.Context, mailer.Message) error {
+	m.done <- struct{}{}
+	return nil
+}
+
+// With the production dispatcher and the auth tables locked exclusively, a known
+// address still gets its 202 at once: the request path takes no lock and runs no query.
+// The background work waits for the lock and completes once it is released.
+func TestRequestMagicLinkRespondsWhileTablesLocked(t *testing.T) {
+	sm := signalMailer{done: make(chan struct{}, 1)}
+	f := newFixtureWith(t, sm, nil)
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+
+	ctx := context.Background()
+	tx, err := f.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `LOCK TABLE users, magic_links, memberships IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	unlocked := false
+	t.Cleanup(func() {
+		if !unlocked {
+			_ = tx.Rollback(ctx)
+		}
+	})
+
+	responded := make(chan int, 1)
+	go func() {
+		responded <- do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`}).Code
+	}()
+	select {
+	case code := <-responded:
+		if code != http.StatusAccepted {
+			t.Fatalf("status %d", code)
+		}
+	case <-time.After(5 * time.Second): // a guard, not a sleep
+		t.Fatal("POST /auth/magic-link waited on a locked table")
+	}
+
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	unlocked = true
+	select {
+	case <-sm.done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("background work never completed after the lock was released")
 	}
 }

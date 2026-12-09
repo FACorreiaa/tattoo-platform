@@ -37,6 +37,8 @@ tasks:
   dev:api:
     desc: API only
     dir: tattoo-platform-api
+    env:
+      ENV: dev
     cmds:
       - go run ./cmd/server
 

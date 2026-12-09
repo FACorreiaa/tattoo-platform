@@ -19,7 +19,7 @@ type Handler struct {
 }
 
 // NewHandler returns a Handler. secureCookie sets the cookie's Secure attribute; it is
-// true when ENV=prod.
+// true unless ENV=dev.
 func NewHandler(svc *Service, secureCookie bool) *Handler {
 	return &Handler{svc: svc, secureCookie: secureCookie}
 }

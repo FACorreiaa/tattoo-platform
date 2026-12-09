@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"regexp"
 	"strings"
@@ -426,8 +427,9 @@ func TestRequestLinkSendSurvivesRequestCancel(t *testing.T) {
 	}
 }
 
-// Unknown addresses and rate-limited users dispatch nothing.
-func TestRequestLinkDispatchesOnlyForKnownUsers(t *testing.T) {
+// Every well-formed address is dispatched, known or not, so the request path does
+// the same thing for both; only an invalid address dispatches nothing.
+func TestRequestLinkDispatchesEveryValidAddress(t *testing.T) {
 	n := 0
 	f := newFixtureWith(t, nil, func(fn func()) { n++; fn() })
 	f.user(t, "ana@example.com", nil)
@@ -435,8 +437,89 @@ func TestRequestLinkDispatchesOnlyForKnownUsers(t *testing.T) {
 		_ = f.svc.RequestLink(context.Background(), "ana@example.com", "", "")
 	}
 	_ = f.svc.RequestLink(context.Background(), "ghost@example.com", "", "")
-	if n != 5 {
-		t.Fatalf("%d sends dispatched, want 5", n)
+	_ = f.svc.RequestLink(context.Background(), "nope", "", "")
+	if n != 8 {
+		t.Fatalf("%d dispatches, want 8 (7 known, 1 unknown, 0 invalid)", n)
+	}
+	if c := len(f.outbox.All()); c != 5 {
+		t.Fatalf("%d messages, want 5 (rate limit)", c)
+	}
+}
+
+// RequestLink itself touches nothing: no link row and no mail exist until the
+// dispatched function runs.
+func TestRequestLinkDoesNoWorkBeforeDispatchRuns(t *testing.T) {
+	var pending []func()
+	f := newFixtureWith(t, nil, func(fn func()) { pending = append(pending, fn) })
+	f.user(t, "ana@example.com", nil)
+	if err := f.svc.RequestLink(context.Background(), "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 0 || len(f.outbox.All()) != 0 || len(pending) != 1 {
+		t.Fatalf("before dispatch: %d links, %d messages, %d pending; want 0, 0, 1", c, len(f.outbox.All()), len(pending))
+	}
+	pending[0]()
+	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 1 || len(f.outbox.All()) != 1 {
+		t.Fatalf("after dispatch: %d links, %d messages; want 1, 1", c, len(f.outbox.All()))
+	}
+}
+
+func TestRequestLinkDropsBeyond32Pending(t *testing.T) {
+	logs := captureLogs(t)
+	var pending []func()
+	f := newFixtureWith(t, nil, func(fn func()) { pending = append(pending, fn) })
+	f.user(t, "ana@example.com", nil)
+	ctx := requestid.With(context.Background(), "rid-full")
+	for range 33 {
+		if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(pending) != 32 {
+		t.Fatalf("%d dispatched, want 32", len(pending))
+	}
+	var warned bool
+	for line := range strings.Lines(logs.String()) {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) == nil && rec["level"] == "WARN" &&
+			rec["request_id"] == "rid-full" && rec["recipient"] == "<redacted>@<redacted>.com" {
+			warned = true
+		}
+	}
+	if !warned || strings.Contains(logs.String(), "ana@example.com") {
+		t.Fatalf("want one WARN line with request id and redacted address, no full address: %s", logs)
+	}
+
+	// Finishing one frees its slot.
+	pending[0]()
+	_ = f.svc.RequestLink(ctx, "ana@example.com", "", "")
+	if len(pending) != 33 {
+		t.Fatalf("%d dispatched after a slot freed, want 33", len(pending))
+	}
+}
+
+type panickingMailer struct{}
+
+func (panickingMailer) Send(context.Context, mailer.Message) error { panic("mailer exploded") }
+
+// A panic in the dispatched work is recovered and logged, and its semaphore slot is
+// released: after more panics than slots, requests are still dispatched.
+func TestRequestLinkRecoversPanics(t *testing.T) {
+	logs := captureLogs(t)
+	n := 0
+	f := newFixtureWith(t, panickingMailer{}, func(fn func()) { n++; fn() })
+	// 8 users x 5 links: 40 sends that each panic, more than the 32 slots.
+	for i := range 8 {
+		f.user(t, fmt.Sprintf("ana%d@example.com", i), nil)
+	}
+	for i := range 40 {
+		_ = f.svc.RequestLink(context.Background(), fmt.Sprintf("ana%d@example.com", i%8), "", "")
+	}
+	if n != 40 {
+		t.Fatalf("%d dispatched, want 40: a panic leaked a semaphore slot", n)
+	}
+	if c := strings.Count(logs.String(), `"msg":"magic link request panicked"`); c != 40 || strings.Contains(logs.String(), "@example.com") {
+		t.Fatalf("%d panic log lines, want 40, and no full address: %s", c, logs)
 	}
 }
 

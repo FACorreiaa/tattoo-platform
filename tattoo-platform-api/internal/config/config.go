@@ -2,6 +2,8 @@
 package config
 
 import (
+	"fmt"
+
 	"github.com/caarlos0/env/v11"
 
 	"tt-platform-api/internal/platform/mailer"
@@ -9,7 +11,10 @@ import (
 
 // Config is the process configuration.
 type Config struct {
-	Env                string `env:"ENV" envDefault:"dev"`
+	// Env is required and has no default: dev mode serves sign-in links from an
+	// unauthenticated outbox route, so it must never be what a deployment gets by
+	// forgetting the variable.
+	Env                string `env:"ENV,required"`
 	HTTPAddr           string `env:"HTTP_ADDR" envDefault:":8080"`
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
@@ -18,7 +23,20 @@ type Config struct {
 	Mailer mailer.Settings
 }
 
-// Load parses the environment into a Config. It fails when a required variable is missing.
+// Envs are the valid values of ENV.
+var Envs = []string{"dev", "staging", "prod"}
+
+// Load parses the environment into a Config. It fails when a required variable is
+// missing or ENV is not one of Envs.
 func Load() (Config, error) {
-	return env.ParseAs[Config]()
+	cfg, err := env.ParseAs[Config]()
+	if err != nil {
+		return Config{}, err
+	}
+	switch cfg.Env {
+	case "dev", "staging", "prod":
+		return cfg, nil
+	default:
+		return Config{}, fmt.Errorf("config: ENV=%q, want one of %v", cfg.Env, Envs)
+	}
 }

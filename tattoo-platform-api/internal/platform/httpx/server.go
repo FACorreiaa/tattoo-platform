@@ -19,8 +19,8 @@ import (
 
 // Deps are the server's dependencies. It grows per task.
 type Deps struct {
-	// Env is ENV. "prod" makes the session cookie Secure; "dev" registers the
-	// dev-only routes.
+	// Env is ENV. Anything but "dev" makes the session cookie Secure; only "dev"
+	// registers the dev-only routes.
 	Env      string
 	Tenancy  *tenancy.Service
 	Identity *identity.Service
@@ -107,12 +107,12 @@ func NewServer(deps Deps) *echo.Echo {
 	// come, need their own limit.
 	e.Use(middleware.BodyLimit(maxBodyBytes))
 	if deps.Identity != nil {
-		e.Use(identity.Middleware(deps.Identity, deps.Env == "prod"))
+		e.Use(identity.Middleware(deps.Identity, deps.Env != "dev"))
 	}
 
 	h := &handlers{
 		tenancy:  tenancy.NewHandler(deps.Tenancy),
-		identity: identity.NewHandler(deps.Identity, deps.Env == "prod"),
+		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, nil))
 

@@ -228,7 +228,7 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   (`studio_not_found`, `invalid_link`, `unauthenticated`, `no_active_studio`,
   `not_a_member`). Clients branch on `code`; `message` is for logs and developers.
 - **Auth.** An opaque session token in the `tp_session` cookie (HttpOnly, SameSite=Lax,
-  Secure when `ENV=prod`), also accepted as `Authorization: Bearer` for future native
+  Secure unless `ENV=dev`), also accepted as `Authorization: Bearer` for future native
   clients. Only the SHA-256 hash is stored. Magic links are single use with a 15-minute
   TTL. Passkeys are planned for Phase 4.
 - **No enumeration.** `POST /auth/magic-link` returns 202 whether or not the email exists.
