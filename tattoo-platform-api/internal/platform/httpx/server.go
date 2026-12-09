@@ -4,25 +4,35 @@ package httpx
 import (
 	"context"
 	"log/slog"
+	"net/http"
+	"strings"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/requestid"
 )
 
-// Deps are the server's dependencies. It grows per task (Tenancy, Identity,
-// Clients, Mailer, Config).
+// Deps are the server's dependencies. It grows per task.
 type Deps struct {
-	Tenancy *tenancy.Service
+	// Env is ENV. "prod" makes the session cookie Secure; "dev" registers the
+	// dev-only routes.
+	Env      string
+	Tenancy  *tenancy.Service
+	Identity *identity.Service
+	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
+	Outbox *mailer.Outbox
 }
 
 // handlers implements the generated strict server interface. Feature operations
 // are delegated to the feature's handler.
 type handlers struct {
-	deps    Deps
-	tenancy *tenancy.Handler
+	tenancy  *tenancy.Handler
+	identity *identity.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -37,13 +47,47 @@ func (h *handlers) GetPublicStudio(ctx context.Context, req api.GetPublicStudioR
 	return h.tenancy.GetPublicStudio(ctx, req)
 }
 
-// NewServer returns an Echo instance with the strict handlers, request id,
-// request logging, panic recovery and the JSON error handler registered.
+// RequestMagicLink emails a sign-in link.
+func (h *handlers) RequestMagicLink(ctx context.Context, req api.RequestMagicLinkRequestObject) (api.RequestMagicLinkResponseObject, error) {
+	return h.identity.RequestMagicLink(ctx, req)
+}
+
+// VerifyMagicLink exchanges a link for a session.
+func (h *handlers) VerifyMagicLink(ctx context.Context, req api.VerifyMagicLinkRequestObject) (api.VerifyMagicLinkResponseObject, error) {
+	return h.identity.VerifyMagicLink(ctx, req)
+}
+
+// Logout ends the session.
+func (h *handlers) Logout(ctx context.Context, req api.LogoutRequestObject) (api.LogoutResponseObject, error) {
+	return h.identity.Logout(ctx, req)
+}
+
+// GetMe is the signed-in user.
+func (h *handlers) GetMe(ctx context.Context, req api.GetMeRequestObject) (api.GetMeResponseObject, error) {
+	return h.identity.GetMe(ctx, req)
+}
+
+// SetActiveTenant switches the active studio.
+func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantRequestObject) (api.SetActiveTenantResponseObject, error) {
+	return h.identity.SetActiveTenant(ctx, req)
+}
+
+// RequestIDFrom returns the request id on ctx, or "". Feature packages cannot import
+// httpx (it imports them), so they call requestid.From, which this wraps.
+func RequestIDFrom(ctx context.Context) string { return requestid.From(ctx) }
+
+// NewServer returns an Echo instance with the strict handlers, request id (also on the
+// request context), request logging, panic recovery, session resolution and the JSON
+// error handler registered.
 func NewServer(deps Deps) *echo.Echo {
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler
 
-	e.Use(middleware.RequestID())
+	e.Use(middleware.RequestIDWithConfig(middleware.RequestIDConfig{
+		RequestIDHandler: func(c *echo.Context, id string) {
+			c.SetRequest(c.Request().WithContext(requestid.With(c.Request().Context(), id)))
+		},
+	}))
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		HandleError:   true,
 		LogMethod:     true,
@@ -55,9 +99,33 @@ func NewServer(deps Deps) *echo.Echo {
 		LogValuesFunc: logRequest,
 	}))
 	e.Use(middleware.Recover())
+	if deps.Identity != nil {
+		e.Use(identity.Middleware(deps.Identity))
+	}
 
-	api.RegisterHandlers(e, api.NewStrictHandler(&handlers{deps: deps, tenancy: tenancy.NewHandler(deps.Tenancy)}, nil))
+	h := &handlers{
+		tenancy:  tenancy.NewHandler(deps.Tenancy),
+		identity: identity.NewHandler(deps.Identity, deps.Env == "prod"),
+	}
+	api.RegisterHandlers(e, api.NewStrictHandler(h, nil))
+
+	// Dev only, and deliberately not in the OpenAPI contract.
+	if deps.Env == "dev" && deps.Outbox != nil {
+		e.GET("/dev/outbox/latest", devOutboxLatest(deps.Outbox))
+	}
 	return e
+}
+
+// devOutboxLatest returns the subject and text of the latest message to ?email=, so a
+// developer or an e2e test can follow a sign-in link without a real inbox.
+func devOutboxLatest(o *mailer.Outbox) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		m, ok := o.Latest(strings.ToLower(strings.TrimSpace(c.QueryParam("email"))))
+		if !ok {
+			return echo.ErrNotFound
+		}
+		return c.JSON(http.StatusOK, map[string]string{"subject": m.Subject, "text": m.Text})
+	}
 }
 
 func logRequest(_ *echo.Context, v middleware.RequestLoggerValues) error {

@@ -35,6 +35,27 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for MembershipRole.
+const (
+	MembershipRoleArtist    MembershipRole = "artist"
+	MembershipRoleAssistant MembershipRole = "assistant"
+	MembershipRoleOwner     MembershipRole = "owner"
+)
+
+// Valid indicates whether the value is a known member of the MembershipRole enum.
+func (e MembershipRole) Valid() bool {
+	switch e {
+	case MembershipRoleArtist:
+		return true
+	case MembershipRoleAssistant:
+		return true
+	case MembershipRoleOwner:
+		return true
+	default:
+		return false
+	}
+}
+
 // Error defines model for Error.
 type Error struct {
 	// Code Stable snake_case identifier clients switch on.
@@ -50,6 +71,33 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// MagicLinkRequest defines model for MagicLinkRequest.
+type MagicLinkRequest struct {
+	Email  string  `json:"email"`
+	Locale *string `json:"locale,omitempty"`
+}
+
+// Me defines model for Me.
+type Me struct {
+	ActiveTenant *PublicStudio `json:"activeTenant"`
+	Email        string        `json:"email"`
+
+	// Locale The user's stored locale preference; null when unset.
+	Locale *string `json:"locale"`
+
+	// Memberships Ordered by when the membership was created.
+	Memberships []Membership `json:"memberships"`
+}
+
+// Membership defines model for Membership.
+type Membership struct {
+	Role   MembershipRole `json:"role"`
+	Tenant PublicStudio   `json:"tenant"`
+}
+
+// MembershipRole defines model for Membership.Role.
+type MembershipRole string
+
 // PublicStudio defines model for PublicStudio.
 type PublicStudio struct {
 	DefaultLocale string `json:"defaultLocale"`
@@ -57,11 +105,50 @@ type PublicStudio struct {
 	Slug          string `json:"slug"`
 }
 
+// SetActiveTenantRequest defines model for SetActiveTenantRequest.
+type SetActiveTenantRequest struct {
+	Slug string `json:"slug"`
+}
+
+// VerifyMagicLinkRequest defines model for VerifyMagicLinkRequest.
+type VerifyMagicLinkRequest struct {
+	Token string `json:"token"`
+}
+
+// RequestMagicLinkParams defines parameters for RequestMagicLink.
+type RequestMagicLinkParams struct {
+	AcceptLanguage *string `json:"Accept-Language,omitempty"`
+}
+
+// RequestMagicLinkJSONRequestBody defines body for RequestMagicLink for application/json ContentType.
+type RequestMagicLinkJSONRequestBody = MagicLinkRequest
+
+// VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
+type VerifyMagicLinkJSONRequestBody = VerifyMagicLinkRequest
+
+// SetActiveTenantJSONRequestBody defines body for SetActiveTenant for application/json ContentType.
+type SetActiveTenantJSONRequestBody = SetActiveTenantRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// Logout End the current session
+	// (POST /auth/logout)
+	Logout(ctx *echo.Context) error
+	// RequestMagicLink Email a sign-in link
+	// (POST /auth/magic-link)
+	RequestMagicLink(ctx *echo.Context, params RequestMagicLinkParams) error
+	// VerifyMagicLink Exchange a sign-in link token for a session
+	// (POST /auth/magic-link/verify)
+	VerifyMagicLink(ctx *echo.Context) error
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx *echo.Context) error
+	// GetMe The signed-in user, their active studio and memberships
+	// (GET /me)
+	GetMe(ctx *echo.Context) error
+	// SetActiveTenant Switch the session's active studio
+	// (PUT /me/active-tenant)
+	SetActiveTenant(ctx *echo.Context) error
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx *echo.Context, slug string) error
@@ -72,12 +159,77 @@ type ServerInterfaceWrapper struct {
 	Handler ServerInterface
 }
 
+// Logout converts echo context to params.
+func (w *ServerInterfaceWrapper) Logout(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.Logout(ctx)
+	return err
+}
+
+// RequestMagicLink converts echo context to params.
+func (w *ServerInterfaceWrapper) RequestMagicLink(ctx *echo.Context) error {
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestMagicLinkParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "Accept-Language" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Accept-Language")]; found {
+		var AcceptLanguage string
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Accept-Language, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Accept-Language", valueList[0], &AcceptLanguage, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Accept-Language: %s", err))
+		}
+
+		params.AcceptLanguage = &AcceptLanguage
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.RequestMagicLink(ctx, params)
+	return err
+}
+
+// VerifyMagicLink converts echo context to params.
+func (w *ServerInterfaceWrapper) VerifyMagicLink(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.VerifyMagicLink(ctx)
+	return err
+}
+
 // GetHealth converts echo context to params.
 func (w *ServerInterfaceWrapper) GetHealth(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetHealth(ctx)
+	return err
+}
+
+// GetMe converts echo context to params.
+func (w *ServerInterfaceWrapper) GetMe(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetMe(ctx)
+	return err
+}
+
+// SetActiveTenant converts echo context to params.
+func (w *ServerInterfaceWrapper) SetActiveTenant(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.SetActiveTenant(ctx)
 	return err
 }
 
@@ -146,7 +298,114 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 
 	router.GET(options.BaseURL+"/healthz", wrapper.GetHealth, options.OperationMiddlewares["getHealth"]...)
 	router.GET(options.BaseURL+"/public/studios/:slug", wrapper.GetPublicStudio, options.OperationMiddlewares["getPublicStudio"]...)
+	router.POST(options.BaseURL+"/auth/magic-link", wrapper.RequestMagicLink, options.OperationMiddlewares["requestMagicLink"]...)
+	router.POST(options.BaseURL+"/auth/magic-link/verify", wrapper.VerifyMagicLink, options.OperationMiddlewares["verifyMagicLink"]...)
+	router.POST(options.BaseURL+"/auth/logout", wrapper.Logout, options.OperationMiddlewares["logout"]...)
+	router.GET(options.BaseURL+"/me", wrapper.GetMe, options.OperationMiddlewares["getMe"]...)
+	router.PUT(options.BaseURL+"/me/active-tenant", wrapper.SetActiveTenant, options.OperationMiddlewares["setActiveTenant"]...)
 
+}
+
+type LogoutRequestObject struct {
+}
+
+type LogoutResponseObject interface {
+	VisitLogoutResponse(w http.ResponseWriter) error
+}
+
+type Logout204ResponseHeaders struct {
+	SetCookie string
+}
+
+type Logout204Response struct {
+	Headers Logout204ResponseHeaders
+}
+
+func (response Logout204Response) VisitLogoutResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(204)
+	return nil
+}
+
+type Logout401JSONResponse Error
+
+func (response Logout401JSONResponse) VisitLogoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestMagicLinkRequestObject struct {
+	Params RequestMagicLinkParams
+	Body   *RequestMagicLinkJSONRequestBody
+}
+
+type RequestMagicLinkResponseObject interface {
+	VisitRequestMagicLinkResponse(w http.ResponseWriter) error
+}
+
+type RequestMagicLink202Response struct {
+}
+
+func (response RequestMagicLink202Response) VisitRequestMagicLinkResponse(w http.ResponseWriter) error {
+	w.WriteHeader(202)
+	return nil
+}
+
+type RequestMagicLink400JSONResponse Error
+
+func (response RequestMagicLink400JSONResponse) VisitRequestMagicLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VerifyMagicLinkRequestObject struct {
+	Body *VerifyMagicLinkJSONRequestBody
+}
+
+type VerifyMagicLinkResponseObject interface {
+	VisitVerifyMagicLinkResponse(w http.ResponseWriter) error
+}
+
+type VerifyMagicLink204ResponseHeaders struct {
+	SetCookie string
+}
+
+type VerifyMagicLink204Response struct {
+	Headers VerifyMagicLink204ResponseHeaders
+}
+
+func (response VerifyMagicLink204Response) VisitVerifyMagicLinkResponse(w http.ResponseWriter) error {
+	w.Header().Set("Set-Cookie", fmt.Sprint(response.Headers.SetCookie))
+	w.WriteHeader(204)
+	return nil
+}
+
+type VerifyMagicLink401JSONResponse Error
+
+func (response VerifyMagicLink401JSONResponse) VisitVerifyMagicLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetHealthRequestObject struct {
@@ -166,6 +425,85 @@ func (response GetHealth200JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe401JSONResponse Error
+
+func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetActiveTenantRequestObject struct {
+	Body *SetActiveTenantJSONRequestBody
+}
+
+type SetActiveTenantResponseObject interface {
+	VisitSetActiveTenantResponse(w http.ResponseWriter) error
+}
+
+type SetActiveTenant204Response struct {
+}
+
+func (response SetActiveTenant204Response) VisitSetActiveTenantResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type SetActiveTenant401JSONResponse Error
+
+func (response SetActiveTenant401JSONResponse) VisitSetActiveTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetActiveTenant403JSONResponse Error
+
+func (response SetActiveTenant403JSONResponse) VisitSetActiveTenantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -208,9 +546,24 @@ func (response GetPublicStudio404JSONResponse) VisitGetPublicStudioResponse(w ht
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// Logout End the current session
+	// (POST /auth/logout)
+	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// RequestMagicLink Email a sign-in link
+	// (POST /auth/magic-link)
+	RequestMagicLink(ctx context.Context, request RequestMagicLinkRequestObject) (RequestMagicLinkResponseObject, error)
+	// VerifyMagicLink Exchange a sign-in link token for a session
+	// (POST /auth/magic-link/verify)
+	VerifyMagicLink(ctx context.Context, request VerifyMagicLinkRequestObject) (VerifyMagicLinkResponseObject, error)
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// GetMe The signed-in user, their active studio and memberships
+	// (GET /me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// SetActiveTenant Switch the session's active studio
+	// (PUT /me/active-tenant)
+	SetActiveTenant(ctx context.Context, request SetActiveTenantRequestObject) (SetActiveTenantResponseObject, error)
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx context.Context, request GetPublicStudioRequestObject) (GetPublicStudioResponseObject, error)
@@ -226,6 +579,123 @@ func NewStrictHandler(ssi StrictServerInterface, middlewares []StrictMiddlewareF
 type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
+}
+
+// Logout operation middleware
+func (sh *strictHandler) Logout(ctx *echo.Context) error {
+	var request LogoutRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.Logout(ctx.Request().Context(), request.(LogoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Logout")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(LogoutResponseObject); ok {
+		return validResponse.VisitLogoutResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// RequestMagicLink operation middleware
+func (sh *strictHandler) RequestMagicLink(ctx *echo.Context, params RequestMagicLinkParams) error {
+	var request RequestMagicLinkRequestObject
+
+	request.Params = params
+
+	var body RequestMagicLinkJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.RequestMagicLink(ctx.Request().Context(), request.(RequestMagicLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestMagicLink")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(RequestMagicLinkResponseObject); ok {
+		return validResponse.VisitRequestMagicLinkResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// VerifyMagicLink operation middleware
+func (sh *strictHandler) VerifyMagicLink(ctx *echo.Context) error {
+	var request VerifyMagicLinkRequestObject
+
+	var body VerifyMagicLinkJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.VerifyMagicLink(ctx.Request().Context(), request.(VerifyMagicLinkRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VerifyMagicLink")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(VerifyMagicLinkResponseObject); ok {
+		return validResponse.VisitVerifyMagicLinkResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
 }
 
 // GetHealth operation middleware
@@ -245,6 +715,75 @@ func (sh *strictHandler) GetHealth(ctx *echo.Context) error {
 		return err
 	} else if validResponse, ok := response.(GetHealthResponseObject); ok {
 		return validResponse.VisitGetHealthResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(ctx *echo.Context) error {
+	var request GetMeRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetMe(ctx.Request().Context(), request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		return validResponse.VisitGetMeResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// SetActiveTenant operation middleware
+func (sh *strictHandler) SetActiveTenant(ctx *echo.Context) error {
+	var request SetActiveTenantRequestObject
+
+	var body SetActiveTenantJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SetActiveTenant(ctx.Request().Context(), request.(SetActiveTenantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetActiveTenant")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(SetActiveTenantResponseObject); ok {
+		return validResponse.VisitSetActiveTenantResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
@@ -281,15 +820,28 @@ func (sh *strictHandler) GetPublicStudio(ctx *echo.Context, slug string) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"tFRNb9QwEP0r1sCBSiEJtKfcOCCoVKFK7a2qKq8z2Uyb2MYzXlRW+9+RnSzb/Shc4JRRJvPem/dGWYNx",
-	"o3cWrTA0a2DT46hz+TkEF1Lhg/MYhDC/Nq7F9GyRTSAv5Cw0cCN6MaBiq5/wwWhGRS1aoY4wKDNQwlf8",
-	"g8T0ytkSCpBnj9AASyC7hE0BIzLrZcY+6G0KCPg9UsAWmrtJwe77+99YbvGIRhLWV9SD9MfiWbTEXKGN",
-	"YwJzTy8AXiGcp04RXcfFQOZGYkvumK7FTsdBrpzRw6nFCrB6PN3gIS7/bkX+akYpDuiO5aZpsl0WKiRJ",
-	"EtxqEefU9aClc2FUn64voYAVBp6CrcsPZZ0EOY9We4IGzsu6PIcCvJY+r1n12e6fqV6ipEdyQafbuGyh",
-	"gS8ocyJJPntneTLoY11PN2UFbR7U3g9k8mj1yM7ujjJVbwN20MCbane11dTlambIW+4f522PijGsyKAi",
-	"VtGX2UiO46jDMzRwRSu0yKx8cAvMzcrnZCvO0XK1TlZv/rTh3ikkd4IeUTAwNHdroCQkObaNq9mGt8tT",
-	"QsTixbaH2d//R/f21L/mYe6W6Rou6ot/Rj39aE5wfnMzpeo1K+mJVfJMvUt/gLn1YJ08dC7a9uww1Wml",
-	"LYQPrqMB1eJ5C6IZ35NltExCKzxLEja/BgA=",
+	"1FjdbttGE32VwX4fkAagJcXxlXrlFkGbwo6DOuhNahgrciRuTM4yO0MpquF3L2aXkvVD2W4QB+2Vae5y",
+	"/s6Zs7O6NbmvG09IwmZ8azgvsbbx8U0IPuhDE3yDQRzG17kvUP8WyHlwjThPZmwuxU4qBCZ7g9e5ZQRX",
+	"IImbOgyQV07tAy+c5CV4GpjMyLJBMzYswdHM3GWmRmY7i7Z31u4yE/Bz6wIWZvwxRXC//2pty08+YS5q",
+	"61e0lZT7wbNYaeMTUlurMX+zYeCAw+6rPkfndubyM0c3v+PnFln2XWJtXdWTVGYqn9vqCfkmC73ecd+f",
+	"zcXN8QOSpRiNraqLqRl/vDX/Dzg1Y/O/4T3kww7v4ft2Urn8UtrCeXN3lRlqq0ohNWMJLd5lT8pjmxMf",
+	"SoSWMbxgYPEBC0g7oQk4xYCU44+gfmBRIkFLjKLM2Hbdy5R6goFL1/C+14tQoPqaLJNZKRHuP4CFZcgD",
+	"WsFCfTnBOhp5qDjn68/N3TocG4JdHsBqXZNsG47t0PsRXbvaQzb4CreouyAM6iKIYzVumR2LOrrqqZqs",
+	"KfF0IuxkJ6s0Yih98W99vpdBgVPbVnJ2iPiZIVv3L3DVzh5vlbirs5LtuOsL9xLldAOgg038D7z3ufkD",
+	"g5suH9cK8TdIj/tJ2/Yd6T5H01h4caIlNh+siPfwvrIy9aGG0/dvTWbmGDi1y2jwajDSGH2DZBtnxub1",
+	"YDR4bTLTWCljWEPbSjms/My3KWifgtfQrbbd28KMzVla11C58cQppePRSc9p4WaEBfhWBqAqwcgaDjiG",
+	"AisULMBSEVs39/7GIeQV2pBatkRbYIjGL1GOfo4b9L/7EiXdSJTuK6cW6mT0Kh1nJNgpZdNULo8JDT+x",
+	"p/vz8LGmSUdlNLud6DsvwClZR/CDnlzQkpYTSdQXFi8HEV9u69qGpRmbN6vM2xCQZFWcuCshUSuRjipH",
+	"N5tobHs+rRZ2yWCJFxgYjkfHsHBSgiXAupElTHyxzFQipcQAPgB50VWb574lgdIySOkYbFEEZM6AfYwL",
+	"qWi8IwHCOQYIOEdbMSxKl5cQ9Y8BvziWAVxQtQQbXYGUVhRgdTO3lSvgt8uLd/rGwslo1BXHUVy7DqlF",
+	"Xg7+JJPtEK1rn3U7RaoGW6NEWny8NY7MuOPJSg3G5jTPsZGjM0uzVueGhwhylRoOWX7yxfKb8WRPAe62",
+	"W7s7anca6LgH3ZgLFgM4BeWBlpGVLG4aMeowgwlWnmYM4jegHZhI/9Hz0197O4K/j/sBuHd7QekENvbQ",
+	"kaOYa28jDOdRYg+r044Em+cB+IDQPwnmwzrpaFsmO02U5npDOLvh6b+kjprTir0t3ZBfUKYTY6FyhF8a",
+	"DXeHKLp9nyVf8tLSDHeIAvGchKkPurCpomW8Hvylgc+whyy/oHQ3iD2Uvl3XdB4O1IUxzF2OsTTNbsJn",
+	"bo6k/d0EP8GUU40PpXOOz5nKOR5KY3WI6T1gYL4Xsb7m2I1Fj98ofzTeTKXUBUgjPHAcauNgsjnFd8Uf",
+	"pl1H91N20/ZAsTNwPpMMHRhrv1qG4r0di38dgBrN6++jU0qI1TFmOwKAn6axpqNGipO8XNvrtGOPZamU",
+	"8YzuFOkFbxMsEaqJ96hhesXDW71a3D3U4FsXr/6BSOf5+3Gouyo9/Vi4ekYB2bl19itiXO1QP/keHFzh",
+	"uh6FtWYdymnpWsGe+pb29SSltDLRBD91FeqvEp0Ry3jkiJHYKfov48H79wA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

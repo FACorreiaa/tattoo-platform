@@ -35,7 +35,8 @@ func errorHandler(c *echo.Context, err error) {
 		}
 		body = errorBody{Code: codeFor(status), Message: message}
 	} else {
-		slog.Error("unhandled error", "err", err, "method", c.Request().Method, "path", c.Request().URL.Path)
+		slog.Error("unhandled error", "err", err, "request_id", c.Response().Header().Get(echo.HeaderXRequestID),
+			"method", c.Request().Method, "path", c.Request().URL.Path)
 	}
 
 	if c.Request().Method == http.MethodHead {
@@ -47,8 +48,12 @@ func errorHandler(c *echo.Context, err error) {
 	}
 }
 
-// codeFor turns a status into a snake_case code: 404 becomes "not_found".
+// codeFor turns a status into a snake_case code: 404 becomes "not_found". 400, which
+// Echo returns when a body or parameter does not bind, is "invalid_request".
 func codeFor(status int) string {
+	if status == http.StatusBadRequest {
+		return "invalid_request"
+	}
 	text := http.StatusText(status)
 	if text == "" {
 		return "error"

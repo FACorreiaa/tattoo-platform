@@ -1,0 +1,290 @@
+package identity
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/url"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/i18n"
+	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/requestid"
+	"tt-platform-api/internal/platform/rls"
+)
+
+const (
+	linkTTLMinutes  = 15 // magic-link lifetime, also shown in the email
+	sessionTTLDays  = 30 // session lifetime, renewed by sliding expiry
+	maxLinksPerHour = 5  // per user, rolling hour, counted in magic_links
+	maxEmailLength  = 254
+)
+
+var (
+	// ErrInvalidLink means the magic link is unknown, already used or expired. Callers
+	// cannot tell which, by design.
+	ErrInvalidLink = errors.New("identity: invalid or expired link")
+	// ErrNotAMember means the user has no membership in the studio, or it does not exist.
+	ErrNotAMember = errors.New("identity: not a member of that studio")
+)
+
+// Config is what the service needs from process configuration.
+type Config struct {
+	PublicBaseURL string // origin of the web app; links point at {PublicBaseURL}/auth/verify
+}
+
+// Service signs users in and resolves sessions. All its tables are global, so it uses
+// rls.Global only.
+type Service struct {
+	db   *rls.Runner
+	mail mailer.Mailer
+	cfg  Config
+}
+
+// NewService returns a Service.
+func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
+	return &Service{db: db, mail: mail, cfg: cfg}
+}
+
+// NormalizeEmail trims and lowercases s, the form users.email stores. ok is false for
+// an address that fails basic validation: no "@" with text on both sides, or longer
+// than 254 characters.
+func NormalizeEmail(s string) (email string, ok bool) {
+	email = strings.ToLower(strings.TrimSpace(s))
+	local, domain, found := strings.Cut(email, "@")
+	if !found || local == "" || domain == "" || len(email) > maxEmailLength {
+		return "", false
+	}
+	return email, true
+}
+
+// RequestLink emails a sign-in link to email if it belongs to a user.
+//
+// An invalid or unknown address, and a user over the rate limit, return nil and send
+// nothing: there is no account auto-creation in Phase 0. The returned error is for
+// logging only; the handler answers 202 regardless, because errors here can only
+// happen for known addresses and surfacing them would reveal which emails exist.
+//
+// The email locale is i18n.Negotiate(locale, the user's locale, acceptLanguage, the
+// default locale of the user's earliest studio).
+func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage string) error {
+	addr, ok := NormalizeEmail(email)
+	if !ok {
+		return nil
+	}
+	raw, hash := NewToken()
+
+	var (
+		send          bool
+		userLocale    string
+		tenantDefault string
+	)
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		// The row lock serialises concurrent requests for one user, so the count below
+		// cannot be read by two of them before either inserts.
+		u, err := q.GetUserByEmailForUpdate(ctx, addr)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		n, err := q.CountRecentMagicLinks(ctx, u.ID)
+		if err != nil {
+			return err
+		}
+		if n >= maxLinksPerHour {
+			slog.InfoContext(ctx, "magic link rate limited", "request_id", requestid.From(ctx), "user_id", u.ID)
+			return nil
+		}
+		if err := q.CreateMagicLink(ctx, sqlc.CreateMagicLinkParams{TokenHash: hash, UserID: u.ID, TtlMinutes: linkTTLMinutes}); err != nil {
+			return err
+		}
+		tenantDefault, err = q.EarliestMembershipLocale(ctx, u.ID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if u.Locale != nil {
+			userLocale = *u.Locale
+		}
+		send = true
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("identity: request link: %w", err)
+	}
+	if !send {
+		return nil
+	}
+
+	// Sent after the commit, so no transaction is held open across the network call.
+	link := strings.TrimSuffix(s.cfg.PublicBaseURL, "/") + "/auth/verify?token=" + url.QueryEscape(raw)
+	lang := i18n.Negotiate(locale, userLocale, acceptLanguage, tenantDefault)
+	subject, text, html, err := i18n.Render(lang, "login_link", i18n.LoginLinkData{URL: link, ExpiresMinutes: linkTTLMinutes})
+	if err != nil {
+		return fmt.Errorf("identity: render login link: %w", err)
+	}
+	if err := s.mail.Send(ctx, mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}); err != nil {
+		return fmt.Errorf("identity: send login link: %w", err)
+	}
+	return nil
+}
+
+// VerifyLink spends a magic link and opens a session, returning the raw session token.
+// The link is consumed by one atomic UPDATE, so of two concurrent verifies only one
+// succeeds. The session's active tenant is the user's earliest membership, if any.
+func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
+	sessionRaw, sessionHash := NewToken()
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		userID, err := q.ConsumeMagicLink(ctx, HashToken(raw))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrInvalidLink
+		}
+		if err != nil {
+			return err
+		}
+		var active *uuid.UUID
+		tenantID, err := q.FirstMembershipTenant(ctx, userID)
+		switch {
+		case err == nil:
+			active = &tenantID
+		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		}
+		return q.CreateSession(ctx, sqlc.CreateSessionParams{TokenHash: sessionHash, UserID: userID, ActiveTenantID: active, TtlDays: sessionTTLDays})
+	})
+	if errors.Is(err, ErrInvalidLink) {
+		return "", ErrInvalidLink
+	}
+	if err != nil {
+		return "", fmt.Errorf("identity: verify link: %w", err)
+	}
+	return sessionRaw, nil
+}
+
+// authenticate resolves a raw session token to a principal. ok is false for an
+// unknown or expired session. The active tenant is re-checked against memberships on
+// every call: if the membership is gone the principal has no tenant (uuid.Nil) and no
+// role. A session last seen over an hour ago slides to expire 30 days from now.
+func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Principal, ok bool, err error) {
+	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
+		row, err := q.GetSessionPrincipal(ctx, hash)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if row.Stale {
+			if err := q.TouchSession(ctx, sqlc.TouchSessionParams{TokenHash: hash, TtlDays: sessionTTLDays}); err != nil {
+				return err
+			}
+		}
+		p = tenancy.Principal{UserID: row.UserID}
+		if row.ActiveTenantID != nil && row.Role != "" {
+			p.TenantID, p.Role = *row.ActiveTenantID, row.Role
+		}
+		ok = true
+		return nil
+	})
+	if err != nil {
+		return tenancy.Principal{}, false, fmt.Errorf("identity: authenticate: %w", err)
+	}
+	return p, ok, nil
+}
+
+// logout deletes the session.
+func (s *Service) logout(ctx context.Context, hash []byte) error {
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error { return q.DeleteSession(ctx, hash) })
+	if err != nil {
+		return fmt.Errorf("identity: logout: %w", err)
+	}
+	return nil
+}
+
+// setActiveTenant switches the session to the studio with slug, which the user must
+// be a member of. An unknown slug is ErrNotAMember too, so the answer does not reveal
+// which studios exist.
+func (s *Service) setActiveTenant(ctx context.Context, hash []byte, slug string) error {
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		_, err := q.SetActiveTenantBySlug(ctx, sqlc.SetActiveTenantBySlugParams{TokenHash: hash, Slug: strings.TrimSpace(slug)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotAMember
+		}
+		return err
+	})
+	if errors.Is(err, ErrNotAMember) {
+		return ErrNotAMember
+	}
+	if err != nil {
+		return fmt.Errorf("identity: set active tenant: %w", err)
+	}
+	return nil
+}
+
+// Studio is a studio as /me shows it.
+type Studio struct {
+	Slug          string
+	Name          string
+	DefaultLocale string
+}
+
+// Membership is one of the user's studios and their role in it.
+type Membership struct {
+	Studio Studio
+	Role   string
+}
+
+// Me is the signed-in user.
+type Me struct {
+	Email        string
+	Locale       *string
+	ActiveTenant *Studio
+	Memberships  []Membership // ordered by membership created_at
+}
+
+// Me loads the principal's user, active studio and memberships in one transaction,
+// with a fixed number of queries.
+func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
+	var me Me
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		u, err := q.GetUserByID(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		me = Me{Email: u.Email, Locale: u.Locale}
+
+		if p.TenantID != uuid.Nil {
+			t, err := q.GetActiveTenant(ctx, sqlc.GetActiveTenantParams{TenantID: p.TenantID, UserID: p.UserID})
+			switch {
+			case err == nil:
+				me.ActiveTenant = &Studio{Slug: t.Slug, Name: t.Name, DefaultLocale: t.DefaultLocale}
+			case !errors.Is(err, pgx.ErrNoRows): // removed since the middleware ran: no active studio
+				return err
+			}
+		}
+
+		rows, err := q.ListMembershipsWithTenant(ctx, p.UserID)
+		if err != nil {
+			return err
+		}
+		me.Memberships = make([]Membership, 0, len(rows))
+		for _, r := range rows {
+			me.Memberships = append(me.Memberships, Membership{
+				Studio: Studio{Slug: r.Slug, Name: r.Name, DefaultLocale: r.DefaultLocale},
+				Role:   r.Role,
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		return Me{}, fmt.Errorf("identity: me: %w", err)
+	}
+	return me, nil
+}

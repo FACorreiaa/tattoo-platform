@@ -1,0 +1,155 @@
+package mailer_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"tt-platform-api/internal/platform/mailer"
+)
+
+// captureLogs points slog's default logger at a buffer for the test.
+func captureLogs(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return &buf
+}
+
+func TestResendSendsPayload(t *testing.T) {
+	logs := captureLogs(t)
+	var got map[string]any
+	var auth, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		auth = r.Header.Get("Authorization")
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"id":"em_1"}`))
+	}))
+	defer srv.Close()
+
+	m := mailer.Resend{APIKey: "k", From: "Tattoo Platform <no-reply@example.com>", BaseURL: srv.URL + "/", Client: srv.Client()}
+	err := m.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: "S", Text: "T", HTML: "<p>H</p>", Purpose: "login_link"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != "/emails" {
+		t.Errorf("path = %q, want /emails", path)
+	}
+	if auth != "Bearer k" {
+		t.Errorf("Authorization = %q", auth)
+	}
+	if got["from"] != "Tattoo Platform <no-reply@example.com>" || got["subject"] != "S" || got["text"] != "T" || got["html"] != "<p>H</p>" {
+		t.Errorf("payload %v", got)
+	}
+	if to, _ := got["to"].([]any); len(to) != 1 || to[0] != "ana@example.com" {
+		t.Errorf("to = %v", got["to"])
+	}
+	if out := logs.String(); strings.Contains(out, "ana@example.com") || !strings.Contains(out, "em_1") {
+		t.Errorf("logs leak the address or miss the id: %s", out)
+	}
+}
+
+func TestResendOmitsEmptyHTML(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"id":"em_2"}`))
+	}))
+	defer srv.Close()
+	m := mailer.Resend{APIKey: "k", From: "f@example.com", BaseURL: srv.URL}
+	if err := m.Send(t.Context(), mailer.Message{To: "a@b.com", Subject: "S", Text: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got["html"]; ok {
+		t.Errorf("html present: %v", got)
+	}
+}
+
+func TestResendNon2xxIsError(t *testing.T) {
+	logs := captureLogs(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = w.Write([]byte(`{"message":"bad"}`))
+	}))
+	defer srv.Close()
+	m := mailer.Resend{APIKey: "k", From: "f@example.com", BaseURL: srv.URL}
+	err := m.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: "S", Text: "secret-link"})
+	if err == nil || !strings.Contains(err.Error(), "422") {
+		t.Fatalf("err = %v, want an error naming 422", err)
+	}
+	if out := logs.String() + err.Error(); strings.Contains(out, "ana@example.com") || strings.Contains(out, "secret-link") {
+		t.Errorf("leaked address or body: %s", out)
+	}
+}
+
+func TestOutboxLatest(t *testing.T) {
+	logs := captureLogs(t)
+	o := mailer.NewOutbox()
+	if _, ok := o.Latest("ana@example.com"); ok {
+		t.Fatal("empty outbox has a message")
+	}
+	for _, s := range []string{"one", "two"} {
+		if err := o.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: s, Text: "body " + s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = o.Send(t.Context(), mailer.Message{To: "bo@example.com", Subject: "other"})
+
+	got, ok := o.Latest("ana@example.com")
+	if !ok || got.Subject != "two" {
+		t.Fatalf("Latest = %+v, %v; want subject two", got, ok)
+	}
+	if n := len(o.All()); n != 3 {
+		t.Fatalf("All has %d messages, want 3", n)
+	}
+	if out := logs.String(); strings.Contains(out, "ana@example.com") || strings.Contains(out, "body one") {
+		t.Errorf("outbox log leaks: %s", out)
+	}
+}
+
+func TestNew(t *testing.T) {
+	configured := mailer.Settings{APIKey: "k", FromEmail: "no-reply@example.com", FromName: "Tattoo Platform"}
+
+	m, err := mailer.New(configured, "dev")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.(*mailer.Outbox); !ok {
+		t.Errorf("dev: got %T, want *mailer.Outbox", m)
+	}
+
+	m, err = mailer.New(configured, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, ok := m.(mailer.Resend)
+	if !ok {
+		t.Fatalf("prod: got %T, want mailer.Resend", m)
+	}
+	if r.From != "Tattoo Platform <no-reply@example.com>" || r.APIKey != "k" {
+		t.Errorf("prod: %+v", r)
+	}
+
+	if _, err := mailer.New(mailer.Settings{FromName: "Tattoo Platform"}, "prod"); err == nil {
+		t.Error("prod without RESEND_API_KEY/MAIL_FROM: want a startup error, got nil")
+	}
+}
+
+func TestRedactEmail(t *testing.T) {
+	for in, want := range map[string]string{
+		"ana@example.com": "<redacted>@<redacted>.com",
+		"nope":            "<redacted>",
+		"a@localhost":     "<redacted>@<redacted>.localhost",
+	} {
+		if got := mailer.RedactEmail(in); got != want {
+			t.Errorf("RedactEmail(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
