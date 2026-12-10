@@ -9,7 +9,8 @@ import { SignOutButton } from "./SignOutButton.tsx";
 // The router appends these to `className`; kept apart so two text colours never compete on one item.
 const ACTIVE = { className: "bg-surface-raised font-semibold text-accent-text" };
 const INACTIVE = { className: "font-medium text-fg-muted hover:text-fg" };
-const EXACT = { exact: true };
+// Exact path, any search: `/app?q=ana` is still the client list.
+const EXACT = { exact: true, includeSearch: false };
 
 /** The active item: `accent-text` at weight 600 on `surface-raised`, with `aria-current="page"`. */
 function ConsoleNav(): ReactElement {

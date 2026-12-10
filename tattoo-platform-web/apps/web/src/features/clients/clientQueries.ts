@@ -182,9 +182,9 @@ const ROLE_LABELS: Readonly<Record<MemberRole, () => string>> = {
   guest: () => m.member_role_guest(),
 };
 
-/** A guest spot's days, such as "12–20 jan.". They are calendar days, so they are read and shown in UTC. */
+/** A guest spot's days, such as "12–20 de janeiro". They are calendar days, so they are read and shown in UTC. */
 function formatSpotDates(spot: SpotDates): string {
-  const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "short", timeZone: "UTC" });
+  const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
   return format.formatRange(new Date(`${spot.startsOn}T00:00:00Z`), new Date(`${spot.endsOn}T00:00:00Z`));
 }
 

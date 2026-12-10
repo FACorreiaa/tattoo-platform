@@ -104,8 +104,11 @@ function useSearchText(): { query: string; text: string; type: (value: string) =
       setText(value);
       clearTimeout(timer.current);
       timer.current = setTimeout(() => {
+        const blank = value.trim() === "";
+        // The address will say this: taking it in must not overwrite what was typed since.
+        setShown(blank ? "" : value);
         // oxlint-disable-next-line eslint/id-length -- as above
-        const search = value.trim() === "" ? {} : { q: value };
+        const search = blank ? {} : { q: value };
         void navigate({ to: "/app", search, replace: true });
       }, SEARCH_DELAY_MS);
     },
