@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -39,11 +40,13 @@ var (
 	// ErrAlreadyMember means the email belongs to someone who is already a member of the
 	// studio in a role other than guest.
 	ErrAlreadyMember = errors.New("guests: already a member of the studio")
-	// ErrBadDates means the spot ends before it starts, or starts over 365 days ahead.
+	// ErrBadDates means a date is missing, the spot ends before it starts or before
+	// today (the studio's today), or it starts over 365 days ahead.
 	ErrBadDates = errors.New("guests: invalid spot dates")
 	// ErrBadEmail means the email is not an address.
 	ErrBadEmail = errors.New("guests: invalid email")
-	// ErrBadName means the guest name is empty or longer than 80 characters.
+	// ErrBadName means the guest name is empty, longer than 80 characters, or holds a
+	// control character.
 	ErrBadName = errors.New("guests: invalid guest name")
 	// ErrSpotNotFound means the scope can see no spot with that id.
 	ErrSpotNotFound = errors.New("guests: spot not found")
@@ -148,8 +151,12 @@ func (s *Service) Invite(ctx context.Context, p tenancy.Principal, in InviteInpu
 		return Spot{}, false, ErrBadEmail
 	}
 	name := strings.TrimSpace(in.GuestName)
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxGuestName {
+	if n := utf8.RuneCountInString(name); n < 1 || n > maxGuestName || strings.ContainsFunc(name, unicode.IsControl) {
 		return Spot{}, false, ErrBadName
+	}
+	// A date left out of the request decodes as the zero time (year 1), never a real spot.
+	if in.StartsOn.IsZero() || in.EndsOn.IsZero() {
+		return Spot{}, false, ErrBadDates
 	}
 	startsOn, endsOn := date(in.StartsOn), date(in.EndsOn)
 	if endsOn.Before(startsOn) {
@@ -163,8 +170,9 @@ func (s *Service) Invite(ctx context.Context, p tenancy.Principal, in InviteInpu
 		if st, err = loadStudio(ctx, q, p.TenantID); err != nil {
 			return err
 		}
-		// "Today" is the studio's today.
-		if startsOn.After(date(now.In(st.window.Location)).AddDate(0, 0, maxDaysAhead)) {
+		// "Today" is the studio's today. A spot that has already ended is not an invitation.
+		today := date(now.In(st.window.Location))
+		if endsOn.Before(today) || startsOn.After(today.AddDate(0, 0, maxDaysAhead)) {
 			return ErrBadDates
 		}
 		userID, err := q.EnsureUserByEmail(ctx, email)

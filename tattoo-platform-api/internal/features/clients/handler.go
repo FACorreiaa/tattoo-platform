@@ -39,13 +39,29 @@ func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bo
 	return p, ok, ok && p.TenantID != uuid.Nil
 }
 
-// invalid is the 422 for a bad field; the message names it.
+// invalidCodes is the 422 code for each field ErrInvalid names. Clients switch on the
+// code; the message is for people and may change.
+var invalidCodes = map[string]string{
+	"name":            "invalid_name",
+	"email":           "invalid_email",
+	"phone":           "invalid_phone",
+	"instagramHandle": "invalid_instagram",
+	"locale":          "invalid_locale",
+	"source":          "invalid_source",
+	"referredBy":      "invalid_referrer",
+}
+
+// invalid is the 422 for a bad field, with that field's own code.
 func invalid(err error) (api.Error, bool) {
 	var inv ErrInvalid
 	if !errors.As(err, &inv) {
 		return api.Error{}, false
 	}
-	return api.Error{Code: "invalid_field", Message: "invalid field: " + inv.Field}, true
+	code, ok := invalidCodes[inv.Field]
+	if !ok {
+		code = "invalid_request"
+	}
+	return api.Error{Code: code, Message: inv.Field + " is not valid"}, true
 }
 
 // ListClients lists the clients the caller may see, filtered by ?q.

@@ -26,9 +26,12 @@ const (
 	accessOwner
 )
 
-// operationAccess is the access level of every operation, by operationId as the generated code spells it (ListClients). A test fails
-// when the spec and this table disagree. An operation missing here is treated as
-// accessStaff and logged, so forgetting an entry fails closed.
+// operationAccess is the access level of every operation, by operationId as the generated
+// code spells it (ListClients). A test fails when the spec and this table disagree. An
+// operation missing here is logged and treated as accessStaff: a guest is refused it, and
+// it gets the stale-tab check. That holds only for a caller with an active studio; a
+// request with no principal, or none active, still reaches the handler, which must answer
+// 401 or 403 itself.
 var operationAccess = map[string]access{
 	"GetHealth":        accessOpen,
 	"GetPublicStudio":  accessOpen,
@@ -56,10 +59,13 @@ var operationAccess = map[string]access{
 	"UpdateStudioSettings": accessOwner,
 }
 
-// staleTabOps are the accessOpen operations that still write studio data, so they need
-// the X-Tp-Tenant check too. Every non-open operation has it already.
+// staleTabOps are the accessOpen operations that still read or write studio data, so they
+// get the X-Tp-Tenant check too. Every non-open operation has it already. GetMe, Logout and
+// SetActiveTenant are never checked: they are how a stale tab finds its way back, and a 409
+// on GetMe would loop the web's recheck.
 var staleTabOps = map[string]bool{
 	"AcceptGuestSpot": true,
+	"ListGuestSpots":  true,
 }
 
 // tenantHeader names the studio the tab believes it is working in.
@@ -73,6 +79,11 @@ func accessMiddleware() api.StrictMiddlewareFunc {
 // accessGuard enforces the stale-tab rule, then levels, before the handler runs. A
 // request with no principal, or no active studio, is left to the handler, which answers
 // 401 or 403 no_active_studio itself.
+//
+// The stale-tab rule covers every studio-scoped operation (non-open, or in stale). A write
+// must carry X-Tp-Tenant (400 without it) naming the active studio (409 otherwise). A read
+// may leave it out; when it carries one, it must name the active studio too, so a stale
+// tab never gets another studio's data under its own.
 func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMiddlewareFunc {
 	return func(next api.StrictHandlerFunc, generatedID string) api.StrictHandlerFunc {
 		// oapi-codegen passes the operationId as GetSwagger holds it (ListClients).
@@ -88,10 +99,13 @@ func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMidd
 				return next(c, request)
 			}
 			// A stale tab is told so first: its principal may already be another studio's,
-			// and the web rechecks /me only on studio_changed.
-			if isUnsafe(c.Request().Method) && (level != accessOpen || stale[opID]) {
-				if status, code, msg := staleTab(c.Request().Header.Get(tenantHeader), p); status != 0 {
-					return nil, c.JSON(status, errorBody{Code: code, Message: msg})
+			// and the web rechecks /me on studio_changed.
+			if level != accessOpen || stale[opID] {
+				header := c.Request().Header.Get(tenantHeader)
+				if header != "" || isUnsafe(c.Request().Method) {
+					if status, code, msg := staleTab(header, p); status != 0 {
+						return nil, c.JSON(status, errorBody{Code: code, Message: msg})
+					}
 				}
 			}
 			if status, code, msg := denied(level, p); status != 0 {

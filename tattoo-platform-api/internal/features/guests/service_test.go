@@ -363,6 +363,13 @@ func TestInviteGuestRejectsBadInput(t *testing.T) {
 		{"bad email", guests.InviteInput{Email: "nope", GuestName: "G", StartsOn: today, EndsOn: today}, guests.ErrBadEmail},
 		{"blank name", guests.InviteInput{Email: "g@x.test", GuestName: "   ", StartsOn: today, EndsOn: today}, guests.ErrBadName},
 		{"long name", guests.InviteInput{Email: "g@x.test", GuestName: strings.Repeat("é", 81), StartsOn: today, EndsOn: today}, guests.ErrBadName},
+		{"NUL in the name", guests.InviteInput{Email: "g@x.test", GuestName: "Rui\x00", StartsOn: today, EndsOn: today}, guests.ErrBadName},
+		{"newline in the name", guests.InviteInput{Email: "g@x.test", GuestName: "Rui\nSilva", StartsOn: today, EndsOn: today}, guests.ErrBadName},
+		{"NUL in the email", guests.InviteInput{Email: "g\x00@x.test", GuestName: "G", StartsOn: today, EndsOn: today}, guests.ErrBadEmail},
+		{"no start", guests.InviteInput{Email: "g@x.test", GuestName: "G", EndsOn: today}, guests.ErrBadDates},
+		{"no end", guests.InviteInput{Email: "g@x.test", GuestName: "G", StartsOn: today}, guests.ErrBadDates},
+		{"no dates", guests.InviteInput{Email: "g@x.test", GuestName: "G"}, guests.ErrBadDates},
+		{"ended yesterday", guests.InviteInput{Email: "g@x.test", GuestName: "G", StartsOn: on(10, 10), EndsOn: on(10, 14)}, guests.ErrBadDates},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -376,6 +383,26 @@ func TestInviteGuestRejectsBadInput(t *testing.T) {
 	}
 	if n := f.count(t, `SELECT count(*) FROM users`); n != 1 {
 		t.Fatalf("users = %d, want only the owner", n)
+	}
+
+	// "Today" is the studio's: at 23:30 UTC on 15 October it is already the 16th in Lisbon,
+	// so a spot ending on the 15th has ended there.
+	*f.now = time.Date(2026, 10, 15, 23, 30, 0, 0, time.UTC)
+	if _, _, err := f.svc.Invite(context.Background(), owner, guests.InviteInput{
+		Email: "g@x.test", GuestName: "G", StartsOn: on(10, 12), EndsOn: on(10, 15),
+	}); !errors.Is(err, guests.ErrBadDates) {
+		t.Fatalf("ended in Lisbon's today: err = %v, want ErrBadDates", err)
+	}
+	*f.now = testNow
+	if n := f.spotCount(t, tn.ID); n != 0 {
+		t.Fatalf("spots = %d after the Lisbon case, want 0", n)
+	}
+
+	// A spot that ends today, started in the past, is fine: the guest still has access.
+	if _, _, err := f.svc.Invite(context.Background(), owner, guests.InviteInput{
+		Email: "today@x.test", GuestName: "G", StartsOn: on(10, 12), EndsOn: today,
+	}); err != nil {
+		t.Fatalf("ends today: %v", err)
 	}
 
 	// Exactly 365 days ahead, a single day, is fine.

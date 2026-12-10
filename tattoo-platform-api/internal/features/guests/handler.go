@@ -82,11 +82,13 @@ func (h *Handler) InviteGuest(ctx context.Context, req api.InviteGuestRequestObj
 	case errors.Is(err, ErrAlreadyMember):
 		return api.InviteGuest409JSONResponse{Code: "already_member", Message: "this email belongs to a member of the studio"}, nil
 	case errors.Is(err, ErrBadDates):
-		return api.InviteGuest422JSONResponse{Code: "invalid_dates", Message: "the spot must end on or after its start, and start within 365 days"}, nil
+		return api.InviteGuest422JSONResponse{
+			Code: "invalid_dates", Message: "both dates are required; the spot must end on or after its start and today, and start within 365 days",
+		}, nil
 	case errors.Is(err, ErrBadEmail):
 		return api.InviteGuest422JSONResponse{Code: "invalid_email", Message: "enter an email address"}, nil
 	case errors.Is(err, ErrBadName):
-		return api.InviteGuest422JSONResponse{Code: "invalid_guest_name", Message: "the guest name must be 1 to 80 characters"}, nil
+		return api.InviteGuest422JSONResponse{Code: "invalid_guest_name", Message: "the guest name must be 1 to 80 characters, without control characters"}, nil
 	default:
 		return nil, err
 	}
@@ -161,7 +163,8 @@ func (h *Handler) GetStudioSettings(ctx context.Context, _ api.GetStudioSettings
 	}
 }
 
-// UpdateStudioSettings replaces the studio's guest access window, as the owner.
+// UpdateStudioSettings replaces the studio's guest access window, as the owner. Every
+// field is required; a missing one is 422 invalid_settings.
 func (h *Handler) UpdateStudioSettings(ctx context.Context, req api.UpdateStudioSettingsRequestObject) (api.UpdateStudioSettingsResponseObject, error) {
 	p, signedIn, hasStudio := principal(ctx)
 	if !signedIn {
@@ -173,9 +176,15 @@ func (h *Handler) UpdateStudioSettings(ctx context.Context, req api.UpdateStudio
 	if req.Body == nil {
 		return api.UpdateStudioSettings400JSONResponse{Code: "invalid_request", Message: "a body is required"}, nil
 	}
-	st, err := h.svc.UpdateSettings(ctx, p, Settings{
-		DaysBefore: req.Body.GuestAccessDaysBefore, DaysAfter: req.Body.GuestAccessDaysAfter, TimeZone: req.Body.TimeZone,
-	})
+	// All three are required. A missing day count decodes as nil, not 0, so it is refused
+	// here rather than saved as "no days".
+	err := ErrBadSettings
+	var st Settings
+	if req.Body.GuestAccessDaysBefore != nil && req.Body.GuestAccessDaysAfter != nil {
+		st, err = h.svc.UpdateSettings(ctx, p, Settings{
+			DaysBefore: *req.Body.GuestAccessDaysBefore, DaysAfter: *req.Body.GuestAccessDaysAfter, TimeZone: req.Body.TimeZone,
+		})
+	}
 	switch {
 	case err == nil:
 		return api.UpdateStudioSettings200JSONResponse(settingsToAPI(st)), nil

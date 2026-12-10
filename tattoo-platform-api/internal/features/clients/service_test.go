@@ -469,6 +469,20 @@ func TestListSearch(t *testing.T) {
 	}
 }
 
+// TestListSearchFoldsNonASCIICase stores a name in capitals with accents and finds it by its
+// lowercase words: Go lowercases the query, Postgres the column, and both must agree on É and Â.
+func TestListSearchFoldsNonASCIICase(t *testing.T) {
+	w := newWorld(t)
+	w.create(t, w.owner, clients.ClientInput{Name: "ÉRICA ÂNGELO"})
+	w.create(t, w.owner, clients.ClientInput{Name: "Erica Angelo"})
+	for _, q := range []string{"érica", "ângelo", "ÉRICA", "érica ângelo"} {
+		items, _, err := w.svc.List(context.Background(), w.owner, q)
+		if got := names(items); err != nil || len(got) != 1 || got[0] != "ÉRICA ÂNGELO" {
+			t.Errorf("q=%q: %v, %v; want [ÉRICA ÂNGELO]", q, got, err)
+		}
+	}
+}
+
 func TestMembers(t *testing.T) {
 	w := newWorld(t)
 	ctx := context.Background()

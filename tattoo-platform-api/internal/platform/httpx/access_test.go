@@ -213,3 +213,50 @@ func TestNoPrincipalLeavesTheAnswerToTheHandler(t *testing.T) {
 		t.Fatalf("status %d ran %v", rec.Code, ran)
 	}
 }
+
+// TestStaleTabReadRejected runs the real tables: a studio read from a stale tab is refused when the
+// tab names its studio, allowed when it names none, and the session's own operations never check.
+func TestStaleTabReadRejected(t *testing.T) {
+	p := tenancy.Principal{TenantID: tenantA, Role: "owner"}
+	other := uuid.New().String()
+
+	for _, op := range []string{"ListClients", "GetClient", "ListStudioMembers", "GetStudioSettings", "ListGuestSpots"} {
+		t.Run(op+"/stale", func(t *testing.T) {
+			rec, ran := guarded(t, operationAccess, staleTabOps, op, &p, http.MethodGet, other)
+			if rec.Code != http.StatusConflict || ran || codeOf(t, rec) != "studio_changed" {
+				t.Fatalf("status %d ran %v body %s", rec.Code, ran, rec.Body)
+			}
+		})
+		t.Run(op+"/no header", func(t *testing.T) {
+			if rec, ran := guarded(t, operationAccess, staleTabOps, op, &p, http.MethodGet, ""); rec.Code != http.StatusNoContent || !ran {
+				t.Fatalf("status %d ran %v", rec.Code, ran)
+			}
+		})
+		t.Run(op+"/same studio", func(t *testing.T) {
+			if rec, ran := guarded(t, operationAccess, staleTabOps, op, &p, http.MethodGet, tenantA.String()); rec.Code != http.StatusNoContent || !ran {
+				t.Fatalf("status %d ran %v", rec.Code, ran)
+			}
+		})
+	}
+	// GetMe is how a stale tab finds out: a 409 there would loop the recheck.
+	exempt := []struct{ op, method string }{
+		{"GetMe", http.MethodGet}, {"Logout", http.MethodPost}, {"SetActiveTenant", http.MethodPut},
+	}
+	for _, tc := range exempt {
+		t.Run(tc.op+"/exempt", func(t *testing.T) {
+			if rec, ran := guarded(t, operationAccess, staleTabOps, tc.op, &p, tc.method, other); rec.Code != http.StatusNoContent || !ran {
+				t.Fatalf("status %d ran %v", rec.Code, ran)
+			}
+		})
+	}
+}
+
+// TestStaleTabReadBeatsRoleDenial: an inactive guest's stale tab is told the studio changed, so it
+// rechecks /me, rather than being told its spot is inactive in a studio it no longer shows.
+func TestStaleTabReadBeatsRoleDenial(t *testing.T) {
+	p := tenancy.Principal{TenantID: tenantA, Role: "guest"}
+	rec, ran := guarded(t, operationAccess, staleTabOps, "ListClients", &p, http.MethodGet, uuid.New().String())
+	if rec.Code != http.StatusConflict || ran || codeOf(t, rec) != "studio_changed" {
+		t.Fatalf("status %d ran %v body %s", rec.Code, ran, rec.Body)
+	}
+}

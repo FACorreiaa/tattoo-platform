@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -422,23 +421,53 @@ func TestClientErrorsOverHTTP(t *testing.T) {
 		assertError(t, c.call(t, http.MethodPost, "/clients", c.owner, c.a.ID, map[string]any{"name": "Ana 2", "email": "ANA@example.com"}), http.StatusConflict, "client_email_taken")
 		assertError(t, c.call(t, http.MethodPost, "/clients", c.guest, c.a.ID, map[string]any{"name": "Ana 3", "email": "ana@EXAMPLE.com"}), http.StatusConflict, "client_email_taken")
 	})
-	t.Run("invalid_field", func(t *testing.T) {
-		for field, body := range map[string]map[string]any{
-			"name":            {"name": " "},
-			"email":           {"name": "X", "email": "ana@localhost"},
-			"phone":           {"name": "X", "phone": "912345678"},
-			"instagramHandle": {"name": "X", "instagramHandle": "ana tattoo"},
-			"locale":          {"name": "X", "locale": "fr"},
-			"source":          {"name": "X", "source": "tv"},
+	t.Run("invalid fields", func(t *testing.T) {
+		// Each field has its own code, on create and on edit; clients switch on it, never on the message.
+		for _, tc := range []struct {
+			code string
+			body map[string]any
+		}{
+			{"invalid_name", map[string]any{"name": " "}},
+			{"invalid_name", map[string]any{"name": "Ana\x00Sousa"}},
+			{"invalid_name", map[string]any{"name": "Ana\tSousa"}},
+			{"invalid_name", map[string]any{"name": "Ana\u007fSousa"}},
+			{"invalid_email", map[string]any{"name": "X", "email": "ana@localhost"}},
+			{"invalid_email", map[string]any{"name": "X", "email": "ana\x00@example.com"}},
+			{"invalid_phone", map[string]any{"name": "X", "phone": "912345678"}},
+			{"invalid_phone", map[string]any{"name": "X", "phone": "+351\x00912345678"}},
+			{"invalid_instagram", map[string]any{"name": "X", "instagramHandle": "ana tattoo"}},
+			{"invalid_instagram", map[string]any{"name": "X", "instagramHandle": "ana\x00"}},
+			{"invalid_locale", map[string]any{"name": "X", "locale": "fr"}},
+			{"invalid_locale", map[string]any{"name": "X", "locale": "en\x00"}},
+			{"invalid_source", map[string]any{"name": "X", "source": "tv"}},
 		} {
-			rec := c.call(t, http.MethodPost, "/clients", c.owner, c.a.ID, body)
-			assertError(t, rec, http.StatusUnprocessableEntity, "invalid_field")
-			if !strings.Contains(rec.Body.String(), field) {
-				t.Errorf("%s: message does not name the field: %s", field, rec.Body)
+			assertError(t, c.call(t, http.MethodPost, "/clients", c.owner, c.a.ID, tc.body), http.StatusUnprocessableEntity, tc.code)
+			assertError(t, c.call(t, http.MethodPut, "/clients/"+ana.ID.String(), c.owner, c.a.ID, tc.body), http.StatusUnprocessableEntity, tc.code)
+		}
+		// A client cannot be their own referrer.
+		assertError(t, c.call(t, http.MethodPut, "/clients/"+ana.ID.String(), c.owner, c.a.ID, map[string]any{"name": "Ana", "referredBy": ana.ID}),
+			http.StatusUnprocessableEntity, "invalid_referrer")
+	})
+	t.Run("client_email_taken on edit", func(t *testing.T) {
+		rec := c.call(t, http.MethodPost, "/clients", c.owner, c.a.ID, map[string]any{"name": "Bia", "email": "bia@example.com"})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create Bia: %d %s", rec.Code, rec.Body)
+		}
+		bia := decode[clientBody](t, rec)
+		assertError(t, c.call(t, http.MethodPut, "/clients/"+bia.ID.String(), c.owner, c.a.ID, map[string]any{"name": "Bia", "email": "ANA@example.com"}),
+			http.StatusConflict, "client_email_taken")
+		// Bia is the second client this test leaves; the count below expects her.
+	})
+	t.Run("search text with control characters or bad UTF-8", func(t *testing.T) {
+		for _, q := range []string{"An%00a", "%00", "%FF", "An%C3"} {
+			rec := c.call(t, http.MethodGet, "/clients?q="+q, c.owner, uuid.Nil, nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("q=%s: %d %s", q, rec.Code, rec.Body)
 			}
 		}
-		rec := c.call(t, http.MethodPut, "/clients/"+ana.ID.String(), c.owner, c.a.ID, map[string]any{"name": "Ana", "phone": "+0123"})
-		assertError(t, rec, http.StatusUnprocessableEntity, "invalid_field")
+		if l := decode[listBody](t, c.call(t, http.MethodGet, "/clients?q=An%00a", c.owner, uuid.Nil, nil)); l.Total != 1 || l.Items[0].ID != ana.ID {
+			t.Fatalf("q=An\\0a should find Ana once the NUL is dropped: %+v", l)
+		}
 	})
 	t.Run("unknown_referrer", func(t *testing.T) {
 		assertError(t, c.call(t, http.MethodPost, "/clients", c.owner, c.a.ID, map[string]any{"name": "X", "referredBy": bravos.ID}), http.StatusUnprocessableEntity, "unknown_referrer")
@@ -461,12 +490,23 @@ func TestClientErrorsOverHTTP(t *testing.T) {
 	t.Run("stale tab and bad requests", func(t *testing.T) {
 		assertError(t, c.call(t, http.MethodPost, "/clients", c.owner, uuid.Nil, map[string]any{"name": "X"}), http.StatusBadRequest, "studio_header_required")
 		assertError(t, c.call(t, http.MethodPost, "/clients", c.owner, c.b.ID, map[string]any{"name": "X"}), http.StatusConflict, "studio_changed")
+		// A read from a tab still showing another studio gets nothing of this one's.
+		assertError(t, c.call(t, http.MethodGet, "/clients", c.owner, c.b.ID, nil), http.StatusConflict, "studio_changed")
+		assertError(t, c.call(t, http.MethodGet, "/clients/"+ana.ID.String(), c.owner, c.b.ID, nil), http.StatusConflict, "studio_changed")
+		assertError(t, c.call(t, http.MethodGet, "/studio/members", c.owner, c.b.ID, nil), http.StatusConflict, "studio_changed")
+		if rec := c.call(t, http.MethodGet, "/clients", c.owner, c.a.ID, nil); rec.Code != http.StatusOK {
+			t.Fatalf("read naming the active studio: %d %s", rec.Code, rec.Body)
+		}
+		// GET /me is how a stale tab finds its way back: it never answers 409.
+		if rec := c.call(t, http.MethodGet, "/me", c.owner, c.b.ID, nil); rec.Code != http.StatusOK {
+			t.Fatalf("GET /me with another studio's header: %d %s", rec.Code, rec.Body)
+		}
 		assertError(t, c.call(t, http.MethodGet, "/clients/not-a-uuid", c.owner, uuid.Nil, nil), http.StatusBadRequest, "invalid_request")
 	})
 
 	// None of the refused writes left a client behind.
-	if l := decode[listBody](t, c.call(t, http.MethodGet, "/clients", c.owner, uuid.Nil, nil)); l.Total != 1 {
-		t.Fatalf("studio A has %d clients, want 1", l.Total)
+	if l := decode[listBody](t, c.call(t, http.MethodGet, "/clients", c.owner, uuid.Nil, nil)); l.Total != 2 {
+		t.Fatalf("studio A has %d clients, want 2 (Ana and Bia)", l.Total)
 	}
 }
 

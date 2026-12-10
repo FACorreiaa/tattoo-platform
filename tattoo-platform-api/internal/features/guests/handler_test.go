@@ -188,6 +188,23 @@ func TestInviteGuestAPI(t *testing.T) {
 	bad = inviteBody("eva@x.test")
 	bad["guestName"] = " "
 	assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, bad), http.StatusUnprocessableEntity, "invalid_guest_name")
+	bad = inviteBody("eva@x.test")
+	bad["guestName"] = "Eva\x00"
+	assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, bad), http.StatusUnprocessableEntity, "invalid_guest_name")
+	assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, inviteBody("eva\x00@x.test")), http.StatusUnprocessableEntity, "invalid_email")
+	// A missing or zero date never reaches the database as year 1.
+	for _, drop := range []string{"startsOn", "endsOn"} {
+		bad = inviteBody("eva@x.test")
+		delete(bad, drop)
+		assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, bad), http.StatusUnprocessableEntity, "invalid_dates")
+		bad = inviteBody("eva@x.test")
+		bad[drop] = "0001-01-01"
+		assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, bad), http.StatusUnprocessableEntity, "invalid_dates")
+	}
+	// A spot that ended before today, in the studio's time zone (testNow is 15 October).
+	bad = inviteBody("eva@x.test")
+	bad["startsOn"], bad["endsOn"] = "2026-10-01", "2026-10-14"
+	assertError(t, f.call(t, http.MethodPost, "/guest-spots", s.ownerSess, s.id, bad), http.StatusUnprocessableEntity, "invalid_dates")
 
 	assertError(t, f.call(t, http.MethodPost, "/guest-spots", "", s.id, inviteBody("eva@x.test")), http.StatusUnauthorized, "unauthenticated")
 	if n := f.spotCount(t, s.tn.ID); n != 1 {
@@ -288,6 +305,19 @@ func TestStudioSettingsAPI(t *testing.T) {
 	assertError(t, f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body), http.StatusUnprocessableEntity, "invalid_settings")
 	body = map[string]any{"guestAccessDaysBefore": 14, "guestAccessDaysAfter": 7, "timeZone": "Mars/Base"}
 	assertError(t, f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body), http.StatusUnprocessableEntity, "invalid_settings")
+	// All three are required: a missing or null day count is refused, never read as 0.
+	for _, body := range []map[string]any{
+		{"guestAccessDaysAfter": 7, "timeZone": "Europe/Lisbon"},
+		{"guestAccessDaysBefore": 14, "timeZone": "Europe/Lisbon"},
+		{"guestAccessDaysBefore": nil, "guestAccessDaysAfter": 7, "timeZone": "Europe/Lisbon"},
+		{"guestAccessDaysBefore": 14, "guestAccessDaysAfter": nil, "timeZone": "Europe/Lisbon"},
+		{"guestAccessDaysBefore": 14, "guestAccessDaysAfter": 7},
+	} {
+		assertError(t, f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body), http.StatusUnprocessableEntity, "invalid_settings")
+	}
+	if rec := f.call(t, http.MethodGet, "/studio/settings", s.ownerSess, "", nil); rec.Body.String() != `{"guestAccessDaysAfter":7,"guestAccessDaysBefore":14,"timeZone":"Europe/Lisbon"}`+"\n" {
+		t.Fatalf("refused patches changed the settings: %q", rec.Body)
+	}
 	body = map[string]any{"guestAccessDaysBefore": 30, "guestAccessDaysAfter": 10, "timeZone": "Europe/Madrid"}
 	assertError(t, f.call(t, http.MethodPatch, "/studio/settings", s.artistSess, s.id, body), http.StatusForbidden, "owner_only")
 	rec = f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body)

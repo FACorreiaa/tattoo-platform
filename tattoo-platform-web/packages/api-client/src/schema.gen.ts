@@ -292,7 +292,7 @@ export interface paths {
         head?: never;
         /**
          * Change the active studio's settings (owner only)
-         * @description Replaces all three settings. Send X-Tp-Tenant.
+         * @description Replaces all three settings; each is required, and a missing or null one is a 422, never read as 0. Send X-Tp-Tenant.
          */
         patch: operations["updateStudioSettings"];
         trace?: never;
@@ -350,9 +350,9 @@ export interface components {
             id: string;
             name: string;
         };
-        /** @description Optional fields that are absent or blank are stored as none. Values are plain strings so that a bad one is a 422 invalid_field naming it, not a 400. */
+        /** @description Optional fields that are absent or blank are stored as none. Values are plain strings so that a bad one is a 422 with that field's own code (invalid_email, invalid_phone, ...), not a 400. */
         ClientInput: {
-            /** @description Not blank. */
+            /** @description Not blank, and no control characters (invalid_name). */
             name: string;
             /** @description Trimmed and lowercased; needs one @ and a dot in the domain. */
             email?: string;
@@ -458,7 +458,7 @@ export interface components {
             activeTenant: components["schemas"]["PublicStudio"] | null;
             /**
              * Format: uuid
-             * @description The active studio's id, null when none. Web clients send it as X-Tp-Tenant on every write, so a tab left on another studio is refused (409 studio_changed).
+             * @description The active studio's id, null when none. Web clients send it as X-Tp-Tenant on every request, so a tab left on another studio is refused (409 studio_changed). It is required on writes to studio data and optional on reads; GET /me, logout and switching studio never check it.
              */
             activeTenantId: string | null;
             /** @description Ordered by when the membership was created. */
@@ -518,6 +518,15 @@ export interface components {
             guestAccessDaysBefore: number;
             /** @description Days after a confirmed spot's endsOn that the guest keeps access. */
             guestAccessDaysAfter: number;
+            /** @description IANA time zone the access window counts days in, such as Europe/Lisbon. */
+            timeZone: string;
+        };
+        /** @description StudioSettings as sent to PATCH /studio/settings. The day counts are nullable only so that the server can tell a missing one from 0: null, like absent, is a 422 invalid_settings. */
+        StudioSettingsInput: {
+            /** @description Days before a confirmed spot's startsOn that the guest gets access. */
+            guestAccessDaysBefore: number | null;
+            /** @description Days after a confirmed spot's endsOn that the guest keeps access. */
+            guestAccessDaysAfter: number | null;
             /** @description IANA time zone the access window counts days in, such as Europe/Lisbon. */
             timeZone: string;
         };
@@ -766,7 +775,7 @@ export interface operations {
     listClients: {
         parameters: {
             query?: {
-                /** @description Case-insensitive search in the name, email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Empty or absent lists every client. */
+                /** @description Case-insensitive search in the name, email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Control characters and bytes that are not UTF-8 are dropped. Empty or absent lists every client. */
                 q?: string;
             };
             header?: never;
@@ -795,6 +804,15 @@ export interface operations {
             };
             /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -862,7 +880,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer). */
+            /** @description A field is not valid, each with its own code: invalid_name, invalid_email, invalid_phone, invalid_instagram, invalid_locale or invalid_source. referredBy is not a client the caller can see (unknown_referrer). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -913,6 +931,15 @@ export interface operations {
             };
             /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -991,7 +1018,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer). */
+            /** @description A field is not valid, each with its own code: invalid_name, invalid_email, invalid_phone, invalid_instagram, invalid_locale or invalid_source. referredBy is not a client the caller can see (unknown_referrer), or is this client itself (invalid_referrer). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1179,6 +1206,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     inviteGuest: {
@@ -1239,7 +1275,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description endsOn is before startsOn or startsOn is over 365 days ahead (code invalid_dates), the email is not an address (invalid_email), or the guest name is empty or over 80 characters (invalid_guest_name). */
+            /** @description startsOn or endsOn is missing, endsOn is before startsOn or before today in the studio's time zone, or startsOn is over 365 days ahead (code invalid_dates); the email is not an address (invalid_email); or the guest name is empty, over 80 characters or holds a control character (invalid_guest_name). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1420,6 +1456,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     getStudioSettings: {
@@ -1458,6 +1503,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     updateStudioSettings: {
@@ -1469,7 +1523,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["StudioSettings"];
+                "application/json": components["schemas"]["StudioSettingsInput"];
             };
         };
         responses: {
@@ -1518,7 +1572,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A day count outside 0 to 60, or a time zone that is not an IANA name such as Europe/Lisbon (code invalid_settings). */
+            /** @description A day count missing, null or outside 0 to 60, or a time zone missing or not an IANA name such as Europe/Lisbon (code invalid_settings). */
             422: {
                 headers: {
                     [name: string]: unknown;

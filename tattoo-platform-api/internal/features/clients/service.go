@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -46,7 +47,8 @@ var (
 )
 
 // ErrInvalid means a field of ClientInput is not valid. Field is its API name: name,
-// email, phone, instagramHandle, locale, source or referredBy.
+// email, phone, instagramHandle, locale, source or referredBy (a client named as its own
+// referrer). The handler gives each field its own code.
 type ErrInvalid struct {
 	Field string
 }
@@ -138,9 +140,11 @@ func isStaff(p tenancy.Principal) bool {
 // List returns the clients p may see in p's studio that match q, ordered by name, and
 // their count. q is matched case-insensitively against the name, email, phone number
 // (spaces, dashes, dots and brackets ignored) and Instagram handle (a leading @
-// ignored); a blank q matches every client. No pagination yet.
+// ignored); a blank q matches every client. Control characters and bytes that are not
+// UTF-8 are dropped from q first: no name can hold them, and Postgres refuses a NUL. No
+// pagination yet.
 func (s *Service) List(ctx context.Context, p tenancy.Principal, q string) ([]Client, int, error) {
-	q = strings.ToLower(strings.TrimSpace(q))
+	q = strings.ToLower(strings.TrimSpace(searchable(q)))
 	params := sqlc.SearchClientsParams{
 		Q:       q,
 		PhoneQ:  strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "").Replace(q),
@@ -406,9 +410,11 @@ func member(userID uuid.UUID, email, role string, spots map[uuid.UUID]SpotDates)
 }
 
 // validate checks in and returns it in stored form, or ErrInvalid naming the first bad field.
+// A name is not blank and holds no control character (a NUL, a tab, a newline): Postgres
+// refuses a NUL in text, and the others have no place in a name.
 func validate(in ClientInput) (fields, error) {
 	f := fields{name: strings.TrimSpace(in.Name)}
-	if f.name == "" {
+	if f.name == "" || strings.ContainsFunc(f.name, unicode.IsControl) {
 		return fields{}, ErrInvalid{Field: "name"}
 	}
 	for _, c := range []struct {
@@ -433,6 +439,16 @@ func validate(in ClientInput) (fields, error) {
 		*c.out = &v
 	}
 	return f, nil
+}
+
+// searchable is s with control characters and invalid UTF-8 removed.
+func searchable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
 }
 
 // oneOf accepts exactly the values in set, untrimmed.

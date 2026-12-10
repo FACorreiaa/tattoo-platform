@@ -704,7 +704,14 @@ func (f fixture) principal(t *testing.T, email string, tn sqlc.Tenant, role stri
 func (f fixture) spot(t *testing.T, owner tenancy.Principal, email string, starts, ends time.Time, status string) guests.Spot {
 	t.Helper()
 	ctx := context.Background()
+	// Invite refuses a spot that has already ended, so a past spot is invited on its first
+	// day; the clock is put back before anything reads it again.
+	f.clock.mu.Lock()
+	now := f.clock.t
+	f.clock.mu.Unlock()
+	f.clock.set(starts)
 	s, _, err := f.guests.Invite(ctx, owner, guests.InviteInput{Email: email, GuestName: "Guest", StartsOn: starts, EndsOn: ends})
+	f.clock.set(now)
 	if err != nil {
 		t.Fatalf("invite %s: %v", email, err)
 	}
@@ -958,6 +965,12 @@ func TestMeGuestSpotSummary(t *testing.T) {
 	latest := f.spot(t, c, g, on(8, 1), on(8, 10), "confirmed") // ends latest
 	f.spot(t, c, g, on(6, 1), on(6, 3), "confirmed")
 
+	// Cancelled and ended rank together, by end date: here the cancelled one ends later, so
+	// /me says cancelled, not ended (the web words the two differently).
+	d := owner("has-cancelled")
+	f.spot(t, d, g, on(8, 1), on(8, 10), "confirmed") // ended
+	cancelled := f.spot(t, d, g, on(11, 1), on(11, 3), "cancelled")
+
 	// The invitations created the user; they are also an artist at one studio, and a
 	// guest with no spot at another.
 	user := sqlc.User{ID: active.UserID}
@@ -968,8 +981,8 @@ func TestMeGuestSpotSummary(t *testing.T) {
 	f.exec(t, "UPDATE tenants SET time_zone = 'Europe/Madrid' WHERE slug = 'has-upcoming'")
 
 	ms := meMemberships(t, e, f.session(t, g))
-	if len(ms) != 5 {
-		t.Fatalf("memberships: %d, want 5", len(ms))
+	if len(ms) != 6 {
+		t.Fatalf("memberships: %d, want 6", len(ms))
 	}
 	cases := []struct {
 		slug         string
@@ -981,6 +994,7 @@ func TestMeGuestSpotSummary(t *testing.T) {
 		{"has-active", active.ID, "2026-10-12", "2026-10-20", "confirmed", "active", "Europe/Lisbon"},
 		{"has-upcoming", nearest.ID, "2026-11-20", "2026-11-25", "invited", "upcoming", "Europe/Madrid"},
 		{"has-past", latest.ID, "2026-08-01", "2026-08-10", "confirmed", "ended", "Europe/Lisbon"},
+		{"has-cancelled", cancelled.ID, "2026-11-01", "2026-11-03", "cancelled", "cancelled", "Europe/Lisbon"},
 	}
 	for _, c := range cases {
 		m := ms[c.slug]
