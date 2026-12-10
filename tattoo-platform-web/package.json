@@ -1,0 +1,28 @@
+{
+  "name": "tattoo-platform-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "i18n:compile": "vp run web#i18n:compile",
+    "check:i18n": "node tools/check-i18n.ts",
+    "check:bundle": "node tools/check-bundle.ts",
+    "ready": "vp run i18n:compile && vp run check:i18n && vp check && vp test && vp run -r build && vp run check:bundle",
+    "dev": "vp run web#dev",
+    "typecheck": "vp run i18n:compile && vp check --no-fmt --no-lint",
+    "lint": "vp lint --deny-warnings",
+    "fmt:check": "vp fmt --check",
+    "build": "vp run -r build",
+    "test": "vp test",
+    "e2e": "vp run web#e2e"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "packageManager": "pnpm@12.28.0"
+}

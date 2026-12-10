@@ -1,0 +1,22 @@
+packages:
+  - apps/*
+  - packages/*
+  - tools/*
+
+catalogMode: prefer
+
+# Exact versions. vite-plus 1.9.0 depends on vite-plus-core 8.4.0 (as `vite`) and on upstream
+# vitest 5.1.2; the old `vitest: npm:@voidzero-dev/vite-plus-test` alias is stale and breaks `vp test`.
+catalog:
+  "@inlang/paraglide-js": 2.29.3
+  "@types/node": 26.6.6
+  typescript: 7.0.2
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vite-plus: 1.9.0
+overrides:
+  vite: "catalog:"
+peerDependencyRules:
+  allowAny:
+    - vite
+  allowedVersions:
+    vite: "*"

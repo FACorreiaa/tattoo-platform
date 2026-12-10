@@ -1,0 +1,81 @@
+# Based on shield-app/backend (itself from norviq-backend-v2), plus the depguard rule that keeps
+# the connection pool out of feature code.
+version: '2'
+linters:
+  default: none
+  enable:
+    - bodyclose
+    - depguard
+    - errcheck
+    - errorlint
+    - gocheckcompilerdirectives
+    - gocritic
+    - gosec
+    - govet
+    - ineffassign
+    # misspell runs with no locale (no settings block): comments are British English
+    # (colour, behaviour), and a UK locale would flag identifiers from dependencies.
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - rowserrcheck
+    - unconvert
+    - unparam
+    - whitespace
+    # staticcheck and unused stay off under Go 1.27 (IR builder panics).
+  settings:
+    depguard:
+      rules:
+        # Tenant isolation: feature code reaches the database only through *rls.Runner
+        # (AGENTS.md section 3). The pool may be imported by the db, rls and testdb platform
+        # packages, the isolation suite, the httpx wiring and the binaries; nowhere else.
+        pgxpool:
+          list-mode: lax
+          files:
+            - $all
+            - '!**/internal/platform/db/**'
+            - '!**/internal/platform/rls/**'
+            - '!**/internal/platform/testdb/**'
+            - '!**/internal/platform/httpx/**'
+            - '!**/internal/rlstest/**'
+            - '!**/cmd/**'
+          deny:
+            - pkg: github.com/jackc/pgx/v5/pgxpool
+              desc: feature code holds an *rls.Runner, never the pool (AGENTS.md section 3)
+    errorlint:
+      asserts: false
+    gocritic:
+      enabled-tags: [diagnostic, performance]
+      disabled-checks: [hugeParam]
+    govet:
+      enable-all: true
+      disable: [fieldalignment, shadow]
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: unexported-return
+          disabled: true
+  exclusions:
+    generated: lax
+    presets: [comments, common-false-positives, std-error-handling]
+    rules:
+      - path: _test\.go
+        linters: [gosec]
+    paths:
+      - internal/db/sqlc/ # sqlc output
+      - internal/api/api\.gen\.go # oapi-codegen output
+formatters:
+  enable:
+    - gofumpt
+  settings:
+    gofumpt:
+      module-path: tt-platform-api
+  exclusions:
+    generated: lax
+    paths:
+      - internal/db/sqlc/
+      - internal/api/api\.gen\.go

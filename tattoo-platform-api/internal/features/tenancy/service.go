@@ -1,0 +1,50 @@
+package tenancy
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
+)
+
+// ErrStudioNotFound means no studio has the slug.
+var ErrStudioNotFound = errors.New("tenancy: studio not found")
+
+// Studio is a tenant as the public lookup sees it.
+type Studio struct {
+	ID            uuid.UUID
+	Slug          string
+	Name          string
+	DefaultLocale string
+}
+
+// Service resolves studios. tenants is a global table, so it reads through rls.Global.
+type Service struct {
+	db *rls.Runner
+}
+
+// NewService returns a Service on db.
+func NewService(db *rls.Runner) *Service {
+	return &Service{db: db}
+}
+
+// PublicStudio finds a studio by slug, case-insensitively.
+func (s *Service) PublicStudio(ctx context.Context, slug string) (Studio, error) {
+	var st Studio
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		row, err := q.GetTenantBySlug(ctx, slug)
+		if err != nil {
+			return err
+		}
+		st = Studio{ID: row.ID, Slug: row.Slug, Name: row.Name, DefaultLocale: row.DefaultLocale}
+		return nil
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Studio{}, ErrStudioNotFound
+	}
+	return st, err
+}

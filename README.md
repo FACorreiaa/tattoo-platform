@@ -1,0 +1,140 @@
+# Tattoo Platform
+
+> "Tattoo Platform" is a working name. The product name and domain are not decided;
+> `tattoo-platform` stays the codename in paths, the Go module and infra.
+
+One place for a tattoo artist to run their studio. Today the work is split across
+Instagram (portfolio, DMs), WhatsApp (messages), Google Calendar (appointments) and
+nothing at all for client loyalty. This is a multi-tenant SaaS: one codebase, each
+studio an isolated space, synced outward where the APIs allow. First market is
+Portugal, so the default locale is pt-PT, with English and Spanish from day one.
+
+**Start here:** [AGENTS.md](AGENTS.md) (hard rules) · [ARCHITECTURE.md](ARCHITECTURE.md) ·
+[DESIGN.md](DESIGN.md) · [spec](docs/superpowers/specs/2026-12-09-tattoo-platform-design.md) ·
+[Phase 0 plan](docs/superpowers/plans/2026-12-09-phase-0-foundation.md)
+
+## What it does
+
+| Feature | One line | Phase |
+|---|---|---|
+| Studio spaces | Each studio is a tenant with its own public page at `/{slug}` and a console at `/app` | 0 |
+| Sign-in | Email magic link, in pt-PT, English or Spanish | 0 |
+| VIP ranking and tiers | Scores clients from first-party data; Bronze, Silver, Gold and Black tiers with discounts | 1 |
+| Campaigns | One personalised message per client by email, or a WhatsApp send queue of prefilled `wa.me` links | 1 |
+| AI intake | A public chat collects the idea, size, placement and references while the artist is away; falls back to a plain form | 2 |
+| Croqui | The client places their art on a body outline to show where it goes | 2 |
+| Agenda | Availability, appointments, optional deposit, Google Calendar sync, reminders | 2 |
+| Portfolio | Posts with media, public gallery, Instagram cross-post | 2 |
+| Design shop | Sells watermarked designs, with an exclusivity price that retires the design once sold | 3 |
+
+Phase 0 (this branch) builds the foundation only: docs, API and web skeletons, tenancy
+with Postgres Row-Level Security, magic-link auth, i18n, design tokens, CI and a seeded
+demo studio.
+
+## Quickstart
+
+Needs Go 1.27.5, Docker, [Task](https://taskfile.dev) and the Vite+ CLI (`vp`). `task gen` also
+needs [sqlc](https://sqlc.dev) v1.31.1, and `task lint` needs golangci-lint v2.15.0, built from source
+under Go 1.27 (`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0`).
+
+```bash
+cp tattoo-platform-api/.env.example tattoo-platform-api/.env   # the Taskfile reads it
+(cd tattoo-platform-web && vp install)
+task db:up && task migrate && task seed && task dev
+```
+
+- `db:up` starts Postgres 18 on port 5432 and creates the two database roles.
+- `migrate` applies the migrations as `app_owner`.
+- `seed` creates the demo studio. It is safe to run again.
+- `dev` runs the API on `http://localhost:8080` and the web app on `http://localhost:5173`.
+  The web dev server proxies `/api` to the API.
+
+The connection strings for local development are in `tattoo-platform-api/.env.example`
+and listed under [Environment](#environment).
+
+### Demo login
+
+1. Open `http://localhost:5173/login` and enter `demo@estudio.test`.
+2. No email is sent in development. The message lands in an in-memory outbox; read it at
+   `http://localhost:8080/dev/outbox/latest?email=demo@estudio.test`.
+3. Open the link from that message. It works once and expires after 15 minutes.
+
+You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 24 clients. A second
+studio, `outro`, is seeded with one client that the demo owner must never see.
+
+## Environment
+
+Read by `tattoo-platform-api/internal/config`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `ENV` | required | One of `dev`, `staging`, `prod`; anything else stops the server. `dev` registers `/dev/outbox/latest` and uses the in-memory mailer. Every other value sets the `Secure` cookie flag and needs the Resend settings. |
+| `HTTP_ADDR` | `:8080` | API listen address |
+| `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as. Dev: `postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable` |
+| `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only. Dev: `postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable` |
+| `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
+| `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
+| `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
+| `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |
+| `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
+
+The dev values (with `ENV=dev`) are in `tattoo-platform-api/.env.example`. The local
+database is `tattoo`, and the role passwords equal the role names.
+
+## Commands
+
+From the repo root:
+
+| Command | Does |
+|---|---|
+| `task db:up` | Start Postgres 18 and run `tattoo-platform-api/db/bootstrap/roles.sql` |
+| `task migrate` | Apply goose migrations as `app_owner` |
+| `task seed` | Create or refresh the demo studio |
+| `task gen` | Regenerate sqlc code, the Go server from OpenAPI, and the TypeScript API client |
+| `task dev` | Run API and web together |
+| `task dev:api` | Run the API only |
+| `task dev:web` | Run the web app only |
+| `task test` | API tests with the race detector, including the tenant isolation suite |
+| `task lint` | golangci-lint (with the `pgxpool` depguard rule) and gofumpt for the API; oxlint, oxfmt and the i18n key check for the web |
+
+In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager directly
+(see `tattoo-platform-web/AGENTS.md`):
+
+| Command | Does |
+|---|---|
+| `vp install` | Install dependencies |
+| `vp check` | Format, lint and type checks |
+| `vp test` | Unit tests |
+| `vp run web#dev` | Web dev server only |
+| `vp run web#e2e` | Playwright end-to-end tests at a phone viewport. Needs a migrated database, `task` on `PATH` (it reseeds) and Chromium (`vp exec playwright install chromium` in `apps/web`); starts the API and web servers unless they are running |
+| `vp run ready` | i18n key check, format, lint, type checks, tests, build and the bundle budget in one go |
+| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 100 KiB or `/app` over 200 KiB gzipped |
+
+CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
+`-race` against Postgres 18, build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
+API-client drift, build with the route tree and bundle budget, e2e on a freshly seeded database).
+
+## Repo layout
+
+```
+tattoo-platform/
+  README.md  ARCHITECTURE.md  AGENTS.md  CLAUDE.md  DESIGN.md
+  Taskfile.yml  docker-compose.yml
+  .github/workflows/         ci-api.yml, ci-web.yml
+  docs/superpowers/          spec and phase plans
+  tattoo-platform-api/       Go module tt-platform-api
+    api/openapi.yaml         the API contract; server and client are generated from it
+    cmd/server, cmd/migrate, cmd/seed
+    db/bootstrap, db/migrations, db/queries
+    internal/features/       tenancy, identity, clients
+    internal/platform/       db, rls, testdb, i18n, mailer, httpx
+    internal/rlstest/        tenant isolation suite
+  tattoo-platform-web/       Vite+ monorepo
+    apps/web/                React console and public pages
+    packages/api-client/     generated from the OpenAPI contract
+    packages/ui-tokens/      Tailwind v4 theme from DESIGN.md
+    tools/                   check-i18n.ts, check-bundle.ts
+```
+
+Deploy manifests are not in this repo. They live in `platform/infra`
+(see [ARCHITECTURE.md](ARCHITECTURE.md#infra)).

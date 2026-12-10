@@ -1,0 +1,129 @@
+/*
+ * Design tokens: DESIGN.md section 13, copied exactly. This file is the single source; components use
+ * token names only. Change DESIGN.md first, then this file.
+ *
+ * Each namespace that DESIGN.md defines as a closed set starts from `initial`, so Tailwind's default
+ * palette, radii, shadows, weights and tracking do not exist as utilities (no `bg-blue-500`, no
+ * `rounded-2xl`). Breakpoints, spacing and the container widths DESIGN.md does not list keep
+ * Tailwind's defaults.
+ *
+ * One trap: Tailwind's built-in `max-w-prose` is a fixed 65ch and wins over `--container-prose`.
+ * Use `max-w-(--container-prose)`; `max-w-page` reads `--container-page` as expected.
+ */
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+
+  /* Colour */
+  --color-canvas: #0f0d0b;
+  --color-surface: #181512;
+  --color-surface-raised: #211d19;
+  --color-surface-overlay: #2b2621;
+  --color-line: #322c26;
+  --color-line-strong: #7a7063;
+  --color-fg: #f2ece2;
+  --color-fg-muted: #b8ad9e;
+  --color-fg-subtle: #978c7d;
+  --color-accent: #ec5a33;
+  --color-accent-hover: #f27550;
+  --color-accent-pressed: #dc5230;
+  --color-accent-text: #f27550;
+  --color-on-accent: #0f0d0b;
+  --color-focus: #f2ece2;
+  --color-success: #86bc91;
+  --color-warning: #e5a54b;
+  --color-danger: #f58a93;
+  --color-tier-bronze: #c58f62;
+  --color-tier-silver: #bcc0c4;
+  --color-tier-gold: #ddb95e;
+  --color-tier-black: #050403;
+  --color-scrim: rgb(15 13 11 / 0.72);
+
+  /* Type */
+  --font-display: "Bodoni Moda", "Bodoni 72", Didot, "Bodoni MT", Georgia, "Times New Roman", serif;
+  --font-ui: "Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 3.25rem;
+  --text-5xl: 4rem;
+  --text-5xl--line-height: 4.125rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --tracking-display: -0.01em;
+  --tracking-caps: 0.08em;
+
+  /* Space and size */
+  --spacing: 0.25rem;
+  --container-prose: 42rem;
+  --container-page: 72rem;
+
+  /* Radius and shadow */
+  --radius-sm: 0.125rem;
+  --radius-md: 0.25rem;
+  --radius-lg: 0.5rem;
+  --radius-full: 9999px;
+  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 0.5);
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Every duration token becomes 0ms (DESIGN.md section 10). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/*
+ * Tailwind's `duration-*` utility reads `--transition-duration-*`, not `--duration-*`. These keep the
+ * DESIGN.md token names and give components `duration-fast`, `duration-base` and `duration-slow`.
+ */
+@utility duration-fast {
+  --tw-duration: var(--duration-fast);
+  transition-duration: var(--duration-fast);
+}
+
+@utility duration-base {
+  --tw-duration: var(--duration-base);
+  transition-duration: var(--duration-base);
+}
+
+@utility duration-slow {
+  --tw-duration: var(--duration-slow);
+  transition-duration: var(--duration-slow);
+}
+
+/* The one shared focus ring (DESIGN.md sections 11 and 13). The 2px gap keeps it visible on vermilion. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+}

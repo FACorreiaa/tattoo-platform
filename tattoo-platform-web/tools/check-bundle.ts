@@ -1,0 +1,143 @@
+import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+// Run with `node tools/check-bundle.ts` after `vp run -r build`. Exits 1 if a gated route's first-load
+// JavaScript, gzipped, is over its budget. Sizes are KiB (1024 bytes) of gzip at the default level.
+//
+// First load of a route = the entry chunk, the route's lazy chunks and everything they import
+// statically, followed through the Vite manifest. Dynamic imports are not followed: they load later.
+
+/**
+ * Public pages (`/` root + `/$slug`). The spec's target is 90 KiB, but React and TanStack Router alone
+ * measure 91.5 KiB, so the gate is the measured first load rounded up to the next 5 KiB (Phase 0
+ * plan, Task 10 and 13 rulings). Lower it as the stack allows; never raise it without a decision.
+ */
+const PUBLIC_BUDGET_KIB = 100;
+/** The console's first load: the `/app` layout and its index page. */
+const CONSOLE_BUDGET_KIB = 200;
+const BYTES_PER_KIB = 1024;
+
+interface Chunk {
+  file: string;
+  src?: string;
+  isEntry?: boolean;
+  imports?: string[];
+}
+
+type Manifest = Record<string, Chunk>;
+
+interface Route {
+  name: string;
+  /** Route source files, relative to apps/web, whose chunks load on first visit. */
+  sources: string[];
+  budgetKiB: number | undefined;
+}
+
+const ROUTES: Route[] = [
+  { name: "/$slug (public)", sources: ["src/routes/$slug.index.tsx"], budgetKiB: PUBLIC_BUDGET_KIB },
+  {
+    name: "/app (console)",
+    sources: ["src/routes/app.tsx", "src/routes/app.index.tsx"],
+    budgetKiB: CONSOLE_BUDGET_KIB,
+  },
+  // Reported, not gated: the plan gates the public studio page and the console.
+  { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
+  { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
+];
+
+const distDirectory = new URL("../apps/web/dist/", import.meta.url);
+const manifestPath = fileURLToPath(new URL(".vite/manifest.json", distDirectory));
+
+if (!existsSync(manifestPath)) {
+  console.error(`No Vite manifest at ${manifestPath}. Run \`vp run -r build\` first.`);
+  process.exit(1);
+}
+
+function isManifest(value: unknown): value is Manifest {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((chunk: unknown) => typeof chunk === "object" && chunk !== null && "file" in chunk)
+  );
+}
+
+const parsedManifest: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+if (!isManifest(parsedManifest)) {
+  throw new TypeError(`${manifestPath} is not a Vite manifest`);
+}
+const manifest = parsedManifest;
+const gzipCache = new Map<string, number>();
+
+function gzippedBytes(file: string): number {
+  const cached = gzipCache.get(file);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const path = fileURLToPath(new URL(file, distDirectory));
+  const size = gzipSync(readFileSync(path)).length;
+  gzipCache.set(file, size);
+  return size;
+}
+
+/** Manifest keys for a source file; the router plugin splits a route into keys such as `…?tsr-split=component`. */
+function keysFor(source: string): string[] {
+  const keys = Object.keys(manifest).filter((key) => key.split("?")[0] === source);
+  if (keys.length === 0) {
+    throw new Error(`${source} is not in the manifest; was the route renamed? Update ROUTES in tools/check-bundle.ts.`);
+  }
+  return keys;
+}
+
+/** The chunk keys loaded with `starts`, following static imports only. */
+function staticClosure(starts: string[]): Set<string> {
+  const seen = new Set<string>();
+  const pending = [...starts];
+  while (pending.length > 0) {
+    const key = pending.pop();
+    if (key !== undefined && !seen.has(key)) {
+      seen.add(key);
+      pending.push(...(manifest[key]?.imports ?? []));
+    }
+  }
+  return seen;
+}
+
+const entryKeys = Object.keys(manifest).filter((key) => manifest[key]?.isEntry === true);
+if (entryKeys.length !== 1) {
+  throw new Error(`expected one entry chunk in the manifest, found ${entryKeys.length}`);
+}
+
+function kib(bytes: number): string {
+  return (bytes / BYTES_PER_KIB).toFixed(1);
+}
+
+const breaches: string[] = [];
+const rows = ROUTES.map((route) => {
+  const chunks = staticClosure([...entryKeys, ...route.sources.flatMap((source) => keysFor(source))]);
+  const files = [...chunks].map((key) => manifest[key]?.file ?? key).filter((file) => file.endsWith(".js"));
+  const bytes = files.reduce((total, file) => total + gzippedBytes(file), 0);
+  const over = route.budgetKiB !== undefined && bytes > route.budgetKiB * BYTES_PER_KIB;
+  if (over) {
+    breaches.push(`${route.name}: ${kib(bytes)} KiB > ${route.budgetKiB} KiB`);
+  }
+  let status = "report";
+  if (route.budgetKiB !== undefined) {
+    status = over ? "OVER" : "ok";
+  }
+  return {
+    route: route.name,
+    "gzip KiB": kib(bytes),
+    "budget KiB": route.budgetKiB ?? "-",
+    status,
+    chunks: files.length,
+  };
+});
+
+console.table(rows);
+if (breaches.length > 0) {
+  console.error(`Bundle budget exceeded:\n${breaches.map((line) => `  ${line}`).join("\n")}`);
+  process.exit(1);
+}
+console.log("Bundle budgets met.");

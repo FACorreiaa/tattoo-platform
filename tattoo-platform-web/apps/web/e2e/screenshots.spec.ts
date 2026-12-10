@@ -1,0 +1,45 @@
+import path from "node:path";
+
+import { expect, test } from "@playwright/test";
+
+import { copy, signIn } from "./support.ts";
+
+// Design review only: `TP_SCREENS_DIR=/abs/dir vp exec playwright test screenshots` writes the pages
+// there. Skipped in a normal run.
+const directory = process.env["TP_SCREENS_DIR"] ?? "";
+const DESKTOP = { width: 1440, height: 900 };
+const say = copy("pt-PT");
+
+test.skip(directory === "", "set TP_SCREENS_DIR to take design-review screenshots");
+
+test("design review screenshots", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "login-mobile.png"), fullPage: true });
+
+  await page.goto("/demo");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "demo-mobile.png"), fullPage: true });
+
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "app-mobile.png") });
+  await page.screenshot({ path: path.join(directory, "app-mobile-full.png"), fullPage: true });
+
+  await page.getByRole("button", { name: say("shell_menu_open") }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  // React Aria marks the sheet `data-entering` while it rises; shoot once it has settled.
+  await expect(page.locator("[data-entering]")).toHaveCount(0);
+  await page.screenshot({ path: path.join(directory, "app-mobile-menu.png") });
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize(DESKTOP);
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "app-desktop.png") });
+
+  await page.goto("/login");
+  await page.screenshot({ path: path.join(directory, "login-desktop.png") });
+  await page.goto("/demo");
+  await page.screenshot({ path: path.join(directory, "demo-desktop.png") });
+});

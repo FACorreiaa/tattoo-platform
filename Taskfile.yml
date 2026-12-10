@@ -1,0 +1,76 @@
+version: "3"
+
+# Copy tattoo-platform-api/.env.example to tattoo-platform-api/.env first.
+dotenv: ["tattoo-platform-api/.env"]
+
+tasks:
+  db:up:
+    desc: Postgres 18, cluster roles and the dev database (idempotent)
+    cmds:
+      - docker compose up -d --wait postgres
+      - docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 < tattoo-platform-api/db/bootstrap/roles.sql
+      - |
+        echo "SELECT 'CREATE DATABASE tattoo OWNER app_owner' WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'tattoo') \\gexec" \
+          | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1
+
+  migrate:
+    desc: goose migrations as app_owner
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/migrate
+
+  seed:
+    desc: Demo studio, idempotent
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/seed
+
+  gen:
+    desc: oapi-codegen, sqlc and the web api-client
+    cmds:
+      - cd tattoo-platform-api && go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
+      - cd tattoo-platform-api && sqlc generate
+      - cd tattoo-platform-web && vp run @tp/api-client#generate
+
+  dev:
+    desc: API on :8080 and web on :5173
+    deps: [dev:api, dev:web]
+
+  dev:api:
+    desc: API only
+    dir: tattoo-platform-api
+    env:
+      ENV: dev
+    cmds:
+      - go run ./cmd/server
+
+  dev:web:
+    desc: Web only
+    dir: tattoo-platform-web
+    cmds:
+      - vp run web#dev
+
+  test:
+    desc: API tests with the race detector, as CI runs them (TEST_DATABASE_URL from .env)
+    dir: tattoo-platform-api
+    cmds:
+      - go test ./... -count=1 -race
+
+  lint:
+    desc: Lint everything, as CI does (golangci-lint v2.15.0 incl. depguard and gofumpt; oxlint, oxfmt, i18n)
+    cmds:
+      - task: lint:api
+      - task: lint:web
+
+  lint:api:
+    dir: tattoo-platform-api
+    cmds:
+      - golangci-lint run
+      - golangci-lint fmt --diff ./...
+
+  lint:web:
+    dir: tattoo-platform-web
+    cmds:
+      - vp lint --deny-warnings
+      - vp fmt --check
+      - vp run check:i18n

@@ -1,0 +1,9 @@
+{
+  "login_link.subject": "Tu enlace de acceso",
+  "login_link.greeting": "¡Hola!",
+  "login_link.body": "Usa este enlace para entrar en tu cuenta.",
+  "login_link.button": "Entrar",
+  "login_link.fallback": "Si el botón no funciona, copia este enlace en tu navegador:",
+  "login_link.expiry": "Este enlace caduca en %d minutos y solo se puede usar una vez.",
+  "login_link.ignore": "Si no has pedido este correo, puedes ignorarlo. Nadie puede entrar en tu cuenta sin este enlace."
+}

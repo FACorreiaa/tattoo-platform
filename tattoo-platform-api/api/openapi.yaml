@@ -1,0 +1,277 @@
+openapi: 3.0.3
+info:
+  title: Tattoo Platform API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Liveness probe
+      responses:
+        "200":
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /public/studios/{slug}:
+    get:
+      operationId: getPublicStudio
+      summary: Public studio profile by slug (case-insensitive)
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStudio"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /auth/magic-link:
+    post:
+      operationId: requestMagicLink
+      summary: Email a sign-in link
+      description: >
+        Always answers 202 with an empty body, whether or not an account has this
+        address, so the endpoint never reveals which emails exist. Only a body that
+        is not valid JSON is a 400 (code invalid_request).
+      parameters:
+        - name: Accept-Language
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MagicLinkRequest"
+      responses:
+        "202":
+          description: Accepted. A link is sent if the address belongs to an account.
+        "400":
+          description: The body is not valid JSON (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /auth/magic-link/verify:
+    post:
+      operationId: verifyMagicLink
+      summary: Exchange a sign-in link token for a session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyMagicLinkRequest"
+      responses:
+        "204":
+          description: Signed in. The session cookie tp_session is set.
+          headers:
+            Set-Cookie:
+              required: true
+              schema:
+                type: string
+        "401":
+          description: The link is unknown, used or expired (code invalid_link).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /auth/logout:
+    post:
+      operationId: logout
+      summary: End the current session
+      responses:
+        "204":
+          description: Signed out. The session is deleted and the cookie cleared.
+          headers:
+            Set-Cookie:
+              required: true
+              schema:
+                type: string
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, their active studio and memberships
+      responses:
+        "200":
+          description: The current user.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /me/active-tenant:
+    put:
+      operationId: setActiveTenant
+      summary: Switch the session's active studio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetActiveTenantRequest"
+      responses:
+        "204":
+          description: Switched.
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The user is not a member of that studio (code not_a_member).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients:
+    get:
+      operationId: listClients
+      summary: The active studio's clients, ordered by name
+      description: No pagination in Phase 0.
+      responses:
+        "200":
+          description: The clients and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: The user has no active studio (code no_active_studio).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Client:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        instagramHandle:
+          type: string
+    ClientList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Client"
+        total:
+          type: integer
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+    PublicStudio:
+      type: object
+      required: [slug, name, defaultLocale]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        defaultLocale:
+          type: string
+    MagicLinkRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          # Deliberately a plain string, not format: email. A malformed address must
+          # get the same 202 as any other, not a validation error.
+          type: string
+        locale:
+          type: string
+    VerifyMagicLinkRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    SetActiveTenantRequest:
+      type: object
+      required: [slug]
+      properties:
+        slug:
+          type: string
+    Membership:
+      type: object
+      required: [tenant, role]
+      properties:
+        tenant:
+          $ref: "#/components/schemas/PublicStudio"
+        role:
+          type: string
+          enum: [owner, artist, assistant]
+    Me:
+      type: object
+      required: [email, locale, activeTenant, memberships]
+      properties:
+        email:
+          type: string
+        locale:
+          type: string
+          nullable: true
+          description: The user's stored locale preference; null when unset.
+        activeTenant:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PublicStudio"
+        memberships:
+          type: array
+          description: Ordered by when the membership was created.
+          items:
+            $ref: "#/components/schemas/Membership"
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable snake_case identifier clients switch on.
+        message:
+          type: string
