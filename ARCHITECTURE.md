@@ -158,6 +158,34 @@ rls.System(tenantID uuid.UUID) rls.Scope     // seed, jobs, tests: role system, 
   that import only in `internal/platform/{db,rls,testdb}`, `internal/rlstest`,
   `internal/platform/httpx` and `cmd/**`.
 
+### Guest access
+
+A guest artist is a member with role `guest` and one `guest_spots` row per visit.
+
+- **Window.** A `confirmed` spot opens access `tenants.guest_access_days_before` days
+  before `starts_on` (default 14) and closes it `guest_access_days_after` days after
+  `ends_on` (default 7). Both are per studio, 0 to 60. Days start at 00:00 in
+  `tenants.time_zone` (default `Europe/Lisbon`), so a boundary moves with daylight saving.
+  An `invited` spot grants nothing yet, and a `cancelled` one nothing from the next request.
+- **Where it is decided.** The middleware runs `GuestAccessActive(now)` under the guest's
+  own `guest_inactive` scope, which can read their spots and nothing else, and sets
+  `Principal.GuestActive`. `internal/platform/guestwindow` holds the same rule in Go for
+  `/me` and the spot lists (`AccessAt`: `active`, `upcoming`, `ended`, `cancelled`); the
+  query and the package must agree. A guest outside every window runs as
+  `guest_inactive`, so a missed check still reads nothing.
+- **Per operation.** `operationAccess` in `internal/platform/httpx/access.go` gives every
+  `operationId` a level: open, member (staff or an active guest), staff (an active guest
+  gets 403 `forbidden_for_guest`) or owner (403 `owner_only`). On member, staff and owner
+  operations an inactive guest gets 403 `guest_spot_inactive`. An operation missing from
+  the table is treated as staff and logged, and a test fails on it.
+- **Writes RLS cannot judge.** A policy cannot tell a new client from an existing one, or
+  limit which columns an UPDATE changes. Triggers in `00007_guest_write_guards.sql`
+  refuse, with SQLSTATE 42501, every guest write except two: linking themselves to a client
+  created in the same transaction (a deferred constraint trigger on `client_artists`, since
+  the link is inserted before the client), and moving their own spot from `invited` to
+  `confirmed` with nothing else changed. "Same transaction" is `clients.created_at =
+  now()`, and only staff may set `created_at`.
+
 ### Global tables and pre-tenant lookups
 
 `users`, `tenants`, `memberships`, `magic_links` and `sessions` have no RLS policy. They
@@ -241,6 +269,16 @@ so there are no studio subdomains. Everything is one origin:
 | `sessions` | global | pk `token_hash`, `active_tenant_id`, sliding `expires_at` |
 | `clients` | tenant | pk `(tenant_id, id)`, `name`, `email`, `phone_e164`, `instagram_handle` |
 
+**Phase 1a:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `tenants` | global | adds `guest_access_days_before` (default 14), `guest_access_days_after` (default 7), both 0 to 60, and `time_zone` (IANA, default `Europe/Lisbon`) |
+| `memberships` | global | `role` also allows `guest` |
+| `guest_spots` | tenant, scoped (also `guest_inactive`) | `user_id`, `guest_name`, `starts_on`, `ends_on` (dates, inclusive), `status` `invited`/`confirmed`/`cancelled`, `announce`, `cancelled_at`. One row per visit |
+| `client_artists` | tenant, scoped | `(tenant_id, client_id, user_id)`: the artists who work with a client. A guest sees a client only through a row here |
+| `clients` | tenant, scoped | adds `locale`, `source`, `referred_by_client_id`, `updated_at`; checks that `email` is trimmed lowercase, `phone_e164` is E.164 and `instagram_handle` has no `@`. Normalisers in `internal/platform/contact` |
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
 - CRM: `client_events` (append-only ledger), `consents`
@@ -279,12 +317,21 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   the last X-Forwarded-For entry outside `TRUSTED_PROXIES` (required outside dev).
 - **Locale.** `i18n.Negotiate(explicit, userLocale, acceptLanguage, tenantDefault)` picks
   the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
+- **Stale tabs.** Every unsafe request (POST, PUT, PATCH, DELETE) to a studio-scoped
+  operation carries `X-Tp-Tenant: <active tenant id>`. A mismatch is 409 `studio_changed`
+  and writes nothing; a missing header is 400 `studio_header_required`. The web client
+  sends the id of the session it rendered, so a write from a tab left open on another
+  studio is refused rather than saved into the studio switched to in another tab.
 - **JSON** fields are camelCase. List responses are `{items, total}`.
 - **Every request** gets an `X-Request-Id` and one structured log line.
 
 Phase 0 endpoints: `GET /healthz`, `GET /public/studios/{slug}`, `POST /auth/magic-link`,
 `POST /auth/magic-link/verify`, `POST /auth/logout`, `GET /me`, `PUT /me/active-tenant`,
-`GET /clients`, and `GET /dev/outbox/latest` (registered only when `ENV=dev`).
+`GET /clients`, and `GET /dev/outbox/latest` (registered only when `ENV=dev`). Phase 1a
+adds `POST /clients`, `GET|PUT /clients/{clientId}`, `PUT|DELETE
+/clients/{clientId}/artists/{userId}`, `GET|POST /guest-spots`, `POST
+/guest-spots/{spotId}/accept`, `POST /guest-spots/{spotId}/cancel`, `GET /studio/members`
+and `GET|PATCH /studio/settings`.
 
 ## Ports and adapters
 
@@ -354,3 +401,9 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 | 8 | OpenAPI-first with committed generated code | One contract for Go, TypeScript and future Swift or Kotlin clients; drift fails CI. | Code-first annotations. |
 | 9 | Fakes for every integration | The demo runs offline and tests never touch a real key. | Sandboxes and recorded cassettes as the default. |
 | 10 | Opaque session tokens, hashed at rest | Revocable, and a database leak exposes no usable token. | JWTs. |
+| 11 | No `SECURITY DEFINER` functions (Phase 1a ruling 1) | A spike on Postgres 18 showed a definer owned by `app_owner` reads zero rows of a FORCE RLS table, and a `set_config(…, true)` inside one leaks into the caller's transaction. The window check is an ordinary query in the guest's own scope; pre-tenant lookups use a global id-only table. | The spec's `guest_access_active` and definer lookups. |
+| 12 | Guest spots are calendar days plus a studio time zone (ruling 2) | Spots are announced as day ranges, and the window counts days. `starts_on`/`ends_on` are inclusive dates; `tenants.time_zone` says where a day starts. | The spec's `starts_at`/`ends_at` timestamps. A later migration can add times. |
+| 13 | The access window lives in the database role (ruling 3) | An inactive guest runs as `guest_inactive`, which matches only their own `guest_spots`, so a missed check in Go still reads nothing. The Go check stays too. | A Go-only check. |
+| 14 | `X-Tp-Tenant` on unsafe studio-scoped requests (ruling 7) | A tab still showing studio A must not write into studio B after a switch in another tab: 409 `studio_changed`, or 400 `studio_header_required`. Bearer clients (future mobile) must send it too. | Trusting the session's active studio alone. |
+| 15 | Guest write guards are `SECURITY INVOKER` triggers (`00007`) | RLS cannot tell a new client from an existing one, nor limit an UPDATE's columns. "Created in this transaction" is `clients.created_at = now()`, with only staff able to set `created_at`. | Comparing `xmin` with the current transaction id: a client inserted under a savepoint has the subtransaction's xid, and any UPDATE makes an old client's row version look new. Definer functions (decision 11). |
+| 16 | `GuestSpotSummary.timeZone` in `/me` | The web formats `accessOpensAt` in the studio's zone, not the viewer's. Date-only `startsOn`/`endsOn` are formatted without a zone shift. | Formatting in the browser's zone. |

@@ -1,11 +1,15 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { reseed } from "./global-setup.ts";
 import type { Locale } from "./support.ts";
 import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
 
 // The specs share the demo owner and its sign-in links, so they run one after another.
 test.describe.configure({ mode: "serial" });
+// This spec asks for four of the demo owner's five links an hour; under `--repeat-each` the
+// specs after it (the next round's clients and guests) need the allowance back.
+test.afterAll(reseed);
 
 const DEMO_STUDIO = "Estúdio Tinta Demo";
 const DEMO_CLIENTS = 24;

@@ -58,14 +58,14 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 - Composite FKs `(tenant_id, id)`; tenant-scoped uniqueness.
 - **Within-tenant scoping for guests (Phase 1).** `WithTenant` grows to take the principal and also sets `app.user_id` and `app.role` with `set_config(…, true)`; jobs run as role `system`. Each tenant table gets a `RESTRICTIVE` policy declaring its guest stance: *scoped* (guest sees rows assigned to them: `artist_user_id = app.user_id`, or for clients a row in `client_artists`) or *denied* (VIP scores, campaigns, shop orders, billing). The policy admits `app.role` in `owner|artist|assistant|system`, admits `guest` only through the scope predicate, and an unset role matches nothing → fails closed like the tenant policy. Meta-test: every tenant table declares a guest stance; no silent default.
 - River: tables outside RLS; job args carry `tenant_id`; worker middleware wraps `Work` in `WithTenant`. Cross-tenant periodic work (nightly scoring) fans out one job per tenant.
-- Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`.
+- Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. *(Changed in Phase 1a: no `SECURITY DEFINER` functions. A definer owned by `app_owner` reads zero rows under FORCE RLS, and a `set_config` inside one leaks into the caller's transaction. These lookups go through a global table holding only ids, then `WithTenant`.)* Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`.
 - Routing: cert-manager HTTP-01 can't issue wildcards → single origin. Public `/{slug}`, `/{slug}/intake|shop|book|p/{post}`; console `/app/...`. Reserved-slug list.
 - **Isolation suite** (CI, as `app_runtime`): two tenants, every table — A reads 0 rows of B; unset setting → 0 rows; cross-tenant write fails. Meta-test fails if any table with `tenant_id` lacks FORCE RLS + policy.
 
 ## Data model (core)
 
 - Identity: `users, passkeys, magic_links, sessions, tenants(slug, locale, stripe_account_id), memberships`
-- Guests: `guest_spots(user_id, starts_at, ends_at, status: invited|confirmed|cancelled, announce)` (tenant table, history of every visit); `client_artists(client_id, user_id)` links a client to the artists who work with them; work rows (`appointments`, `intakes`, `posts`) carry `artist_user_id`.
+- Guests: `guest_spots(user_id, starts_on, ends_on, status: invited|confirmed|cancelled, announce)` *(Phase 1a: inclusive calendar dates, not `starts_at/ends_at` timestamps; days count in the studio's `tenants.time_zone`)* (tenant table, history of every visit); `client_artists(client_id, user_id)` links a client to the artists who work with them; work rows (`appointments`, `intakes`, `posts`) carry `artist_user_id`.
 - CRM: `clients(name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)`, `client_events(kind, value_cents, occurred_at)` append-only ledger, `consents(channel, status, proof, wording_version, at)`
 - VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)`
 - Campaigns: `campaigns(kind, channel, audience, template)`, `campaign_messages(client_id, channel, status, wa_link, sent_at)`
@@ -112,7 +112,7 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 
 **Guest artists** (guest spots)
 - Owner invites a guest by email (magic link) and schedules one or more spots (dates, optional announce). Guest accepts → spot `confirmed`. Same guest, many spots over time; one membership, many `guest_spots` rows.
-- Access window: a guest can act in the host studio only while a confirmed spot is current, from 14 days before `starts_at` (answer leads, take bookings) to 7 days after `ends_at` (aftercare follow-ups); both editable per studio. Checked on every request by a narrow `SECURITY DEFINER` function `guest_access_active(user_id, tenant_id) → bool`; outside the window the studio shows in the guest's studio switcher as an upcoming/past spot with no data. Owner ending a spot early cuts access on the next request.
+- Access window: a guest can act in the host studio only while a confirmed spot is current, from 14 days before `starts_on` (answer leads, take bookings) to 7 days after `ends_on` (aftercare follow-ups), counted from 00:00 in the studio's time zone; both editable per studio. Checked on every request by the ordinary query `GuestAccessActive`, run in the guest's own `guest_inactive` scope (Phase 1a; not a `SECURITY DEFINER` function `guest_access_active`), and a guest outside the window runs as `guest_inactive`; outside the window the studio shows in the guest's studio switcher as an upcoming/past spot with no data. Owner ending a spot early cuts access on the next request.
 - While active, guest sees: own appointments, leads, clients (via `client_artists`), the studio agenda (others' slots as busy, no client names), own portfolio posts. Never: studio client list, VIP ranking/scores, campaigns, shop, revenue, settings.
 - Leaving: nothing moves. Clients, leads, bookings stay with the studio. Posts made during the spot stay on the studio gallery credited to the guest; the studio can unpublish. The guest's own studio is untouched; no cross-studio copy of clients.
 - Public: `/{slug}` lists upcoming announced spots ("Guest: @artist, 12–20 Jan") with booking/intake routed to that guest (Phase 2). Campaign kind "guest spot announcement" to studio clients, consent rules as any campaign (Phase 1).
@@ -186,7 +186,7 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.
-- Guest cases in the isolation suite: active guest reads only assigned rows; denied tables return 0 rows; outside the window `guest_access_active` is false and requests get 403; unset `app.role` returns 0 rows.
+- Guest cases in the isolation suite: active guest reads only assigned rows; denied tables return 0 rows; outside the window `GuestAccessActive` is false and requests get 403 `guest_spot_inactive`; unset `app.role` returns 0 rows.
 - Contract tests: each fake and real adapter (vs stub servers) pass the same port suite.
 - Playwright on phone viewport: intake (chat + fallback form + croqui), booking request, shop exclusive purchase (Stripe test mode), unsubscribe.
 - Demo walkthrough on seeded tenant in pt-PT, EN, ES; missing-key CI check green.

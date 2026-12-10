@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { AxeBuilder } from "@axe-core/playwright";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 const LOCALES = ["pt-PT", "en", "es"] as const;
@@ -13,6 +13,8 @@ type Copy = (key: string, values?: Readonly<Record<string, string>>) => string;
 const DEMO_OWNER = "demo@estudio.test";
 const LINK = /http:\/\/localhost:5173\/auth\/verify\?token=[\w-]+/u;
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
+/** React Aria's LiveAnnouncer delays a page's first announcement by 100 ms; this adds a margin. */
+const FIRST_ANNOUNCEMENT_MS = 150;
 
 function isCatalogue(value: unknown): value is Readonly<Record<string, string>> {
   return typeof value === "object" && value !== null && Object.values(value).every((text) => typeof text === "string");
@@ -99,9 +101,11 @@ async function animationsSettled(page: Page): Promise<void> {
  * Waits until React Aria's live announcer holds no announcement of an element that is gone. A pending
  * button announces itself by `aria-labelledby` (a `role="img"` node in a visually hidden log, removed
  * after 7 s); when saving navigates away, that button unmounts first and axe would read the leftover
- * node as an image without a name.
+ * node as an image without a name. The page's first announcement lands 100 ms after it is made (React
+ * Aria waits for the log to attach, for Safari), so a page that settles faster is given that long first.
  */
 async function announcementsSettled(page: Page): Promise<void> {
+  await page.waitForTimeout(FIRST_ANNOUNCEMENT_MS);
   await page.waitForFunction(() =>
     [...document.querySelectorAll("[aria-live] [role=img][aria-labelledby]")].every((node) =>
       (node.getAttribute("aria-labelledby") ?? "")
@@ -140,5 +144,45 @@ async function signIn(page: Page, say: Copy, email = DEMO_OWNER): Promise<string
   return link;
 }
 
+const STUDIO_ZONE = "Europe/Lisbon";
+const DAY_MS = 86_400_000;
+
+/** Today plus `offset` days, as an ISO date in the demo studio's time zone, the one the API counts days in. */
+function studioDay(offset: number): string {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: STUDIO_ZONE }).format(new Date());
+  return new Date(Date.parse(`${today}T00:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Types an ISO date into a React Aria date field, segment by segment, in whatever order the locale shows them. */
+async function typeDate(page: Page, label: string, iso: string): Promise<void> {
+  const [year = "", month = "", day = ""] = iso.split("-");
+  const parts: Readonly<Record<string, string>> = { year, month, day };
+  const segments = await page.getByRole("group", { name: label }).getByRole("spinbutton").all();
+  const types = await Promise.all(segments.map(async (segment) => (await segment.getAttribute("data-type")) ?? ""));
+  for (const [index, segment] of segments.entries()) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- keystrokes reach one segment at a time, in order
+    await segment.pressSequentially(parts[types[index] ?? ""] ?? "");
+  }
+}
+
+type MaybeOptions = { [Key in keyof BrowserContextOptions]?: BrowserContextOptions[Key] | undefined };
+
+/** A test's own context options, for a second context (another user); the unset ones are left out. */
+function contextOptions(options: MaybeOptions): BrowserContextOptions {
+  return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
+}
+
 export type { Copy, Locale, Outbox };
-export { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn };
+export {
+  contextOptions,
+  copy,
+  DEMO_OWNER,
+  followLink,
+  LOCALES,
+  latestEmail,
+  nextEmail,
+  seriousViolations,
+  signIn,
+  studioDay,
+  typeDate,
+};

@@ -93,7 +93,7 @@ New in Phase 1:
 4. **One user who owns a studio and guests at another.** Switching active studio changes the scope: owner in their own studio, guest (or inactive guest) at the host. Neither leaks into the other. Pinned in Task 4 (`TestGuestWhoOwnsAStudio`).
 5. **Contact input variants.**
    - Email `" Ana@Example.COM "` → `ana@example.com`.
-   - Phone `"+351 912 345 678"` → `+351912345678`, and `"(+44) 7700-900123"` → `+447700900123`. `"912345678"` (no country code) is 422 `invalid_phone`.
+   - Phone `"+351 912 345 678"` → `+351912345678`, and `"(+44) 7700-900123"` → `+447700900123`. `"912345678"` (no country code) is 422 `invalid_field`, with a message that names the field `phone` (Task 5 ruling; there is no `invalid_phone` code).
    - Instagram `"@Ana.Tattoo"` → `ana.tattoo`.
    - A duplicate email differing only by case is 409.
    - Pinned in Task 5 (`TestNormalize*`, `TestCreateClientDuplicateEmailCaseInsensitive`).

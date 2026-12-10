@@ -20,8 +20,10 @@ The spec governs, except for these deviations decided after it was written: top-
 folders are `tattoo-platform-api/` and `tattoo-platform-web/` (not `api/`, `web/`); the
 database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 `rls.WithTenant(ctx, pool, …)`); TanStack Router (not React Router); passkeys move to
-Phase 4; the tenant's locale column is `default_locale`; and the global-table list is
-the one in section 3.
+Phase 4; the tenant's locale column is `default_locale`; the global-table list is
+the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
+spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
+(not `starts_at`/`ends_at`).
 
 ## 2. What we are building
 
@@ -47,6 +49,8 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - DB roles: `app_owner` (migrations, owns all objects), `app_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing). API and worker connect as `app_runtime`.
 - Feature code never touches `*pgxpool.Pool`; it holds an `*rls.Runner`. Only `internal/platform/{db,rls,testdb}`, `internal/rlstest`, `internal/platform/httpx` wiring and `cmd/**` may import pgxpool (lint-enforced, Task 13).
 - Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
+  *Superseded in Phase 1a (planning ruling 1): no `SECURITY DEFINER` functions at all; such
+  lookups go through a global table of ids (section 6).*
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
 - Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
@@ -79,6 +83,16 @@ runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five g
   a guest sees only rows assigned to them). Staff are `owner`, `artist`, `assistant` and
   `system`. A guest outside their access window runs as `guest_inactive`, and a
   transaction with no role reads nothing.
+- **Guest access window.** A confirmed spot opens access `guest_access_days_before` days
+  before `starts_on` (default 14) and closes it `guest_access_days_after` days after
+  `ends_on` (default 7), counted from 00:00 in `tenants.time_zone`. A cancelled spot grants
+  nothing from the next request. The rule is written twice, in Go in
+  `internal/platform/guestwindow` and in SQL in the `GuestAccessActive` query; keep the
+  two in step.
+- **Where RLS cannot draw the line, a trigger does** (`00007_guest_write_guards.sql`). A
+  guest can only link a client it created in the same transaction (`client_artists`), and
+  can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
+  42501. These are `SECURITY INVOKER` triggers, never definer functions.
 - `Global` is for the five global tables only. Never use it on a table with an RLS policy.
 - Every new tenant table gets a `fixture` entry, with its stance, in
   `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
@@ -154,12 +168,14 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/api/                      generated server (committed)
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
-  internal/platform/                 db, rls, testdb, i18n, mailer, httpx
-  internal/features/                 tenancy, identity, clients (one package per feature)
+  internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
+                                     contact (email, phone, Instagram normalisers),
+                                     guestwindow (the guest access-window rule)
+  internal/features/                 tenancy, identity, clients, guests (one package per feature)
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
-  apps/web/src/features/             feature code (session, clients, i18n)
+  apps/web/src/features/             feature code (session, clients, guests, i18n)
   apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
   apps/web/messages/                 pt-PT.json, en.json, es.json
   apps/web/e2e/                      Playwright
@@ -189,7 +205,10 @@ storage, llm, imaging); do not create them before a task needs them.
    `task gen` again.
 5. **Handler.** `internal/features/<feature>/{service.go,handler.go}`. The service holds
    an `*rls.Runner`; the handler takes the tenant from `tenancy.PrincipalFrom(ctx)` and
-   implements the generated strict-server interface. Register it in `httpx.Deps`.
+   implements the generated strict-server interface. Register it in `httpx.Deps`, and give
+   its `operationId` an access level (open, member, staff, owner) in `operationAccess`,
+   `internal/platform/httpx/access.go`; a test fails when one is missing. Unsafe
+   studio-scoped operations then require `X-Tp-Tenant`, which the web client sends.
    Write the failing test first; tests use `testdb.New(t)` and the runtime pool.
 6. **Web route.** A file in `apps/web/src/routes/`, feature code in
    `apps/web/src/features/<feature>/`, data through `@tp/api-client` and TanStack Query.
@@ -210,6 +229,17 @@ storage, llm, imaging); do not create them before a task needs them.
   through `WithTenant` on the owner pool for this reason.
 - **Testing as the wrong role.** A test on the owner pool proves nothing about isolation.
   Isolation tests run on `testdb.DB.Runtime`.
+- **Reaching for `SECURITY DEFINER`.** A definer function owned by `app_owner` reads zero
+  rows of a FORCE RLS table, because FORCE binds the owner too. Don't `set_config` inside
+  one to get round that: the setting leaks into the caller's transaction, which then runs
+  with the function's tenant and role. Use a global table of ids, or a trigger that runs
+  as the caller.
+- **Running out of sign-in links in e2e.** A user gets 5 links an hour per requester (all
+  e2e requests come from localhost) and 20 in all. `task seed` deletes the seeded users'
+  links, so the suite reseeds in `globalSetup` and after `guests.spec.ts` and
+  `login.spec.ts`, which spend the most; a spec user the seed does not know (a fresh
+  `e2e-guest-…` address) is never reset. Sign each user in
+  once per test and keep that page or context, rather than signing in per step.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its only other answer, 429,
   depends on the caller's address and never on the email; per-account limits stay silent.
