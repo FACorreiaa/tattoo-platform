@@ -3,7 +3,7 @@ import { ENDONYMS, LOCALES } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { ClientDetail, ClientInput, ClientRef } from "./clientQueries.ts";
-import { ApiFailureError, atHandle, failureMessage, SOURCE_LABELS, SOURCES } from "./clientQueries.ts";
+import { ApiFailureError, atHandle, failureMessage, isStudioSwitch, SOURCE_LABELS, SOURCES } from "./clientQueries.ts";
 
 /** Most clients are Portuguese numbers; the country code is there to keep, or to change. */
 const PHONE_PREFIX = "+351 ";
@@ -100,8 +100,14 @@ function fieldOf(error: ApiFailureError): Field | undefined {
   return error.code === undefined ? undefined : FIELD_OF_CODE[error.code];
 }
 
-/** Where a refusal belongs: on the field it names, or, without one, above the buttons. */
-function placeFailure(error: unknown): { field: Field | undefined; message: string } {
+/**
+ * Where a refusal belongs: on the field it names, or, without one, above the buttons. A studio switched
+ * in another tab gets no message here: the console's notice is the only one.
+ */
+function placeFailure(error: unknown): { field: Field | undefined; message: string | undefined } {
+  if (isStudioSwitch(error)) {
+    return { field: undefined, message: undefined };
+  }
   const field = error instanceof ApiFailureError ? fieldOf(error) : undefined;
   if (field === undefined) {
     return { field, message: failureMessage(error, () => m.client_save_failed()) };

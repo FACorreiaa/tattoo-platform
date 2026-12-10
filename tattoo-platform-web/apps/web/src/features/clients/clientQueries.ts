@@ -47,11 +47,18 @@ function codeOf(error: unknown): string | undefined {
   return error instanceof ApiFailureError ? error.code : undefined;
 }
 
+/**
+ * A write refused because the studio was switched in another tab (409 `studio_changed`). The console's
+ * notice says so and `/me` is rechecked (`lib/api.ts`), so the page adds no message of its own.
+ */
+function isStudioSwitch(error: unknown): boolean {
+  return codeOf(error) === "studio_changed";
+}
+
 /** What to say for each refusal any client operation can get. */
 const REFUSALS: Readonly<Record<string, () => string>> = {
   guest_spot_inactive: () => m.guest_spot_inactive(),
   forbidden_for_guest: () => m.forbidden_for_guest(),
-  studio_changed: () => m.studio_changed(),
   client_not_found: () => m.client_not_found(),
   not_a_member: () => m.not_a_member(),
 };
@@ -217,6 +224,7 @@ export {
   formatSpotDates,
   isRefusal,
   isSessionLost,
+  isStudioSwitch,
   membersQuery,
   saveClient,
   setArtist,

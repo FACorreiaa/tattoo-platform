@@ -48,5 +48,20 @@ function renderRoutes(pages: Pages, initial: string, mode: "browser" | "memory" 
   return { pathname: () => router.state.location.pathname, history, queryClient };
 }
 
+/**
+ * Mounts `page` as the index of `layout` at `/app`, nested as the real route tree nests the console and
+ * its pages, with memory history. The layout brings its own QueryClient (the console's does).
+ */
+function renderNested(layout: RouteComponent, page: RouteComponent): void {
+  const root = createRootRoute({ component: Outlet });
+  const parent = createRoute({ getParentRoute: () => root, path: "/app", component: layout });
+  const index = createRoute({ getParentRoute: () => parent, path: "/", component: page });
+  const router = createRouter({
+    routeTree: root.addChildren([parent.addChildren([index])]),
+    history: createMemoryHistory({ initialEntries: ["/app"] }),
+  });
+  render(<RouterProvider router={router} />);
+}
+
 export type { Pages, RenderedRoutes };
-export { renderRoutes };
+export { renderNested, renderRoutes };

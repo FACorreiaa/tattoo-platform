@@ -63,7 +63,7 @@ function useSave(
         onSessionLost?.();
       }
       const { field, message } = placeFailure(error);
-      if (field === undefined) {
+      if (field === undefined || message === undefined) {
         show({}, message);
       } else {
         show({ [field]: message }, undefined, field);

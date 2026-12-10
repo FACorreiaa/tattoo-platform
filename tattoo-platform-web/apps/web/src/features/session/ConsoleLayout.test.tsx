@@ -1,20 +1,12 @@
 // `locale` and `activeTenant` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import {
-  createMemoryHistory,
-  createRootRoute,
-  createRoute,
-  createRouter,
-  Outlet,
-  RouterProvider,
-} from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { apiClient, setActiveTenantId } from "@/lib/api.ts";
 import { m } from "@/paraglide/messages.js";
-import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { renderNested, renderRoutes } from "@/testing/renderRoutes.tsx";
 import { held, json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { ConsoleLayout } from "./ConsoleLayout.tsx";
@@ -34,18 +26,6 @@ function Draft(): ReactElement {
       <input name="name" />
     </label>
   );
-}
-
-/** The console at `/app` with `Draft` as its index page, nested as the real route tree nests them. */
-function renderConsoleWithDraft(): void {
-  const root = createRootRoute({ component: Outlet });
-  const app = createRoute({ getParentRoute: () => root, path: "/app", component: ConsoleLayout });
-  const index = createRoute({ getParentRoute: () => app, path: "/", component: Draft });
-  const router = createRouter({
-    routeTree: root.addChildren([app.addChildren([index])]),
-    history: createMemoryHistory({ initialEntries: ["/app"] }),
-  });
-  render(<RouterProvider router={router} />);
 }
 
 describe(ConsoleLayout, () => {
@@ -130,7 +110,7 @@ describe(ConsoleLayout, () => {
         json(200, { ...ME, activeTenant: OUTRO, activeTenantId: OTHER_ID }),
       ),
     });
-    renderConsoleWithDraft();
+    renderNested(ConsoleLayout, Draft);
     fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Ana" } });
 
     expect(screen.getByLabelText("Nome")).toHaveProperty("value", "Ana");

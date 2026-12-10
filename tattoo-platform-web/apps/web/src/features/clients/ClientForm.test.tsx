@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { ConsoleLayout } from "@/features/session/ConsoleLayout.tsx";
+import { queryClient } from "@/features/session/queryClient.ts";
 import { m } from "@/paraglide/messages.js";
-import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { renderNested, renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
@@ -24,6 +26,16 @@ const ANA: ClientDetail = {
   createdAt: "2026-12-01T10:00:00Z",
   referredBy: { id: BEA_ID, name: "Beatriz Lima" },
   artists: [],
+};
+
+const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
+const ME = {
+  email: "demo@estudio.test",
+  // oxlint-disable-next-line unicorn/no-null -- the API's own "unset"
+  locale: null,
+  activeTenant: DEMO,
+  activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
+  memberships: [{ tenant: DEMO, role: "owner" }],
 };
 
 const saved = vi.fn<(client: unknown) => void>();
@@ -56,6 +68,32 @@ describe(ClientForm, () => {
     vi.unstubAllGlobals();
     saved.mockReset();
     sessionLost.mockReset();
+    queryClient.clear();
+  });
+
+  it("leaves a studio switched in another tab to the console: /me is rechecked and the notice is the one message", async () => {
+    expect.hasAssertions();
+
+    // /me answers the same studio again, so the form stays mounted and an inline copy would still show.
+    const seen = stubApi({
+      "GET /me": json(200, ME),
+      "POST /clients": json(409, { code: "studio_changed", message: "x" }),
+    });
+    function Page(): ReactElement {
+      return <ClientForm studioSlug="demo" onSaved={saved} onSessionLost={sessionLost} />;
+    }
+    renderNested(ConsoleLayout, Page);
+    await type(m.client_name_label(), "Ana Sousa");
+    submit();
+
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key === "GET /me")).toHaveLength(2);
+    });
+
+    expect(screen.getAllByText(m.studio_changed())).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(m.studio_changed());
+    expect(screen.getByLabelText(m.client_name_label())).toHaveProperty("value", "Ana Sousa");
+    expect(saved).not.toHaveBeenCalled();
   });
 
   it("requires a name and sends nothing without one", async () => {

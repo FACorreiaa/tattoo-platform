@@ -14,6 +14,7 @@ import {
   describeMember,
   failureMessage,
   isSessionLost,
+  isStudioSwitch,
   membersQuery,
   setArtist,
 } from "./clientQueries.ts";
@@ -93,7 +94,8 @@ function useArtistChange({ studioSlug, clientId, onSessionLost }: AssignArtistsP
       if (isSessionLost(error)) {
         onSessionLost?.();
       }
-      setProblem(failureMessage(error, () => m.client_assign_failed()));
+      // A studio switched in another tab is said once, by the console's notice.
+      setProblem(isStudioSwitch(error) ? undefined : failureMessage(error, () => m.client_assign_failed()));
     },
   });
   const { mutate } = mutation;
