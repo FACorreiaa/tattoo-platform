@@ -3,7 +3,7 @@ import type { components } from "@tp/api-client";
 import type { ReactElement } from "react";
 import { useCallback, useEffect } from "react";
 
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { Button } from "@/ui/Button.tsx";
@@ -23,7 +23,7 @@ const FORBIDDEN = 403;
 const SKELETON_WIDTHS = ["w-40", "w-56", "w-48", "w-36", "w-52", "w-44"] as const;
 
 async function fetchClients(): Promise<ClientPage> {
-  const { data, response } = await api.GET("/clients");
+  const { data, response } = await apiClient.GET("/clients");
   if (response.status === UNAUTHORIZED || response.status === FORBIDDEN) {
     throw new SessionChangedError(`GET /clients answered ${response.status}`);
   }

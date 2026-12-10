@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@tp/api-client";
 import { useCallback } from "react";
 
-import { api } from "@/lib/api.ts";
+import { apiClient, setActiveTenantId } from "@/lib/api.ts";
 
 type Me = components["schemas"]["Me"];
 type Studio = components["schemas"]["PublicStudio"];
@@ -15,13 +15,16 @@ const ME_QUERY_KEY = ["me"] as const;
 const UNAUTHORIZED = 401;
 
 async function fetchMe(): Promise<SessionState> {
-  const { data, response } = await api.GET("/me");
+  const { data, response } = await apiClient.GET("/me");
   if (response.status === UNAUTHORIZED) {
+    setActiveTenantId(undefined);
     return { status: "signed-out" };
   }
   if (data === undefined) {
     throw new Error(`GET /me answered ${response.status}`);
   }
+  // Every request from now on names the studio this page shows (the stale-tab guard).
+  setActiveTenantId(data.activeTenantId ?? undefined);
   return { status: "signed-in", me: data };
 }
 

@@ -1,7 +1,7 @@
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 
 import { ME_QUERY_KEY } from "./useMe.ts";
 
@@ -13,7 +13,7 @@ function useChooseStudio(): UseMutationResult<void, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (slug: string) => {
-      const { response } = await api.PUT("/me/active-tenant", { body: { slug } });
+      const { response } = await apiClient.PUT("/me/active-tenant", { body: { slug } });
       if (!response.ok) {
         throw new Error(`PUT /me/active-tenant answered ${response.status}`);
       }

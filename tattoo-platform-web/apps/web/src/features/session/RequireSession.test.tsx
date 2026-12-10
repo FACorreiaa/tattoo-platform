@@ -12,9 +12,11 @@ import { RequireSession } from "./RequireSession.tsx";
 
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
 const OUTRO = { slug: "outro", name: "Outro Estúdio", defaultLocale: "pt-PT" };
+const TENANT_ID = "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa";
 const SIGNED_IN = {
   email: "demo@estudio.test",
   locale: null,
+  activeTenantId: TENANT_ID,
   activeTenant: DEMO,
   memberships: [{ tenant: DEMO, role: "owner" }],
 };
@@ -60,7 +62,7 @@ describe(RequireSession, () => {
   it("shows a calm 'no studio yet' page, not an error, to a user with no membership", async () => {
     expect.assertions(4);
 
-    stubApi({ "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }) });
+    stubApi({ "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, activeTenantId: null, memberships: [] }) });
     open();
     const page = await screen.findByTestId("no-studio");
 
@@ -74,7 +76,7 @@ describe(RequireSession, () => {
     expect.assertions(2);
 
     const seen = stubApi({
-      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }),
+      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, activeTenantId: null, memberships: [] }),
       "POST /auth/logout": empty(),
     });
     const app = open();
@@ -89,7 +91,7 @@ describe(RequireSession, () => {
     expect.assertions(3);
 
     const seen = stubApi({
-      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }),
+      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, activeTenantId: null, memberships: [] }),
       "POST /auth/logout": json(500, { code: "internal", message: "x" }),
     });
     const app = open();
@@ -106,7 +108,7 @@ describe(RequireSession, () => {
     expect.assertions(1);
 
     stubApi({
-      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, memberships: [] }),
+      "GET /me": json(200, { ...SIGNED_IN, activeTenant: null, activeTenantId: null, memberships: [] }),
       "POST /auth/logout": json(401, UNAUTHENTICATED),
     });
     const app = open();
@@ -131,6 +133,7 @@ describe(RequireSession, () => {
     const CHOOSING = {
       ...SIGNED_IN,
       activeTenant: null,
+      activeTenantId: null,
       memberships: [
         { tenant: DEMO, role: "owner" },
         { tenant: OUTRO, role: "artist" },

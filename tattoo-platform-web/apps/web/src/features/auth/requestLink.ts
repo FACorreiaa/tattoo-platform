@@ -1,4 +1,4 @@
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 import { getLocale } from "@/paraglide/runtime.js";
 
 /** Shape only: something@something.tld. Whether an account exists is never checked or shown here. */
@@ -19,7 +19,7 @@ const TOO_MANY_REQUESTS = 429;
  */
 async function requestLink(email: string): Promise<RequestOutcome> {
   try {
-    const { response } = await api.POST("/auth/magic-link", { body: { email, locale: getLocale() } });
+    const { response } = await apiClient.POST("/auth/magic-link", { body: { email, locale: getLocale() } });
     if (response.ok) {
       return "sent";
     }

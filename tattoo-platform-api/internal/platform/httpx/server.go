@@ -137,7 +137,7 @@ func NewServer(deps Deps) *echo.Echo {
 		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
 		clients:  deps.Clients,
 	}
-	api.RegisterHandlers(e, api.NewStrictHandler(h, nil))
+	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {

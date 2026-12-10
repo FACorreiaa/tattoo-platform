@@ -114,6 +114,8 @@ func (h *Handler) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetM
 	if me.ActiveTenant != nil {
 		st := publicStudio(*me.ActiveTenant)
 		out.ActiveTenant = &st
+		id := me.ActiveTenantID
+		out.ActiveTenantId = &id
 	}
 	for _, m := range me.Memberships {
 		out.Memberships = append(out.Memberships, api.Membership{Tenant: publicStudio(m.Studio), Role: api.MembershipRole(m.Role)})

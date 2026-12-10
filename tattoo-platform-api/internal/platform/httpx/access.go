@@ -1,0 +1,131 @@
+package httpx
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v5"
+
+	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/tenancy"
+)
+
+// access is the role rule of one operation.
+type access int
+
+const (
+	// accessOpen has no role rule; the handler does its own 401.
+	accessOpen access = iota
+	// accessMember is staff or an active guest. An inactive guest gets 403 guest_spot_inactive.
+	accessMember
+	// accessStaff is staff only. Any guest gets 403 forbidden_for_guest.
+	accessStaff
+	// accessOwner is the owner only. Anyone else gets 403 owner_only.
+	accessOwner
+)
+
+// operationAccess is the access level of every operation, by operationId as the generated code spells it (ListClients). A test fails
+// when the spec and this table disagree. An operation missing here is treated as
+// accessStaff and logged, so forgetting an entry fails closed.
+var operationAccess = map[string]access{
+	"GetHealth":        accessOpen,
+	"GetPublicStudio":  accessOpen,
+	"RequestMagicLink": accessOpen,
+	"VerifyMagicLink":  accessOpen,
+	"Logout":           accessOpen,
+	"GetMe":            accessOpen,
+	"SetActiveTenant":  accessOpen,
+	"ListClients":      accessMember,
+}
+
+// staleTabOps are the accessOpen operations that still write studio data, so they need
+// the X-Tp-Tenant check too. Every non-open operation has it already.
+var staleTabOps = map[string]bool{}
+
+// tenantHeader names the studio the tab believes it is working in.
+const tenantHeader = "X-Tp-Tenant"
+
+// accessMiddleware is the strict middleware for the server's own tables.
+func accessMiddleware() api.StrictMiddlewareFunc {
+	return accessGuard(operationAccess, staleTabOps)
+}
+
+// accessGuard enforces levels, then the stale-tab rule, before the handler runs. A
+// request with no principal, or no active studio, is left to the handler, which answers
+// 401 or 403 no_active_studio itself.
+func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMiddlewareFunc {
+	return func(next api.StrictHandlerFunc, generatedID string) api.StrictHandlerFunc {
+		// oapi-codegen passes the operationId as GetSwagger holds it (ListClients).
+		opID := generatedID
+		return func(c *echo.Context, request any) (any, error) {
+			level, known := levels[opID]
+			if !known {
+				slog.Error("operation has no access level; treating it as staff only", "operation", opID)
+				level = accessStaff
+			}
+			p, ok := tenancy.PrincipalFrom(c.Request().Context())
+			if !ok || p.TenantID == uuid.Nil {
+				return next(c, request)
+			}
+			if status, code, msg := denied(level, p); status != 0 {
+				return nil, c.JSON(status, errorBody{Code: code, Message: msg})
+			}
+			if isUnsafe(c.Request().Method) && (level != accessOpen || stale[opID]) {
+				if status, code, msg := staleTab(c.Request().Header.Get(tenantHeader), p); status != 0 {
+					return nil, c.JSON(status, errorBody{Code: code, Message: msg})
+				}
+			}
+			return next(c, request)
+		}
+	}
+}
+
+// denied is the role rule: a status of 0 means allowed.
+func denied(level access, p tenancy.Principal) (status int, code, message string) {
+	if level == accessOpen {
+		return 0, "", ""
+	}
+	switch p.Role {
+	case "owner":
+		return 0, "", ""
+	case "artist", "assistant":
+		if level == accessOwner {
+			return http.StatusForbidden, "owner_only", "only the studio owner can do this"
+		}
+		return 0, "", ""
+	case "guest":
+		switch level {
+		case accessMember:
+			if p.GuestActive {
+				return 0, "", ""
+			}
+			return http.StatusForbidden, "guest_spot_inactive", "your guest spot is not active"
+		case accessOwner:
+			return http.StatusForbidden, "owner_only", "only the studio owner can do this"
+		default:
+			return http.StatusForbidden, "forbidden_for_guest", "guests cannot do this"
+		}
+	default: // an unknown role gets nothing
+		return http.StatusForbidden, "forbidden", "you cannot do this"
+	}
+}
+
+func isUnsafe(method string) bool {
+	switch method {
+	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+		return true
+	}
+	return false
+}
+
+// staleTab compares the tab's studio with the session's: a status of 0 means they match.
+func staleTab(header string, p tenancy.Principal) (status int, code, message string) {
+	if header == "" {
+		return http.StatusBadRequest, "studio_header_required", "send the X-Tp-Tenant header on writes"
+	}
+	if id, err := uuid.Parse(header); err != nil || id != p.TenantID {
+		return http.StatusConflict, "studio_changed", "the active studio changed; reload and try again"
+	}
+	return 0, "", ""
+}

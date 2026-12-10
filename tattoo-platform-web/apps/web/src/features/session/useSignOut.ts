@@ -2,7 +2,7 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 
 const UNAUTHORIZED = 401;
 
@@ -18,7 +18,7 @@ function useSignOut(): UseMutationResult<void, Error, void> {
   const navigate = useNavigate();
   return useMutation({
     mutationFn: async () => {
-      const { response } = await api.POST("/auth/logout");
+      const { response } = await apiClient.POST("/auth/logout");
       if (!response.ok && response.status !== UNAUTHORIZED) {
         throw new Error(`logout answered ${response.status}`);
       }

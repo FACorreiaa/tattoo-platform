@@ -11,6 +11,7 @@ import { ConsoleNav, ConsoleUtilities } from "./ConsoleNav.tsx";
 import { queryClient } from "./queryClient.ts";
 import type { ActiveSession } from "./RequireSession.tsx";
 import { RequireSession } from "./RequireSession.tsx";
+import { StudioChangedNotice } from "./StudioChangedNotice.tsx";
 
 const NAV = <ConsoleNav />;
 const UTILITIES = <ConsoleUtilities />;
@@ -25,6 +26,7 @@ function Console({ session }: { session: ActiveSession }): ReactElement {
       {/* A locale change remounts the tree; on a phone the switcher lives in the menu sheet, which
           reopens so the new switcher can take focus back. */}
       <Shell brand={brand} nav={NAV} utilities={UTILITIES} menuOpenOnMount={isLocaleChangePending()}>
+        <StudioChangedNotice />
         <Outlet />
       </Shell>
     </ActiveSessionContext>

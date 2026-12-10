@@ -317,7 +317,9 @@ type Me struct {
 	Email        string
 	Locale       *string
 	ActiveTenant *Studio
-	Memberships  []Membership // ordered by membership created_at
+	// ActiveTenantID is the active studio's id; uuid.Nil when ActiveTenant is nil.
+	ActiveTenantID uuid.UUID
+	Memberships    []Membership // ordered by membership created_at
 }
 
 // Me loads the principal's user, active studio and memberships in one transaction,
@@ -336,6 +338,7 @@ func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 			switch {
 			case err == nil:
 				me.ActiveTenant = &Studio{Slug: t.Slug, Name: t.Name, DefaultLocale: t.DefaultLocale}
+				me.ActiveTenantID = p.TenantID
 			case !errors.Is(err, pgx.ErrNoRows): // removed since the middleware ran: no active studio
 				return err
 			}

@@ -237,7 +237,7 @@ func TestMeWithoutMembership(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
 	}
-	want := `{"activeTenant":null,"email":"ana@example.com","locale":null,"memberships":[]}`
+	want := `{"activeTenant":null,"activeTenantId":null,"email":"ana@example.com","locale":null,"memberships":[]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("body = %s, want %s", got, want)
 	}
@@ -246,13 +246,14 @@ func TestMeWithoutMembership(t *testing.T) {
 func TestMeWithMemberships(t *testing.T) {
 	f := newFixture(t)
 	u := f.user(t, "ana@example.com", ptr("en"))
-	f.member(t, u, f.tenant(t, "zeta", "es"), "owner")
+	zeta := f.tenant(t, "zeta", "es")
+	f.member(t, u, zeta, "owner")
 	f.member(t, u, f.tenant(t, "alpha", "pt-PT"), "artist")
 	e := f.server(t, "dev")
 	raw := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)})
-	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"email":"ana@example.com","locale":"en",` +
+	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"activeTenantId":"` + zeta.ID.String() + `","email":"ana@example.com","locale":"en",` +
 		`"memberships":[{"role":"owner","tenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"}},` +
 		`{"role":"artist","tenant":{"defaultLocale":"pt-PT","name":"ALPHA","slug":"alpha"}}]}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {

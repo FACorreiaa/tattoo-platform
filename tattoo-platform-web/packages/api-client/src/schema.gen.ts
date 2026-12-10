@@ -190,6 +190,11 @@ export interface components {
             /** @description The user's stored locale preference; null when unset. */
             locale: string | null;
             activeTenant: components["schemas"]["PublicStudio"] | null;
+            /**
+             * Format: uuid
+             * @description The active studio's id, null when none. Web clients send it as X-Tp-Tenant on every write, so a tab left on another studio is refused (409 studio_changed).
+             */
+            activeTenantId: string | null;
             /** @description Ordered by when the membership was created. */
             memberships: components["schemas"]["Membership"][];
         };
@@ -458,7 +463,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user has no active studio (code no_active_studio). */
+            /** @description The user has no active studio (code no_active_studio), is a guest whose spot is not active (guest_spot_inactive) or is a guest where staff only may go (forbidden_for_guest). */
             403: {
                 headers: {
                     [name: string]: unknown;
