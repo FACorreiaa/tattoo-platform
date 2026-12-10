@@ -1,6 +1,6 @@
 // `locale` is `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -34,6 +34,7 @@ function show(role: MemberRole): ReturnType<typeof stubApi> {
   const seen = stubApi({
     "GET /guest-spots": json(200, { items: [], total: 0 }),
     "GET /studio/settings": json(200, SETTINGS),
+    "PATCH /studio/settings": json(200, SETTINGS),
   });
   function Page(): ReactElement {
     const session = useMemo(() => sessionAs(role), []);
@@ -61,6 +62,18 @@ describe(GuestsPage, () => {
     await expect(screen.findByRole("heading", { level: 1, name: m.guests_title() })).resolves.toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: m.invite_title() })).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: m.window_title() })).toBeDefined();
+  });
+
+  it("reloads the spots after the access window is saved, since their groups depend on it", async () => {
+    // waitFor retries its assertion, so the count is not fixed.
+    expect.hasAssertions();
+
+    const seen = show("owner");
+    fireEvent.click(await screen.findByRole("button", { name: m.window_save() }));
+
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key === "GET /guest-spots")).toHaveLength(2);
+    });
   });
 
   it.each<MemberRole>(["artist", "assistant", "guest"])(

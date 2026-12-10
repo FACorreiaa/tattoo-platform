@@ -44,12 +44,13 @@ test("the owner sees the demo studio's guest spots grouped by where they stand",
 
   await page.goto("/app/guests");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("guests_title"));
-  // The seed keeps the guest a confirmed spot around today and an invitation 40 days ahead.
+  // The seed keeps the guest a confirmed spot around today and an invitation 40 days ahead. On an older
+  // database an earlier spot can still be in its window too, so each group may hold more than one.
   const now = page.getByRole("region", { name: say("guests_group_active") });
   const next = page.getByRole("region", { name: say("guests_group_upcoming") });
-  await expect(now.getByText(GUEST)).toBeVisible();
-  await expect(next.getByText(GUEST)).toBeVisible();
-  await expect(next.getByText(say("guest_status_invited"))).toBeVisible();
+  await expect(now.getByText(GUEST).first()).toBeVisible();
+  await expect(next.getByText(GUEST).first()).toBeVisible();
+  await expect(next.getByText(say("guest_status_invited")).first()).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: say("invite_title") })).toBeVisible();
   await expect(page.getByLabel(say("window_time_zone_label"))).toHaveValue("Europe/Lisbon");
   expect(await seriousViolations(page), "axe on /app/guests").toStrictEqual([]);

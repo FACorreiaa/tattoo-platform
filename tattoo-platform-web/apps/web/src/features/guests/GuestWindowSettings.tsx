@@ -10,7 +10,7 @@ import { Select } from "@/ui/Select.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
 import type { StudioSettings } from "./guestQueries.ts";
-import { guestFailureMessage, saveSettings, settingsQuery, TIME_ZONES } from "./guestQueries.ts";
+import { guestFailureMessage, saveSettings, settingsQuery, spotsKey, TIME_ZONES } from "./guestQueries.ts";
 
 const MAX_DAYS = 60;
 const WHOLE_NUMBER = /^\d{1,2}$/u;
@@ -26,8 +26,10 @@ function useSaveWindow(studioSlug: string): ReturnType<typeof useMutation<Studio
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: saveSettings,
-    onSuccess: (saved) => {
+    onSuccess: async (saved) => {
       queryClient.setQueryData(settingsQuery(studioSlug).queryKey, saved);
+      // A spot's `access` depends on the window and the time zone: the API works the groups out again.
+      await queryClient.invalidateQueries({ queryKey: spotsKey(studioSlug) });
     },
   });
 }
