@@ -1,0 +1,144 @@
+import { useQuery } from "@tanstack/react-query";
+import type { ReactElement } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+import { m } from "@/paraglide/messages.js";
+import { Button } from "@/ui/Button.tsx";
+import { ErrorNote } from "@/ui/ErrorNote.tsx";
+import { CONSOLE_TITLE } from "@/ui/typography.ts";
+
+import { ArtistList, AssignArtists } from "./AssignArtists.tsx";
+import { BackLink, Facts } from "./ClientFacts.tsx";
+import { ClientForm } from "./ClientForm.tsx";
+import type { ClientDetail as Detail, MemberRole } from "./clientQueries.ts";
+import { clientQuery, failureMessage, isRefusal, isSessionLost } from "./clientQueries.ts";
+
+const SECTION_TITLE = "text-xl font-semibold";
+
+interface ClientDetailProps {
+  studioSlug: string;
+  clientId: string;
+  /** The caller's role in the active studio, from `/me`. A guest gets no assign control. */
+  role: MemberRole | undefined;
+  onSessionLost?: (() => void) | undefined;
+}
+
+interface ViewProps extends Omit<ClientDetailProps, "clientId"> {
+  client: Detail;
+  onEdit: () => void;
+}
+
+function ClientView({ client, onEdit, role, studioSlug, onSessionLost }: ViewProps): ReactElement {
+  return (
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <h1 className={CONSOLE_TITLE}>{client.name}</h1>
+        <Button variant="ghost" onPress={onEdit}>
+          {m.client_edit()}
+        </Button>
+      </div>
+      <Facts client={client} />
+      <section aria-labelledby="client-artists" className="flex flex-col gap-4">
+        <h2 id="client-artists" className={SECTION_TITLE}>
+          {m.client_artists_title()}
+        </h2>
+        {role === "guest" ? (
+          <ArtistList artists={client.artists} />
+        ) : (
+          <AssignArtists
+            studioSlug={studioSlug}
+            clientId={client.id}
+            artists={client.artists}
+            onSessionLost={onSessionLost}
+          />
+        )}
+      </section>
+    </>
+  );
+}
+
+function Loading(): ReactElement {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-6">
+      <output className="sr-only">{m.common_loading()}</output>
+      <span aria-hidden="true" className="h-8 w-56 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+      <span aria-hidden="true" className="h-40 w-full rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+    </div>
+  );
+}
+
+function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }): ReactElement {
+  return (
+    <div className="flex flex-col items-start gap-4">
+      <ErrorNote>{failureMessage(error, () => m.client_failed())}</ErrorNote>
+      {isRefusal(error) ? undefined : (
+        <Button variant="ghost" onPress={onRetry}>
+          {m.common_retry()}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** View mode and edit mode. The form refreshes the cache itself once saved. */
+function useEditing(): { editing: boolean; edit: () => void; stop: () => void } {
+  const [editing, setEditing] = useState(false);
+  const edit = useCallback(() => {
+    setEditing(true);
+  }, []);
+  const stop = useCallback(() => {
+    setEditing(false);
+  }, []);
+  return { editing, edit, stop };
+}
+
+/**
+ * One client: contact, source, referrer and assigned artists, with "edit" switching the page to the
+ * same form that creates clients. A refusal is said in words; only a lost session rechecks `/me`.
+ */
+function ClientDetail(props: ClientDetailProps): ReactElement {
+  const { studioSlug, clientId, role, onSessionLost } = props;
+  const client = useQuery(clientQuery(studioSlug, clientId));
+  const { refetch } = client;
+  const retry = useCallback(() => {
+    void refetch();
+  }, [refetch]);
+  const { editing, edit, stop } = useEditing();
+  const lost = isSessionLost(client.error);
+  useEffect(() => {
+    if (lost) {
+      onSessionLost?.();
+    }
+  }, [lost, onSessionLost]);
+  return (
+    <article className="flex flex-col gap-8">
+      <BackLink />
+      {client.isPending ? <Loading /> : undefined}
+      {client.isError ? <Failed error={client.error} onRetry={retry} /> : undefined}
+      {client.isSuccess && editing ? (
+        <>
+          <h1 className={CONSOLE_TITLE}>{client.data.name}</h1>
+          <ClientForm
+            studioSlug={studioSlug}
+            client={client.data}
+            onSaved={stop}
+            onCancel={stop}
+            onSessionLost={onSessionLost}
+          />
+        </>
+      ) : undefined}
+      {client.isSuccess && !editing ? (
+        <ClientView
+          client={client.data}
+          onEdit={edit}
+          role={role}
+          studioSlug={studioSlug}
+          onSessionLost={onSessionLost}
+        />
+      ) : undefined}
+    </article>
+  );
+}
+
+export type { ClientDetailProps };
+export { ClientDetail };

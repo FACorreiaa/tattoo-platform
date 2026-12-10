@@ -27,7 +27,9 @@ function Console({ session }: { session: ActiveSession }): ReactElement {
           reopens so the new switcher can take focus back. */}
       <Shell brand={brand} nav={NAV} utilities={UTILITIES} menuOpenOnMount={isLocaleChangePending()}>
         <StudioChangedNotice session={session} />
-        <Outlet />
+        {/* Keyed by studio: when it was switched in another tab, the page remounts, and a half-filled
+            form goes with it rather than being saved into the other studio. The notice stays outside. */}
+        <Outlet key={session.me.activeTenantId ?? undefined} />
       </Shell>
     </ActiveSessionContext>
   );

@@ -56,8 +56,12 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("header").getByText(DEMO_STUDIO)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
-  await expect(page.getByTestId("client-row")).toHaveCount(DEMO_CLIENTS);
-  const total = say("clients_total", { count: String(DEMO_CLIENTS) });
+  // The seeded clients, plus any that clients.spec.ts added (the seed never deletes them).
+  const rows = page.getByTestId("client-row");
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count, "every seeded client is listed").toBeGreaterThanOrEqual(DEMO_CLIENTS);
+  const total = say("clients_total", { count: String(count) });
   await expect(page.getByText(total)).toBeVisible();
   await expect(page.getByText("Outro Estúdio")).toHaveCount(0);
 

@@ -95,9 +95,26 @@ async function animationsSettled(page: Page): Promise<void> {
   );
 }
 
+/**
+ * Waits until React Aria's live announcer holds no announcement of an element that is gone. A pending
+ * button announces itself by `aria-labelledby` (a `role="img"` node in a visually hidden log, removed
+ * after 7 s); when saving navigates away, that button unmounts first and axe would read the leftover
+ * node as an image without a name.
+ */
+async function announcementsSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    [...document.querySelectorAll("[aria-live] [role=img][aria-labelledby]")].every((node) =>
+      (node.getAttribute("aria-labelledby") ?? "")
+        .split(" ")
+        .every((id) => document.querySelector(`#${CSS.escape(id)}`) !== null),
+    ),
+  );
+}
+
 /** Serious and critical axe violations against WCAG 2.2 A and AA, as `id: help (n nodes)`. */
 async function seriousViolations(page: Page): Promise<string[]> {
   await animationsSettled(page);
+  await announcementsSettled(page);
   const results = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
     .analyze();

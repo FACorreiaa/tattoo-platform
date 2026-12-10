@@ -15,6 +15,8 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
+import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
+import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,6 +48,16 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/auth/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
+  id: '/clients/$clientId',
+  path: '/clients/$clientId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppClientsNewRoute = AppClientsNewRouteImport.update({
+  id: '/clients/new',
+  path: '/clients/new',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -54,6 +66,8 @@ export interface FileRoutesByFullPath {
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/app/clients/$clientId': typeof AppClientsClientIdRoute
+  '/app/clients/new': typeof AppClientsNewRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -61,6 +75,8 @@ export interface FileRoutesByTo {
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug': typeof SlugIndexRoute
   '/app': typeof AppIndexRoute
+  '/app/clients/$clientId': typeof AppClientsClientIdRoute
+  '/app/clients/new': typeof AppClientsNewRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -70,14 +86,39 @@ export interface FileRoutesById {
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/app/clients/$clientId': typeof AppClientsClientIdRoute
+  '/app/clients/new': typeof AppClientsNewRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/app' | '/login' | '/auth/verify' | '/$slug/' | '/app/'
+  fullPaths:
+    | '/'
+    | '/app'
+    | '/login'
+    | '/auth/verify'
+    | '/$slug/'
+    | '/app/'
+    | '/app/clients/$clientId'
+    | '/app/clients/new'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/auth/verify' | '/$slug' | '/app'
+  to:
+    | '/'
+    | '/login'
+    | '/auth/verify'
+    | '/$slug'
+    | '/app'
+    | '/app/clients/$clientId'
+    | '/app/clients/new'
   id:
-    '__root__' | '/' | '/app' | '/login' | '/auth/verify' | '/$slug/' | '/app/'
+    | '__root__'
+    | '/'
+    | '/app'
+    | '/login'
+    | '/auth/verify'
+    | '/$slug/'
+    | '/app/'
+    | '/app/clients/$clientId'
+    | '/app/clients/new'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -132,15 +173,33 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/clients/$clientId': {
+      id: '/app/clients/$clientId'
+      path: '/clients/$clientId'
+      fullPath: '/app/clients/$clientId'
+      preLoaderRoute: typeof AppClientsClientIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/clients/new': {
+      id: '/app/clients/new'
+      path: '/clients/new'
+      fullPath: '/app/clients/new'
+      preLoaderRoute: typeof AppClientsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
 interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
+  AppClientsClientIdRoute: typeof AppClientsClientIdRoute
+  AppClientsNewRoute: typeof AppClientsNewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
+  AppClientsClientIdRoute: AppClientsClientIdRoute,
+  AppClientsNewRoute: AppClientsNewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

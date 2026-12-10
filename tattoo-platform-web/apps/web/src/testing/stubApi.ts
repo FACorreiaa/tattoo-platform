@@ -9,6 +9,8 @@ type Routes = Readonly<Record<string, Handler>>;
 interface SeenRequest {
   key: string;
   body: unknown;
+  /** The request's own query string, such as `?q=ana`; empty when there is none. */
+  query: string;
   /** `location.search` at the moment the request was sent. */
   search: string;
 }
@@ -62,8 +64,9 @@ function held(): { handler: Handler; release: (response: Response) => void } {
 function stubApi(routes: Routes): SeenRequest[] {
   const seen: SeenRequest[] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
-    const key = `${request.method} ${new URL(request.url).pathname.replace(/^\/api/u, "")}`;
-    seen.push({ key, body: await readBody(request), search: globalThis.location.search });
+    const url = new URL(request.url);
+    const key = `${request.method} ${url.pathname.replace(/^\/api/u, "")}`;
+    seen.push({ key, body: await readBody(request), query: url.search, search: globalThis.location.search });
     const handler = routes[key];
     return handler === undefined
       ? Response.json({ code: "not_stubbed", message: key }, { status: NOT_FOUND })

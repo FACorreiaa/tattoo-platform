@@ -1,6 +1,15 @@
 // `locale` and `activeTenant` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { apiClient, setActiveTenantId } from "@/lib/api.ts";
@@ -16,6 +25,28 @@ const OTHER_ID = "11111111-2222-4333-8444-555555555555";
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
 const OUTRO = { slug: "outro", name: "Outro Estúdio", defaultLocale: "pt-PT" };
 const ME = { email: "a@b.test", locale: null, memberships: [{ tenant: DEMO, role: "owner" }] };
+
+/** A half-filled form inside the console: its state lives in the page, as a real form's does. */
+function Draft(): ReactElement {
+  return (
+    <label>
+      Nome
+      <input name="name" />
+    </label>
+  );
+}
+
+/** The console at `/app` with `Draft` as its index page, nested as the real route tree nests them. */
+function renderConsoleWithDraft(): void {
+  const root = createRootRoute({ component: Outlet });
+  const app = createRoute({ getParentRoute: () => root, path: "/app", component: ConsoleLayout });
+  const index = createRoute({ getParentRoute: () => app, path: "/", component: Draft });
+  const router = createRouter({
+    routeTree: root.addChildren([app.addChildren([index])]),
+    history: createMemoryHistory({ initialEntries: ["/app"] }),
+  });
+  render(<RouterProvider router={router} />);
+}
 
 describe(ConsoleLayout, () => {
   afterEach(() => {
@@ -88,5 +119,25 @@ describe(ConsoleLayout, () => {
 
     expect(headers[0]).toBe(TENANT_ID);
     expect(headers[1]).toBe(OTHER_ID);
+  });
+
+  it("resets the page, and any half-filled form, when the studio was switched in another tab", async () => {
+    expect.assertions(2);
+
+    stubApi({
+      "GET /me": onceThen(
+        json(200, { ...ME, activeTenant: DEMO, activeTenantId: TENANT_ID }),
+        json(200, { ...ME, activeTenant: OUTRO, activeTenantId: OTHER_ID }),
+      ),
+    });
+    renderConsoleWithDraft();
+    fireEvent.change(await screen.findByLabelText("Nome"), { target: { value: "Ana" } });
+
+    expect(screen.getByLabelText("Nome")).toHaveProperty("value", "Ana");
+
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    await screen.findAllByText("Outro Estúdio");
+
+    expect(screen.getByLabelText("Nome")).toHaveProperty("value", "");
   });
 });
