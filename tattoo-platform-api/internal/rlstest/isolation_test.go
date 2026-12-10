@@ -2,8 +2,9 @@
 // every studio. It runs as app_runtime, the role the API and worker use.
 //
 // Every tenant table joins the suite by adding one entry to fixtures, in the same change
-// that adds the table. TestEveryTenantTableHasForcedRLS fails if a table with a tenant_id
-// column has no entry, so a table cannot quietly skip the isolation tests.
+// that adds the table, and the entry declares the table's guest stance.
+// TestEveryTenantTableHasForcedRLS fails if a table with a tenant_id column has no entry
+// or no stance, so a table cannot quietly skip the isolation or guest tests.
 package rlstest
 
 import (
@@ -25,21 +26,37 @@ import (
 	"tt-platform-api/internal/platform/testdb"
 )
 
-// fixture inserts one row into a tenant table for tenantID. insert runs inside
-// WithTenant and must write tenantID into tenant_id exactly as given: the suite calls it
-// with another tenant's id to prove the policy rejects the write.
+// stance is what a guest may see of a tenant table, as its <table>_guest policy says.
+type stance string
+
+const (
+	// denied: guests see and write nothing. The policy is exactly guestDeniedExpr.
+	denied stance = "denied"
+	// scoped: an active guest sees and writes only the rows assigned to them.
+	scoped stance = "scoped"
+)
+
+// fixture inserts one row into a tenant table for tenantID and returns its id. insert
+// runs inside WithTenant and must write tenantID into tenant_id exactly as given: the
+// suite calls it with another tenant's id to prove the policy rejects the write.
+//
+// assignee is the user the row is assigned to, or uuid.Nil for an unassigned row. A
+// scoped table must make the row visible to an active guest who is the assignee, and to
+// no other guest; a denied table ignores assignee.
 type fixture struct {
 	table  string
-	insert func(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error
+	stance stance
+	insert func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
 }
 
 // fixtures holds one entry per tenant table. Add yours here when you add a tenant table.
 var fixtures = []fixture{
 	{
-		table: "clients",
-		insert: func(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error {
-			_, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
-			return err
+		table:  "clients",
+		stance: denied, // Task 3 makes it scoped through client_artists.
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+			return c.ID, err
 		},
 	},
 }
@@ -64,11 +81,17 @@ var globalTables = []string{"memberships"}
 // with no tenant set) fails the meta-test even before any behavioural test runs.
 const tenantPolicyExpr = `(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)`
 
+// guestDeniedExpr is the USING and WITH CHECK expression of the <table>_guest policy of
+// a denied table, as pg_policies stores it. It was read back from clients_guest in
+// db/migrations/00005_guest_roles.sql, not typed by hand.
+const guestDeniedExpr = `app_is_staff()`
+
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
-// that app_owner owns the table, that every policy is permissive, applies to all
-// commands and all roles, and uses tenantPolicyExpr for both USING and WITH CHECK, and
-// that the table has a fixture. It also fails on a fixture that names no such table.
+// that app_owner owns the table, that it has exactly two policies (the permissive
+// tenant policy and the restrictive guest policy, both for all commands and all roles)
+// and that it has a fixture with a stance. It also fails on a fixture that names no
+// such table.
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -100,24 +123,36 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				t.Errorf("table %s: owner = %q, want app_owner", table, owner)
 			}
 
-			policies := tablePolicies(t, d.Runtime, table)
-			if len(policies) == 0 {
-				t.Errorf("table %s: has no row-level security policy", table)
-			}
-			// Every policy, not just one: permissive policies are ORed, so one extra
-			// policy that is narrower in command, scoped to one role, or looser in its
-			// expression undoes the rest. A policy TO app_owner USING (true), for
-			// example, gives the owner every row despite FORCE, and the behavioural
-			// tests, which run as app_runtime, would never see it.
-			for _, p := range policies {
+			// Exactly one of each kind and nothing else. Permissive policies are ORed, so
+			// one extra permissive policy that is narrower in command, scoped to one role,
+			// or looser in its expression undoes the tenant policy. A policy TO app_owner
+			// USING (true), for example, gives the owner every row despite FORCE, and the
+			// behavioural tests, which run as app_runtime, would never see it. Restrictive
+			// policies are ANDed, so the guest policy only ever narrows the tenant one.
+			var tenantPolicies, guestPolicies []policy
+			for _, p := range tablePolicies(t, d.Runtime, table) {
 				if p.cmd != "ALL" {
 					t.Errorf("table %s: policy %s applies to %s, want ALL", table, p.name, p.cmd)
 				}
 				if p.roles != "{public}" {
 					t.Errorf("table %s: policy %s applies to roles %s, want {public}", table, p.name, p.roles)
 				}
-				if p.permissive != "PERMISSIVE" {
-					t.Errorf("table %s: policy %s is %s, want PERMISSIVE", table, p.name, p.permissive)
+				switch p.permissive {
+				case "PERMISSIVE":
+					tenantPolicies = append(tenantPolicies, p)
+				case "RESTRICTIVE":
+					guestPolicies = append(guestPolicies, p)
+				default:
+					t.Errorf("table %s: policy %s is %s", table, p.name, p.permissive)
+				}
+			}
+
+			if len(tenantPolicies) != 1 {
+				t.Errorf("table %s: has %d permissive policies, want exactly one (%s_tenant)", table, len(tenantPolicies), table)
+			}
+			for _, p := range tenantPolicies {
+				if p.name != table+"_tenant" {
+					t.Errorf("table %s: permissive policy is named %s, want %s_tenant", table, p.name, table)
 				}
 				if p.using == nil || *p.using != tenantPolicyExpr {
 					t.Errorf("table %s: policy %s USING = %s, want %s", table, p.name, show(p.using), tenantPolicyExpr)
@@ -127,7 +162,25 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				}
 			}
 
-			if !slices.ContainsFunc(fixtures, func(f fixture) bool { return f.table == table }) {
+			if len(guestPolicies) != 1 {
+				t.Errorf("table %s: has %d restrictive policies, want exactly one (%s_guest)", table, len(guestPolicies), table)
+			}
+			i := slices.IndexFunc(fixtures, func(f fixture) bool { return f.table == table })
+			for _, p := range guestPolicies {
+				if p.name != table+"_guest" {
+					t.Errorf("table %s: restrictive policy is named %s, want %s_guest", table, p.name, table)
+				}
+				if p.using == nil || p.check == nil || *p.using != *p.check {
+					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want the same expression in both",
+						table, p.name, show(p.using), show(p.check))
+				}
+				if i >= 0 && fixtures[i].stance == denied && (p.using == nil || *p.using != guestDeniedExpr) {
+					t.Errorf("table %s: fixture says denied but policy %s USING = %s, want %s",
+						table, p.name, show(p.using), guestDeniedExpr)
+				}
+			}
+
+			if i < 0 {
 				t.Errorf("table %s has a tenant_id column but no fixture in internal/rlstest/isolation_test.go; "+
 					"add one to fixtures (do not add it to globalTables)", table)
 			}
@@ -143,6 +196,9 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 			seen[f.table] = true
 			if f.insert == nil {
 				t.Errorf("fixture for %s has no insert function", f.table)
+			}
+			if f.stance != denied && f.stance != scoped {
+				t.Errorf("fixture for %s has stance %q, want %q or %q", f.table, f.stance, denied, scoped)
 			}
 			if slices.Contains(tables, f.table) {
 				return
@@ -229,8 +285,9 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 		t.Run(f.table, func(t *testing.T) {
 			a, b := seedTenantPair(t, d)
 
-			err := r.WithTenant(ctx, b, func(q *sqlc.Queries) error {
-				return f.insert(ctx, q, a)
+			err := r.WithTenant(ctx, rls.System(b), func(q *sqlc.Queries) error {
+				_, err := f.insert(ctx, q, a, uuid.Nil)
+				return err
 			})
 			if !isRLSViolation(err) {
 				t.Fatalf("tenant B inserting into %s with tenant A's id: err = %v, want a row-level security violation", f.table, err)
@@ -297,7 +354,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 			samePID: true,
 			run: func(t *testing.T, r *rls.Runner, _ *pgxpool.Pool) {
 				ctx := context.Background()
-				err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -315,7 +372,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 				ctx := context.Background()
 				got := func() (p any) {
 					defer func() { p = recover() }()
-					_ = r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+					_ = r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 						if err := insertClient(ctx, q, a); err != nil {
 							t.Errorf("insert: %v", err)
 							return err
@@ -338,7 +395,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 			run: func(t *testing.T, r *rls.Runner, _ *pgxpool.Pool) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -364,9 +421,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _ = blocker.Rollback(bg) }()
-				if _, err := blocker.Exec(bg, "SELECT set_config('app.tenant_id', $1, true)", a.String()); err != nil {
-					t.Fatal(err)
-				}
+				setScope(t, blocker, rls.System(a))
 				if _, err := sqlc.New(blocker).CreateClient(bg, sqlc.CreateClientParams{
 					TenantID: a, Name: "Blocker", Email: &email,
 				}); err != nil {
@@ -383,7 +438,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 				waited := make(chan error, 1)
 				go func() { waited <- cancelOnceWaiting(d.Runtime, pid, cancel) }()
 
-				err = r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err = r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -410,13 +465,13 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 
 			tc.run(t, rls.New(pool), pool)
 
-			pidAfter, setting := backendPIDAndSetting(t, pool)
+			pidAfter, leaked := backendPIDAndSettings(t, pool)
 			t.Logf("backend pid %d -> %d", pidBefore, pidAfter)
 			if tc.samePID && pidAfter != pidBefore {
 				t.Fatalf("backend pid changed %d -> %d; the test did not reuse the connection", pidBefore, pidAfter)
 			}
-			if setting != nil && *setting != "" {
-				t.Fatalf("app.tenant_id survived on the connection (pid %d -> %d): %q", pidBefore, pidAfter, *setting)
+			if len(leaked) > 0 {
+				t.Fatalf("settings survived on the connection (pid %d -> %d): %v", pidBefore, pidAfter, leaked)
 			}
 			if n := countAs(t, d.Runtime, a, "clients"); n != 0 {
 				t.Fatalf("tenant A has %d clients after a failed WithTenant, want 0", n)
@@ -436,7 +491,7 @@ func TestGlobalAfterWithTenantSeesNoTenant(t *testing.T) {
 	r := rls.New(pool)
 	pidBefore := backendPID(t, pool)
 
-	if err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error { return insertClient(ctx, q, a) }); err != nil {
+	if err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error { return insertClient(ctx, q, a) }); err != nil {
 		t.Fatalf("WithTenant: %v", err)
 	}
 	var clients []sqlc.Client
@@ -553,13 +608,27 @@ func seedTenantPair(t *testing.T, d testdb.DB) (a, b uuid.UUID) {
 	return seedTenant(t, d, "a-"+suffix), seedTenant(t, d, "b-"+suffix)
 }
 
-// insertAs runs the fixture's insert for tenantID through the real Runner.
+// insertAs runs the fixture's insert of an unassigned row for tenantID through the real
+// Runner, as the system scope.
 func insertAs(t *testing.T, r *rls.Runner, f fixture, tenantID uuid.UUID) {
 	t.Helper()
+	insertIn(t, r, rls.System(tenantID), f, uuid.Nil)
+}
+
+// insertIn runs the fixture's insert for s.TenantID and assignee through the real Runner
+// in scope s, and returns the new row's id.
+func insertIn(t *testing.T, r *rls.Runner, s rls.Scope, f fixture, assignee uuid.UUID) uuid.UUID {
+	t.Helper()
 	ctx := context.Background()
-	if err := r.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error { return f.insert(ctx, q, tenantID) }); err != nil {
-		t.Fatalf("insert into %s as its own tenant: %v", f.table, err)
+	var id uuid.UUID
+	if err := r.WithTenant(ctx, s, func(q *sqlc.Queries) error {
+		var err error
+		id, err = f.insert(ctx, q, s.TenantID, assignee)
+		return err
+	}); err != nil {
+		t.Fatalf("insert into %s as %s: %v", f.table, s.Role, err)
 	}
+	return id
 }
 
 func insertClient(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error {
@@ -567,12 +636,28 @@ func insertClient(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) erro
 	return err
 }
 
-// inTenantTx runs fn in a transaction scoped to tenantID and always rolls back.
+// setScopeSQL is the statement rls.WithTenant runs: all three settings, transaction-local.
+const setScopeSQL = `SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true), set_config('app.role', $3, true)`
+
+// setScope sets s on tx with setScopeSQL. A uuid.Nil user is the empty string, as in
+// rls.WithTenant.
+func setScope(t *testing.T, tx pgx.Tx, s rls.Scope) {
+	t.Helper()
+	user := ""
+	if s.UserID != uuid.Nil {
+		user = s.UserID.String()
+	}
+	if _, err := tx.Exec(context.Background(), setScopeSQL, s.TenantID.String(), user, string(s.Role)); err != nil {
+		t.Fatalf("set scope: %v", err)
+	}
+}
+
+// inScopeTx runs fn in a transaction in scope s and always rolls back.
 //
 // The suite needs raw SQL over any table name, which *sqlc.Queries cannot run, so this
-// sets the tenant with the very statement rls.WithTenant uses. Inserts still go through
+// sets the scope with the very statement rls.WithTenant uses. Inserts still go through
 // the real Runner; this helper only reads, or attempts writes it then discards.
-func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx pgx.Tx) error) error {
+func inScopeTx(t *testing.T, pool *pgxpool.Pool, s rls.Scope, fn func(tx pgx.Tx) error) error {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -580,22 +665,33 @@ func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx
 		t.Fatalf("begin: %v", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
-		t.Fatalf("set tenant: %v", err)
-	}
+	setScope(t, tx, s)
 	return fn(tx)
 }
 
-// countAs counts the rows of table that tenantID can see.
-func countAs(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, table string) int64 {
+// inTenantTx is inScopeTx as the system scope of tenantID: it sees every row of the
+// tenant, so tenant isolation is all that filters.
+func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx pgx.Tx) error) error {
+	t.Helper()
+	return inScopeTx(t, pool, rls.System(tenantID), fn)
+}
+
+// countIn counts the rows of table that scope s can see.
+func countIn(t *testing.T, pool *pgxpool.Pool, s rls.Scope, table string) int64 {
 	t.Helper()
 	var n int64
-	if err := inTenantTx(t, pool, tenantID, func(tx pgx.Tx) error {
+	if err := inScopeTx(t, pool, s, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(), "SELECT count(*) FROM "+ident(table)).Scan(&n)
 	}); err != nil {
-		t.Fatalf("count %s: %v", table, err)
+		t.Fatalf("count %s as %s: %v", table, s.Role, err)
 	}
 	return n
+}
+
+// countAs counts the rows of table that tenantID can see, as the system scope.
+func countAs(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, table string) int64 {
+	t.Helper()
+	return countIn(t, pool, rls.System(tenantID), table)
 }
 
 // execAs runs sql as tenantID, discards the result and returns the rows it affected.
@@ -636,25 +732,31 @@ func singleConnPool(t *testing.T, d testdb.DB) *pgxpool.Pool {
 
 func backendPID(t *testing.T, pool *pgxpool.Pool) int32 {
 	t.Helper()
-	pid, _ := backendPIDAndSetting(t, pool)
+	pid, _ := backendPIDAndSettings(t, pool)
 	return pid
 }
 
-// backendPIDAndSetting reads the connection's pid and app.tenant_id on a fresh context.
-// A transaction-local custom setting reads back as the empty string once its transaction
-// has ended on a connection that has seen it, and NULL on one that never has. Both mean
-// unset.
-func backendPIDAndSetting(t *testing.T, pool *pgxpool.Pool) (int32, *string) {
+// backendPIDAndSettings reads the connection's pid and the settings WithTenant sets, as
+// "name=value" for each one that is set, on a fresh context. A transaction-local custom
+// setting reads back as the empty string once its transaction has ended on a connection
+// that has seen it, and NULL on one that never has. Both mean unset.
+func backendPIDAndSettings(t *testing.T, pool *pgxpool.Pool) (int32, []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var pid int32
-	var setting *string
-	if err := pool.QueryRow(ctx,
-		"SELECT pg_backend_pid(), current_setting('app.tenant_id', true)").Scan(&pid, &setting); err != nil {
-		t.Fatalf("read backend pid and setting: %v", err)
+	var tenant, user, role *string
+	if err := pool.QueryRow(ctx, `SELECT pg_backend_pid(), current_setting('app.tenant_id', true),
+		current_setting('app.user_id', true), current_setting('app.role', true)`).Scan(&pid, &tenant, &user, &role); err != nil {
+		t.Fatalf("read backend pid and settings: %v", err)
 	}
-	return pid, setting
+	var set []string
+	for name, v := range map[string]*string{"app.tenant_id": tenant, "app.user_id": user, "app.role": role} {
+		if v != nil && *v != "" {
+			set = append(set, name+"="+*v)
+		}
+	}
+	return pid, set
 }
 
 // cancelOnceWaiting polls until backend pid is waiting on a lock, then calls cancel. It

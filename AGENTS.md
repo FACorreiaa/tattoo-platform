@@ -61,17 +61,27 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 The only way to the database is an `*rls.Runner` from `rls.New(pool)`:
 
 ```go
-runner.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error { … }) // tenant tables
-runner.Global(ctx, func(q *sqlc.Queries) error { … })               // the five global tables only
+runner.WithTenant(ctx, scope, func(q *sqlc.Queries) error { … }) // tenant tables
+runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five global tables only
 ```
 
-- `WithTenant` with `uuid.Nil` returns `rls.ErrNoTenant` and never reaches the database.
+- `scope` is an `rls.Scope{TenantID, UserID, Role}`: `principal.Scope()` for a signed-in
+  user, `rls.System(tenantID)` for the seed, jobs and tests. `WithTenant` sets
+  `app.tenant_id`, `app.user_id` and `app.role`, all transaction-local.
+- A nil tenant (`rls.ErrNoTenant`), an unknown role (`rls.ErrBadRole`) or a guest without a
+  user (`rls.ErrNoUser`) returns before the database is reached.
 - The tenant id is never taken from the client. Authenticated routes read it from
   `tenancy.PrincipalFrom(ctx)`; public `/{slug}` routes resolve the slug on the server;
   jobs read it from their arguments.
+- **Guest stance.** Every tenant table has a second policy, `<table>_guest`, RESTRICTIVE,
+  so it can only narrow the tenant policy. It is either *denied* (`app_is_staff()`: guests
+  see nothing) or *scoped* (`app_is_staff() OR (app_current_role() = 'guest' AND …)`:
+  a guest sees only rows assigned to them). Staff are `owner`, `artist`, `assistant` and
+  `system`. A guest outside their access window runs as `guest_inactive`, and a
+  transaction with no role reads nothing.
 - `Global` is for the five global tables only. Never use it on a table with an RLS policy.
-- Every new tenant table gets a `fixture` entry in `internal/rlstest/isolation_test.go` in
-  the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
+- Every new tenant table gets a `fixture` entry, with its stance, in
+  `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
   (`memberships` only) is not a way out: never add a tenant table to it.
 - Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
 - Migrations must be backward compatible with the image that is already running: in
@@ -167,9 +177,11 @@ storage, llm, imaging); do not create them before a task needs them.
 ## 5. How to add a feature
 
 1. **Migration.** `db/migrations/0000N_<name>.sql`. A tenant table needs `tenant_id uuid
-   not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, one
-   policy `FOR ALL` with the constraint expression in both `USING` and `WITH CHECK`, and
-   grants to `app_runtime`. Copy `00002_clients.sql`.
+   not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, a
+   policy `<table>_tenant` `FOR ALL` with the constraint expression in both `USING` and
+   `WITH CHECK`, a RESTRICTIVE `<table>_guest`, denied or scoped (section 3), and grants to
+   `app_runtime`; the fixture's stance (step 8) must match. Copy `00002_clients.sql` and
+   the `clients_guest` policy in `00005_guest_roles.sql`.
 2. **Queries.** `db/queries/<feature>.sql`. Inserts pass `tenant_id` explicitly; the
    policy checks it.
 3. **sqlc.** `task gen`.
@@ -183,14 +195,17 @@ storage, llm, imaging); do not create them before a task needs them.
    `apps/web/src/features/<feature>/`, data through `@tp/api-client` and TanStack Query.
 7. **Messages in three locales.** Add every key to `pt-PT.json`, `en.json` and `es.json`.
    Emails also need `internal/platform/i18n/messages/` and templates.
-8. **RLS suite picks it up.** Add the table's `fixture` to `internal/rlstest`. Run
-   `task test` and `task lint`.
+8. **RLS suite picks it up.** Add the table's `fixture`, with its stance, to
+   `internal/rlstest`. Run `task test` and `task lint`.
 
 ## 6. Pitfalls
 
 - **Leaving a tenant setting on a pooled connection.** Session-level `SET` survives into
   the next request, which may belong to another studio. Only `set_config(…, true)` inside
   the transaction `WithTenant` opens.
+- **Building a scope by hand.** The scope comes from `Principal.Scope()` or `rls.System`,
+  never from request input. A role or user id read from a request is a guest promoting
+  themselves to owner.
 - **`ENABLE` without `FORCE`.** The table owner then bypasses the policy. The seed writes
   through `WithTenant` on the owner pool for this reason.
 - **Testing as the wrong role.** A test on the owner pool proves nothing about isolation.

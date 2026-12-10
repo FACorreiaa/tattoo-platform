@@ -103,8 +103,9 @@ func seedStudios(ctx context.Context, runner *rls.Runner) error {
 		if err != nil {
 			return fmt.Errorf("seed studio %s: %w", slug, err)
 		}
-		// clients has FORCE RLS: even the owner role writes through WithTenant.
-		err = runner.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error {
+		// clients has FORCE RLS: even the owner role writes through WithTenant, as the
+		// system scope because no signed-in user is doing this.
+		err = runner.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
 			for _, c := range s.clients {
 				_, err := q.UpsertClientByEmail(ctx, sqlc.UpsertClientByEmailParams{
 					TenantID: tenantID, Name: c.Name, Email: &c.Email, PhoneE164: &c.Phone, InstagramHandle: &c.Instagram,

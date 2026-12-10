@@ -32,7 +32,7 @@ func seedTenant(t *testing.T, d testdb.DB, slug string) uuid.UUID {
 func seedClient(t *testing.T, r *rls.Runner, tenantID uuid.UUID, name string) sqlc.Client {
 	t.Helper()
 	var c sqlc.Client
-	err := r.WithTenant(context.Background(), tenantID, func(q *sqlc.Queries) error {
+	err := r.WithTenant(context.Background(), rls.System(tenantID), func(q *sqlc.Queries) error {
 		var err error
 		c, err = q.CreateClient(context.Background(), sqlc.CreateClientParams{TenantID: tenantID, Name: name})
 		return err
@@ -46,7 +46,7 @@ func seedClient(t *testing.T, r *rls.Runner, tenantID uuid.UUID, name string) sq
 func countClients(t *testing.T, r *rls.Runner, tenantID uuid.UUID) int64 {
 	t.Helper()
 	var n int64
-	err := r.WithTenant(context.Background(), tenantID, func(q *sqlc.Queries) error {
+	err := r.WithTenant(context.Background(), rls.System(tenantID), func(q *sqlc.Queries) error {
 		var err error
 		n, err = q.CountClients(context.Background())
 		return err
@@ -78,7 +78,7 @@ func TestWithTenantScopesReads(t *testing.T) {
 		want   sqlc.Client
 	}{{a, ca}, {b, cb}} {
 		var got []sqlc.Client
-		err := r.WithTenant(ctx, tc.tenant, func(q *sqlc.Queries) error {
+		err := r.WithTenant(ctx, rls.System(tc.tenant), func(q *sqlc.Queries) error {
 			var err error
 			got, err = q.ListClients(ctx)
 			return err
@@ -89,6 +89,98 @@ func TestWithTenantScopesReads(t *testing.T) {
 		if len(got) != 1 || got[0].ID != tc.want.ID || got[0].TenantID != tc.tenant {
 			t.Fatalf("tenant %s sees %+v, want only %+v", tc.tenant, got, tc.want)
 		}
+	}
+}
+
+// currentScope reads the three settings WithTenant sets, inside whatever transaction q
+// is bound to. An unset setting reads as "".
+func currentScope(t *testing.T, q *sqlc.Queries) sqlc.CurrentScopeRow {
+	t.Helper()
+	s, err := q.CurrentScope(context.Background())
+	if err != nil {
+		t.Fatalf("read scope: %v", err)
+	}
+	return s
+}
+
+func TestWithTenantSetsScope(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	r := rls.New(d.Runtime)
+	a := seedTenant(t, d, "studio-a")
+	u := uuid.New()
+
+	for _, tc := range []struct {
+		name  string
+		scope rls.Scope
+		want  sqlc.CurrentScopeRow
+	}{
+		{
+			name:  "artist",
+			scope: rls.Scope{TenantID: a, UserID: u, Role: rls.RoleArtist},
+			want:  sqlc.CurrentScopeRow{TenantID: a.String(), UserID: u.String(), Role: "artist"},
+		},
+		{
+			name:  "system",
+			scope: rls.System(a),
+			want:  sqlc.CurrentScopeRow{TenantID: a.String(), UserID: "", Role: "system"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var got sqlc.CurrentScopeRow
+			if err := r.WithTenant(ctx, tc.scope, func(q *sqlc.Queries) error {
+				got = currentScope(t, q)
+				return nil
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Fatalf("settings inside WithTenant = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWithTenantRejectsBadScope(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	tenant, user := uuid.New(), uuid.New()
+
+	for _, tc := range []struct {
+		name  string
+		scope rls.Scope
+		want  error
+	}{
+		{"nil tenant", rls.Scope{TenantID: uuid.Nil, UserID: user, Role: rls.RoleOwner}, rls.ErrNoTenant},
+		{"empty role", rls.Scope{TenantID: tenant, UserID: user, Role: ""}, rls.ErrBadRole},
+		{"unknown role", rls.Scope{TenantID: tenant, UserID: user, Role: "admin"}, rls.ErrBadRole},
+		{"guest without user", rls.Scope{TenantID: tenant, UserID: uuid.Nil, Role: rls.RoleGuest}, rls.ErrNoUser},
+		{"inactive guest without user", rls.Scope{TenantID: tenant, UserID: uuid.Nil, Role: rls.RoleGuestInactive}, rls.ErrNoUser},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := d.Runtime.Config().Copy()
+			cfg.MaxConns = 1
+			pool, err := pgxpool.NewWithConfig(ctx, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(pool.Close)
+
+			called := false
+			err = rls.New(pool).WithTenant(ctx, tc.scope, func(*sqlc.Queries) error {
+				called = true
+				return nil
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("err = %v, want %v", err, tc.want)
+			}
+			if called {
+				t.Fatal("fn was called for a bad scope")
+			}
+			if n := pool.Stat().AcquireCount(); n != 0 {
+				t.Fatalf("pool acquired %d connections, want 0: a bad scope must not reach the database", n)
+			}
+		})
 	}
 }
 
@@ -106,15 +198,20 @@ func TestWithTenantDoesNotLeakToNextUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
+	r := rls.New(pool)
 
 	var pidBefore, pidAfter int32
 	if err := pool.QueryRow(ctx, "select pg_backend_pid()").Scan(&pidBefore); err != nil {
 		t.Fatal(err)
 	}
 
-	// The insert passes WITH CHECK only if the setting is live inside the transaction,
-	// so this proves there was something to leak.
-	err = rls.New(pool).WithTenant(ctx, a, func(q *sqlc.Queries) error {
+	// The insert passes WITH CHECK only if the settings are live inside the transaction,
+	// and the read proves all three were set, so there was something to leak.
+	scope := rls.Scope{TenantID: a, UserID: uuid.New(), Role: rls.RoleArtist}
+	err = r.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+		if s := currentScope(t, q); s.TenantID == "" || s.UserID == "" || s.Role == "" {
+			t.Errorf("settings inside WithTenant = %+v, want all three set", s)
+		}
 		_, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: a, Name: "Ana"})
 		return err
 	})
@@ -122,18 +219,24 @@ func TestWithTenantDoesNotLeakToNextUse(t *testing.T) {
 		t.Fatalf("WithTenant: %v", err)
 	}
 
-	var setting *string
-	if err := pool.QueryRow(ctx,
-		"select pg_backend_pid(), current_setting('app.tenant_id', true)").Scan(&pidAfter, &setting); err != nil {
+	var after sqlc.CurrentScopeRow
+	if err := r.Global(ctx, func(q *sqlc.Queries) error {
+		after = currentScope(t, q)
+		return nil
+	}); err != nil {
+		t.Fatalf("Global: %v", err)
+	}
+	if err := pool.QueryRow(ctx, "select pg_backend_pid()").Scan(&pidAfter); err != nil {
 		t.Fatal(err)
 	}
 	if pidAfter != pidBefore {
 		t.Fatalf("backend pid changed %d -> %d; the test did not reuse the connection", pidBefore, pidAfter)
 	}
 	// A transaction-local custom setting reads back as '' after the transaction ends
-	// on a connection that has seen it, and NULL on one that never has. Both are unset.
-	if setting != nil && *setting != "" {
-		t.Fatalf("app.tenant_id leaked to the next use of the connection: %q", *setting)
+	// on a connection that has seen it, and NULL on one that never has; the query maps
+	// both to "".
+	if after != (sqlc.CurrentScopeRow{}) {
+		t.Fatalf("settings leaked to the next use of the connection: %+v", after)
 	}
 }
 
@@ -144,7 +247,7 @@ func TestWithTenantRollsBackOnError(t *testing.T) {
 	a := seedTenant(t, d, "studio-a")
 
 	boom := errors.New("boom")
-	err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+	err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 		if _, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: a, Name: "Ana"}); err != nil {
 			return err
 		}
@@ -168,7 +271,7 @@ func TestWithTenantRollsBackAndRepanicsOnPanic(t *testing.T) {
 	want := &sentinel{"kaboom"}
 	got := func() (p any) {
 		defer func() { p = recover() }()
-		_ = r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+		_ = r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 			if _, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: a, Name: "Ana"}); err != nil {
 				return err
 			}
@@ -194,7 +297,7 @@ func TestWithTenantReturnsCommitError(t *testing.T) {
 
 	// fn swallows a failed statement and returns nil. The transaction is aborted, so
 	// COMMIT turns into ROLLBACK, and WithTenant must say so.
-	err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+	err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 		if _, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: a, Name: "Ana", Email: &email}); err != nil {
 			return err
 		}
@@ -209,21 +312,6 @@ func TestWithTenantReturnsCommitError(t *testing.T) {
 	}
 }
 
-func TestWithTenantNilTenant(t *testing.T) {
-	// A nil pool proves the database is never reached: touching it would panic.
-	called := false
-	err := rls.New(nil).WithTenant(context.Background(), uuid.Nil, func(*sqlc.Queries) error {
-		called = true
-		return nil
-	})
-	if !errors.Is(err, rls.ErrNoTenant) {
-		t.Fatalf("err = %v, want rls.ErrNoTenant", err)
-	}
-	if called {
-		t.Fatal("fn was called for uuid.Nil")
-	}
-}
-
 func TestWithTenantRejectsWriteForAnotherTenant(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -231,7 +319,7 @@ func TestWithTenantRejectsWriteForAnotherTenant(t *testing.T) {
 	a := seedTenant(t, d, "studio-a")
 	b := seedTenant(t, d, "studio-b")
 
-	err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+	err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 		_, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: b, Name: "Intruder"})
 		return err
 	})

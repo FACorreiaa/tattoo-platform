@@ -7,6 +7,11 @@
 // With FORCE, a connection that has not set app.tenant_id sees zero rows and cannot
 // write any: it fails closed.
 //
+// Every tenant table also has a restrictive guest policy that reads app.role and
+// app.user_id. It is ANDed with the tenant policy, so it can only narrow it: staff roles
+// see the whole tenant, a guest sees what their stance allows, and a transaction with
+// no role (one that set only the tenant) sees nothing.
+//
 // Feature code never touches *pgxpool.Pool. It holds a *Runner and does all of its
 // work inside WithTenant (tenant tables) or Global (the global tables only), so there
 // is no code path that queries a tenant table without the tenant being set by this
@@ -19,14 +24,13 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tt-platform-api/internal/db/sqlc"
 )
 
-// ErrNoTenant is returned by WithTenant for uuid.Nil, before the database is reached.
+// ErrNoTenant is returned by WithTenant for a uuid.Nil tenant, before the database is reached.
 var ErrNoTenant = errors.New("rls: no tenant id")
 
 // rollbackTimeout bounds a rollback that runs on a context detached from the caller's.
@@ -42,24 +46,30 @@ func New(pool *pgxpool.Pool) *Runner {
 	return &Runner{pool: pool}
 }
 
-// WithTenant runs fn in a transaction scoped to tenantID and commits if fn returns nil.
+// setScopeSQL sets the whole scope in one round trip. The third argument of each
+// set_config makes the setting transaction-local.
+const setScopeSQL = "select set_config('app.tenant_id', $1, true), " +
+	"set_config('app.user_id', $2, true), set_config('app.role', $3, true)"
+
+// WithTenant runs fn in a transaction scoped to s and commits if fn returns nil.
 //
-// The tenant is set with set_config('app.tenant_id', $1, true). The third argument makes
-// the setting transaction-local: it disappears at COMMIT or ROLLBACK. That is essential
-// because the pool reuses connections. A session-level SET would survive on the
-// connection and the next request to borrow it, possibly another studio's, would run as
-// this tenant. Never replace this with SET or with set_config(..., false).
+// The scope is set with set_config(..., true) for app.tenant_id, app.user_id (empty for
+// no user) and app.role. The third argument makes each setting transaction-local: it
+// disappears at COMMIT or ROLLBACK. That is essential because the pool reuses
+// connections. A session-level SET would survive on the connection and the next request
+// to borrow it, possibly another studio's or another user's, would run in this scope.
+// Never replace this with SET or with set_config(..., false).
 //
 // It rolls back if fn returns an error or panics; a panic continues with its original
-// value after the rollback. tenantID uuid.Nil returns ErrNoTenant without touching the
-// database.
-func (r *Runner) WithTenant(ctx context.Context, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error {
-	if tenantID == uuid.Nil {
-		return ErrNoTenant
+// value after the rollback. A nil tenant (ErrNoTenant), an unknown role (ErrBadRole) or
+// a guest with no user (ErrNoUser) returns before the database is reached.
+func (r *Runner) WithTenant(ctx context.Context, s Scope, fn func(q *sqlc.Queries) error) error {
+	if err := s.validate(); err != nil {
+		return err
 	}
 	return r.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "select set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
-			return fmt.Errorf("rls: set tenant: %w", err)
+		if _, err := tx.Exec(ctx, setScopeSQL, s.TenantID.String(), s.userSetting(), string(s.Role)); err != nil {
+			return fmt.Errorf("rls: set scope: %w", err)
 		}
 		return fn(sqlc.New(tx))
 	})

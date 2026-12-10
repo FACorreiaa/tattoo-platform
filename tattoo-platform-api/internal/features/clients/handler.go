@@ -27,7 +27,7 @@ func (h *Handler) ListClients(ctx context.Context, _ api.ListClientsRequestObjec
 	if p.TenantID == uuid.Nil {
 		return api.ListClients403JSONResponse{Code: "no_active_studio", Message: "choose a studio first"}, nil
 	}
-	items, total, err := h.svc.List(ctx, p.TenantID)
+	items, total, err := h.svc.List(ctx, p)
 	if err != nil {
 		return nil, err
 	}

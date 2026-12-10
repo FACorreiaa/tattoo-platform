@@ -81,8 +81,9 @@ No sibling app has RLS, so this is built from scratch and is the part to get rig
 
 ### Model
 
-- Tenant = studio. `memberships(user_id, tenant_id, role)` with role `owner`, `artist`
-  or `assistant`. A user can belong to zero, one or several studios.
+- Tenant = studio. `memberships(user_id, tenant_id, role)` with role `owner`, `artist`,
+  `assistant` or `guest` (a guest artist on a spot). A user can belong to zero, one or
+  several studios, with a different role in each.
 - Clients belong to exactly one tenant. The same person at two studios is two unrelated
   rows. There is no client-to-client contact anywhere.
 - A session carries an `active_tenant_id`. `PUT /me/active-tenant` switches it and
@@ -100,7 +101,8 @@ No sibling app has RLS, so this is built from scratch and is the part to get rig
 ### Policy
 
 Every tenant table has `tenant_id uuid not null`, `ENABLE` and `FORCE ROW LEVEL SECURITY`
-and one policy, `FOR ALL`, with this expression as both `USING` and `WITH CHECK`:
+and exactly two policies, both `FOR ALL` with the same expression as `USING` and `WITH
+CHECK`. The permissive `<table>_tenant` isolates studios:
 
 ```sql
 tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
@@ -108,6 +110,20 @@ tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 
 An unset setting yields NULL, the comparison is never true, and the query sees zero rows.
 It fails closed. `FORCE` makes the policy apply to the table owner too.
+
+The restrictive `<table>_guest` sets the table's guest stance. Postgres ANDs it with the
+tenant policy, so it can only narrow it:
+
+- **denied**: `app_is_staff()`. Guests see and write nothing.
+- **scoped**: `app_is_staff() OR (app_current_role() = 'guest' AND <row assigned to
+  app_current_user_id()>)`. A guest sees and writes only their own rows. `guest_spots`
+  also admits `guest_inactive`, so a guest can always see their own spots.
+
+`app_current_role()`, `app_current_user_id()` and `app_is_staff()` (migration 00005) read
+`app.role` and `app.user_id` the same way. Staff are `owner`, `artist`, `assistant` and
+`system`. An unset or unknown role is not staff and not `guest`, so it too fails closed. A
+guest outside every access window runs as `guest_inactive`, so a missed window check in
+Go still reads nothing.
 
 Tenant tables use composite keys `(tenant_id, id)`, composite foreign keys, and
 tenant-scoped uniqueness (for example `unique (tenant_id, email)`).
@@ -118,15 +134,25 @@ tenant-scoped uniqueness (for example `unique (tenant_id, email)`).
 
 ```go
 rls.New(pool *pgxpool.Pool) *rls.Runner
-(*rls.Runner).WithTenant(ctx, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error
+(*rls.Runner).WithTenant(ctx, s rls.Scope, fn func(q *sqlc.Queries) error) error
 (*rls.Runner).Global(ctx, fn func(q *sqlc.Queries) error) error
+
+rls.Scope{TenantID, UserID uuid.UUID; Role rls.Role}
+rls.System(tenantID uuid.UUID) rls.Scope     // seed, jobs, tests: role system, no user
+(tenancy.Principal).Scope() rls.Scope        // a signed-in user
 ```
 
-- `WithTenant` begins a transaction, runs `select set_config('app.tenant_id', $1, true)`,
-  calls `fn` with queries bound to that transaction, and commits. It rolls back on error
-  or panic. `uuid.Nil` returns `rls.ErrNoTenant` without touching the database.
-- The third argument `true` makes the setting transaction-local. The pool reuses
-  connections, so a session-level `SET` would leak one studio's id into another request.
+- `WithTenant` begins a transaction, sets `app.tenant_id`, `app.user_id` (`''` for no
+  user) and `app.role` in one `select set_config(…, true), …`, calls `fn` with queries
+  bound to that transaction, and commits. It rolls back on error or panic. A nil tenant
+  (`rls.ErrNoTenant`), an unknown role (`rls.ErrBadRole`) or a guest without a user
+  (`rls.ErrNoUser`) returns without touching the database.
+- The third argument `true` makes the settings transaction-local. The pool reuses
+  connections, so a session-level `SET` would leak one studio's id, or one user's role,
+  into another request.
+- The scope comes from `Principal.Scope()` or `rls.System`, never from request input.
+  `Principal.Scope()` maps a guest to `guest` only while one of their spots grants
+  access (`GuestActive`), and to `guest_inactive` otherwise.
 - `Global` is the same wrapper without the setting, for the global tables only.
 - Feature packages hold an `*rls.Runner` and never import pgxpool. A depguard rule allows
   that import only in `internal/platform/{db,rls,testdb}`, `internal/rlstest`,
@@ -139,10 +165,13 @@ are read through `Global`. (`memberships` has a `tenant_id` column because it li
 to studios, but it is not a tenant table.) Resolving a slug to a studio is a plain query on
 `tenants`.
 
-Some later lookups must reach *into* an RLS table before a tenant is known: an unsubscribe
-token, a Stripe webhook keyed by connected account, an OAuth callback. Those use narrow
-`SECURITY DEFINER` functions that return only ids, after which the caller enters
-`WithTenant`. **Planned; none in Phase 0.**
+Some later lookups must reach *into* tenant data before a tenant is known: an unsubscribe
+token, a Stripe webhook keyed by connected account, an OAuth callback. **They do not use
+`SECURITY DEFINER` functions.** A spike on Postgres 18 (2026-12-10) showed that a definer
+owned by `app_owner` reads zero rows of a FORCE RLS table, because FORCE binds the owner,
+and that a `set_config(…, true)` inside one to get round that leaks into the caller's
+transaction. Such lookups go through a global table that holds only ids (unsubscribe
+tokens, plan 1b), after which the caller enters `WithTenant`.
 
 ### Request flow
 
@@ -155,10 +184,10 @@ sequenceDiagram
   participant P as Postgres
   B->>M: GET /clients (cookie tp_session or Bearer)
   M->>P: Global: session by token hash, membership
-  M->>H: ctx with tenancy.Principal{UserID, TenantID, Role}
-  H->>R: WithTenant(ctx, principal.TenantID, fn)
-  R->>P: BEGIN, set_config('app.tenant_id', id, true)
-  R->>P: ListClients (policy filters rows)
+  M->>H: ctx with tenancy.Principal{UserID, TenantID, Role, GuestActive}
+  H->>R: WithTenant(ctx, principal.Scope(), fn)
+  R->>P: BEGIN, set_config tenant_id, user_id, role (all local)
+  R->>P: ListClients (policies filter rows)
   R->>P: COMMIT (setting is gone)
   H->>B: 200 {items, total}
 ```
@@ -186,8 +215,14 @@ so there are no studio subdomains. Everything is one origin:
 - A reads zero rows of B.
 - An unset setting reads zero rows.
 - A write with another tenant's id fails with a row-level security error.
+- `TestGuestStance`, per fixture: a guest sees no unassigned row and cannot write one; a
+  scoped table shows the guest exactly their assigned row, a denied one shows nothing;
+  `guest_inactive` and a transaction with only `app.tenant_id` see nothing; every staff
+  role sees every row.
 - A meta-test (`TestEveryTenantTableHasForcedRLS`) fails if any table with a `tenant_id`
-  column lacks FORCE RLS, a policy, or a fixture in the suite. Its explicit allowlist
+  column lacks FORCE RLS, has other than one permissive `<table>_tenant` and one
+  restrictive `<table>_guest` policy, or lacks a fixture with a stance. A denied table's
+  guest policy must read exactly `app_is_staff()`. Its explicit allowlist
   `globalTables = []string{"memberships"}` holds the only exception.
 
 `TestWithTenantDoesNotLeakToNextUse` pins the pooled-connection case with a pool of one.
@@ -278,7 +313,7 @@ provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: 
 
 - River's tables are outside RLS.
 - Every job's arguments carry `tenant_id`. A worker middleware wraps `Work` in
-  `WithTenant`, so a job sees exactly one studio.
+  `WithTenant(ctx, rls.System(tenantID), …)`, so a job sees exactly one studio.
 - Work that spans studios (nightly scoring, token refresh) is a periodic job that only
   fans out one job per tenant.
 - Jobs are idempotent; webhooks dedupe through `stripe_events`.

@@ -1,5 +1,5 @@
 // Package clients lists a studio's clients. clients is a tenant table, so every read goes
-// through rls.WithTenant.
+// through rls.WithTenant in the caller's scope.
 package clients
 
 import (
@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -28,12 +29,13 @@ type Service struct {
 // NewService returns a Service on db.
 func NewService(db *rls.Runner) *Service { return &Service{db: db} }
 
-// List returns every client of tenantID ordered by name, and their count. Both reads
+// List returns the clients p may see in p's active studio, ordered by name, and their
+// count. Staff see every client; the guest policy decides what a guest sees. Both reads
 // run in one transaction, so the total always matches the items. No pagination yet.
-func (s *Service) List(ctx context.Context, tenantID uuid.UUID) ([]Client, int, error) {
+func (s *Service) List(ctx context.Context, p tenancy.Principal) ([]Client, int, error) {
 	var out []Client
 	var total int
-	err := s.db.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error {
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		rows, err := q.ListClients(ctx)
 		if err != nil {
 			return err

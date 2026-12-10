@@ -75,7 +75,7 @@ func (f fixture) user(t *testing.T, email string, tn *sqlc.Tenant) {
 
 func (f fixture) client(t *testing.T, tn sqlc.Tenant, name string, email, ig *string) {
 	t.Helper()
-	err := f.owner.WithTenant(context.Background(), tn.ID, func(q *sqlc.Queries) error {
+	err := f.owner.WithTenant(context.Background(), rls.System(tn.ID), func(q *sqlc.Queries) error {
 		_, err := q.CreateClient(context.Background(), sqlc.CreateClientParams{TenantID: tn.ID, Name: name, Email: email, InstagramHandle: ig})
 		return err
 	})

@@ -18,7 +18,8 @@ func count(t *testing.T, d testdb.DB, sql string) int {
 }
 
 // clientsOf counts a studio's clients. clients is FORCE RLS, so even the owner role
-// needs the tenant setting; it is set transaction-locally.
+// needs the tenant setting, and the guest policy needs a staff role; both are set
+// transaction-locally.
 func clientsOf(t *testing.T, d testdb.DB, slug string) (n int, names []string) {
 	t.Helper()
 	ctx := context.Background()
@@ -27,7 +28,8 @@ func clientsOf(t *testing.T, d testdb.DB, slug string) (n int, names []string) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', (SELECT id::text FROM tenants WHERE slug = $1), true)`, slug); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', (SELECT id::text FROM tenants WHERE slug = $1), true),
+		set_config('app.role', 'system', true)`, slug); err != nil {
 		t.Fatal(err)
 	}
 	rows, err := tx.Query(ctx, `SELECT name FROM clients ORDER BY name`)
