@@ -33,7 +33,7 @@ func (f fixture) server(t *testing.T, env string) *echo.Echo {
 		Env:      env,
 		Tenancy:  tenancy.NewService(runtime),
 		Identity: f.svc,
-		Clients:  clients.NewHandler(clients.NewService(runtime)),
+		Clients:  clients.NewHandler(clients.NewService(runtime, time.Now)),
 		Guests:   guests.NewHandler(f.guests),
 		Outbox:   f.outbox,
 	})

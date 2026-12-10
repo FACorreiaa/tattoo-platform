@@ -38,6 +38,14 @@ var operationAccess = map[string]access{
 	"GetMe":            accessOpen,
 	"SetActiveTenant":  accessOpen,
 	"ListClients":      accessMember,
+	"CreateClient":     accessMember,
+	"GetClient":        accessMember,
+	"UpdateClient":     accessMember,
+	// Staff only: a guest cannot change who a client is assigned to, and the member list
+	// reads global tables (users, memberships) that no policy guards.
+	"AssignClientArtist":   accessStaff,
+	"UnassignClientArtist": accessStaff,
+	"ListStudioMembers":    accessStaff,
 	// Open so that a guest outside every window still sees their spots; the handler
 	// needs an active studio, and the guest_spots policy shows a guest only their own.
 	"ListGuestSpots":       accessOpen,

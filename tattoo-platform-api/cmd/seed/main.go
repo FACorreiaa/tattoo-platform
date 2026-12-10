@@ -54,7 +54,7 @@ type studio struct {
 var studios = []studio{
 	{slug: "demo", name: "Estúdio Tinta Demo", ownerEmail: "demo@estudio.test", clients: demoClients},
 	{slug: "outro", name: "Outro Estúdio", ownerEmail: "outro@estudio.test", clients: []seedClient{
-		{Name: "Cliente de Outro Estúdio", Email: "cliente@outro.test", Phone: "+351912000201", Instagram: "@cliente.outro"},
+		{Name: "Cliente de Outro Estúdio", Email: "cliente@outro.test", Phone: "+351912000201", Instagram: "cliente.outro"},
 	}},
 }
 

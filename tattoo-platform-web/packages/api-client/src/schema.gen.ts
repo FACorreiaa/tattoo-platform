@@ -134,13 +134,62 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The active studio's clients, ordered by name
-         * @description No pagination in Phase 0.
+         * The clients the caller may see, ordered by name
+         * @description Staff see every client of the active studio; a guest sees the clients assigned to them. No pagination yet.
          */
         get: operations["listClients"];
         put?: never;
+        /**
+         * Create a client
+         * @description The creator is assigned to the new client, unless they are an assistant; a guest always is, and so sees the client afterwards. Contact details are stored normalised (see ClientInput). Send X-Tp-Tenant.
+         */
+        post: operations["createClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One client, with its referrer and assigned artists */
+        get: operations["getClient"];
+        /**
+         * Replace a client's editable fields
+         * @description Every field of ClientInput is replaced; an absent optional field is cleared. One exception: a referrer the caller cannot see (a guest's client referred by a client not assigned to them) is kept when referredBy is absent. Send X-Tp-Tenant.
+         */
+        put: operations["updateClient"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/artists/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Assign a member of the studio to a client (staff only)
+         * @description Assigning someone already assigned changes nothing. Send X-Tp-Tenant.
+         */
+        put: operations["assignClientArtist"];
+        post?: never;
+        /**
+         * Remove an artist from a client (staff only)
+         * @description Removing someone who is not assigned changes nothing. Send X-Tp-Tenant.
+         */
+        delete: operations["unassignClientArtist"];
         options?: never;
         head?: never;
         patch?: never;
@@ -210,6 +259,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/studio/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active studio's members, guests included (staff only) */
+        get: operations["listStudioMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/settings": {
         parameters: {
             query?: never;
@@ -239,8 +305,88 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+            /** @description Lowercase. */
             email?: string;
+            /** @description E.164, such as +351912345678. */
+            phone?: string;
+            /** @description Lowercase, without the @. */
             instagramHandle?: string;
+            locale?: components["schemas"]["ClientLocale"];
+            source?: components["schemas"]["ClientSource"];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /**
+         * @description The language to write to the client in.
+         * @enum {string}
+         */
+        ClientLocale: "pt-PT" | "en" | "es";
+        /**
+         * @description How the client found the studio.
+         * @enum {string}
+         */
+        ClientSource: "instagram" | "referral" | "walk_in" | "website" | "event" | "other";
+        ClientDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description Lowercase. */
+            email?: string;
+            /** @description E.164, such as +351912345678. */
+            phone?: string;
+            /** @description Lowercase, without the @. */
+            instagramHandle?: string;
+            locale?: components["schemas"]["ClientLocale"];
+            source?: components["schemas"]["ClientSource"];
+            /** Format: date-time */
+            createdAt: string;
+            referredBy?: components["schemas"]["ClientRef"];
+            /** @description The members assigned to the client, ordered by email. A guest sees only themselves. */
+            artists: components["schemas"]["StudioMember"][];
+        };
+        /** @description Absent when there is no referrer, or when the caller cannot see it. */
+        ClientRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        /** @description Optional fields that are absent or blank are stored as none. Values are plain strings so that a bad one is a 422 invalid_field naming it, not a 400. */
+        ClientInput: {
+            /** @description Not blank. */
+            name: string;
+            /** @description Trimmed and lowercased; needs one @ and a dot in the domain. */
+            email?: string;
+            /** @description With its country code: "+351 912 345 678" and "00351912345678" are both stored as +351912345678. Spaces, dashes, dots and brackets are ignored. */
+            phone?: string;
+            /** @description "@Ana.Tattoo" is stored as ana.tattoo. 1 to 30 letters, digits, dots and underscores. */
+            instagramHandle?: string;
+            /** @description One of ClientLocale. */
+            locale?: string;
+            /** @description One of ClientSource. */
+            source?: string;
+            /**
+             * Format: uuid
+             * @description A client the caller can see.
+             */
+            referredBy?: string;
+        };
+        StudioMember: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            /** @enum {string} */
+            role: "owner" | "artist" | "assistant" | "guest";
+            spot?: components["schemas"]["SpotDates"];
+        };
+        /** @description On a guest only: the spot that grants access now, else the next one (invited or confirmed). Absent when the guest has neither. */
+        SpotDates: {
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+        };
+        StudioMemberList: {
+            items: components["schemas"]["StudioMember"][];
         };
         ClientList: {
             items: components["schemas"]["Client"][];
@@ -381,6 +527,8 @@ export interface components {
     };
     responses: never;
     parameters: {
+        ClientId: string;
+        UserId: string;
         SpotId: string;
     };
     requestBodies: never;
@@ -615,7 +763,10 @@ export interface operations {
     };
     listClients: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Case-insensitive search in the name, email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Empty or absent lists every client. */
+                q?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -640,8 +791,347 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The user has no active studio (code no_active_studio), is a guest whose spot is not active (guest_spot_inactive) or is a guest where staff only may go (forbidden_for_guest). */
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientInput"];
+            };
+        };
+        responses: {
+            /** @description The client as stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientDetail"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientInput"];
+            };
+        };
+        responses: {
+            /** @description The client as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    assignClientArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assigned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user is not a member of the studio (code not_a_member). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unassignClientArtist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not assigned any more. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -883,6 +1373,44 @@ export interface operations {
             };
             /** @description The active studio changed in another tab (code studio_changed). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStudioMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members, ordered by email. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioMemberList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

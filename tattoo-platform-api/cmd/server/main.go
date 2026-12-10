@@ -62,7 +62,7 @@ func run() error {
 		TrustedProxies: cfg.TrustedProxies,
 		Tenancy:        tenancy.NewService(runner),
 		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now),
-		Clients:        clients.NewHandler(clients.NewService(runner)),
+		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		Outbox:         outbox,
 	})

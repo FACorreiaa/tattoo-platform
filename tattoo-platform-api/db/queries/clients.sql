@@ -1,3 +1,8 @@
+-- Queries for clients and their assigned artists. clients and client_artists are tenant
+-- tables: call these inside rls.WithTenant, whose scope decides which rows exist (a guest
+-- sees only the clients assigned to them). users and memberships are global, so the
+-- queries that read them alone name the tenant explicitly.
+
 -- name: CreateClient :one
 -- tenant_id is passed explicitly; the policy's WITH CHECK rejects any other tenant's id.
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle)
@@ -21,13 +26,79 @@ ORDER BY name, id;
 -- name: CountClients :one
 SELECT count(*) FROM clients;
 
+-- name: SearchClients :many
+-- The clients the scope sees that match: @q (lowercase) in the name or email, @phone_q in
+-- the phone number, @handle_q in the Instagram handle. An empty @q matches every client;
+-- an empty @phone_q or @handle_q matches none. strpos, not LIKE, so % and _ in a search
+-- are plain characters.
+SELECT * FROM clients
+WHERE @q::text = ''
+   OR strpos(lower(name), @q::text) > 0
+   OR strpos(coalesce(email, ''), @q::text) > 0
+   OR (@phone_q::text <> '' AND strpos(coalesce(phone_e164, ''), @phone_q::text) > 0)
+   OR (@handle_q::text <> '' AND strpos(coalesce(instagram_handle, ''), @handle_q::text) > 0)
+ORDER BY name, id;
+
+-- name: GetClient :one
+-- One client, with its referrer's name. The referrer is read under the same policies, so
+-- referrer_name is null both when there is no referrer and when the scope cannot see it.
+SELECT c.*, r.name AS referrer_name
+FROM clients c
+LEFT JOIN clients r ON r.tenant_id = c.tenant_id AND r.id = c.referred_by_client_id
+WHERE c.id = @id;
+
+-- name: ClientVisible :one
+-- Whether the scope sees this client. The referred_by foreign key is an RI check, which
+-- RLS does not cover, so a referrer is checked with this first.
+SELECT EXISTS (SELECT 1 FROM clients WHERE id = @id)::bool AS visible;
+
 -- name: CreateClientWithID :one
 -- The id is generated in Go so the client's client_artists row can be inserted first
--- (planning ruling 6); the deferred foreign key is checked at commit.
-INSERT INTO clients (tenant_id, id, name, email, phone_e164, instagram_handle)
-VALUES (@tenant_id, @id, @name, @email, @phone_e164, @instagram_handle)
+-- (planning ruling 6); the deferred foreign key is checked at commit. created_at is
+-- never set here: the 00007 guard refuses it from anyone but staff.
+INSERT INTO clients (tenant_id, id, name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)
+VALUES (@tenant_id, @id, @name, @email, @phone_e164, @instagram_handle, @locale, @source, @referred_by_client_id)
+RETURNING *;
+
+-- name: UpdateClient :one
+-- Replaces every editable field. No row: the scope cannot see the client (another
+-- studio's, or not assigned to a guest). created_at is left alone (00007 guard).
+UPDATE clients
+SET name                  = @name,
+    email                 = @email,
+    phone_e164            = @phone_e164,
+    instagram_handle      = @instagram_handle,
+    locale                = @locale,
+    source                = @source,
+    referred_by_client_id = @referred_by_client_id,
+    updated_at            = now()
+WHERE id = @id
 RETURNING *;
 
 -- name: AddClientArtist :exec
+-- Assigning someone already assigned changes nothing.
 INSERT INTO client_artists (tenant_id, client_id, user_id)
-VALUES (@tenant_id, @client_id, @user_id);
+VALUES (@tenant_id, @client_id, @user_id)
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveClientArtist :exec
+DELETE FROM client_artists
+WHERE client_id = @client_id AND user_id = @user_id;
+
+-- name: ListClientArtists :many
+-- The members of the studio assigned to a client. An assignee who is no longer a member
+-- is left out.
+SELECT ca.user_id, u.email, m.role
+FROM client_artists ca
+JOIN users u ON u.id = ca.user_id
+JOIN memberships m ON m.user_id = ca.user_id AND m.tenant_id = ca.tenant_id
+WHERE ca.client_id = @client_id
+ORDER BY u.email, ca.user_id;
+
+-- name: ListStudioMembers :many
+-- Every member of the studio, guests included. memberships is global: the tenant is explicit.
+SELECT m.user_id, u.email, m.role
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.tenant_id = @tenant_id
+ORDER BY u.email, m.user_id;

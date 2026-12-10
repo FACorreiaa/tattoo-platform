@@ -167,8 +167,19 @@ paths:
   /clients:
     get:
       operationId: listClients
-      summary: The active studio's clients, ordered by name
-      description: No pagination in Phase 0.
+      summary: The clients the caller may see, ordered by name
+      description: >-
+        Staff see every client of the active studio; a guest sees the clients assigned to
+        them. No pagination yet.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive search in the name, email, phone number (separators ignored)
+            and Instagram handle (a leading @ ignored). Empty or absent lists every client.
+          schema:
+            type: string
       responses:
         "200":
           description: The clients and their total.
@@ -177,16 +188,266 @@ paths:
               schema:
                 $ref: "#/components/schemas/ClientList"
         "401":
-          description: Not signed in (code unauthenticated).
+          description: >-
+            Not signed in (code unauthenticated).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            The user has no active studio (code no_active_studio), is a guest whose spot
-            is not active (guest_spot_inactive) or is a guest where staff only may go
-            (forbidden_for_guest).
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createClient
+      summary: Create a client
+      description: >-
+        The creator is assigned to the new client, unless they are an assistant; a guest
+        always is, and so sees the client afterwards. Contact details are stored
+        normalised (see ClientInput). Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: The client as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}:
+    get:
+      operationId: getClient
+      summary: One client, with its referrer and assigned artists
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientDetail"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateClient
+      summary: Replace a client's editable fields
+      description: >-
+        Every field of ClientInput is replaced; an absent optional field is cleared. One
+        exception: a referrer the caller cannot see (a guest's client referred by a client
+        not assigned to them) is kept when referredBy is absent. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "200":
+          description: The client as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid (code invalid_field; the message names the field: name, email, phone, instagramHandle, locale, source or referredBy), or referredBy is not a client the caller can see (unknown_referrer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/artists/{userId}:
+    put:
+      operationId: assignClientArtist
+      summary: Assign a member of the studio to a client (staff only)
+      description: Assigning someone already assigned changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Assigned.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The user is not a member of the studio (code not_a_member).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: unassignClientArtist
+      summary: Remove an artist from a client (staff only)
+      description: Removing someone who is not assigned changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Not assigned any more.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
           content:
             application/json:
               schema:
@@ -369,6 +630,31 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /studio/members:
+    get:
+      operationId: listStudioMembers
+      summary: The active studio's members, guests included (staff only)
+      responses:
+        "200":
+          description: The members, ordered by email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioMemberList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /studio/settings:
     get:
       operationId: getStudioSettings
@@ -447,6 +733,20 @@ paths:
                 $ref: "#/components/schemas/Error"
 components:
   parameters:
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     SpotId:
       name: spotId
       in: path
@@ -457,7 +757,7 @@ components:
   schemas:
     Client:
       type: object
-      required: [id, name]
+      required: [id, name, createdAt]
       properties:
         id:
           type: string
@@ -466,8 +766,136 @@ components:
           type: string
         email:
           type: string
+          description: Lowercase.
+        phone:
+          type: string
+          description: E.164, such as +351912345678.
         instagramHandle:
           type: string
+          description: Lowercase, without the @.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        createdAt:
+          type: string
+          format: date-time
+    ClientLocale:
+      type: string
+      description: The language to write to the client in.
+      enum: [pt-PT, en, es]
+    ClientSource:
+      type: string
+      description: How the client found the studio.
+      enum: [instagram, referral, walk_in, website, event, other]
+    ClientDetail:
+      type: object
+      required: [id, name, createdAt, artists]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          description: Lowercase.
+        phone:
+          type: string
+          description: E.164, such as +351912345678.
+        instagramHandle:
+          type: string
+          description: Lowercase, without the @.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        createdAt:
+          type: string
+          format: date-time
+        referredBy:
+          $ref: "#/components/schemas/ClientRef"
+        artists:
+          type: array
+          description: The members assigned to the client, ordered by email. A guest sees only themselves.
+          items:
+            $ref: "#/components/schemas/StudioMember"
+    ClientRef:
+      type: object
+      description: Absent when there is no referrer, or when the caller cannot see it.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClientInput:
+      type: object
+      description: >-
+        Optional fields that are absent or blank are stored as none. Values are plain
+        strings so that a bad one is a 422 invalid_field naming it, not a 400.
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Not blank.
+        email:
+          type: string
+          description: Trimmed and lowercased; needs one @ and a dot in the domain.
+        phone:
+          type: string
+          description: >-
+            With its country code: "+351 912 345 678" and "00351912345678" are both
+            stored as +351912345678. Spaces, dashes, dots and brackets are ignored.
+        instagramHandle:
+          type: string
+          description: '"@Ana.Tattoo" is stored as ana.tattoo. 1 to 30 letters, digits, dots and underscores.'
+        locale:
+          type: string
+          description: One of ClientLocale.
+        source:
+          type: string
+          description: One of ClientSource.
+        referredBy:
+          type: string
+          format: uuid
+          description: A client the caller can see.
+    StudioMember:
+      type: object
+      required: [userId, email, role]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, artist, assistant, guest]
+        spot:
+          $ref: "#/components/schemas/SpotDates"
+    SpotDates:
+      type: object
+      description: >-
+        On a guest only: the spot that grants access now, else the next one (invited or
+        confirmed). Absent when the guest has neither.
+      required: [startsOn, endsOn]
+      properties:
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+    StudioMemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudioMember"
     ClientList:
       type: object
       required: [items, total]

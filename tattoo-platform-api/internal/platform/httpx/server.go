@@ -34,7 +34,8 @@ type Deps struct {
 	TrustedProxies []netip.Prefix
 	Tenancy        *tenancy.Service
 	Identity       *identity.Service
-	// Clients serves GET /clients. Nil only in tests that do not reach it.
+	// Clients serves the client operations and GET /studio/members. Nil only in tests
+	// that do not reach it.
 	Clients *clients.Handler
 	// Guests serves guest spots and studio settings. Nil only in tests that do not reach it.
 	Guests *guests.Handler
@@ -88,9 +89,39 @@ func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantR
 	return h.identity.SetActiveTenant(ctx, req)
 }
 
-// ListClients lists the active studio's clients.
+// ListClients lists the clients the caller may see.
 func (h *handlers) ListClients(ctx context.Context, req api.ListClientsRequestObject) (api.ListClientsResponseObject, error) {
 	return h.clients.ListClients(ctx, req)
+}
+
+// CreateClient creates a client.
+func (h *handlers) CreateClient(ctx context.Context, req api.CreateClientRequestObject) (api.CreateClientResponseObject, error) {
+	return h.clients.CreateClient(ctx, req)
+}
+
+// GetClient returns one client with its referrer and artists.
+func (h *handlers) GetClient(ctx context.Context, req api.GetClientRequestObject) (api.GetClientResponseObject, error) {
+	return h.clients.GetClient(ctx, req)
+}
+
+// UpdateClient replaces a client's editable fields.
+func (h *handlers) UpdateClient(ctx context.Context, req api.UpdateClientRequestObject) (api.UpdateClientResponseObject, error) {
+	return h.clients.UpdateClient(ctx, req)
+}
+
+// AssignClientArtist assigns a member to a client.
+func (h *handlers) AssignClientArtist(ctx context.Context, req api.AssignClientArtistRequestObject) (api.AssignClientArtistResponseObject, error) {
+	return h.clients.AssignClientArtist(ctx, req)
+}
+
+// UnassignClientArtist removes an artist from a client.
+func (h *handlers) UnassignClientArtist(ctx context.Context, req api.UnassignClientArtistRequestObject) (api.UnassignClientArtistResponseObject, error) {
+	return h.clients.UnassignClientArtist(ctx, req)
+}
+
+// ListStudioMembers lists the studio's members.
+func (h *handlers) ListStudioMembers(ctx context.Context, req api.ListStudioMembersRequestObject) (api.ListStudioMembersResponseObject, error) {
+	return h.clients.ListStudioMembers(ctx, req)
 }
 
 // ListGuestSpots lists the guest spots the caller may see.

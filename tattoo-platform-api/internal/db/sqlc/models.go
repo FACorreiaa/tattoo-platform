@@ -11,13 +11,17 @@ import (
 )
 
 type Client struct {
-	TenantID        uuid.UUID
-	ID              uuid.UUID
-	Name            string
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-	CreatedAt       time.Time
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	Name               string
+	Email              *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	CreatedAt          time.Time
+	Locale             *string
+	Source             *string
+	ReferredByClientID *uuid.UUID
+	UpdatedAt          time.Time
 }
 
 type GuestSpot struct {
