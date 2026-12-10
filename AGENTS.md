@@ -83,9 +83,10 @@ runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five g
   a guest sees only rows assigned to them). Staff are `owner`, `artist`, `assistant` and
   `system`. A guest outside their access window runs as `guest_inactive`, and a
   transaction with no role reads nothing.
-- **Guest access window.** A confirmed spot opens access `guest_access_days_before` days
-  before `starts_on` (default 14) and closes it `guest_access_days_after` days after
-  `ends_on` (default 7), counted from 00:00 in `tenants.time_zone`. A cancelled spot grants
+- **Guest access window.** A confirmed spot opens access at 00:00 on `starts_on` −
+  `guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
+  `guest_access_days_after` (default 7), both in `tenants.time_zone`. So access runs
+  through the day `ends_on` + `guest_access_days_after`, inclusive. A cancelled spot grants
   nothing from the next request. The rule is written twice, in Go in
   `internal/platform/guestwindow` and in SQL in the `GuestAccessActive` query; keep the
   two in step.

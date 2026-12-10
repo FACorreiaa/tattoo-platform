@@ -162,10 +162,15 @@ rls.System(tenantID uuid.UUID) rls.Scope     // seed, jobs, tests: role system, 
 
 A guest artist is a member with role `guest` and one `guest_spots` row per visit.
 
-- **Window.** A `confirmed` spot opens access `tenants.guest_access_days_before` days
-  before `starts_on` (default 14) and closes it `guest_access_days_after` days after
-  `ends_on` (default 7). Both are per studio, 0 to 60. Days start at 00:00 in
-  `tenants.time_zone` (default `Europe/Lisbon`), so a boundary moves with daylight saving.
+- **Window.** A `confirmed` spot opens access at 00:00 on `starts_on` −
+  `tenants.guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
+  `guest_access_days_after` (default 7), both in `tenants.time_zone` (default
+  `Europe/Lisbon`). So access runs through the day `ends_on` + `guest_access_days_after`,
+  inclusive. Both settings are per studio, 0 to 60. Each boundary is a local midnight, so
+  its UTC instant moves with daylight saving. Example: a spot from 2026-10-12 to 2026-10-20
+  in Lisbon with 14/7 opens at 2026-09-28T00:00+01:00 (2026-09-27T23:00Z) and closes at
+  2026-10-28T00:00+00:00, after the 25 October change. The guest has access through 27
+  October.
   An `invited` spot grants nothing yet, and a `cancelled` one nothing from the next request.
 - **Where it is decided.** The middleware runs `GuestAccessActive(now)` under the guest's
   own `guest_inactive` scope, which can read their spots and nothing else, and sets
