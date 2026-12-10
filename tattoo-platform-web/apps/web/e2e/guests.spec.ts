@@ -201,8 +201,8 @@ async function ownerCancels(owner: Page, journey: Journey): Promise<void> {
   expect(await seriousViolations(owner), "axe on /app/guests after cancelling").toStrictEqual([]);
 }
 
-/** Step 6: the guest reloads and gets the ended spot's status; no client data reaches the page. */
-async function guestSeesEnded(guest: Page): Promise<void> {
+/** Step 6: the guest reloads and is told the spot was cancelled; no client data reaches the page. */
+async function guestSeesCancelled(guest: Page): Promise<void> {
   const clientAnswers: number[] = [];
   guest.on("response", (response) => {
     if (new URL(response.url()).pathname.startsWith("/api/clients")) {
@@ -211,10 +211,10 @@ async function guestSeesEnded(guest: Page): Promise<void> {
   });
   await guest.reload();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText(DEMO_STUDIO);
-  await expect(guest.getByText(say("spot_ended"))).toBeVisible();
+  await expect(guest.getByText(say("spot_cancelled"))).toBeVisible();
   await expect(guest.getByTestId("client-row")).toHaveCount(0);
   await expect(guest.getByText(GUEST_CLIENT)).toHaveCount(0);
-  expect(await seriousViolations(guest), "axe on the ended spot").toStrictEqual([]);
+  expect(await seriousViolations(guest), "axe on the cancelled spot").toStrictEqual([]);
   expect(clientAnswers, "the gated console asks for no clients").toStrictEqual([]);
 
   const direct = await guest.request.get("/api/clients");
@@ -271,7 +271,7 @@ for (const { device, use } of VIEWPORTS) {
         await test.step("3. the guest creates their client", () => guestCreatesClient(guest, journey));
         await test.step("4. the guest cannot open an owner's client", () => guestCannotOpenOwnerClient(guest, journey));
         await test.step("5. the owner cancels the spot", () => ownerCancels(owner, journey));
-        await test.step("6. the guest reloads onto the ended spot", () => guestSeesEnded(guest));
+        await test.step("6. the guest reloads onto the cancelled spot", () => guestSeesCancelled(guest));
         await test.step("7. the owner still has the client", () => ownerKeepsClient(owner, journey));
       } finally {
         await context.close();
