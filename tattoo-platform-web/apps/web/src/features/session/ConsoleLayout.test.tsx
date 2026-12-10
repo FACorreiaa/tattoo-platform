@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { apiClient, setActiveTenantId } from "@/lib/api.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
+import { held, json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { ConsoleLayout } from "./ConsoleLayout.tsx";
 import { queryClient } from "./queryClient.ts";
@@ -62,5 +62,31 @@ describe(ConsoleLayout, () => {
     await waitFor(() => {
       expect(seen.filter(({ key }) => key === "GET /me")).toHaveLength(2);
     });
+  });
+
+  it("keeps the rendered studio's id until a background /me for another studio has been taken in", async () => {
+    expect.assertions(3);
+
+    const second = held();
+    const headers: (string | null)[] = [];
+    stubApi({
+      "GET /me": onceThen(json(200, { ...ME, activeTenant: DEMO, activeTenantId: TENANT_ID }), second.handler),
+      "POST /auth/logout": (request) => {
+        headers.push(request.headers.get("X-Tp-Tenant"));
+        return new Response(undefined, { status: 204 });
+      },
+    });
+    renderRoutes({ "/app": ConsoleLayout }, "/app");
+    await screen.findAllByText("Estúdio Tinta Demo");
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    await apiClient.POST("/auth/logout");
+    second.release(Response.json({ ...ME, activeTenant: OUTRO, activeTenantId: OTHER_ID }));
+
+    await expect(screen.findByText(m.studio_changed())).resolves.toBeDefined();
+
+    await apiClient.POST("/auth/logout");
+
+    expect(headers[0]).toBe(TENANT_ID);
+    expect(headers[1]).toBe(OTHER_ID);
   });
 });

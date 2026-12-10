@@ -17,11 +17,12 @@ type access int
 const (
 	// accessOpen has no role rule; the handler does its own 401.
 	accessOpen access = iota
-	// accessMember is staff or an active guest. An inactive guest gets 403 guest_spot_inactive.
+	// accessMember is staff or an active guest.
 	accessMember
-	// accessStaff is staff only. Any guest gets 403 forbidden_for_guest.
+	// accessStaff is staff only. An active guest gets 403 forbidden_for_guest.
 	accessStaff
 	// accessOwner is the owner only. Anyone else gets 403 owner_only.
+	// On member, staff and owner operations an inactive guest gets 403 guest_spot_inactive.
 	accessOwner
 )
 
@@ -51,7 +52,7 @@ func accessMiddleware() api.StrictMiddlewareFunc {
 	return accessGuard(operationAccess, staleTabOps)
 }
 
-// accessGuard enforces levels, then the stale-tab rule, before the handler runs. A
+// accessGuard enforces the stale-tab rule, then levels, before the handler runs. A
 // request with no principal, or no active studio, is left to the handler, which answers
 // 401 or 403 no_active_studio itself.
 func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMiddlewareFunc {
@@ -68,13 +69,15 @@ func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMidd
 			if !ok || p.TenantID == uuid.Nil {
 				return next(c, request)
 			}
-			if status, code, msg := denied(level, p); status != 0 {
-				return nil, c.JSON(status, errorBody{Code: code, Message: msg})
-			}
+			// A stale tab is told so first: its principal may already be another studio's,
+			// and the web rechecks /me only on studio_changed.
 			if isUnsafe(c.Request().Method) && (level != accessOpen || stale[opID]) {
 				if status, code, msg := staleTab(c.Request().Header.Get(tenantHeader), p); status != 0 {
 					return nil, c.JSON(status, errorBody{Code: code, Message: msg})
 				}
+			}
+			if status, code, msg := denied(level, p); status != 0 {
+				return nil, c.JSON(status, errorBody{Code: code, Message: msg})
 			}
 			return next(c, request)
 		}
@@ -95,12 +98,13 @@ func denied(level access, p tenancy.Principal) (status int, code, message string
 		}
 		return 0, "", ""
 	case "guest":
+		// An inactive guest is refused every studio operation with the same code.
+		if !p.GuestActive {
+			return http.StatusForbidden, "guest_spot_inactive", "your guest spot is not active"
+		}
 		switch level {
 		case accessMember:
-			if p.GuestActive {
-				return 0, "", ""
-			}
-			return http.StatusForbidden, "guest_spot_inactive", "your guest spot is not active"
+			return 0, "", ""
 		case accessOwner:
 			return http.StatusForbidden, "owner_only", "only the studio owner can do this"
 		default:

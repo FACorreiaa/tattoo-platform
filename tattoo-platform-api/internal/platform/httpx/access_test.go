@@ -112,8 +112,8 @@ func TestAccessLevels(t *testing.T) {
 	table := map[string][]want{
 		"open":   {{ok, any}, {ok, any}, {ok, any}, {ok, any}, {ok, any}},
 		"member": {{ok, any}, {ok, any}, {ok, any}, {ok, any}, {no, "guest_spot_inactive"}},
-		"staff":  {{ok, any}, {ok, any}, {ok, any}, {no, "forbidden_for_guest"}, {no, "forbidden_for_guest"}},
-		"owner":  {{ok, any}, {no, "owner_only"}, {no, "owner_only"}, {no, "owner_only"}, {no, "owner_only"}},
+		"staff":  {{ok, any}, {ok, any}, {ok, any}, {no, "forbidden_for_guest"}, {no, "guest_spot_inactive"}},
+		"owner":  {{ok, any}, {no, "owner_only"}, {no, "owner_only"}, {no, "owner_only"}, {no, "guest_spot_inactive"}},
 	}
 	for op, wants := range table {
 		for i, w := range people {
@@ -190,6 +190,20 @@ func TestStaleTabWriteRejected(t *testing.T) {
 				t.Fatalf("code = %s, want %s", codeOf(t, rec), tc.code)
 			}
 		})
+	}
+}
+
+func TestStaleTabBeatsRoleDenial(t *testing.T) {
+	levels := map[string]access{"staff": accessStaff, "owner": accessOwner}
+	// The session now says guest at studio A; the tab still believes it is in studio B.
+	for _, active := range []bool{true, false} {
+		p := tenancy.Principal{TenantID: tenantA, Role: "guest", GuestActive: active}
+		for op := range levels {
+			rec, ran := guarded(t, levels, nil, op, &p, http.MethodPost, uuid.New().String())
+			if rec.Code != http.StatusConflict || ran || codeOf(t, rec) != "studio_changed" {
+				t.Fatalf("%s active=%v: status %d ran %v body %s", op, active, rec.Code, ran, rec.Body)
+			}
+		}
 	}
 }
 

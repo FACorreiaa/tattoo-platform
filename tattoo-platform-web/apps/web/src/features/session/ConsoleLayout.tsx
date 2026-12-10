@@ -26,7 +26,7 @@ function Console({ session }: { session: ActiveSession }): ReactElement {
       {/* A locale change remounts the tree; on a phone the switcher lives in the menu sheet, which
           reopens so the new switcher can take focus back. */}
       <Shell brand={brand} nav={NAV} utilities={UTILITIES} menuOpenOnMount={isLocaleChangePending()}>
-        <StudioChangedNotice />
+        <StudioChangedNotice session={session} />
         <Outlet />
       </Shell>
     </ActiveSessionContext>
