@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { setActiveTenantId } from "@/lib/api.ts";
 
@@ -29,8 +29,11 @@ function useRenderedStudio(session: ActiveSession): boolean {
       setActiveTenantId(undefined);
     };
   }, [rendered]);
+  // Each landing moves once, even if the effect runs again for another reason (a new `navigate`).
+  const landed = useRef(0);
   useEffect(() => {
-    if (landings > 0) {
+    if (landings > landed.current) {
+      landed.current = landings;
       void navigate({ to: "/app" });
     }
   }, [landings, navigate]);
