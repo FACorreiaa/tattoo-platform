@@ -170,7 +170,7 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
 - **Where it is decided.** The middleware runs `GuestAccessActive(now)` under the guest's
   own `guest_inactive` scope, which can read their spots and nothing else, and sets
   `Principal.GuestActive`. `internal/platform/guestwindow` holds the same rule in Go for
-  `/me` and the spot lists (`AccessAt`: `active`, `upcoming`, `ended`, `cancelled`); the
+  `/me`, the spot lists and the member list (`AccessAt`: `active`, `upcoming`, `ended`, `cancelled`); the
   query and the package must agree. A guest outside every window runs as
   `guest_inactive`, so a missed check still reads nothing.
 - **Per operation.** `operationAccess` in `internal/platform/httpx/access.go` gives every

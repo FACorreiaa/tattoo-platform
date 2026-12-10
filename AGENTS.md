@@ -208,7 +208,8 @@ storage, llm, imaging); do not create them before a task needs them.
    implements the generated strict-server interface. Register it in `httpx.Deps`, and give
    its `operationId` an access level (open, member, staff, owner) in `operationAccess`,
    `internal/platform/httpx/access.go`; a test fails when one is missing. Unsafe
-   studio-scoped operations then require `X-Tp-Tenant`, which the web client sends.
+   operations above open then require `X-Tp-Tenant`, which the web client sends; an open
+   operation that still writes studio data must be listed in `staleTabOps` to get it.
    Write the failing test first; tests use `testdb.New(t)` and the runtime pool.
 6. **Web route.** A file in `apps/web/src/routes/`, feature code in
    `apps/web/src/features/<feature>/`, data through `@tp/api-client` and TanStack Query.
