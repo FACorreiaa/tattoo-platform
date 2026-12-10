@@ -2,7 +2,11 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"net/netip"
+	"os"
+	"strings"
 
 	"github.com/caarlos0/env/v11"
 
@@ -19,6 +23,13 @@ type Config struct {
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
 	PublicBaseURL      string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
+	// TrustedProxies are the CIDRs whose X-Forwarded-For the server believes: the
+	// ingress, which overwrites the header (on the cluster, the pod network). The
+	// sign-in limits count callers by address, so a deployment behind a proxy without
+	// this would count everyone as the proxy. Required outside dev; dev is reached
+	// directly and uses the connection's own address.
+	// Comma-separated; read by Load, not the env library.
+	TrustedProxies []netip.Prefix `env:"-"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
 }
@@ -27,16 +38,39 @@ type Config struct {
 var Envs = []string{"dev", "staging", "prod"}
 
 // Load parses the environment into a Config. It fails when a required variable is
-// missing or ENV is not one of Envs.
+// missing, ENV is not one of Envs, or TRUSTED_PROXIES is missing outside dev.
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
 		return Config{}, err
 	}
+	if cfg.TrustedProxies, err = parsePrefixes(os.Getenv("TRUSTED_PROXIES")); err != nil {
+		return Config{}, err
+	}
 	switch cfg.Env {
 	case "dev", "staging", "prod":
-		return cfg, nil
 	default:
 		return Config{}, fmt.Errorf("config: ENV=%q, want one of %v", cfg.Env, Envs)
 	}
+	if cfg.Env != "dev" && len(cfg.TrustedProxies) == 0 {
+		return Config{}, errors.New("config: TRUSTED_PROXIES is required when ENV is not dev")
+	}
+	return cfg, nil
+}
+
+// parsePrefixes reads TRUSTED_PROXIES: CIDRs separated by commas, spaces allowed. An
+// empty value is none; an empty entry is an error.
+func parsePrefixes(v string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(v) == "" {
+		return nil, nil
+	}
+	var out []netip.Prefix
+	for entry := range strings.SplitSeq(v, ",") {
+		p, err := netip.ParsePrefix(strings.TrimSpace(entry))
+		if err != nil {
+			return nil, fmt.Errorf("config: TRUSTED_PROXIES: %w", err)
+		}
+		out = append(out, p.Masked())
+	}
+	return out, nil
 }

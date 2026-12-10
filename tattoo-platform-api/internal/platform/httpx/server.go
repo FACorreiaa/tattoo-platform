@@ -4,8 +4,12 @@ package httpx
 import (
 	"context"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
@@ -14,17 +18,21 @@ import (
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 )
 
 // Deps are the server's dependencies. It grows per task.
 type Deps struct {
-	// Env is ENV. Anything but "dev" makes the session cookie Secure; only "dev"
-	// registers the dev-only routes.
-	Env      string
-	Tenancy  *tenancy.Service
-	Identity *identity.Service
+	// Env is ENV. Anything but "dev" makes the session cookie Secure and limits sign-in
+	// link requests per address; only "dev" registers the dev-only routes.
+	Env string
+	// TrustedProxies are the CIDRs whose X-Forwarded-For is believed
+	// (config.TrustedProxies). Empty means the connection's own address is the caller.
+	TrustedProxies []netip.Prefix
+	Tenancy        *tenancy.Service
+	Identity       *identity.Service
 	// Clients serves GET /clients. Nil only in tests that do not reach it.
 	Clients *clients.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
@@ -94,12 +102,14 @@ func RequestIDFrom(ctx context.Context) string { return requestid.From(ctx) }
 func NewServer(deps Deps) *echo.Echo {
 	e := echo.New()
 	e.HTTPErrorHandler = errorHandler
+	e.IPExtractor = ipExtractor(deps.TrustedProxies)
 
 	e.Use(middleware.RequestIDWithConfig(middleware.RequestIDConfig{
 		RequestIDHandler: func(c *echo.Context, id string) {
 			c.SetRequest(c.Request().WithContext(requestid.With(c.Request().Context(), id)))
 		},
 	}))
+	e.Use(withClientIP)
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		HandleError:   true,
 		LogMethod:     true,
@@ -115,6 +125,9 @@ func NewServer(deps Deps) *echo.Echo {
 	// server read. Over the limit is 413 payload_too_large. Upload routes, when they
 	// come, need their own limit.
 	e.Use(middleware.BodyLimit(maxBodyBytes))
+	if deps.Env != "dev" {
+		e.Use(magicLinkLimiter())
+	}
 	if deps.Identity != nil {
 		e.Use(identity.Middleware(deps.Identity, deps.Env != "dev"))
 	}
@@ -131,6 +144,70 @@ func NewServer(deps Deps) *echo.Echo {
 		e.GET("/dev/outbox/latest", devOutboxLatest(deps.Outbox))
 	}
 	return e
+}
+
+// ipExtractor reads the caller's address. With no trusted proxy it is the connection's
+// own, and X-Forwarded-For is ignored, so a caller cannot choose it. With trusted
+// proxies it is the last X-Forwarded-For entry not in them; loopback, link-local and
+// private addresses are trusted only if listed.
+func ipExtractor(trusted []netip.Prefix) echo.IPExtractor {
+	if len(trusted) == 0 {
+		return echo.ExtractIPDirect()
+	}
+	opts := []echo.TrustOption{echo.TrustLoopback(false), echo.TrustLinkLocal(false), echo.TrustPrivateNet(false)}
+	for _, p := range trusted {
+		opts = append(opts, echo.TrustIPRange(&net.IPNet{
+			IP:   net.IP(p.Addr().AsSlice()),
+			Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen()),
+		}))
+	}
+	return echo.ExtractIPFromXFFHeader(opts...)
+}
+
+// withClientIP puts the caller's address on the request context, for code that sees
+// only a context.Context (the strict handlers and the services below them).
+func withClientIP(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c *echo.Context) error {
+		c.SetRequest(c.Request().WithContext(clientip.With(c.Request().Context(), c.RealIP())))
+		return next(c)
+	}
+}
+
+const (
+	// One address (an IPv4 address or an IPv6 /64) may ask for this many sign-in
+	// links at once, then one more per linkRefill, whatever the emails. Per-account
+	// limits are in identity; this one stops one caller spraying many addresses.
+	linkBurstPerAddress = 10
+	linkRefill          = time.Minute
+	linkLimiterIdle     = 15 * time.Minute // an address's counter is dropped after this
+)
+
+// magicLinkLimiter answers POST /auth/magic-link with 429 too_many_requests and a
+// Retry-After once an address is over its allowance. It does not depend on the email,
+// so it reveals nothing about accounts. The counters are in memory, per process.
+func magicLinkLimiter() echo.MiddlewareFunc {
+	store := middleware.NewRateLimiterMemoryStoreWithConfig(middleware.RateLimiterMemoryStoreConfig{
+		Rate:      1 / linkRefill.Seconds(),
+		Burst:     linkBurstPerAddress,
+		ExpiresIn: linkLimiterIdle,
+	})
+	mw, err := middleware.RateLimiterConfig{
+		Skipper: func(c *echo.Context) bool {
+			return c.Request().Method != http.MethodPost || c.Path() != "/auth/magic-link"
+		},
+		IdentifierExtractor: func(c *echo.Context) (string, error) {
+			return clientip.Bucket(c.RealIP()), nil
+		},
+		Store: store,
+		DenyHandler: func(c *echo.Context, _ string, _ error) error {
+			c.Response().Header().Set("Retry-After", strconv.Itoa(int(linkRefill.Seconds())))
+			return echo.ErrTooManyRequests
+		},
+	}.ToMiddleware()
+	if err != nil {
+		panic("httpx: magic-link limiter: " + err.Error()) // only on a bad constant above
+	}
+	return mw
 }
 
 // devOutboxLatest returns the subject and text of the latest message to ?email=, so a

@@ -8,7 +8,7 @@ import { TextField } from "@/ui/TextField.tsx";
 
 import { looksLikeEmail, requestLink } from "./requestLink.ts";
 
-type Problem = "invalid" | "failed" | undefined;
+type Problem = "invalid" | "failed" | "too-many" | undefined;
 
 interface LoginFormProps {
   /** Kept by the page, so "use another email" comes back with the address already typed. */
@@ -19,7 +19,9 @@ interface LoginFormProps {
 
 /**
  * The email field and "send link". A malformed address is caught here and says so: that reveals
- * nothing about accounts. A failed request says so too; any accepted one moves on to "check your email".
+ * nothing about accounts. A failed request says so too, and so does one refused because this connection
+ * asked too often (that depends on the connection, not the address); any accepted one moves on to
+ * "check your email".
  */
 function LoginForm({ email, onEmail, onSent }: LoginFormProps): ReactElement {
   const [problem, setProblem] = useState<Problem>(undefined);
@@ -34,12 +36,12 @@ function LoginForm({ email, onEmail, onSent }: LoginFormProps): ReactElement {
       return;
     }
     setPending(true);
-    const accepted = await requestLink(address);
+    const outcome = await requestLink(address);
     setPending(false);
-    if (accepted) {
+    if (outcome === "sent") {
       onSent();
     } else {
-      setProblem("failed");
+      setProblem(outcome);
     }
   }, [email, onSent]);
 
@@ -73,6 +75,7 @@ function LoginForm({ email, onEmail, onSent }: LoginFormProps): ReactElement {
         inputRef={field}
       />
       {problem === "failed" ? <ErrorNote>{m.login_send_failed()}</ErrorNote> : undefined}
+      {problem === "too-many" ? <ErrorNote>{m.login_too_many()}</ErrorNote> : undefined}
       <div>
         <Button type="submit" variant="primary" isPending={pending} className="w-full sm:w-auto">
           {m.login_submit()}

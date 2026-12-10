@@ -201,7 +201,7 @@ so there are no studio subdomains. Everything is one origin:
 | `tenants` | global | `slug` unique, `name`, `default_locale` in (`pt-PT`, `en`, `es`) |
 | `users` | global | `email` unique, stored trimmed and lowercase; `locale` nullable |
 | `memberships` | global | pk `(user_id, tenant_id)`, `role` |
-| `magic_links` | global | pk `token_hash`, `expires_at`, `used_at` |
+| `magic_links` | global | pk `token_hash`, `expires_at`, `used_at`, `requested_from` (inet: caller's IPv4 or IPv6 /64) |
 | `sessions` | global | pk `token_hash`, `active_tenant_id`, sliding `expires_at` |
 | `clients` | tenant | pk `(tenant_id, id)`, `name`, `email`, `phone_e164`, `instagram_handle` |
 
@@ -234,6 +234,13 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   open links, and spending the token on page load would let them use it up. Passkeys
   are planned for Phase 4.
 - **No enumeration.** `POST /auth/magic-link` returns 202 whether or not the email exists.
+- **Sign-in limits.** Per account, in a rolling hour: 5 links per requester (an IPv4
+  address or an IPv6 /64, stored as `magic_links.requested_from`) and 20 in all. Both
+  are silent (still 202), and per requester so a stranger who knows an owner's address
+  cannot lock the owner out. Per address, whatever the email, outside dev: a burst of 10
+  then one a minute, over which the answer is 429 `too_many_requests` with
+  `Retry-After`; it is in memory, per pod. The caller's address is the connection's, or
+  the last X-Forwarded-For entry outside `TRUSTED_PROXIES` (required outside dev).
 - **Locale.** `i18n.Negotiate(explicit, userLocale, acceptLanguage, tenantDefault)` picks
   the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
 - **JSON** fields are camelCase. List responses are `{items, total}`.

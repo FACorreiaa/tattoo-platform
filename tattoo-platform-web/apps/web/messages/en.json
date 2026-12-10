@@ -15,6 +15,7 @@
   "login_email_invalid": "Enter a valid email, for example name@studio.com.",
   "login_submit": "Send link",
   "login_send_failed": "We couldn't send the link. Check your connection and try again.",
+  "login_too_many": "Too many links have been requested from this connection. Wait a few minutes and try again.",
   "login_sent_title": "Check your email",
   "login_sent_body": "If {email} has an account, we've sent a sign-in link there. It works for 15 minutes and only once.",
   "login_use_another_email": "Use another email",

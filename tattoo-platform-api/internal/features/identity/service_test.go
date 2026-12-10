@@ -19,6 +19,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -270,6 +271,55 @@ func TestRequestLinkRateLimited(t *testing.T) {
 	}
 	if n := len(f.outbox.All()); n != 6 {
 		t.Fatalf("outbox has %d messages after the window passed, want 6", n)
+	}
+}
+
+// from is a request context whose caller is at ip, as httpx sets it.
+func from(ip string) context.Context { return clientip.With(context.Background(), ip) }
+
+// Someone who knows the owner's address can ask for links from their own address, but
+// that spends only their own allowance: the owner, asking from elsewhere, still gets one.
+func TestRequestLinkLimitIsPerRequester(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	for range 6 {
+		if err := f.svc.RequestLink(from("198.51.100.7"), "ana@example.com", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(f.outbox.All()); n != 5 {
+		t.Fatalf("outbox has %d messages after 6 requests from one address, want 5", n)
+	}
+	if err := f.svc.RequestLink(from("203.0.113.9"), "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.outbox.All()); n != 6 {
+		t.Fatalf("outbox has %d messages after the owner asked from another address, want 6", n)
+	}
+	// An IPv6 caller is one requester across its /64.
+	for i := range 6 {
+		ip := fmt.Sprintf("2001:db8:1:2::%x", i+1)
+		if err := f.svc.RequestLink(from(ip), "ana@example.com", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(f.outbox.All()); n != 11 {
+		t.Fatalf("outbox has %d messages after 6 requests from one /64, want 11", n)
+	}
+}
+
+// However many addresses ask, one account gets at most 20 links an hour, so its inbox
+// cannot be flooded.
+func TestRequestLinkCapsLinksPerAccount(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	for i := range 21 {
+		if err := f.svc.RequestLink(from(fmt.Sprintf("198.51.100.%d", i+1)), "ana@example.com", "", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(f.outbox.All()); n != 20 {
+		t.Fatalf("outbox has %d messages after 21 requests from 21 addresses, want 20", n)
 	}
 }
 

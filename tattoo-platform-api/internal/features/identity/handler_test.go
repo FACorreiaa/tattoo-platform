@@ -148,6 +148,20 @@ func TestRequestMagicLinkUsesAcceptLanguage(t *testing.T) {
 	}
 }
 
+// The caller's address travels from the connection to the stored link, where the
+// per-requester limit counts it. httptest connects from 192.0.2.1.
+func TestRequestMagicLinkRecordsRequester(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	e := f.server(t, "dev")
+	if rec := do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`}); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if n := f.count(t, `SELECT count(*) FROM magic_links WHERE requested_from = '192.0.2.1'`); n != 1 {
+		t.Fatalf("%d links recorded as asked for from 192.0.2.1, want 1", n)
+	}
+}
+
 func TestRequestMagicLinkMailFailureIs202(t *testing.T) {
 	f := newFixtureWithMailer(t, failingMailer{})
 	f.user(t, "ana@example.com", nil)

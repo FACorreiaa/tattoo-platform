@@ -49,7 +49,7 @@ export interface paths {
         put?: never;
         /**
          * Email a sign-in link
-         * @description Always answers 202 with an empty body, whether or not an account has this address, so the endpoint never reveals which emails exist. Only a body that is not valid JSON is a 400 (code invalid_request).
+         * @description Answers 202 with an empty body, whether or not an account has this address, so the endpoint never reveals which emails exist. A body that is not valid JSON is a 400 (code invalid_request). Outside dev, one caller address (an IPv4 address or an IPv6 /64) may ask 10 times in a burst and once a minute after that, whatever the emails; over that it is a 429 (code too_many_requests) with Retry-After.
          */
         post: operations["requestMagicLink"];
         delete?: never;
@@ -283,6 +283,17 @@ export interface operations {
             /** @description The body is not valid JSON (code invalid_request). */
             400: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This address asked too often (code too_many_requests). Not sent in dev. */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before asking again. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

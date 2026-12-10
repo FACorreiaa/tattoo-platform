@@ -5,15 +5,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v5"
 
+	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/mailer"
 )
 
 func TestHealthz(t *testing.T) {
@@ -122,5 +127,111 @@ func TestRequestIDInContext(t *testing.T) {
 	e.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/rid", nil))
 	if got := rec.Body.String(); got == "" || got != rec.Header().Get("X-Request-Id") {
 		t.Fatalf("generated id: context %q, header %q", got, rec.Header().Get("X-Request-Id"))
+	}
+}
+
+// ipOf answers with the caller's address as handlers see it on the context.
+func ipOf(t *testing.T, e *echo.Echo, remote, xff string) string {
+	t.Helper()
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/ip", nil)
+	r.RemoteAddr = remote
+	if xff != "" {
+		r.Header.Set("X-Forwarded-For", xff)
+	}
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, r)
+	return rec.Body.String()
+}
+
+func withIPRoute(e *echo.Echo) *echo.Echo {
+	e.GET("/ip", func(c *echo.Context) error {
+		return c.String(http.StatusOK, clientip.From(c.Request().Context()))
+	})
+	return e
+}
+
+// With no trusted proxy the connection's address is the caller, whatever headers say.
+func TestClientIPDirect(t *testing.T) {
+	e := withIPRoute(httpx.NewServer(httpx.Deps{}))
+	if got := ipOf(t, e, "203.0.113.9:4321", "198.51.100.1"); got != "203.0.113.9" {
+		t.Fatalf("client ip = %q, want the connection's 203.0.113.9", got)
+	}
+}
+
+// Behind the ingress, X-Forwarded-For is believed only from a trusted proxy, and only
+// its last untrusted entry: anything a caller puts in front is ignored.
+func TestClientIPBehindTrustedProxy(t *testing.T) {
+	e := withIPRoute(httpx.NewServer(httpx.Deps{TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")}}))
+	for _, tc := range []struct{ remote, xff, want string }{
+		{"10.42.0.7:5000", "198.51.100.1", "198.51.100.1"},
+		{"10.42.0.7:5000", "1.2.3.4, 198.51.100.1", "198.51.100.1"},
+		{"10.42.0.7:5000", "", "10.42.0.7"},
+		{"203.0.113.9:4321", "198.51.100.1", "203.0.113.9"},
+		{"127.0.0.1:4321", "198.51.100.1", "127.0.0.1"},
+		{"10.43.0.1:4321", "198.51.100.1", "10.43.0.1"},
+	} {
+		if got := ipOf(t, e, tc.remote, tc.xff); got != tc.want {
+			t.Errorf("from %s with X-Forwarded-For %q: client ip = %q, want %q", tc.remote, tc.xff, got, tc.want)
+		}
+	}
+}
+
+func askForLink(t *testing.T, e *echo.Echo, remote string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/auth/magic-link",
+		strings.NewReader(`{"email":"ana@example.com"}`))
+	r.Header.Set("Content-Type", "application/json")
+	r.RemoteAddr = remote
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, r)
+	return rec
+}
+
+// identityWithoutWork is an identity service whose link requests are accepted and then
+// dropped, so these tests need no database.
+func identityWithoutWork() *identity.Service {
+	return identity.NewService(nil, mailer.NewOutbox(), identity.Config{Dispatch: func(func()) {}})
+}
+
+// One address may ask for 10 links in a burst, whatever the emails; the 11th is a 429
+// that says when to try again. Another address is unaffected.
+func TestMagicLinkRequestsAreLimitedPerAddress(t *testing.T) {
+	e := httpx.NewServer(httpx.Deps{Env: "staging", Identity: identityWithoutWork()})
+	for i := range 10 {
+		if rec := askForLink(t, e, "203.0.113.9:4321"); rec.Code != http.StatusAccepted {
+			t.Fatalf("request %d: status %d, want 202", i+1, rec.Code)
+		}
+	}
+	rec := askForLink(t, e, "203.0.113.9:4321")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("11th request: status %d, want 429", rec.Code)
+	}
+	var body struct{ Code string }
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Code != "too_many_requests" {
+		t.Fatalf("429 body = %s (%v), want code too_many_requests", rec.Body, err)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatal("429 without Retry-After")
+	}
+	if rec := askForLink(t, e, "203.0.113.10:4321"); rec.Code != http.StatusAccepted {
+		t.Fatalf("another address: status %d, want 202", rec.Code)
+	}
+	// IPv6 callers share one allowance per /64.
+	for i := range 10 {
+		askForLink(t, e, fmt.Sprintf("[2001:db8:1:2::%x]:4321", i+1))
+	}
+	if rec := askForLink(t, e, "[2001:db8:1:2::ff]:4321"); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("11th request from one /64: status %d, want 429", rec.Code)
+	}
+}
+
+// Dev is reached only from the developer's machine, and the e2e suite signs in many
+// times from one address against a server it reuses between runs.
+func TestMagicLinkRequestsAreNotLimitedPerAddressInDev(t *testing.T) {
+	e := httpx.NewServer(httpx.Deps{Env: "dev", Identity: identityWithoutWork()})
+	for i := range 15 {
+		if rec := askForLink(t, e, "127.0.0.1:4321"); rec.Code != http.StatusAccepted {
+			t.Fatalf("request %d in dev: status %d, want 202", i+1, rec.Code)
+		}
 	}
 }

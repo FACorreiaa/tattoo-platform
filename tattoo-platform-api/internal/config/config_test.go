@@ -1,7 +1,9 @@
 package config_test
 
 import (
+	"net/netip"
 	"os"
+	"slices"
 	"testing"
 
 	"tt-platform-api/internal/config"
@@ -35,6 +37,7 @@ func TestLoadReadsMailerSettings(t *testing.T) {
 // links for any address.
 func TestLoadRequiresValidEnv(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("TRUSTED_PROXIES", "10.42.0.0/16")
 
 	t.Setenv("ENV", "")
 	os.Unsetenv("ENV") // t.Setenv restores the original value afterwards
@@ -52,6 +55,46 @@ func TestLoadRequiresValidEnv(t *testing.T) {
 		cfg, err := config.Load()
 		if err != nil || cfg.Env != good {
 			t.Errorf("Load with ENV=%q: %q, %v", good, cfg.Env, err)
+		}
+	}
+}
+
+// Behind the ingress every request arrives from a proxy, so without TRUSTED_PROXIES the
+// per-address limits would count all callers as one. Only dev, which is reached
+// directly, may leave it unset.
+func TestLoadTrustedProxies(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://x")
+
+	t.Setenv("ENV", "dev")
+	t.Setenv("TRUSTED_PROXIES", "")
+	cfg, err := config.Load()
+	if err != nil || len(cfg.TrustedProxies) != 0 {
+		t.Fatalf("dev without TRUSTED_PROXIES: %v, %v", cfg.TrustedProxies, err)
+	}
+
+	for _, env := range []string{"staging", "prod"} {
+		t.Setenv("ENV", env)
+		t.Setenv("TRUSTED_PROXIES", "")
+		if _, err := config.Load(); err == nil {
+			t.Errorf("ENV=%s without TRUSTED_PROXIES: err = nil, want an error", env)
+		}
+	}
+
+	t.Setenv("ENV", "prod")
+	t.Setenv("TRUSTED_PROXIES", "10.42.0.0/16, fd00::/8")
+	cfg, err = config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16"), netip.MustParsePrefix("fd00::/8")}
+	if !slices.Equal(cfg.TrustedProxies, want) {
+		t.Fatalf("TrustedProxies = %v, want %v", cfg.TrustedProxies, want)
+	}
+
+	for _, bad := range []string{"10.42.0.0", "10.42.0.0/33", "proxy", "10.42.0.0/16,"} {
+		t.Setenv("TRUSTED_PROXIES", bad)
+		if _, err := config.Load(); err == nil {
+			t.Errorf("TRUSTED_PROXIES=%q: err = nil, want an error", bad)
 		}
 	}
 }
