@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
@@ -39,7 +40,7 @@ func newFixture(t *testing.T) fixture {
 	idSvc := identity.NewService(runtime, outbox, identity.Config{
 		PublicBaseURL: "http://app.test",
 		Dispatch:      func(f func()) { f() }, // synchronous: the outbox is filled when RequestLink returns
-	})
+	}, time.Now)
 	e := httpx.NewServer(httpx.Deps{
 		Env:      "dev",
 		Tenancy:  tenancy.NewService(runtime),

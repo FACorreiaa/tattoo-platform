@@ -262,7 +262,8 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow
 }
 
 const listMembershipsWithTenant = `-- name: ListMembershipsWithTenant :many
-SELECT t.slug, t.name, t.default_locale, m.role
+SELECT t.id AS tenant_id, t.slug, t.name, t.default_locale, m.role,
+       t.guest_access_days_before, t.guest_access_days_after, t.time_zone
 FROM memberships m
 JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = $1
@@ -270,12 +271,18 @@ ORDER BY m.created_at, m.tenant_id
 `
 
 type ListMembershipsWithTenantRow struct {
-	Slug          string
-	Name          string
-	DefaultLocale string
-	Role          string
+	TenantID              uuid.UUID
+	Slug                  string
+	Name                  string
+	DefaultLocale         string
+	Role                  string
+	GuestAccessDaysBefore int32
+	GuestAccessDaysAfter  int32
+	TimeZone              string
 }
 
+// The user's studios, with each studio's guest access window: /me reads a guest
+// membership's spots under that studio's scope and applies the window in Go.
 func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUID) ([]ListMembershipsWithTenantRow, error) {
 	rows, err := q.db.Query(ctx, listMembershipsWithTenant, userID)
 	if err != nil {
@@ -286,10 +293,14 @@ func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUI
 	for rows.Next() {
 		var i ListMembershipsWithTenantRow
 		if err := rows.Scan(
+			&i.TenantID,
 			&i.Slug,
 			&i.Name,
 			&i.DefaultLocale,
 			&i.Role,
+			&i.GuestAccessDaysBefore,
+			&i.GuestAccessDaysAfter,
+			&i.TimeZone,
 		); err != nil {
 			return nil, err
 		}

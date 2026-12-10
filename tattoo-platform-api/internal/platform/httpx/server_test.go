@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -190,7 +191,7 @@ func askForLink(t *testing.T, e *echo.Echo, remote string) *httptest.ResponseRec
 // identityWithoutWork is an identity service whose link requests are accepted and then
 // dropped, so these tests need no database.
 func identityWithoutWork() *identity.Service {
-	return identity.NewService(nil, mailer.NewOutbox(), identity.Config{Dispatch: func(func()) {}})
+	return identity.NewService(nil, mailer.NewOutbox(), identity.Config{Dispatch: func(func()) {}}, time.Now)
 }
 
 // One address may ask for 10 links in a burst, whatever the emails; the 11th is a 429

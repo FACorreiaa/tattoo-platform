@@ -61,7 +61,7 @@ func run() error {
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,
 		Tenancy:        tenancy.NewService(runner),
-		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
+		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now),
 		Clients:        clients.NewHandler(clients.NewService(runner)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		Outbox:         outbox,

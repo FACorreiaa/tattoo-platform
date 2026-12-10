@@ -204,8 +204,8 @@ SELECT EXISTS (
 // opens at 00:00 (studio time) guest_access_days_before days before starts_on and closes
 // at 00:00 guest_access_days_after + 1 days after ends_on. It reads only the guest's own
 // spots, which guest_inactive may see, so authentication can run it before it knows
-// whether the guest is active. guests.AccessAt is the same rule in Go; the tests hold
-// both to one set of vectors.
+// whether the guest is active. guestwindow.Window.AccessAt is the same rule in Go; the
+// tests hold both to one set of vectors.
 func (q *Queries) GuestAccessActive(ctx context.Context, now time.Time) (bool, error) {
 	row := q.db.QueryRow(ctx, guestAccessActive, now)
 	var active bool
@@ -252,6 +252,48 @@ func (q *Queries) ListGuestSpots(ctx context.Context) ([]ListGuestSpotsRow, erro
 			&i.Status,
 			&i.Announce,
 			&i.CancelledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOwnGuestSpots = `-- name: ListOwnGuestSpots :many
+SELECT id, starts_on, ends_on, status
+FROM guest_spots
+WHERE user_id = app_current_user_id()
+ORDER BY starts_on, id
+`
+
+type ListOwnGuestSpotsRow struct {
+	ID       uuid.UUID
+	StartsOn time.Time
+	EndsOn   time.Time
+	Status   string
+}
+
+// The signed-in guest's own spots at the scope's studio, for /me. Run it under the
+// guest's guest_inactive scope, whose policy shows only their own rows; the user_id
+// filter says the same for any other scope.
+func (q *Queries) ListOwnGuestSpots(ctx context.Context) ([]ListOwnGuestSpotsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnGuestSpots)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOwnGuestSpotsRow{}
+	for rows.Next() {
+		var i ListOwnGuestSpotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

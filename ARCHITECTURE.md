@@ -184,6 +184,7 @@ sequenceDiagram
   participant P as Postgres
   B->>M: GET /clients (cookie tp_session or Bearer)
   M->>P: Global: session by token hash, membership
+  M->>P: guests only: WithTenant(guest_inactive): GuestAccessActive(now)
   M->>H: ctx with tenancy.Principal{UserID, TenantID, Role, GuestActive}
   H->>R: WithTenant(ctx, principal.Scope(), fn)
   R->>P: BEGIN, set_config tenant_id, user_id, role (all local)

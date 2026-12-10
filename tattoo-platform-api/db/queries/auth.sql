@@ -103,7 +103,10 @@ JOIN memberships m ON m.tenant_id = t.id
 WHERE t.id = @tenant_id AND m.user_id = @user_id;
 
 -- name: ListMembershipsWithTenant :many
-SELECT t.slug, t.name, t.default_locale, m.role
+-- The user's studios, with each studio's guest access window: /me reads a guest
+-- membership's spots under that studio's scope and applies the window in Go.
+SELECT t.id AS tenant_id, t.slug, t.name, t.default_locale, m.role,
+       t.guest_access_days_before, t.guest_access_days_after, t.time_zone
 FROM memberships m
 JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = $1

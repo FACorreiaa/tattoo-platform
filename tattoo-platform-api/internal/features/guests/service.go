@@ -22,6 +22,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/contact"
+	"tt-platform-api/internal/platform/guestwindow"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -57,82 +58,6 @@ var (
 	ErrNotGuest = errors.New("guests: not a guest")
 )
 
-// Access says whether a spot grants access now.
-type Access string
-
-// The values of Access.
-const (
-	AccessUpcoming  Access = "upcoming"
-	AccessActive    Access = "active"
-	AccessEnded     Access = "ended"
-	AccessCancelled Access = "cancelled"
-)
-
-// Window is a studio's guest access window.
-type Window struct {
-	DaysBefore int
-	DaysAfter  int
-	Location   *time.Location
-}
-
-// Opens is when a confirmed spot starting on startsOn begins to grant access: 00:00 in
-// w.Location, w.DaysBefore days before startsOn.
-func (w Window) Opens(startsOn time.Time) time.Time {
-	y, m, d := startsOn.Date()
-	return localMidnight(y, m, d-w.DaysBefore, w.Location)
-}
-
-// Closes is when a spot ending on endsOn stops granting access: 00:00 in w.Location on
-// the day after endsOn, plus w.DaysAfter days.
-func (w Window) Closes(endsOn time.Time) time.Time {
-	y, m, d := endsOn.Date()
-	return localMidnight(y, m, d+1+w.DaysAfter, w.Location)
-}
-
-// AccessAt is the access a spot gives at now. It is the rule of the GuestAccessActive
-// query in Go, and the two must agree: a spot is active exactly when its status is
-// confirmed and Opens <= now < Closes. A cancelled spot is cancelled whatever the time;
-// otherwise a spot is ended from Closes on and upcoming before that, which includes a
-// spot that is still invited inside its window, because it grants nothing yet.
-func AccessAt(status string, startsOn, endsOn time.Time, w Window, now time.Time) Access {
-	switch {
-	case status == "cancelled":
-		return AccessCancelled
-	case !now.Before(w.Closes(endsOn)):
-		return AccessEnded
-	case status == "confirmed" && !now.Before(w.Opens(startsOn)):
-		return AccessActive
-	default:
-		return AccessUpcoming
-	}
-}
-
-// localMidnight is 00:00 on the date y-m-d (normalised, so d may be out of range) in
-// loc, chosen the way Postgres reads date::timestamp AT TIME ZONE zone:
-//   - a midnight that does not exist (clocks jump from 00:00 to 01:00) is read with the
-//     offset in force before the jump, which is the instant of the jump;
-//   - a midnight that happens twice (clocks fall back from 01:00 to 00:00) is the later one.
-//
-// time.Date leaves both cases unspecified. On every IANA zone and every day of 2025 to
-// 2027, this matches Postgres 18 exactly; the tests pin the Azores and Havana cases.
-func localMidnight(y int, m time.Month, d int, loc *time.Location) time.Time {
-	wall := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	// Zone transitions are months apart, so the offsets a day and a half either side are
-	// the ones before and after any transition near this midnight.
-	before, after := offsetAt(wall.Add(-36*time.Hour), loc), offsetAt(wall.Add(36*time.Hour), loc)
-	early, late := wall.Add(-before), wall.Add(-after)
-	earlyValid, lateValid := offsetAt(early, loc) == before, offsetAt(late, loc) == after
-	if lateValid && (!earlyValid || before != after) {
-		return late.In(loc) // the only reading, or the later of two
-	}
-	return early.In(loc) // no transition, or a gap: the offset before it
-}
-
-func offsetAt(t time.Time, loc *time.Location) time.Duration {
-	_, off := t.In(loc).Zone()
-	return time.Duration(off) * time.Second
-}
-
 // Spot is a guest spot as the API shows it.
 type Spot struct {
 	ID        uuid.UUID
@@ -143,7 +68,7 @@ type Spot struct {
 	EndsOn    time.Time // a date: 00:00 UTC
 	Status    string    // invited, confirmed or cancelled
 	Announce  bool
-	Access    Access
+	Access    guestwindow.Access
 }
 
 // InviteInput is an invitation as the owner enters it. StartsOn and EndsOn are dates;
@@ -185,7 +110,7 @@ func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config, now func() time.
 type studio struct {
 	name   string
 	locale string
-	window Window
+	window guestwindow.Window
 }
 
 // loadStudio reads p's studio. tenants is global, so the id is explicit.
@@ -194,15 +119,11 @@ func loadStudio(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (studi
 	if err != nil {
 		return studio{}, err
 	}
-	loc, err := time.LoadLocation(row.TimeZone)
+	w, err := guestwindow.New(int(row.GuestAccessDaysBefore), int(row.GuestAccessDaysAfter), row.TimeZone)
 	if err != nil {
-		return studio{}, fmt.Errorf("studio time zone %q: %w", row.TimeZone, err)
+		return studio{}, err
 	}
-	return studio{
-		name:   row.Name,
-		locale: row.DefaultLocale,
-		window: Window{DaysBefore: int(row.GuestAccessDaysBefore), DaysAfter: int(row.GuestAccessDaysAfter), Location: loc},
-	}, nil
+	return studio{name: row.Name, locale: row.DefaultLocale, window: w}, nil
 }
 
 // date is d's calendar date at 00:00 UTC, the form pgx writes to a date column.
@@ -391,11 +312,11 @@ func (s *Service) transition(ctx context.Context, p tenancy.Principal, spotID uu
 	return spot, nil
 }
 
-func toSpot(id, userID uuid.UUID, guestName, email string, startsOn, endsOn time.Time, status string, announce bool, w Window, now time.Time) Spot {
+func toSpot(id, userID uuid.UUID, guestName, email string, startsOn, endsOn time.Time, status string, announce bool, w guestwindow.Window, now time.Time) Spot {
 	return Spot{
 		ID: id, UserID: userID, GuestName: guestName, Email: email,
 		StartsOn: date(startsOn), EndsOn: date(endsOn), Status: status, Announce: announce,
-		Access: AccessAt(status, startsOn, endsOn, w, now),
+		Access: w.AccessAt(status, startsOn, endsOn, now),
 	}
 }
 

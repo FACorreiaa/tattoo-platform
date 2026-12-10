@@ -16,6 +16,7 @@ import (
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/contact"
+	"tt-platform-api/internal/platform/guestwindow"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -51,21 +52,24 @@ type Config struct {
 	Dispatch func(func())
 }
 
-// Service signs users in and resolves sessions. All its tables are global, so it uses
-// rls.Global only.
+// Service signs users in and resolves sessions. Its own tables are global and it reads
+// them through rls.Global. The one tenant table it reads is guest_spots, for a guest's
+// access window, always under that guest's own guest_inactive scope.
 type Service struct {
 	db      *rls.Runner
 	mail    mailer.Mailer
 	cfg     Config
+	now     func() time.Time
 	pending chan struct{} // semaphore over dispatched link requests
 }
 
-// NewService returns a Service.
-func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
+// NewService returns a Service. now is the clock the guest access window is read at;
+// production passes time.Now.
+func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config, now func() time.Time) *Service {
 	if cfg.Dispatch == nil {
 		cfg.Dispatch = func(f func()) { go f() }
 	}
-	return &Service{db: db, mail: mail, cfg: cfg, pending: make(chan struct{}, maxPendingLinks)}
+	return &Service{db: db, mail: mail, cfg: cfg, now: now, pending: make(chan struct{}, maxPendingLinks)}
 }
 
 // RequestLink emails a sign-in link to email if it belongs to a user.
@@ -229,6 +233,11 @@ func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
 // every call: if the membership is gone the principal has no tenant (uuid.Nil) and no
 // role. A session last seen over an hour ago slides to expire 30 days from now, and
 // slid reports that it did.
+//
+// When the role in the active tenant is guest, GuestActive says whether one of the
+// guest's spots there grants access now, checked on every request, so a spot that is
+// cancelled or whose window closes stops granting access from the next one. Other roles
+// run no extra query.
 func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Principal, ok, slid bool, err error) {
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		row, err := q.GetSessionPrincipal(ctx, hash)
@@ -255,7 +264,34 @@ func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Prin
 	if err != nil {
 		return tenancy.Principal{}, false, false, fmt.Errorf("identity: authenticate: %w", err)
 	}
+	if ok && p.Role == "guest" {
+		// After the Global transaction, not inside it: one connection per request.
+		if p.GuestActive, err = s.guestActive(ctx, p); err != nil {
+			return tenancy.Principal{}, false, false, fmt.Errorf("identity: authenticate: %w", err)
+		}
+	}
 	return p, ok, slid, nil
+}
+
+// guestScope is the guest's scope at tenantID before anything is known about their
+// window: guest_inactive, which sees the guest's own spots and nothing else.
+func guestScope(tenantID, userID uuid.UUID) rls.Scope {
+	return rls.Scope{TenantID: tenantID, UserID: userID, Role: rls.RoleGuestInactive}
+}
+
+// guestActive is whether one of guest p's confirmed spots at p's tenant grants access now.
+func (s *Service) guestActive(ctx context.Context, p tenancy.Principal) (bool, error) {
+	now := s.now()
+	var active bool
+	err := s.db.WithTenant(ctx, guestScope(p.TenantID, p.UserID), func(q *sqlc.Queries) error {
+		var err error
+		active, err = q.GuestAccessActive(ctx, now)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("guest access: %w", err)
+	}
+	return active, nil
 }
 
 // logout deletes the session.
@@ -298,6 +334,20 @@ type Studio struct {
 type Membership struct {
 	Studio Studio
 	Role   string
+	// GuestSpot is the spot /me shows on a guest membership; nil for staff, and for a
+	// guest with no spot at the studio.
+	GuestSpot *GuestSpot
+}
+
+// GuestSpot is one of a guest's spots at a studio, as /me summarises it.
+type GuestSpot struct {
+	ID       uuid.UUID
+	StartsOn time.Time // a date: 00:00 UTC
+	EndsOn   time.Time // a date: 00:00 UTC
+	Status   string    // invited, confirmed or cancelled
+	Access   guestwindow.Access
+	OpensAt  time.Time // the studio's window for the spot opens
+	ClosesAt time.Time // and closes
 }
 
 // Me is the signed-in user.
@@ -311,9 +361,12 @@ type Me struct {
 }
 
 // Me loads the principal's user, active studio and memberships in one transaction,
-// with a fixed number of queries.
+// with a fixed number of queries. Then, for each guest membership, it reads the guest's
+// own spots at that studio under their guest_inactive scope, one transaction per studio,
+// and summarises one of them (see summarise).
 func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 	var me Me
+	var guestMemberships []guestMembership
 	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
 		u, err := q.GetUserByID(ctx, p.UserID)
 		if err != nil {
@@ -337,16 +390,102 @@ func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 			return err
 		}
 		me.Memberships = make([]Membership, 0, len(rows))
-		for _, r := range rows {
+		for i := range rows {
+			r := &rows[i]
 			me.Memberships = append(me.Memberships, Membership{
 				Studio: Studio{Slug: r.Slug, Name: r.Name, DefaultLocale: r.DefaultLocale},
 				Role:   r.Role,
 			})
+			if r.Role == "guest" {
+				guestMemberships = append(guestMemberships, guestMembership{
+					index: i, tenantID: r.TenantID,
+					daysBefore: int(r.GuestAccessDaysBefore), daysAfter: int(r.GuestAccessDaysAfter), timeZone: r.TimeZone,
+				})
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return Me{}, fmt.Errorf("identity: me: %w", err)
 	}
+	if len(guestMemberships) == 0 {
+		return me, nil
+	}
+	now := s.now()
+	for _, src := range guestMemberships {
+		spot, err := s.guestSpot(ctx, p.UserID, src, now)
+		if err != nil {
+			return Me{}, fmt.Errorf("identity: me: %w", err)
+		}
+		me.Memberships[src.index].GuestSpot = spot
+	}
 	return me, nil
+}
+
+// guestMembership is what Me keeps of a guest membership to read its spots afterwards:
+// where it sits in Me.Memberships, and the studio and its access window.
+type guestMembership struct {
+	index                 int
+	tenantID              uuid.UUID
+	daysBefore, daysAfter int
+	timeZone              string
+}
+
+// guestSpot reads userID's own spots at src's studio and summarises them at now; nil if
+// they have none.
+func (s *Service) guestSpot(ctx context.Context, userID uuid.UUID, src guestMembership, now time.Time) (*GuestSpot, error) {
+	w, err := guestwindow.New(src.daysBefore, src.daysAfter, src.timeZone)
+	if err != nil {
+		return nil, err
+	}
+	var rows []sqlc.ListOwnGuestSpotsRow
+	err = s.db.WithTenant(ctx, guestScope(src.tenantID, userID), func(q *sqlc.Queries) error {
+		rows, err = q.ListOwnGuestSpots(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("guest spots: %w", err)
+	}
+	spots := make([]GuestSpot, 0, len(rows))
+	for _, r := range rows {
+		spots = append(spots, GuestSpot{
+			ID: r.ID, StartsOn: dateOf(r.StartsOn), EndsOn: dateOf(r.EndsOn), Status: r.Status,
+			Access:  w.AccessAt(r.Status, r.StartsOn, r.EndsOn, now),
+			OpensAt: w.Opens(r.StartsOn), ClosesAt: w.Closes(r.EndsOn),
+		})
+	}
+	return summarise(spots), nil
+}
+
+// summarise picks the spot /me shows from a guest's spots at one studio, which are in
+// startsOn order: the first active one; else the upcoming one that starts soonest;
+// else, of the ended and cancelled ones, the one that ends latest (the later startsOn,
+// then the later id, on a tie). Nil if there are none.
+func summarise(spots []GuestSpot) *GuestSpot {
+	var upcoming, past *GuestSpot
+	for i := range spots {
+		sp := &spots[i]
+		switch sp.Access {
+		case guestwindow.Active:
+			return sp
+		case guestwindow.Upcoming:
+			if upcoming == nil {
+				upcoming = sp
+			}
+		default: // ended or cancelled
+			if past == nil || !sp.EndsOn.Before(past.EndsOn) {
+				past = sp
+			}
+		}
+	}
+	if upcoming != nil {
+		return upcoming
+	}
+	return past
+}
+
+// dateOf is d's calendar date at 00:00 UTC, the form the API writes a date in.
+func dateOf(d time.Time) time.Time {
+	y, m, dd := d.Date()
+	return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC)
 }

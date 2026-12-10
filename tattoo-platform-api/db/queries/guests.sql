@@ -73,8 +73,8 @@ WHERE id = @id AND status <> 'cancelled';
 -- opens at 00:00 (studio time) guest_access_days_before days before starts_on and closes
 -- at 00:00 guest_access_days_after + 1 days after ends_on. It reads only the guest's own
 -- spots, which guest_inactive may see, so authentication can run it before it knows
--- whether the guest is active. guests.AccessAt is the same rule in Go; the tests hold
--- both to one set of vectors.
+-- whether the guest is active. guestwindow.Window.AccessAt is the same rule in Go; the
+-- tests hold both to one set of vectors.
 SELECT EXISTS (
     SELECT 1
     FROM guest_spots s
@@ -84,3 +84,12 @@ SELECT EXISTS (
       AND @now::timestamptz >= ((s.starts_on - t.guest_access_days_before)::timestamp AT TIME ZONE t.time_zone)
       AND @now::timestamptz < ((s.ends_on + 1 + t.guest_access_days_after)::timestamp AT TIME ZONE t.time_zone)
 )::bool AS active;
+
+-- name: ListOwnGuestSpots :many
+-- The signed-in guest's own spots at the scope's studio, for /me. Run it under the
+-- guest's guest_inactive scope, whose policy shows only their own rows; the user_id
+-- filter says the same for any other scope.
+SELECT id, starts_on, ends_on, status
+FROM guest_spots
+WHERE user_id = app_current_user_id()
+ORDER BY starts_on, id;

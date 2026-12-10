@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
@@ -46,7 +47,7 @@ func newAPIFixtureWith(t *testing.T, mail mailer.Mailer) apiFixture {
 	idSvc := identity.NewService(runtime, links, identity.Config{
 		PublicBaseURL: baseURL,
 		Dispatch:      func(f func()) { f() },
-	})
+	}, func() time.Time { return *sf.now })
 	e := httpx.NewServer(httpx.Deps{
 		Env:      "dev",
 		Tenancy:  tenancy.NewService(runtime),

@@ -525,7 +525,48 @@ components:
           $ref: "#/components/schemas/PublicStudio"
         role:
           type: string
-          enum: [owner, artist, assistant]
+          enum: [owner, artist, assistant, guest]
+        guestSpot:
+          $ref: "#/components/schemas/GuestSpotSummary"
+    GuestSpotSummary:
+      type: object
+      description: >-
+        On a guest membership only; staff memberships omit it, and so does a guest with no
+        spot at the studio. It is the spot that grants access now; else the nearest upcoming
+        one, invited or confirmed (earliest startsOn); else the latest past one, ended or
+        cancelled (latest endsOn).
+      required: [id, startsOn, endsOn, status, access, accessOpensAt, accessClosesAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        startsOn:
+          type: string
+          format: date
+          description: First day of the spot, inclusive.
+        endsOn:
+          type: string
+          format: date
+          description: Last day of the spot, inclusive.
+        status:
+          type: string
+          enum: [invited, confirmed, cancelled]
+        access:
+          type: string
+          enum: [upcoming, active, ended, cancelled]
+          description: As GuestSpot.access.
+        accessOpensAt:
+          type: string
+          format: date-time
+          description: >-
+            When the studio's window opens for this spot (00:00 studio time,
+            guestAccessDaysBefore days before startsOn). Access needs the spot confirmed too.
+        accessClosesAt:
+          type: string
+          format: date-time
+          description: >-
+            When the window closes (00:00 studio time, the day after endsOn plus
+            guestAccessDaysAfter days).
     Me:
       type: object
       required: [email, locale, activeTenant, activeTenantId, memberships]

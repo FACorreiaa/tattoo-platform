@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/i18n"
@@ -29,11 +30,50 @@ import (
 
 const baseURL = "http://app.test"
 
-// fixture is a migrated database with an identity service sending to an Outbox.
+// testNow is the clock every test starts at: inside the access window of a spot from
+// 2026-10-12 to 2026-10-20 at the defaults (14 days before, 7 after, Europe/Lisbon).
+var testNow = time.Date(2026, 10, 15, 12, 0, 0, 0, time.UTC)
+
+// clock is the identity and guests services' shared clock. It counts its reads, so a
+// test can tell whether a request looked at the guest access window at all.
+type clock struct {
+	mu    sync.Mutex
+	t     time.Time
+	reads int
+}
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.reads++
+	return c.t
+}
+
+func (c *clock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = t
+}
+
+// readsDuring returns how many times the clock was read while fn ran.
+func (c *clock) readsDuring(fn func()) int {
+	c.mu.Lock()
+	before := c.reads
+	c.mu.Unlock()
+	fn()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.reads - before
+}
+
+// fixture is a migrated database with an identity service sending to an Outbox, and a
+// guests service on the same clock for setting up guest spots.
 type fixture struct {
 	d      testdb.DB
 	svc    *identity.Service
 	outbox *mailer.Outbox
+	clock  *clock
+	guests *guests.Service
 }
 
 func newFixture(t *testing.T) fixture {
@@ -60,8 +100,12 @@ func newFixtureWith(t *testing.T, m mailer.Mailer, dispatch func(func())) fixtur
 	if m == nil {
 		m = o
 	}
-	svc := identity.NewService(rls.New(d.Runtime), m, identity.Config{PublicBaseURL: baseURL + "/", Dispatch: dispatch})
-	return fixture{d: d, svc: svc, outbox: o}
+	c := &clock{t: testNow}
+	runtime := rls.New(d.Runtime)
+	svc := identity.NewService(runtime, m, identity.Config{PublicBaseURL: baseURL + "/", Dispatch: dispatch}, c.now)
+	// Invitations go to an outbox of their own, so they never count as sign-in mail.
+	gs := guests.NewService(runtime, mailer.NewOutbox(), guests.Config{PublicBaseURL: baseURL}, c.now)
+	return fixture{d: d, svc: svc, outbox: o, clock: c, guests: gs}
 }
 
 func (f fixture) user(t *testing.T, email string, locale *string) sqlc.User {

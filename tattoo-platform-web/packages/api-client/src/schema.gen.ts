@@ -268,7 +268,40 @@ export interface components {
         Membership: {
             tenant: components["schemas"]["PublicStudio"];
             /** @enum {string} */
-            role: "owner" | "artist" | "assistant";
+            role: "owner" | "artist" | "assistant" | "guest";
+            guestSpot?: components["schemas"]["GuestSpotSummary"];
+        };
+        /** @description On a guest membership only; staff memberships omit it, and so does a guest with no spot at the studio. It is the spot that grants access now; else the nearest upcoming one, invited or confirmed (earliest startsOn); else the latest past one, ended or cancelled (latest endsOn). */
+        GuestSpotSummary: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: date
+             * @description First day of the spot, inclusive.
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @description Last day of the spot, inclusive.
+             */
+            endsOn: string;
+            /** @enum {string} */
+            status: "invited" | "confirmed" | "cancelled";
+            /**
+             * @description As GuestSpot.access.
+             * @enum {string}
+             */
+            access: "upcoming" | "active" | "ended" | "cancelled";
+            /**
+             * Format: date-time
+             * @description When the studio's window opens for this spot (00:00 studio time, guestAccessDaysBefore days before startsOn). Access needs the spot confirmed too.
+             */
+            accessOpensAt: string;
+            /**
+             * Format: date-time
+             * @description When the window closes (00:00 studio time, the day after endsOn plus guestAccessDaysAfter days).
+             */
+            accessClosesAt: string;
         };
         Me: {
             email: string;

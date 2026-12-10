@@ -12,6 +12,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/guestwindow"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
@@ -148,7 +149,7 @@ type windowCase struct {
 	accept, cancel   bool
 	at               time.Time
 	want             bool
-	wantAccess       guests.Access
+	wantAccess       guestwindow.Access
 }
 
 func windowCases() []windowCase {
@@ -168,20 +169,20 @@ func windowCases() []windowCase {
 	havana := time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)
 	sec := time.Second
 	return []windowCase{
-		{"lisbon opens -1s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, opens.Add(-sec), false, guests.AccessUpcoming},
-		{"lisbon opens +0s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, opens, true, guests.AccessActive},
-		{"lisbon closes -1s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, closes.Add(-sec), true, guests.AccessActive},
-		{"lisbon closes +0s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, closes, false, guests.AccessEnded},
-		{"cancelled", "Europe/Lisbon", 14, 7, oct12, oct20, true, true, on(10, 15), false, guests.AccessCancelled},
-		{"invited, not accepted", "Europe/Lisbon", 14, 7, oct12, oct20, false, false, on(10, 15), false, guests.AccessUpcoming},
-		{"0/0 opens -1s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, open00.Add(-sec), false, guests.AccessUpcoming},
-		{"0/0 opens +0s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, open00, true, guests.AccessActive},
-		{"0/0 closes -1s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, close00.Add(-sec), true, guests.AccessActive},
-		{"0/0 closes +0s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, close00, false, guests.AccessEnded},
-		{"azores ambiguous midnight -1s", "Atlantic/Azores", 0, 0, on(10, 25), on(10, 25), true, false, azores.Add(-sec), false, guests.AccessUpcoming},
-		{"azores ambiguous midnight +0s", "Atlantic/Azores", 0, 0, on(10, 25), on(10, 25), true, false, azores, true, guests.AccessActive},
-		{"havana missing midnight -1s", "America/Havana", 0, 0, on(3, 8), on(3, 8), true, false, havana.Add(-sec), false, guests.AccessUpcoming},
-		{"havana missing midnight +0s", "America/Havana", 0, 0, on(3, 8), on(3, 8), true, false, havana, true, guests.AccessActive},
+		{"lisbon opens -1s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, opens.Add(-sec), false, guestwindow.Upcoming},
+		{"lisbon opens +0s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, opens, true, guestwindow.Active},
+		{"lisbon closes -1s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, closes.Add(-sec), true, guestwindow.Active},
+		{"lisbon closes +0s", "Europe/Lisbon", 14, 7, oct12, oct20, true, false, closes, false, guestwindow.Ended},
+		{"cancelled", "Europe/Lisbon", 14, 7, oct12, oct20, true, true, on(10, 15), false, guestwindow.Cancelled},
+		{"invited, not accepted", "Europe/Lisbon", 14, 7, oct12, oct20, false, false, on(10, 15), false, guestwindow.Upcoming},
+		{"0/0 opens -1s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, open00.Add(-sec), false, guestwindow.Upcoming},
+		{"0/0 opens +0s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, open00, true, guestwindow.Active},
+		{"0/0 closes -1s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, close00.Add(-sec), true, guestwindow.Active},
+		{"0/0 closes +0s", "Europe/Lisbon", 0, 0, oct12, oct20, true, false, close00, false, guestwindow.Ended},
+		{"azores ambiguous midnight -1s", "Atlantic/Azores", 0, 0, on(10, 25), on(10, 25), true, false, azores.Add(-sec), false, guestwindow.Upcoming},
+		{"azores ambiguous midnight +0s", "Atlantic/Azores", 0, 0, on(10, 25), on(10, 25), true, false, azores, true, guestwindow.Active},
+		{"havana missing midnight -1s", "America/Havana", 0, 0, on(3, 8), on(3, 8), true, false, havana.Add(-sec), false, guestwindow.Upcoming},
+		{"havana missing midnight +0s", "America/Havana", 0, 0, on(3, 8), on(3, 8), true, false, havana, true, guestwindow.Active},
 	}
 }
 
@@ -223,7 +224,7 @@ func TestGuestAccessWindow(t *testing.T) {
 			if len(spots) != 1 || spots[0].Access != c.wantAccess {
 				t.Fatalf("ListSpots at %s = %+v, want one spot with access %s", c.at.Format(time.RFC3339), spots, c.wantAccess)
 			}
-			if (spots[0].Access == guests.AccessActive) != c.want {
+			if (spots[0].Access == guestwindow.Active) != c.want {
 				t.Errorf("Spot.access %s disagrees with GuestAccessActive %v", spots[0].Access, c.want)
 			}
 		})
@@ -244,8 +245,8 @@ func TestAccessAtMatchesWindowCases(t *testing.T) {
 		case c.accept:
 			status = "confirmed"
 		}
-		w := guests.Window{DaysBefore: c.before, DaysAfter: c.after, Location: loc}
-		if got := guests.AccessAt(status, c.startsOn, c.endsOn, w, c.at); got != c.wantAccess {
+		w := guestwindow.Window{DaysBefore: c.before, DaysAfter: c.after, Location: loc}
+		if got := w.AccessAt(status, c.startsOn, c.endsOn, c.at); got != c.wantAccess {
 			t.Errorf("%s: AccessAt = %s, want %s", c.name, got, c.wantAccess)
 		}
 	}
@@ -443,7 +444,7 @@ func TestAcceptGuestSpot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.ID != mine.ID || got.Status != "confirmed" || got.Access != guests.AccessActive || got.Email != "rui@x.test" {
+	if got.ID != mine.ID || got.Status != "confirmed" || got.Access != guestwindow.Active || got.Email != "rui@x.test" {
 		t.Fatalf("accepted spot = %+v", got)
 	}
 	if _, err := f.svc.Accept(ctx, rui, theirs.ID); !errors.Is(err, guests.ErrSpotNotFound) {
@@ -481,7 +482,7 @@ func TestCancelGuestSpot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Status != "cancelled" || got.Access != guests.AccessCancelled {
+	if got.Status != "cancelled" || got.Access != guestwindow.Cancelled {
 		t.Fatalf("cancelled spot = %+v", got)
 	}
 	var cancelledAt *time.Time
