@@ -33,6 +33,15 @@
 -- the assignment is inserted before its client. It runs at COMMIT. app.role is
 -- transaction-local, so it is still set at that point.
 --
+-- Being deferred, it leaves a window inside the transaction: between a guest's
+-- client_artists insert and COMMIT, that row is already visible to the guest, so a read of
+-- an existing client in the same transaction would see it before the check refuses the
+-- insert at COMMIT. Nothing leaks, since the transaction then rolls back, but only because
+-- no API path reads an existing client after a guest-scope insert in the same transaction
+-- (Create inserts the assignment and then the new client; nothing else). None may be added.
+-- (Comment added after the migration was written; nothing is deployed, and goose keeps no
+-- checksum, so the file still applies as before. Final review M3.)
+--
 -- The guest_spots trigger runs AFTER the row is written, not BEFORE. A guest's write to
 -- another guest's spot is then still refused first by row-level security (TestGuestStance
 -- (a)), which runs before the AFTER trigger.

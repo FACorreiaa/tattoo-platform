@@ -84,7 +84,7 @@ New in Phase 1:
 
 ## Review Focus
 
-1. **A guest's spot ends or is cancelled mid-session.** The next request runs as `guest_inactive`: `GET /clients` is 403 `guest_spot_inactive`, and `/me` shows the spot `ended`. Pinned in Task 4 (`TestGuestAccessEndsOnNextRequest`).
+1. **A guest's spot ends or is cancelled mid-session.** The next request runs as `guest_inactive`: `GET /clients` is 403 `guest_spot_inactive`, and `/me` shows the spot `ended`, or `cancelled` after a cancel. Pinned in Task 4 (`TestGuestAccessEndsOnNextRequest`).
 2. **Window boundaries in the studio's time zone, across the October DST change.** Spot 2026-10-12..2026-10-20 at Europe/Lisbon, defaults 14/7:
    - opens at 2026-09-28T00:00+01:00 (2026-09-27T23:00Z);
    - closes at 2026-10-28T00:00+00:00 (2026-10-28T00:00Z), after the 25 Oct change.
@@ -93,7 +93,7 @@ New in Phase 1:
 4. **One user who owns a studio and guests at another.** Switching active studio changes the scope: owner in their own studio, guest (or inactive guest) at the host. Neither leaks into the other. Pinned in Task 4 (`TestGuestWhoOwnsAStudio`).
 5. **Contact input variants.**
    - Email `" Ana@Example.COM "` → `ana@example.com`.
-   - Phone `"+351 912 345 678"` → `+351912345678`, and `"(+44) 7700-900123"` → `+447700900123`. `"912345678"` (no country code) is 422 `invalid_field`, with a message that names the field `phone` (Task 5 ruling; there is no `invalid_phone` code).
+   - Phone `"+351 912 345 678"` → `+351912345678`, and `"(+44) 7700-900123"` → `+447700900123`. `"912345678"` (no country code) is 422 `invalid_phone` (final review I2 restored per-field codes; it supersedes the Task 5 `invalid_field` ruling).
    - Instagram `"@Ana.Tattoo"` → `ana.tattoo`.
    - A duplicate email differing only by case is 409.
    - Pinned in Task 5 (`TestNormalize*`, `TestCreateClientDuplicateEmailCaseInsensitive`).
@@ -106,7 +106,7 @@ New in Phase 1:
 tattoo-platform-api/
   db/migrations/00005_guest_roles.sql        # role CHECK + helper functions + clients_guest (denied)
   db/migrations/00006_guests.sql             # tenants window/tz, guest_spots, client_artists, clients_guest → scoped
-  db/migrations/00007_client_crm.sql         # clients columns + checks
+  db/migrations/00008_client_crm.sql         # clients columns + checks
   db/queries/{guests.sql,clients.sql,auth.sql,tenancy.sql}
   internal/platform/rls/{rls.go,scope.go}
   internal/platform/contact/{contact.go,contact_test.go}
@@ -327,7 +327,7 @@ tattoo-platform-web/apps/web/
 ### Task 5: Client CRM API
 
 **Files:**
-- Create: `internal/platform/contact/{contact.go,contact_test.go}`, `db/migrations/00007_client_crm.sql`, `internal/features/clients/service_test.go`
+- Create: `internal/platform/contact/{contact.go,contact_test.go}`, `db/migrations/00008_client_crm.sql`, `internal/features/clients/service_test.go`
 - Modify: `db/queries/clients.sql`, `internal/features/clients/{service.go,handler.go,handler_test.go}`, `internal/features/identity/service.go` (use `contact.NormalizeEmail`), `api/openapi.yaml`, `internal/platform/httpx/{server.go,access.go}`
 
 **Interfaces:**
@@ -340,7 +340,7 @@ tattoo-platform-web/apps/web/
     - result must match `^\+[1-9][0-9]{6,14}$`;
     - no `+` → false.
   - `contact.NormalizeInstagram(s string) (string, bool)`: trim, drop one leading `@`, lowercase, must match `^[a-z0-9._]{1,30}$`.
-  - Migration 00007:
+  - Migration 00008:
     - `clients` gains:
       - `locale text CHECK (locale IN ('pt-PT','en','es'))`;
       - `source text CHECK (source IN ('instagram','referral','walk_in','website','event','other'))`;
@@ -373,7 +373,7 @@ tattoo-platform-web/apps/web/
     | GET `/studio/members` | `listStudioMembers` | staff |
 
     - Client schema adds `phone`, `locale`, `source`, `created_at`.
-    - Errors: 404 `client_not_found`, which is also what a guest gets for an unassigned client (never 403); 409 `client_email_taken`; 422 `invalid_field` with `field` in the message; 422 `unknown_referrer`; 422 `not_a_member`.
+    - Errors: 404 `client_not_found`, which is also what a guest gets for an unassigned client (never 403); 409 `client_email_taken`; 422 with a per-field code (`invalid_name`, `invalid_email`, `invalid_phone`, `invalid_instagram`, `invalid_locale`, `invalid_source`, `invalid_referrer`; final review I2); 422 `unknown_referrer`; 422 `not_a_member`.
 
 - [ ] **Step 1: Write the failing tests.**
   - `TestNormalizeEmail`, `TestNormalizePhone`, `TestNormalizeInstagram`: the Review Focus 5 vectors, plus `"00351912345678"` → `+351912345678`, `"+0123"` → false, and a 31-char handle → false.
@@ -428,12 +428,12 @@ tattoo-platform-web/apps/web/
     - each row links to `/app/clients/$clientId`.
   - `/app/clients/new` and the detail page's edit mode share `ClientForm`:
     - fields: name (required), email, phone (prefilled `+351 `), instagram, locale (pt-PT/en/es), source, and "referred by" (searchable among visible clients);
-    - field errors map from `invalid_field` and `client_email_taken`.
+    - field errors map from the per-field codes and `client_email_taken`, by code alone.
   - The detail page shows contact, source, referrer and assigned artists. `AssignArtists` lets staff add or remove members from `GET /studio/members`; guests show their spot dates.
   - Guests see no `AssignArtists`. The member list is staff-only, so the component checks the role from `/me`.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `ClientForm.test.tsx`: required name; a server `invalid_field: phone` shows the phone error; submit sends normalised input untouched (the server normalises).
+  - `ClientForm.test.tsx`: required name; a server `invalid_phone` shows the phone error; submit sends normalised input untouched (the server normalises).
   - `ClientList.test.tsx`: typing "ana" calls `?q=ana` after 250 ms; the 401/403 path rechecks the session (the Phase 0 deferred minor).
   - `ClientDetail.test.tsx`: a guest role hides the assign control.
 - [ ] **Step 2: Run** `vp test`. Expected: FAIL.

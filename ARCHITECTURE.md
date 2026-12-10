@@ -182,14 +182,24 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
   `operationId` a level: open, member (staff or an active guest), staff (an active guest
   gets 403 `forbidden_for_guest`) or owner (403 `owner_only`). On member, staff and owner
   operations an inactive guest gets 403 `guest_spot_inactive`. An operation missing from
-  the table is treated as staff and logged, and a test fails on it.
+  the table is treated as staff and logged, and a test fails on it. That holds for a caller
+  with an active studio; a request with no principal, or none active, reaches the handler,
+  which answers 401 or 403 `no_active_studio` itself.
 - **Writes RLS cannot judge.** A policy cannot tell a new client from an existing one, or
   limit which columns an UPDATE changes. Triggers in `00007_guest_write_guards.sql`
   refuse, with SQLSTATE 42501, every guest write except two: linking themselves to a client
   created in the same transaction (a deferred constraint trigger on `client_artists`, since
   the link is inserted before the client), and moving their own spot from `invited` to
   `confirmed` with nothing else changed. "Same transaction" is `clients.created_at =
-  now()`, and only staff may set `created_at`.
+  now()`, and only staff may set `created_at`. The `client_artists` check is deferred to
+  COMMIT, so inside the transaction a guest's new link is visible before it is checked: no
+  API path may read an existing client after a guest-scope insert in the same transaction
+  (the migration's header says so too).
+- **A failed window check locks the guest out.** If `GuestAccessActive` errors (the
+  database is down or slow), authentication fails and the request is a 500, on every
+  operation, `GET /me` and `POST /auth/logout` included. This is intended: the check
+  fails closed rather than guess, and staff requests never run it. A guest who cannot sign
+  out while the database is down loses nothing, since nothing else works either.
 
 ### Global tables and pre-tenant lookups
 
@@ -324,9 +334,17 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
 - **Stale tabs.** Every unsafe request (POST, PUT, PATCH, DELETE) to a studio-scoped
   operation carries `X-Tp-Tenant: <active tenant id>`. A mismatch is 409 `studio_changed`
-  and writes nothing; a missing header is 400 `studio_header_required`. The web client
-  sends the id of the session it rendered, so a write from a tab left open on another
-  studio is refused rather than saved into the studio switched to in another tab.
+  and writes nothing; a missing header is 400 `studio_header_required`. A read (GET) may
+  leave the header out, but when it carries one that names another studio it is 409
+  `studio_changed` too, so a stale tab never gets another studio's data under its own.
+  `GET /me`, logout and `PUT /me/active-tenant` are never checked: they are how a stale
+  tab finds its way back. The web client sends the id of the session it rendered on every
+  request; on a 409 it rechecks `/me` and shows one notice.
+- **Validation errors** name the field in the code, never only in the message:
+  `invalid_name`, `invalid_email`, `invalid_phone`, `invalid_instagram`, `invalid_locale`,
+  `invalid_source`, `invalid_referrer` for clients; `invalid_dates`, `invalid_email`,
+  `invalid_guest_name` for invitations. Control characters are refused in names and
+  dropped from search text, since Postgres refuses a NUL.
 - **JSON** fields are camelCase. List responses are `{items, total}`.
 - **Every request** gets an `X-Request-Id` and one structured log line.
 
@@ -409,6 +427,6 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 | 11 | No `SECURITY DEFINER` functions (Phase 1a ruling 1) | A spike on Postgres 18 showed a definer owned by `app_owner` reads zero rows of a FORCE RLS table, and a `set_config(…, true)` inside one leaks into the caller's transaction. The window check is an ordinary query in the guest's own scope; pre-tenant lookups use a global id-only table. | The spec's `guest_access_active` and definer lookups. |
 | 12 | Guest spots are calendar days plus a studio time zone (ruling 2) | Spots are announced as day ranges, and the window counts days. `starts_on`/`ends_on` are inclusive dates; `tenants.time_zone` says where a day starts. | The spec's `starts_at`/`ends_at` timestamps. A later migration can add times. |
 | 13 | The access window lives in the database role (ruling 3) | An inactive guest runs as `guest_inactive`, which matches only their own `guest_spots`, so a missed check in Go still reads nothing. The Go check stays too. | A Go-only check. |
-| 14 | `X-Tp-Tenant` on unsafe studio-scoped requests (ruling 7) | A tab still showing studio A must not write into studio B after a switch in another tab: 409 `studio_changed`, or 400 `studio_header_required`. Bearer clients (future mobile) must send it too. | Trusting the session's active studio alone. |
+| 14 | `X-Tp-Tenant` on studio-scoped requests (ruling 7; reads from the final review, I1) | A tab still showing studio A must not write into studio B after a switch in another tab: 409 `studio_changed`, or 400 `studio_header_required`. A read that names another studio is 409 too; a read without the header is allowed. Bearer clients (future mobile) must send it on writes. | Trusting the session's active studio alone. |
 | 15 | Guest write guards are `SECURITY INVOKER` triggers (`00007`) | RLS cannot tell a new client from an existing one, nor limit an UPDATE's columns. "Created in this transaction" is `clients.created_at = now()`, with only staff able to set `created_at`. | Comparing `xmin` with the current transaction id: a client inserted under a savepoint has the subtransaction's xid, and any UPDATE makes an old client's row version look new. Definer functions (decision 11). |
 | 16 | `GuestSpotSummary.timeZone` in `/me` | The web formats `accessOpensAt` in the studio's zone, not the viewer's. Date-only `startsOn`/`endsOn` are formatted without a zone shift. | Formatting in the browser's zone. |
