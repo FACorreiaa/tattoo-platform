@@ -79,7 +79,7 @@ New in Phase 1:
     - **denied**: `app_is_staff()`, or
     - **scoped**: `app_is_staff() OR (app_current_role() = 'guest' AND <scope predicate>)`. The one exception is `guest_spots`, whose predicate also admits `guest_inactive`.
 - A guest never sees the studio client list (only clients assigned through `client_artists`), VIP, campaigns, shop, revenue or settings.
-- Guest access window: a confirmed spot opens access `guest_access_days_before` days before `starts_on` (default **14**) and closes it `guest_access_days_after` days after `ends_on` (default **7**). Both are editable per studio, 0–60. Days count at 00:00 in `tenants.time_zone`. A cancelled spot grants nothing, from the next request.
+- Guest access window: a confirmed spot opens access at 00:00 on `starts_on − guest_access_days_before` (default **14**) and closes it at 00:00 on `ends_on + 1 + guest_access_days_after` (default **7**), both in `tenants.time_zone`, so access runs through `ends_on + days_after` inclusive. Both are editable per studio, 0–60. A cancelled spot grants nothing, from the next request.
 - A guest who is not in a window gets 403 `guest_spot_inactive` on every studio-data operation, and still sees their spots and can accept invitations.
 
 ## Review Focus
