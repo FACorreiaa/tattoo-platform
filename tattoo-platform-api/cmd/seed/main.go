@@ -145,17 +145,20 @@ func seedStudios(ctx context.Context, runner *rls.Runner) error {
 	return nil
 }
 
+// now is the clock the spot dates come from; tests move it.
+var now = time.Now
+
 // seedGuest makes guest@estudio.test a guest artist at the demo studio, with three of its
 // clients assigned and two spots, and the owner of their own studio, guest-studio, with
 // two clients. Everything but the spots is keyed on a natural key (user, membership,
 // client email, assignment), so a re-run changes nothing.
 //
-// Spots are dated from the seed day in the demo studio's time zone: confirmed from
-// today-3 to today+4, which puts the guest inside the access window, and invited from
-// today+40 to today+44. A spot is not keyed on its dates, or each day's run would add
-// two more. The rule: if the guest already has a confirmed spot at the demo studio that
-// covers today, or an invited one that starts after today, the existing spots stay;
-// otherwise both are inserted relative to today.
+// Spots are dated from the seed day in the demo studio's time zone, and each is decided
+// on its own: if the guest has no confirmed spot at the demo studio covering today, one
+// is inserted from today-3 to today+4 (inside the access window); if the guest has no
+// invited spot starting after today, one is inserted from today+40 to today+44. Existing
+// spots stay, so history accumulates but a run on any day leaves the guest an active and
+// an upcoming spot, and a second run on the same day inserts nothing.
 func seedGuest(ctx context.Context, runner *rls.Runner) error {
 	var guestID, demoID, ownID uuid.UUID
 	err := runner.Global(ctx, func(q *sqlc.Queries) error {
@@ -186,7 +189,7 @@ func seedGuest(ctx context.Context, runner *rls.Runner) error {
 	if err != nil {
 		return fmt.Errorf("load %s: %w", demoTimeZone, err)
 	}
-	y, mo, d := time.Now().In(loc).Date()
+	y, mo, d := now().In(loc).Date()
 	today := time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
 	day := func(offset int) time.Time { return today.AddDate(0, 0, offset) }
 
@@ -206,21 +209,27 @@ func seedGuest(ctx context.Context, runner *rls.Runner) error {
 		if err != nil {
 			return err
 		}
+		var hasActive, hasUpcoming bool
 		for i := range spots {
 			s := &spots[i]
 			if s.UserID != guestID {
 				continue
 			}
-			covers := s.Status == "confirmed" && !s.StartsOn.After(today) && !s.EndsOn.Before(today)
-			upcoming := s.Status == "invited" && s.StartsOn.After(today)
-			if covers || upcoming {
-				return nil
+			if s.Status == "confirmed" && !s.StartsOn.After(today) && !s.EndsOn.Before(today) {
+				hasActive = true
+			}
+			if s.Status == "invited" && s.StartsOn.After(today) {
+				hasUpcoming = true
 			}
 		}
 		for _, sp := range []struct {
+			skip     bool
 			from, to int
 			status   string
-		}{{-3, 4, "confirmed"}, {40, 44, "invited"}} {
+		}{{hasActive, -3, 4, "confirmed"}, {hasUpcoming, 40, 44, "invited"}} {
+			if sp.skip {
+				continue
+			}
 			if _, err := q.SeedGuestSpot(ctx, sqlc.SeedGuestSpotParams{
 				TenantID: demoID, UserID: guestID, GuestName: guestName,
 				StartsOn: day(sp.from), EndsOn: day(sp.to), Announce: true, Status: sp.status,

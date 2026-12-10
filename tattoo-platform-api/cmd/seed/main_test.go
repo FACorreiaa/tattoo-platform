@@ -142,6 +142,11 @@ func TestSeedDemoClientsAreWellFormed(t *testing.T) {
 // tenantCount counts a tenant table's rows in one studio, as the system role.
 func tenantCount(t *testing.T, d testdb.DB, slug, table string) int {
 	t.Helper()
+	return tenantCountWhere(t, d, slug, table, "true")
+}
+
+func tenantCountWhere(t *testing.T, d testdb.DB, slug, table, where string) int {
+	t.Helper()
 	ctx := context.Background()
 	tx, err := d.Owner.Begin(ctx)
 	if err != nil {
@@ -150,7 +155,7 @@ func tenantCount(t *testing.T, d testdb.DB, slug, table string) int {
 	defer func() { _ = tx.Rollback(ctx) }()
 	var n int
 	err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)) s,
-		LATERAL (SELECT 1 FROM `+table+`) r`, tenantID(t, d, slug).String()).Scan(&n)
+		LATERAL (SELECT 1 FROM `+table+` WHERE `+where+`) r`, tenantID(t, d, slug).String()).Scan(&n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,5 +264,56 @@ func TestSeedIsFictionalAndIdempotent(t *testing.T) {
 	if n := count(t, d, `SELECT count(*) FROM memberships m JOIN tenants t ON t.id = m.tenant_id
 		WHERE m.user_id = '`+guestID.String()+`' AND ((t.slug = 'demo' AND m.role = 'guest') OR (t.slug = 'guest-studio' AND m.role = 'owner'))`); n != 2 {
 		t.Errorf("guest memberships = %d, want guest at demo and owner of guest-studio", n)
+	}
+}
+
+// The demo guest keeps an active and an upcoming spot however late the seed runs again:
+// ten days on, the first spot has ended and a new confirmed one is added, the invited one
+// is still upcoming and stays, and a same-day re-run adds nothing.
+func TestSeedKeepsGuestSpotCurrent(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	real := now
+	t.Cleanup(func() { now = real })
+	day0 := time.Now()
+	spots := func(status string) int {
+		return tenantCountWhere(t, d, "demo", "guest_spots", "status = '"+status+"'")
+	}
+
+	now = func() time.Time { return day0 }
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if spots("confirmed") != 1 || spots("invited") != 1 {
+		t.Fatalf("after day D: confirmed %d, invited %d, want 1 and 1", spots("confirmed"), spots("invited"))
+	}
+
+	later := day0.AddDate(0, 0, 10)
+	now = func() time.Time { return later }
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if spots("confirmed") != 2 || spots("invited") != 1 {
+		t.Errorf("after D+10: confirmed %d, invited %d, want 2 and 1", spots("confirmed"), spots("invited"))
+	}
+	var guestID uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT id FROM users WHERE email = 'guest@estudio.test'`).Scan(&guestID); err != nil {
+		t.Fatal(err)
+	}
+	var active bool
+	err := rls.New(d.Owner).WithTenant(ctx, rls.Scope{TenantID: tenantID(t, d, "demo"), UserID: guestID, Role: rls.RoleGuestInactive}, func(q *sqlc.Queries) error {
+		var err error
+		active, err = q.GuestAccessActive(ctx, later)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active {
+		t.Error("GuestAccessActive at D+10 = false, want true")
 	}
 }
