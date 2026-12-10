@@ -3,8 +3,15 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
 
@@ -63,8 +70,8 @@ func TestSeedIsIdempotent(t *testing.T) {
 		WHERE u.email = 'demo@estudio.test' AND t.slug = 'demo' AND m.role = 'owner'`); n != 1 {
 		t.Errorf("demo owner memberships = %d, want 1", n)
 	}
-	if n := count(t, d, `SELECT count(*) FROM memberships`); n != 2 {
-		t.Errorf("memberships = %d, want 2 (one owner per studio)", n)
+	if n := count(t, d, `SELECT count(*) FROM memberships`); n != 4 {
+		t.Errorf("memberships = %d, want 4 (two owners, the guest at demo, the guest as owner of guest-studio)", n)
 	}
 	n, names := clientsOf(t, d, "outro")
 	if n != 1 || names[0] != "Cliente de Outro Estúdio" {
@@ -81,7 +88,7 @@ func TestSeedIsIdempotent(t *testing.T) {
 		t.Errorf("outro tenant missing or misnamed")
 	}
 	if n := count(t, d, `SELECT count(*) FROM users WHERE email IN ('demo@estudio.test','outro@estudio.test') AND locale IS NULL`); n != 2 {
-		t.Errorf("seed users = %d, want 2 with null locale", n)
+		t.Errorf("seed owners = %d, want 2 with null locale", n)
 	}
 }
 
@@ -129,5 +136,128 @@ func TestSeedDemoClientsAreWellFormed(t *testing.T) {
 	}
 	if len(demoClients) != 24 {
 		t.Fatalf("%d demo clients, want 24", len(demoClients))
+	}
+}
+
+// tenantCount counts a tenant table's rows in one studio, as the system role.
+func tenantCount(t *testing.T, d testdb.DB, slug, table string) int {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var n int
+	err = tx.QueryRow(ctx, `SELECT count(*) FROM (SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)) s,
+		LATERAL (SELECT 1 FROM `+table+`) r`, tenantID(t, d, slug).String()).Scan(&n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return *s
+}
+
+// tenantID is the id of a seeded studio.
+func tenantID(t *testing.T, d testdb.DB, slug string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	if err := d.Owner.QueryRow(context.Background(), `SELECT id FROM tenants WHERE slug = $1`, slug).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// snapshot is every seeded row count the second run must leave alone.
+func snapshot(t *testing.T, d testdb.DB) map[string]int {
+	t.Helper()
+	out := map[string]int{}
+	for _, s := range []string{"demo", "outro", "guest-studio"} {
+		out["clients:"+s], _ = clientsOf(t, d, s)
+	}
+	for table, sql := range map[string]string{
+		"tenants":     `SELECT count(*) FROM tenants`,
+		"users":       `SELECT count(*) FROM users`,
+		"memberships": `SELECT count(*) FROM memberships`,
+	} {
+		out[table] = count(t, d, sql)
+	}
+	// guest_spots and client_artists are tenant tables: counted per studio, as system.
+	for _, table := range []string{"guest_spots", "client_artists"} {
+		for _, s := range []string{"demo", "outro", "guest-studio"} {
+			out[table+":"+s] = tenantCount(t, d, s, table)
+		}
+	}
+	return out
+}
+
+func TestSeedIsFictionalAndIdempotent(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	first := snapshot(t, d)
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	second := snapshot(t, d)
+	for k, v := range first {
+		if second[k] != v {
+			t.Errorf("%s changed on the second run: %d -> %d", k, v, second[k])
+		}
+	}
+	if first["clients:guest-studio"] != 2 || first["guest_spots:demo"] != 2 || first["client_artists:demo"] != 3 {
+		t.Errorf("snapshot = %v, want 2 guest-studio clients, 2 spots, 3 assignments", first)
+	}
+
+	phone := regexp.MustCompile(`^\+447700900\d{3}$`)
+	ctxTx := context.Background()
+	for _, slug := range []string{"demo", "outro", "guest-studio"} {
+		err := rls.New(d.Owner).WithTenant(ctxTx, rls.System(tenantID(t, d, slug)), func(q *sqlc.Queries) error {
+			cs, err := q.ListClients(ctxTx)
+			if err != nil {
+				return err
+			}
+			for _, c := range cs {
+				if c.PhoneE164 == nil || !phone.MatchString(*c.PhoneE164) {
+					t.Errorf("%s: %s phone = %q, want +447700900xxx", slug, c.Name, deref(c.PhoneE164))
+				}
+				if c.InstagramHandle == nil || !strings.HasPrefix(*c.InstagramHandle, "tp.demo.") {
+					t.Errorf("%s: %s handle = %q, want tp.demo. prefix", slug, c.Name, deref(c.InstagramHandle))
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var guestID uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT id FROM users WHERE email = 'guest@estudio.test'`).Scan(&guestID); err != nil {
+		t.Fatal(err)
+	}
+	var active bool
+	err := rls.New(d.Owner).WithTenant(ctx, rls.Scope{TenantID: tenantID(t, d, "demo"), UserID: guestID, Role: rls.RoleGuestInactive}, func(q *sqlc.Queries) error {
+		var err error
+		active, err = q.GuestAccessActive(ctx, time.Now())
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !active {
+		t.Error("GuestAccessActive for the guest at the demo studio = false, want true")
+	}
+	if n := count(t, d, `SELECT count(*) FROM memberships m JOIN tenants t ON t.id = m.tenant_id
+		WHERE m.user_id = '`+guestID.String()+`' AND ((t.slug = 'demo' AND m.role = 'guest') OR (t.slug = 'guest-studio' AND m.role = 'owner'))`); n != 2 {
+		t.Errorf("guest memberships = %d, want guest at demo and owner of guest-studio", n)
 	}
 }

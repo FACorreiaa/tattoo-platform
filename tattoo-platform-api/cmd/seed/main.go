@@ -1,4 +1,4 @@
-// Command seed creates the demo studio and a second studio, idempotently. It runs as
+// Command seed creates the demo studio, a second studio and a guest artist, idempotently. It runs as
 // app_owner (MIGRATE_DATABASE_URL). The demo studio is what sales demos and the web
 // end-to-end tests sign in to; the second one proves, on screen, that studios cannot see
 // each other's clients.
@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/google/uuid"
@@ -54,7 +55,7 @@ type studio struct {
 var studios = []studio{
 	{slug: "demo", name: "Estúdio Tinta Demo", ownerEmail: "demo@estudio.test", clients: demoClients},
 	{slug: "outro", name: "Outro Estúdio", ownerEmail: "outro@estudio.test", clients: []seedClient{
-		{Name: "Cliente de Outro Estúdio", Email: "cliente@outro.test", Phone: "+351912000201", Instagram: "cliente.outro"},
+		{Name: "Cliente de Outro Estúdio", Email: "cliente@outro.test", Phone: "+447700900201", Instagram: "tp.demo.cliente.outro"},
 	}},
 }
 
@@ -69,7 +70,11 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	if err := seedStudios(ctx, runner); err != nil {
 		return err
 	}
-	owners := make([]string, 0, len(studios))
+	if err := seedGuest(ctx, runner); err != nil {
+		return err
+	}
+	owners := make([]string, 0, len(studios)+1)
+	owners = append(owners, guestEmail)
 	for _, s := range studios {
 		owners = append(owners, s.ownerEmail)
 	}
@@ -80,6 +85,23 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return nil
 	})
 }
+
+const (
+	guestEmail      = "guest@estudio.test"
+	guestName       = "@tp.demo.guest"
+	guestStudioSlug = "guest-studio"
+	demoTimeZone    = "Europe/Lisbon"
+)
+
+// guestStudioClients are the guest's own studio's two clients, in the fictional ranges.
+var guestStudioClients = []seedClient{
+	{Name: "Helena Duarte", Email: "helena.duarte@guest.test", Phone: "+447700900301", Instagram: "tp.demo.helena.duarte"},
+	{Name: "Nuno Prata", Email: "nuno.prata@guest.test", Phone: "+447700900302", Instagram: "tp.demo.nuno.prata"},
+}
+
+// assignedToGuest is how many of the demo studio's clients (the first ones in
+// demoClients) the guest is assigned.
+const assignedToGuest = 3
 
 func seedStudios(ctx context.Context, runner *rls.Runner) error {
 	for _, s := range studios {
@@ -121,4 +143,105 @@ func seedStudios(ctx context.Context, runner *rls.Runner) error {
 		}
 	}
 	return nil
+}
+
+// seedGuest makes guest@estudio.test a guest artist at the demo studio, with three of its
+// clients assigned and two spots, and the owner of their own studio, guest-studio, with
+// two clients. Everything but the spots is keyed on a natural key (user, membership,
+// client email, assignment), so a re-run changes nothing.
+//
+// Spots are dated from the seed day in the demo studio's time zone: confirmed from
+// today-3 to today+4, which puts the guest inside the access window, and invited from
+// today+40 to today+44. A spot is not keyed on its dates, or each day's run would add
+// two more. The rule: if the guest already has a confirmed spot at the demo studio that
+// covers today, or an invited one that starts after today, the existing spots stay;
+// otherwise both are inserted relative to today.
+func seedGuest(ctx context.Context, runner *rls.Runner) error {
+	var guestID, demoID, ownID uuid.UUID
+	err := runner.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		if guestID, err = q.EnsureUserByEmail(ctx, guestEmail); err != nil {
+			return err
+		}
+		d, err := q.GetTenantBySlug(ctx, "demo")
+		if err != nil {
+			return err
+		}
+		demoID = d.ID
+		own, err := q.UpsertTenantBySlug(ctx, sqlc.UpsertTenantBySlugParams{Slug: guestStudioSlug, Name: "Estúdio Convidado", DefaultLocale: "pt-PT"})
+		if err != nil {
+			return err
+		}
+		ownID = own.ID
+		if err := q.EnsureMembership(ctx, sqlc.EnsureMembershipParams{UserID: guestID, TenantID: demoID, Role: "guest"}); err != nil {
+			return err
+		}
+		return q.EnsureMembership(ctx, sqlc.EnsureMembershipParams{UserID: guestID, TenantID: ownID, Role: "owner"})
+	})
+	if err != nil {
+		return fmt.Errorf("seed guest: %w", err)
+	}
+
+	loc, err := time.LoadLocation(demoTimeZone)
+	if err != nil {
+		return fmt.Errorf("load %s: %w", demoTimeZone, err)
+	}
+	y, mo, d := time.Now().In(loc).Date()
+	today := time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
+	day := func(offset int) time.Time { return today.AddDate(0, 0, offset) }
+
+	err = runner.WithTenant(ctx, rls.System(demoID), func(q *sqlc.Queries) error {
+		for _, c := range demoClients[:assignedToGuest] {
+			cl, err := q.UpsertClientByEmail(ctx, sqlc.UpsertClientByEmailParams{
+				TenantID: demoID, Name: c.Name, Email: &c.Email, PhoneE164: &c.Phone, InstagramHandle: &c.Instagram,
+			})
+			if err != nil {
+				return fmt.Errorf("client %s: %w", c.Email, err)
+			}
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: demoID, ClientID: cl.ID, UserID: guestID}); err != nil {
+				return fmt.Errorf("assign %s: %w", c.Email, err)
+			}
+		}
+		spots, err := q.ListGuestSpots(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range spots {
+			s := &spots[i]
+			if s.UserID != guestID {
+				continue
+			}
+			covers := s.Status == "confirmed" && !s.StartsOn.After(today) && !s.EndsOn.Before(today)
+			upcoming := s.Status == "invited" && s.StartsOn.After(today)
+			if covers || upcoming {
+				return nil
+			}
+		}
+		for _, sp := range []struct {
+			from, to int
+			status   string
+		}{{-3, 4, "confirmed"}, {40, 44, "invited"}} {
+			if _, err := q.SeedGuestSpot(ctx, sqlc.SeedGuestSpotParams{
+				TenantID: demoID, UserID: guestID, GuestName: guestName,
+				StartsOn: day(sp.from), EndsOn: day(sp.to), Announce: true, Status: sp.status,
+			}); err != nil {
+				return fmt.Errorf("spot: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("seed guest at demo: %w", err)
+	}
+
+	return runner.WithTenant(ctx, rls.System(ownID), func(q *sqlc.Queries) error {
+		for _, c := range guestStudioClients {
+			if _, err := q.UpsertClientByEmail(ctx, sqlc.UpsertClientByEmailParams{
+				TenantID: ownID, Name: c.Name, Email: &c.Email, PhoneE164: &c.Phone, InstagramHandle: &c.Instagram,
+			}); err != nil {
+				return fmt.Errorf("client %s: %w", c.Email, err)
+			}
+		}
+		return nil
+	})
 }

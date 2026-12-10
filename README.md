@@ -62,6 +62,16 @@ and listed under [Environment](#environment).
 You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 24 clients. A second
 studio, `outro`, is seeded with one client that the demo owner must never see.
 
+Two logins are seeded, both signed in the same way:
+
+| Login | Role |
+|---|---|
+| `demo@estudio.test` | Owner of the demo studio |
+| `guest@estudio.test` | Guest artist at the demo studio (confirmed spot from 3 days ago to 4 days ahead, so access is open; a second invited spot 40 days ahead; 3 assigned clients) and owner of their own studio, `guest-studio`, with 2 clients |
+
+Every seeded phone is in the UK drama range `+447700900000-999` and every Instagram
+handle starts with `tp.demo.`, so no demo contact can reach a real person.
+
 ## Environment
 
 Read by `tattoo-platform-api/internal/config`.

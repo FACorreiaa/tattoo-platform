@@ -305,6 +305,39 @@ func (q *Queries) ListOwnGuestSpots(ctx context.Context) ([]ListOwnGuestSpotsRow
 	return items, nil
 }
 
+const seedGuestSpot = `-- name: SeedGuestSpot :one
+INSERT INTO guest_spots (tenant_id, user_id, guest_name, starts_on, ends_on, announce, status)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id
+`
+
+type SeedGuestSpotParams struct {
+	TenantID  uuid.UUID
+	UserID    uuid.UUID
+	GuestName string
+	StartsOn  time.Time
+	EndsOn    time.Time
+	Announce  bool
+	Status    string
+}
+
+// For the demo seed only: a spot created already in the given status, since accepting
+// an invitation is the guest's own act and the seed has no signed-in guest.
+func (q *Queries) SeedGuestSpot(ctx context.Context, arg SeedGuestSpotParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, seedGuestSpot,
+		arg.TenantID,
+		arg.UserID,
+		arg.GuestName,
+		arg.StartsOn,
+		arg.EndsOn,
+		arg.Announce,
+		arg.Status,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const timeZoneKnown = `-- name: TimeZoneKnown :one
 SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_timezone_names WHERE name = $1::text)::bool AS known
 `

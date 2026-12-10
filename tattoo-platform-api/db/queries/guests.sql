@@ -42,6 +42,13 @@ INSERT INTO guest_spots (tenant_id, user_id, guest_name, starts_on, ends_on, ann
 VALUES (@tenant_id, @user_id, @guest_name, @starts_on, @ends_on, @announce)
 RETURNING *;
 
+-- name: SeedGuestSpot :one
+-- For the demo seed only: a spot created already in the given status, since accepting
+-- an invitation is the guest's own act and the seed has no signed-in guest.
+INSERT INTO guest_spots (tenant_id, user_id, guest_name, starts_on, ends_on, announce, status)
+VALUES (@tenant_id, @user_id, @guest_name, @starts_on, @ends_on, @announce, @status)
+RETURNING id;
+
 -- name: ListGuestSpots :many
 -- Every spot the scope may see: all of the studio's for staff, a guest's own for a guest.
 SELECT s.id, s.user_id, s.guest_name, u.email, s.starts_on, s.ends_on, s.status, s.announce, s.cancelled_at
