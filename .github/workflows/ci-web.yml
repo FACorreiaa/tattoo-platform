@@ -89,7 +89,7 @@ jobs:
       - name: API client matches the OpenAPI contract
         run: |
           set -euo pipefail
-          vp run @tp/api-client#generate
+          vp run --no-cache @tp/api-client#generate
           if ! git diff --exit-code -- packages/api-client/src/schema.gen.ts; then
             echo "Run 'task gen' and commit the result." >&2
             exit 1
