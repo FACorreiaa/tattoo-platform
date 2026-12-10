@@ -2,8 +2,9 @@ import { queryOptions } from "@tanstack/react-query";
 import type { components } from "@tp/api-client";
 
 import { apiClient } from "@/lib/api.ts";
+import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
+import { formatSpotDates, roleLabel } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 
 type Client = components["schemas"]["Client"];
 type ClientDetail = components["schemas"]["ClientDetail"];
@@ -12,48 +13,6 @@ type ClientPage = components["schemas"]["ClientList"];
 type ClientRef = components["schemas"]["ClientRef"];
 type ClientSource = components["schemas"]["ClientSource"];
 type StudioMember = components["schemas"]["StudioMember"];
-type MemberRole = StudioMember["role"];
-type SpotDates = components["schemas"]["SpotDates"];
-
-const UNAUTHORIZED = 401;
-
-/** A request the API refused: its status and the `code` of its error body, when it had one. */
-class ApiFailureError extends Error {
-  public override name = "ApiFailureError";
-  public readonly status: number;
-  public readonly code: string | undefined;
-  /** The error body's message, such as `invalid field: phone`. Never shown; parsed only where the contract says so. */
-  public readonly detail: string | undefined;
-
-  public constructor(what: string, response: Response, error: unknown) {
-    super(`${what} answered ${response.status}`);
-    this.status = response.status;
-    const body = typeof error === "object" && error !== null ? error : {};
-    this.code = "code" in body && typeof body.code === "string" ? body.code : undefined;
-    this.detail = "message" in body && typeof body.message === "string" ? body.message : undefined;
-  }
-}
-
-/**
- * The session or its studio went away mid-visit: a 401, or a 403 `no_active_studio`. Only these mean
- * the console should recheck `/me`. A 403 `guest_spot_inactive` is an answer to show, not a reason to
- * recheck: `/me` would come back the same and the page would ask again.
- */
-function isSessionLost(error: unknown): boolean {
-  return error instanceof ApiFailureError && (error.status === UNAUTHORIZED || error.code === "no_active_studio");
-}
-
-function codeOf(error: unknown): string | undefined {
-  return error instanceof ApiFailureError ? error.code : undefined;
-}
-
-/**
- * A write refused because the studio was switched in another tab (409 `studio_changed`). The console's
- * notice says so and `/me` is rechecked (`lib/api.ts`), so the page adds no message of its own.
- */
-function isStudioSwitch(error: unknown): boolean {
-  return codeOf(error) === "studio_changed";
-}
 
 /** What to say for each refusal any client operation can get. */
 const REFUSALS: Readonly<Record<string, () => string>> = {
@@ -96,18 +55,6 @@ async function fetchMembers(): Promise<StudioMember[]> {
     throw new ApiFailureError("GET /studio/members", response, error);
   }
   return data.items;
-}
-
-const SERVER_ERROR = 500;
-
-/** The API answered with a 4xx: asking again gets the same answer, so there is no "try again". */
-function isRefusal(error: unknown): boolean {
-  return error instanceof ApiFailureError && error.status < SERVER_ERROR;
-}
-
-/** Retry a server error or a dropped connection once; never a refusal, so a guest-spot 403 cannot loop. */
-function retryOnlyFailures(count: number, error: unknown): boolean {
-  return count < 1 && !isRefusal(error);
 }
 
 /** Every key below starts with these two, so a write invalidates one studio's client data at once. */
@@ -182,37 +129,18 @@ const SOURCE_LABELS: Readonly<Record<ClientSource, () => string>> = {
   other: () => m.client_source_other(),
 };
 
-const ROLE_LABELS: Readonly<Record<MemberRole, () => string>> = {
-  owner: () => m.member_role_owner(),
-  artist: () => m.member_role_artist(),
-  assistant: () => m.member_role_assistant(),
-  guest: () => m.member_role_guest(),
-};
-
-/** A guest spot's days, such as "12–20 de janeiro". They are calendar days, so they are read and shown in UTC. */
-function formatSpotDates(spot: SpotDates): string {
-  const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
-  return format.formatRange(new Date(`${spot.startsOn}T00:00:00Z`), new Date(`${spot.endsOn}T00:00:00Z`));
-}
-
 /** A member's role, and for a guest the days of their spot. */
 function describeMember(member: StudioMember): string {
   return member.spot === undefined
-    ? ROLE_LABELS[member.role]()
+    ? roleLabel(member.role)
     : m.member_guest_spot({ dates: formatSpotDates(member.spot) });
 }
 
-export type {
-  Client,
-  ClientDetail,
-  ClientInput,
-  ClientPage,
-  ClientRef,
-  ClientSource,
-  MemberRole,
-  SpotDates,
-  StudioMember,
-};
+// The console's shared helpers (src/lib), passed on so the client pages keep one import for their data.
+export type { MemberRole, SpotDates } from "@/lib/members.ts";
+export { formatSpotDates } from "@/lib/members.ts";
+export { isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
+export type { Client, ClientDetail, ClientInput, ClientPage, ClientRef, ClientSource, StudioMember };
 export {
   ApiFailureError,
   atHandle,
@@ -221,10 +149,6 @@ export {
   clientsQuery,
   describeMember,
   failureMessage,
-  formatSpotDates,
-  isRefusal,
-  isSessionLost,
-  isStudioSwitch,
   membersQuery,
   saveClient,
   setArtist,

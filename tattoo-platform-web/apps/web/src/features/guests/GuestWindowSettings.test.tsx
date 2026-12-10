@@ -1,0 +1,99 @@
+import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { m } from "@/paraglide/messages.js";
+import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import type { Handler } from "@/testing/stubApi.ts";
+import { json, stubApi } from "@/testing/stubApi.ts";
+
+import { GuestWindowSettings } from "./GuestWindowSettings.tsx";
+
+const SETTINGS = { guestAccessDaysBefore: 14, guestAccessDaysAfter: 7, timeZone: "Europe/Lisbon" };
+
+function Page(): ReactElement {
+  return <GuestWindowSettings studioSlug="demo" />;
+}
+
+function show(save: Handler = json(200, SETTINGS)): ReturnType<typeof stubApi> {
+  const seen = stubApi({ "GET /studio/settings": json(200, SETTINGS), "PATCH /studio/settings": save });
+  renderRoutes({ "/app/guests": Page }, "/app/guests");
+  return seen;
+}
+
+describe(GuestWindowSettings, () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("shows the studio's window and time zone", async () => {
+    expect.assertions(3);
+
+    show();
+
+    await expect(screen.findByDisplayValue("14")).resolves.toBeDefined();
+    expect(screen.getByLabelText(m.window_after_label())).toHaveProperty("value", "7");
+    expect(screen.getByLabelText(m.window_time_zone_label())).toHaveProperty("value", "Europe/Lisbon");
+  });
+
+  it("lists exactly the five studio time zones, labelled in the active language", async () => {
+    expect.assertions(2);
+
+    show();
+    const zone = await screen.findByLabelText(m.window_time_zone_label());
+    const options = within(zone).getAllByRole("option");
+
+    expect(options.map((option) => option.getAttribute("value"))).toStrictEqual([
+      "Europe/Lisbon",
+      "Europe/Madrid",
+      "Europe/London",
+      "Atlantic/Azores",
+      "Atlantic/Madeira",
+    ]);
+    expect(options.map((option) => option.textContent)).toStrictEqual([
+      m.tz_europe_lisbon(),
+      m.tz_europe_madrid(),
+      m.tz_europe_london(),
+      m.tz_atlantic_azores(),
+      m.tz_atlantic_madeira(),
+    ]);
+  });
+
+  it("saves all three settings and says so", async () => {
+    expect.assertions(2);
+
+    const seen = show(json(200, { guestAccessDaysBefore: 10, guestAccessDaysAfter: 3, timeZone: "Atlantic/Azores" }));
+    fireEvent.change(await screen.findByLabelText(m.window_before_label()), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText(m.window_after_label()), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText(m.window_time_zone_label()), { target: { value: "Atlantic/Azores" } });
+    fireEvent.click(screen.getByRole("button", { name: m.window_save() }));
+
+    await expect(screen.findByText(m.window_saved())).resolves.toBeDefined();
+    expect(seen.find(({ key }) => key === "PATCH /studio/settings")?.body).toStrictEqual({
+      guestAccessDaysBefore: 10,
+      guestAccessDaysAfter: 3,
+      timeZone: "Atlantic/Azores",
+    });
+  });
+
+  it("keeps days between 0 and 60, without asking the API", async () => {
+    expect.assertions(2);
+
+    const seen = show();
+    fireEvent.change(await screen.findByLabelText(m.window_before_label()), { target: { value: "61" } });
+    fireEvent.click(screen.getByRole("button", { name: m.window_save() }));
+
+    await expect(screen.findByText(m.window_days_invalid())).resolves.toBeDefined();
+    expect(seen.map(({ key }) => key)).not.toContain("PATCH /studio/settings");
+  });
+
+  it("says so when saving fails", async () => {
+    expect.assertions(1);
+
+    show(json(500, { code: "internal", message: "x" }));
+    fireEvent.click(await screen.findByRole("button", { name: m.window_save() }));
+
+    await expect(screen.findByText(m.window_failed())).resolves.toBeDefined();
+  });
+});

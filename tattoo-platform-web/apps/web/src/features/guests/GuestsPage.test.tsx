@@ -1,0 +1,79 @@
+// `locale` is `null` in the API's own answers.
+/* oxlint-disable unicorn/no-null */
+import { cleanup, screen } from "@testing-library/react";
+import type { ReactElement } from "react";
+import { useMemo } from "react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { ActiveSessionContext } from "@/features/session/activeSession.ts";
+import type { ActiveSession } from "@/features/session/RequireSession.tsx";
+import type { MemberRole } from "@/lib/members.ts";
+import { m } from "@/paraglide/messages.js";
+import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { json, stubApi } from "@/testing/stubApi.ts";
+
+import { GuestsPage } from "./GuestsPage.tsx";
+
+const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
+const SETTINGS = { guestAccessDaysBefore: 14, guestAccessDaysAfter: 7, timeZone: "Europe/Lisbon" };
+
+function sessionAs(role: MemberRole): ActiveSession {
+  return {
+    me: {
+      email: "a@b.test",
+      locale: null,
+      activeTenant: DEMO,
+      activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
+      memberships: [{ tenant: DEMO, role }],
+    },
+    studio: DEMO,
+  };
+}
+
+function show(role: MemberRole): ReturnType<typeof stubApi> {
+  const seen = stubApi({
+    "GET /guest-spots": json(200, { items: [], total: 0 }),
+    "GET /studio/settings": json(200, SETTINGS),
+  });
+  function Page(): ReactElement {
+    const session = useMemo(() => sessionAs(role), []);
+    return (
+      <ActiveSessionContext value={session}>
+        <GuestsPage />
+      </ActiveSessionContext>
+    );
+  }
+  renderRoutes({ "/app/guests": Page }, "/app/guests");
+  return seen;
+}
+
+describe(GuestsPage, () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("gives the owner the spots, the invitation form and the access window", async () => {
+    expect.assertions(3);
+
+    show("owner");
+
+    await expect(screen.findByRole("heading", { level: 1, name: m.guests_title() })).resolves.toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: m.invite_title() })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: m.window_title() })).toBeDefined();
+  });
+
+  it.each<MemberRole>(["artist", "assistant", "guest"])(
+    "tells a %s who comes here directly that the page is the owner's, and asks the API nothing",
+    async (role) => {
+      expect.assertions(2);
+
+      const seen = show(role);
+
+      await expect(
+        screen.findByRole("heading", { level: 1, name: m.guests_owner_only_title() }),
+      ).resolves.toBeDefined();
+      expect(seen).toHaveLength(0);
+    },
+  );
+});

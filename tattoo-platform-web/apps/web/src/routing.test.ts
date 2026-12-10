@@ -17,6 +17,7 @@ describe("route precedence", () => {
     ["/app", "/app/"],
     ["/auth/verify", "/auth/verify"],
     ["/app/clients/new", "/app/clients/new"],
+    ["/app/guests", "/app/guests"],
     ["/app/clients/00000000-0000-4000-8000-000000000001", "/app/clients/$clientId"],
   ])("%s is its own route, never the studio page", (pathname, id) => {
     expect(routeIdFor(pathname)).toBe(id);
