@@ -38,11 +38,21 @@ var operationAccess = map[string]access{
 	"GetMe":            accessOpen,
 	"SetActiveTenant":  accessOpen,
 	"ListClients":      accessMember,
+	// Open so that a guest outside every window still sees their spots; the handler
+	// needs an active studio, and the guest_spots policy shows a guest only their own.
+	"ListGuestSpots":       accessOpen,
+	"InviteGuest":          accessOwner,
+	"AcceptGuestSpot":      accessOpen, // the handler refuses anyone but a guest (403 forbidden)
+	"CancelGuestSpot":      accessOwner,
+	"GetStudioSettings":    accessOwner,
+	"UpdateStudioSettings": accessOwner,
 }
 
 // staleTabOps are the accessOpen operations that still write studio data, so they need
 // the X-Tp-Tenant check too. Every non-open operation has it already.
-var staleTabOps = map[string]bool{}
+var staleTabOps = map[string]bool{
+	"AcceptGuestSpot": true,
+}
 
 // tenantHeader names the studio the tab believes it is working in.
 const tenantHeader = "X-Tp-Tenant"

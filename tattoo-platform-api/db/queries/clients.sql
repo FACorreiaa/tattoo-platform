@@ -20,3 +20,14 @@ ORDER BY name, id;
 
 -- name: CountClients :one
 SELECT count(*) FROM clients;
+
+-- name: CreateClientWithID :one
+-- The id is generated in Go so the client's client_artists row can be inserted first
+-- (planning ruling 6); the deferred foreign key is checked at commit.
+INSERT INTO clients (tenant_id, id, name, email, phone_e164, instagram_handle)
+VALUES (@tenant_id, @id, @name, @email, @phone_e164, @instagram_handle)
+RETURNING *;
+
+-- name: AddClientArtist :exec
+INSERT INTO client_artists (tenant_id, client_id, user_id)
+VALUES (@tenant_id, @client_id, @user_id);

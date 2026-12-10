@@ -3,6 +3,7 @@ package i18n
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRenderLoginLink(t *testing.T) {
@@ -75,5 +76,54 @@ func TestMissingMessageKeyIsAnError(t *testing.T) {
 	cat := map[string]string{}
 	if _, err := lookup(cat, "login_link.body"); err == nil {
 		t.Fatal("expected error for missing key")
+	}
+}
+
+func TestRenderGuestInvite(t *testing.T) {
+	data := GuestInviteData{
+		StudioName: "Ink <House>",
+		GuestName:  "Rui",
+		StartsOn:   time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC),
+		EndsOn:     time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC),
+		URL:        "https://app.example.com/login",
+	}
+	cases := map[string][]string{
+		"pt-PT": {"12 de outubro de 2026", "2 de janeiro de 2026", "convidou-te"},
+		"en":    {"12 October 2026", "2 January 2026", "invited you"},
+		"es":    {"12 de octubre de 2026", "2 de enero de 2026", "te ha invitado"},
+	}
+	for loc, wants := range cases {
+		t.Run(loc, func(t *testing.T) {
+			subject, text, html, err := Render(loc, "guest_invite", data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if subject == "" {
+				t.Error("empty subject")
+			}
+			for _, want := range append(wants, "Ink <House>", "Rui", data.URL) {
+				if !strings.Contains(text, want) {
+					t.Errorf("text has no %q:\n%s", want, text)
+				}
+			}
+			if strings.Contains(html, "<House>") || !strings.Contains(html, "Ink &lt;House&gt;") || !strings.Contains(html, data.URL) {
+				t.Errorf("html does not escape the studio name or has no link:\n%s", html)
+			}
+			if !strings.Contains(html, wants[0]) {
+				t.Errorf("html has no %q", wants[0])
+			}
+		})
+	}
+}
+
+func TestFormatDateIgnoresTheClockAndZone(t *testing.T) {
+	// A date is its calendar day as given, whatever zone the time.Time carries.
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := formatDate(catalogs["en"], time.Date(2026, 12, 31, 23, 30, 0, 0, lisbon))
+	if err != nil || got != "31 December 2026" {
+		t.Fatalf("formatDate = %q, %v", got, err)
 	}
 }

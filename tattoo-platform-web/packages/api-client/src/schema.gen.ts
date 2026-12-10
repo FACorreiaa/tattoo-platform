@@ -146,6 +146,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/guest-spots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active studio's guest spots, ordered by start date
+         * @description Staff see every spot of the studio; a guest sees only their own, also while no spot grants them access, so they can always see and accept their invitations.
+         */
+        get: operations["listGuestSpots"];
+        put?: never;
+        /**
+         * Invite a guest artist for a spot (owner only)
+         * @description Creates the user if the email is new, makes them a guest of the studio and creates the spot as invited, then emails them a link to sign in. A failed email still creates the spot: the answer says emailSent false, and the owner shares the sign-in link by hand. Send X-Tp-Tenant.
+         */
+        post: operations["inviteGuest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest-spots/{spotId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept an invitation (the invited guest only)
+         * @description Confirms the caller's own invited spot. Send X-Tp-Tenant.
+         */
+        post: operations["acceptGuestSpot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/guest-spots/{spotId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a spot (owner only)
+         * @description The spot stops granting access from the guest's next request. Cancelling a cancelled spot changes nothing. Send X-Tp-Tenant.
+         */
+        post: operations["cancelGuestSpot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The active studio's settings (owner only) */
+        get: operations["getStudioSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the active studio's settings (owner only)
+         * @description Replaces all three settings. Send X-Tp-Tenant.
+         */
+        patch: operations["updateStudioSettings"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -198,6 +283,63 @@ export interface components {
             /** @description Ordered by when the membership was created. */
             memberships: components["schemas"]["Membership"][];
         };
+        GuestSpot: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            userId: string;
+            guestName: string;
+            email: string;
+            /**
+             * Format: date
+             * @description First day of the spot, inclusive.
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @description Last day of the spot, inclusive.
+             */
+            endsOn: string;
+            /** @enum {string} */
+            status: "invited" | "confirmed" | "cancelled";
+            announce: boolean;
+            /**
+             * @description Whether the spot grants access now. A confirmed spot is active from 00:00 (studio time) guestAccessDaysBefore days before startsOn until 00:00 the day after endsOn plus guestAccessDaysAfter, and ended after that. A spot that is still invited grants nothing, so it is upcoming until its window closes.
+             * @enum {string}
+             */
+            access: "upcoming" | "active" | "ended" | "cancelled";
+        };
+        GuestSpotList: {
+            items: components["schemas"]["GuestSpot"][];
+            total: number;
+        };
+        InviteGuestRequest: {
+            email: string;
+            /** @description 1 to 80 characters after trimming. */
+            guestName: string;
+            /** Format: date */
+            startsOn: string;
+            /** Format: date */
+            endsOn: string;
+            /**
+             * @description Show the spot on the studio's public page.
+             * @default false
+             */
+            announce: boolean;
+        };
+        InviteGuestResponse: {
+            spot: components["schemas"]["GuestSpot"];
+            /** @description False when the invitation email failed; the spot exists either way. */
+            emailSent: boolean;
+        };
+        StudioSettings: {
+            /** @description Days before a confirmed spot's startsOn that the guest gets access. */
+            guestAccessDaysBefore: number;
+            /** @description Days after a confirmed spot's endsOn that the guest keeps access. */
+            guestAccessDaysAfter: number;
+            /** @description IANA time zone the access window counts days in, such as Europe/Lisbon. */
+            timeZone: string;
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -205,7 +347,9 @@ export interface components {
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        SpotId: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -465,6 +609,354 @@ export interface operations {
             };
             /** @description The user has no active studio (code no_active_studio), is a guest whose spot is not active (guest_spot_inactive) or is a guest where staff only may go (forbidden_for_guest). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listGuestSpots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The spots and their total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestSpotList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The user has no active studio (code no_active_studio). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    inviteGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteGuestRequest"];
+            };
+        };
+        responses: {
+            /** @description The spot, and whether the invitation email went out. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteGuestResponse"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The email belongs to a member of the studio who is not a guest (code already_member), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description endsOn is before startsOn or startsOn is over 365 days ahead (code invalid_dates), the email is not an address (invalid_email), or the guest name is empty or over 80 characters (invalid_guest_name). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    acceptGuestSpot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spotId: components["parameters"]["SpotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The confirmed spot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestSpot"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or the caller is not a guest of it (forbidden). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No spot of the caller's has this id (code guest_spot_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The spot is not invited any more, being confirmed or cancelled (code spot_not_invited), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelGuestSpot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                spotId: components["parameters"]["SpotId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cancelled spot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestSpot"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no spot with this id (code guest_spot_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStudioSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSettings"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStudioSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioSettings"];
+            };
+        };
+        responses: {
+            /** @description The settings as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioSettings"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A day count outside 0 to 60, or a time zone that is not an IANA name such as Europe/Lisbon (code invalid_settings). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

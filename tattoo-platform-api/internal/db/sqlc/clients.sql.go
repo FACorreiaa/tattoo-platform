@@ -11,6 +11,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const addClientArtist = `-- name: AddClientArtist :exec
+INSERT INTO client_artists (tenant_id, client_id, user_id)
+VALUES ($1, $2, $3)
+`
+
+type AddClientArtistParams struct {
+	TenantID uuid.UUID
+	ClientID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) AddClientArtist(ctx context.Context, arg AddClientArtistParams) error {
+	_, err := q.db.Exec(ctx, addClientArtist, arg.TenantID, arg.ClientID, arg.UserID)
+	return err
+}
+
 const countClients = `-- name: CountClients :one
 SELECT count(*) FROM clients
 `
@@ -40,6 +56,45 @@ type CreateClientParams struct {
 func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) (Client, error) {
 	row := q.db.QueryRow(ctx, createClient,
 		arg.TenantID,
+		arg.Name,
+		arg.Email,
+		arg.PhoneE164,
+		arg.InstagramHandle,
+	)
+	var i Client
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createClientWithID = `-- name: CreateClientWithID :one
+INSERT INTO clients (tenant_id, id, name, email, phone_e164, instagram_handle)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at
+`
+
+type CreateClientWithIDParams struct {
+	TenantID        uuid.UUID
+	ID              uuid.UUID
+	Name            string
+	Email           *string
+	PhoneE164       *string
+	InstagramHandle *string
+}
+
+// The id is generated in Go so the client's client_artists row can be inserted first
+// (planning ruling 6); the deferred foreign key is checked at commit.
+func (q *Queries) CreateClientWithID(ctx context.Context, arg CreateClientWithIDParams) (Client, error) {
+	row := q.db.QueryRow(ctx, createClientWithID,
+		arg.TenantID,
+		arg.ID,
 		arg.Name,
 		arg.Email,
 		arg.PhoneE164,

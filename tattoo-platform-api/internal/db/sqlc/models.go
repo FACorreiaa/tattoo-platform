@@ -20,6 +20,19 @@ type Client struct {
 	CreatedAt       time.Time
 }
 
+type GuestSpot struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	GuestName   string
+	StartsOn    time.Time
+	EndsOn      time.Time
+	Status      string
+	Announce    bool
+	CreatedAt   time.Time
+	CancelledAt *time.Time
+}
+
 type Membership struct {
 	UserID    uuid.UUID
 	TenantID  uuid.UUID
@@ -28,11 +41,14 @@ type Membership struct {
 }
 
 type Tenant struct {
-	ID            uuid.UUID
-	Slug          string
-	Name          string
-	DefaultLocale string
-	CreatedAt     time.Time
+	ID                    uuid.UUID
+	Slug                  string
+	Name                  string
+	DefaultLocale         string
+	CreatedAt             time.Time
+	GuestAccessDaysBefore int32
+	GuestAccessDaysAfter  int32
+	TimeZone              string
 }
 
 type User struct {

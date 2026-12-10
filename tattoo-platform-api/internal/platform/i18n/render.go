@@ -8,6 +8,7 @@ import (
 	htmltemplate "html/template"
 	"strings"
 	texttemplate "text/template"
+	"time"
 )
 
 //go:embed messages/*.json
@@ -22,6 +23,16 @@ var templatesFS embed.FS
 type LoginLinkData struct {
 	URL            string
 	ExpiresMinutes int
+}
+
+// GuestInviteData is the data for the "guest_invite" template. StartsOn and EndsOn are
+// calendar dates: only their year, month and day are shown, in the template's locale.
+type GuestInviteData struct {
+	StudioName string
+	GuestName  string
+	StartsOn   time.Time
+	EndsOn     time.Time
+	URL        string
 }
 
 var catalogs = mustLoadCatalogs()
@@ -73,6 +84,8 @@ func Render(locale, name string, data any) (subject, text, html string, err erro
 		}
 		return fmt.Sprintf(s, args...), nil
 	}
+	// date formats a calendar date the long way for the locale.
+	date := func(d time.Time) (string, error) { return formatDate(cat, d) }
 
 	txtSrc, err := templatesFS.ReadFile("templates/" + name + ".txt.tmpl")
 	if err != nil {
@@ -83,7 +96,7 @@ func Render(locale, name string, data any) (subject, text, html string, err erro
 		return "", "", "", fmt.Errorf("i18n: unknown template %q", name)
 	}
 
-	tt, err := texttemplate.New(name + ".txt").Funcs(texttemplate.FuncMap{"t": t, "tf": tf}).Parse(string(txtSrc))
+	tt, err := texttemplate.New(name + ".txt").Funcs(texttemplate.FuncMap{"t": t, "tf": tf, "date": date}).Parse(string(txtSrc))
 	if err != nil {
 		return "", "", "", fmt.Errorf("i18n: parse %s text: %w", name, err)
 	}
@@ -92,7 +105,7 @@ func Render(locale, name string, data any) (subject, text, html string, err erro
 		return "", "", "", fmt.Errorf("i18n: render %s text: %w", name, err)
 	}
 
-	ht, err := htmltemplate.New(name + ".html").Funcs(htmltemplate.FuncMap{"t": t, "tf": tf}).Parse(string(htmlSrc))
+	ht, err := htmltemplate.New(name + ".html").Funcs(htmltemplate.FuncMap{"t": t, "tf": tf, "date": date}).Parse(string(htmlSrc))
 	if err != nil {
 		return "", "", "", fmt.Errorf("i18n: parse %s html: %w", name, err)
 	}
@@ -102,4 +115,18 @@ func Render(locale, name string, data any) (subject, text, html string, err erro
 	}
 
 	return subject, strings.TrimSpace(tb.String()) + "\n", hb.String(), nil
+}
+
+// formatDate writes d's calendar date with the catalog's date.long layout and month
+// names ("12 de outubro de 2026"). The clock and the zone of d are ignored.
+func formatDate(cat map[string]string, d time.Time) (string, error) {
+	layout, err := lookup(cat, "date.long")
+	if err != nil {
+		return "", err
+	}
+	month, err := lookup(cat, fmt.Sprintf("date.month.%d", int(d.Month())))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(layout, d.Day(), month, d.Year()), nil
 }

@@ -8,11 +8,15 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// The guest access window counts days in each studio's time zone. Embedding the zone
+	// database means time.LoadLocation works in any image, even one with no zoneinfo.
+	_ "time/tzdata"
 
 	"github.com/labstack/echo/v5"
 
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/db"
@@ -59,6 +63,7 @@ func run() error {
 		Tenancy:        tenancy.NewService(runner),
 		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
 		Clients:        clients.NewHandler(clients.NewService(runner)),
+		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)

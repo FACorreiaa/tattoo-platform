@@ -15,6 +15,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/clientip"
+	"tt-platform-api/internal/platform/contact"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -30,7 +31,6 @@ const (
 	// addresses ask.
 	maxLinksPerRequester = 5
 	maxLinksPerUser      = 20
-	maxEmailLength       = 254
 	linkWorkTimeout      = 10 * time.Second // bound on one dispatched link request
 	maxPendingLinks      = 32               // dispatched link requests allowed at once
 )
@@ -68,18 +68,6 @@ func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
 	return &Service{db: db, mail: mail, cfg: cfg, pending: make(chan struct{}, maxPendingLinks)}
 }
 
-// NormalizeEmail trims and lowercases s, the form users.email stores. ok is false for
-// an address that fails basic validation: no "@" with text on both sides, or longer
-// than 254 characters.
-func NormalizeEmail(s string) (email string, ok bool) {
-	email = strings.ToLower(strings.TrimSpace(s))
-	local, domain, found := strings.Cut(email, "@")
-	if !found || local == "" || domain == "" || len(email) > maxEmailLength {
-		return "", false
-	}
-	return email, true
-}
-
 // RequestLink emails a sign-in link to email if it belongs to a user.
 //
 // The caller's path does no database or network work at all: it normalises the
@@ -100,7 +88,7 @@ func NormalizeEmail(s string) (email string, ok bool) {
 // The email locale is i18n.Negotiate(locale, the user's locale, acceptLanguage, the
 // default locale of the user's earliest studio).
 func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage string) error {
-	addr, ok := NormalizeEmail(email)
+	addr, ok := contact.NormalizeEmail(email)
 	if !ok {
 		return nil
 	}

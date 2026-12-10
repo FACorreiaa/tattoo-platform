@@ -21,6 +21,51 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for GuestSpotAccess.
+const (
+	GuestSpotAccessActive    GuestSpotAccess = "active"
+	GuestSpotAccessCancelled GuestSpotAccess = "cancelled"
+	GuestSpotAccessEnded     GuestSpotAccess = "ended"
+	GuestSpotAccessUpcoming  GuestSpotAccess = "upcoming"
+)
+
+// Valid indicates whether the value is a known member of the GuestSpotAccess enum.
+func (e GuestSpotAccess) Valid() bool {
+	switch e {
+	case GuestSpotAccessActive:
+		return true
+	case GuestSpotAccessCancelled:
+		return true
+	case GuestSpotAccessEnded:
+		return true
+	case GuestSpotAccessUpcoming:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GuestSpotStatus.
+const (
+	GuestSpotStatusCancelled GuestSpotStatus = "cancelled"
+	GuestSpotStatusConfirmed GuestSpotStatus = "confirmed"
+	GuestSpotStatusInvited   GuestSpotStatus = "invited"
+)
+
+// Valid indicates whether the value is a known member of the GuestSpotStatus enum.
+func (e GuestSpotStatus) Valid() bool {
+	switch e {
+	case GuestSpotStatusCancelled:
+		return true
+	case GuestSpotStatusConfirmed:
+		return true
+	case GuestSpotStatusInvited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatus.
 const (
 	HealthStatusOk HealthStatus = "ok"
@@ -78,6 +123,36 @@ type Error struct {
 	Message string `json:"message"`
 }
 
+// GuestSpot defines model for GuestSpot.
+type GuestSpot struct {
+	// Access Whether the spot grants access now. A confirmed spot is active from 00:00 (studio time) guestAccessDaysBefore days before startsOn until 00:00 the day after endsOn plus guestAccessDaysAfter, and ended after that. A spot that is still invited grants nothing, so it is upcoming until its window closes.
+	Access   GuestSpotAccess `json:"access"`
+	Announce bool            `json:"announce"`
+	Email    string          `json:"email"`
+
+	// EndsOn Last day of the spot, inclusive.
+	EndsOn    openapi_types.Date `json:"endsOn"`
+	GuestName string             `json:"guestName"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// StartsOn First day of the spot, inclusive.
+	StartsOn openapi_types.Date `json:"startsOn"`
+	Status   GuestSpotStatus    `json:"status"`
+	UserId   openapi_types.UUID `json:"userId"`
+}
+
+// GuestSpotAccess Whether the spot grants access now. A confirmed spot is active from 00:00 (studio time) guestAccessDaysBefore days before startsOn until 00:00 the day after endsOn plus guestAccessDaysAfter, and ended after that. A spot that is still invited grants nothing, so it is upcoming until its window closes.
+type GuestSpotAccess string
+
+// GuestSpotStatus defines model for GuestSpot.Status.
+type GuestSpotStatus string
+
+// GuestSpotList defines model for GuestSpotList.
+type GuestSpotList struct {
+	Items []GuestSpot `json:"items"`
+	Total int         `json:"total"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -85,6 +160,25 @@ type Health struct {
 
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
+
+// InviteGuestRequest defines model for InviteGuestRequest.
+type InviteGuestRequest struct {
+	// Announce Show the spot on the studio's public page.
+	Announce *bool              `json:"announce,omitempty"`
+	Email    string             `json:"email"`
+	EndsOn   openapi_types.Date `json:"endsOn"`
+
+	// GuestName 1 to 80 characters after trimming.
+	GuestName string             `json:"guestName"`
+	StartsOn  openapi_types.Date `json:"startsOn"`
+}
+
+// InviteGuestResponse defines model for InviteGuestResponse.
+type InviteGuestResponse struct {
+	// EmailSent False when the invitation email failed; the spot exists either way.
+	EmailSent bool      `json:"emailSent"`
+	Spot      GuestSpot `json:"spot"`
+}
 
 // MagicLinkRequest defines model for MagicLinkRequest.
 type MagicLinkRequest struct {
@@ -128,10 +222,25 @@ type SetActiveTenantRequest struct {
 	Slug string `json:"slug"`
 }
 
+// StudioSettings defines model for StudioSettings.
+type StudioSettings struct {
+	// GuestAccessDaysAfter Days after a confirmed spot's endsOn that the guest keeps access.
+	GuestAccessDaysAfter int `json:"guestAccessDaysAfter"`
+
+	// GuestAccessDaysBefore Days before a confirmed spot's startsOn that the guest gets access.
+	GuestAccessDaysBefore int `json:"guestAccessDaysBefore"`
+
+	// TimeZone IANA time zone the access window counts days in, such as Europe/Lisbon.
+	TimeZone string `json:"timeZone"`
+}
+
 // VerifyMagicLinkRequest defines model for VerifyMagicLinkRequest.
 type VerifyMagicLinkRequest struct {
 	Token string `json:"token"`
 }
+
+// SpotId defines model for SpotId.
+type SpotId = openapi_types.UUID
 
 // RequestMagicLinkParams defines parameters for RequestMagicLink.
 type RequestMagicLinkParams struct {
@@ -144,8 +253,14 @@ type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 // VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
 type VerifyMagicLinkJSONRequestBody = VerifyMagicLinkRequest
 
+// InviteGuestJSONRequestBody defines body for InviteGuest for application/json ContentType.
+type InviteGuestJSONRequestBody = InviteGuestRequest
+
 // SetActiveTenantJSONRequestBody defines body for SetActiveTenant for application/json ContentType.
 type SetActiveTenantJSONRequestBody = SetActiveTenantRequest
+
+// UpdateStudioSettingsJSONRequestBody defines body for UpdateStudioSettings for application/json ContentType.
+type UpdateStudioSettingsJSONRequestBody = StudioSettings
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -161,6 +276,18 @@ type ServerInterface interface {
 	// ListClients The active studio's clients, ordered by name
 	// (GET /clients)
 	ListClients(ctx *echo.Context) error
+	// ListGuestSpots The active studio's guest spots, ordered by start date
+	// (GET /guest-spots)
+	ListGuestSpots(ctx *echo.Context) error
+	// InviteGuest Invite a guest artist for a spot (owner only)
+	// (POST /guest-spots)
+	InviteGuest(ctx *echo.Context) error
+	// AcceptGuestSpot Accept an invitation (the invited guest only)
+	// (POST /guest-spots/{spotId}/accept)
+	AcceptGuestSpot(ctx *echo.Context, spotId SpotId) error
+	// CancelGuestSpot Cancel a spot (owner only)
+	// (POST /guest-spots/{spotId}/cancel)
+	CancelGuestSpot(ctx *echo.Context, spotId SpotId) error
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx *echo.Context) error
@@ -173,6 +300,12 @@ type ServerInterface interface {
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx *echo.Context, slug string) error
+	// GetStudioSettings The active studio's settings (owner only)
+	// (GET /studio/settings)
+	GetStudioSettings(ctx *echo.Context) error
+	// UpdateStudioSettings Change the active studio's settings (owner only)
+	// (PATCH /studio/settings)
+	UpdateStudioSettings(ctx *echo.Context) error
 }
 
 // ServerInterfaceWrapper converts echo contexts to parameters.
@@ -236,6 +369,56 @@ func (w *ServerInterfaceWrapper) ListClients(ctx *echo.Context) error {
 	return err
 }
 
+// ListGuestSpots converts echo context to params.
+func (w *ServerInterfaceWrapper) ListGuestSpots(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListGuestSpots(ctx)
+	return err
+}
+
+// InviteGuest converts echo context to params.
+func (w *ServerInterfaceWrapper) InviteGuest(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.InviteGuest(ctx)
+	return err
+}
+
+// AcceptGuestSpot converts echo context to params.
+func (w *ServerInterfaceWrapper) AcceptGuestSpot(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "spotId" -------------
+	var spotId SpotId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spotId", ctx.Param("spotId"), &spotId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter spotId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.AcceptGuestSpot(ctx, spotId)
+	return err
+}
+
+// CancelGuestSpot converts echo context to params.
+func (w *ServerInterfaceWrapper) CancelGuestSpot(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "spotId" -------------
+	var spotId SpotId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "spotId", ctx.Param("spotId"), &spotId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter spotId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CancelGuestSpot(ctx, spotId)
+	return err
+}
+
 // GetHealth converts echo context to params.
 func (w *ServerInterfaceWrapper) GetHealth(ctx *echo.Context) error {
 	var err error
@@ -276,6 +459,24 @@ func (w *ServerInterfaceWrapper) GetPublicStudio(ctx *echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetPublicStudio(ctx, slug)
+	return err
+}
+
+// GetStudioSettings converts echo context to params.
+func (w *ServerInterfaceWrapper) GetStudioSettings(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetStudioSettings(ctx)
+	return err
+}
+
+// UpdateStudioSettings converts echo context to params.
+func (w *ServerInterfaceWrapper) UpdateStudioSettings(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.UpdateStudioSettings(ctx)
 	return err
 }
 
@@ -334,6 +535,12 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/me", wrapper.GetMe, options.OperationMiddlewares["getMe"]...)
 	router.PUT(options.BaseURL+"/me/active-tenant", wrapper.SetActiveTenant, options.OperationMiddlewares["setActiveTenant"]...)
 	router.GET(options.BaseURL+"/clients", wrapper.ListClients, options.OperationMiddlewares["listClients"]...)
+	router.GET(options.BaseURL+"/guest-spots", wrapper.ListGuestSpots, options.OperationMiddlewares["listGuestSpots"]...)
+	router.POST(options.BaseURL+"/guest-spots", wrapper.InviteGuest, options.OperationMiddlewares["inviteGuest"]...)
+	router.POST(options.BaseURL+"/guest-spots/:spotId/accept", wrapper.AcceptGuestSpot, options.OperationMiddlewares["acceptGuestSpot"]...)
+	router.POST(options.BaseURL+"/guest-spots/:spotId/cancel", wrapper.CancelGuestSpot, options.OperationMiddlewares["cancelGuestSpot"]...)
+	router.GET(options.BaseURL+"/studio/settings", wrapper.GetStudioSettings, options.OperationMiddlewares["getStudioSettings"]...)
+	router.PATCH(options.BaseURL+"/studio/settings", wrapper.UpdateStudioSettings, options.OperationMiddlewares["updateStudioSettings"]...)
 
 }
 
@@ -512,6 +719,331 @@ func (response ListClients403JSONResponse) VisitListClientsResponse(w http.Respo
 	return err
 }
 
+type ListGuestSpotsRequestObject struct {
+}
+
+type ListGuestSpotsResponseObject interface {
+	VisitListGuestSpotsResponse(w http.ResponseWriter) error
+}
+
+type ListGuestSpots200JSONResponse GuestSpotList
+
+func (response ListGuestSpots200JSONResponse) VisitListGuestSpotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuestSpots401JSONResponse Error
+
+func (response ListGuestSpots401JSONResponse) VisitListGuestSpotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGuestSpots403JSONResponse Error
+
+func (response ListGuestSpots403JSONResponse) VisitListGuestSpotsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuestRequestObject struct {
+	Body *InviteGuestJSONRequestBody
+}
+
+type InviteGuestResponseObject interface {
+	VisitInviteGuestResponse(w http.ResponseWriter) error
+}
+
+type InviteGuest201JSONResponse InviteGuestResponse
+
+func (response InviteGuest201JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuest400JSONResponse Error
+
+func (response InviteGuest400JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuest401JSONResponse Error
+
+func (response InviteGuest401JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuest403JSONResponse Error
+
+func (response InviteGuest403JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuest409JSONResponse Error
+
+func (response InviteGuest409JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InviteGuest422JSONResponse Error
+
+func (response InviteGuest422JSONResponse) VisitInviteGuestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpotRequestObject struct {
+	SpotId SpotId `json:"spotId"`
+}
+
+type AcceptGuestSpotResponseObject interface {
+	VisitAcceptGuestSpotResponse(w http.ResponseWriter) error
+}
+
+type AcceptGuestSpot200JSONResponse GuestSpot
+
+func (response AcceptGuestSpot200JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpot400JSONResponse Error
+
+func (response AcceptGuestSpot400JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpot401JSONResponse Error
+
+func (response AcceptGuestSpot401JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpot403JSONResponse Error
+
+func (response AcceptGuestSpot403JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpot404JSONResponse Error
+
+func (response AcceptGuestSpot404JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcceptGuestSpot409JSONResponse Error
+
+func (response AcceptGuestSpot409JSONResponse) VisitAcceptGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpotRequestObject struct {
+	SpotId SpotId `json:"spotId"`
+}
+
+type CancelGuestSpotResponseObject interface {
+	VisitCancelGuestSpotResponse(w http.ResponseWriter) error
+}
+
+type CancelGuestSpot200JSONResponse GuestSpot
+
+func (response CancelGuestSpot200JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpot400JSONResponse Error
+
+func (response CancelGuestSpot400JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpot401JSONResponse Error
+
+func (response CancelGuestSpot401JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpot403JSONResponse Error
+
+func (response CancelGuestSpot403JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpot404JSONResponse Error
+
+func (response CancelGuestSpot404JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelGuestSpot409JSONResponse Error
+
+func (response CancelGuestSpot409JSONResponse) VisitCancelGuestSpotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHealthRequestObject struct {
 }
 
@@ -648,6 +1180,147 @@ func (response GetPublicStudio404JSONResponse) VisitGetPublicStudioResponse(w ht
 	return err
 }
 
+type GetStudioSettingsRequestObject struct {
+}
+
+type GetStudioSettingsResponseObject interface {
+	VisitGetStudioSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetStudioSettings200JSONResponse StudioSettings
+
+func (response GetStudioSettings200JSONResponse) VisitGetStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStudioSettings401JSONResponse Error
+
+func (response GetStudioSettings401JSONResponse) VisitGetStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStudioSettings403JSONResponse Error
+
+func (response GetStudioSettings403JSONResponse) VisitGetStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettingsRequestObject struct {
+	Body *UpdateStudioSettingsJSONRequestBody
+}
+
+type UpdateStudioSettingsResponseObject interface {
+	VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateStudioSettings200JSONResponse StudioSettings
+
+func (response UpdateStudioSettings200JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettings400JSONResponse Error
+
+func (response UpdateStudioSettings400JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettings401JSONResponse Error
+
+func (response UpdateStudioSettings401JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettings403JSONResponse Error
+
+func (response UpdateStudioSettings403JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettings409JSONResponse Error
+
+func (response UpdateStudioSettings409JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateStudioSettings422JSONResponse Error
+
+func (response UpdateStudioSettings422JSONResponse) VisitUpdateStudioSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// Logout End the current session
@@ -662,6 +1335,18 @@ type StrictServerInterface interface {
 	// ListClients The active studio's clients, ordered by name
 	// (GET /clients)
 	ListClients(ctx context.Context, request ListClientsRequestObject) (ListClientsResponseObject, error)
+	// ListGuestSpots The active studio's guest spots, ordered by start date
+	// (GET /guest-spots)
+	ListGuestSpots(ctx context.Context, request ListGuestSpotsRequestObject) (ListGuestSpotsResponseObject, error)
+	// InviteGuest Invite a guest artist for a spot (owner only)
+	// (POST /guest-spots)
+	InviteGuest(ctx context.Context, request InviteGuestRequestObject) (InviteGuestResponseObject, error)
+	// AcceptGuestSpot Accept an invitation (the invited guest only)
+	// (POST /guest-spots/{spotId}/accept)
+	AcceptGuestSpot(ctx context.Context, request AcceptGuestSpotRequestObject) (AcceptGuestSpotResponseObject, error)
+	// CancelGuestSpot Cancel a spot (owner only)
+	// (POST /guest-spots/{spotId}/cancel)
+	CancelGuestSpot(ctx context.Context, request CancelGuestSpotRequestObject) (CancelGuestSpotResponseObject, error)
 	// GetHealth Liveness probe
 	// (GET /healthz)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
@@ -674,6 +1359,12 @@ type StrictServerInterface interface {
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx context.Context, request GetPublicStudioRequestObject) (GetPublicStudioResponseObject, error)
+	// GetStudioSettings The active studio's settings (owner only)
+	// (GET /studio/settings)
+	GetStudioSettings(ctx context.Context, request GetStudioSettingsRequestObject) (GetStudioSettingsResponseObject, error)
+	// UpdateStudioSettings Change the active studio's settings (owner only)
+	// (PATCH /studio/settings)
+	UpdateStudioSettings(ctx context.Context, request UpdateStudioSettingsRequestObject) (UpdateStudioSettingsResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx *echo.Context, request any) (any, error)
@@ -828,6 +1519,125 @@ func (sh *strictHandler) ListClients(ctx *echo.Context) error {
 	return nil
 }
 
+// ListGuestSpots operation middleware
+func (sh *strictHandler) ListGuestSpots(ctx *echo.Context) error {
+	var request ListGuestSpotsRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListGuestSpots(ctx.Request().Context(), request.(ListGuestSpotsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGuestSpots")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListGuestSpotsResponseObject); ok {
+		return validResponse.VisitListGuestSpotsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// InviteGuest operation middleware
+func (sh *strictHandler) InviteGuest(ctx *echo.Context) error {
+	var request InviteGuestRequestObject
+
+	var body InviteGuestJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.InviteGuest(ctx.Request().Context(), request.(InviteGuestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InviteGuest")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(InviteGuestResponseObject); ok {
+		return validResponse.VisitInviteGuestResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// AcceptGuestSpot operation middleware
+func (sh *strictHandler) AcceptGuestSpot(ctx *echo.Context, spotId SpotId) error {
+	var request AcceptGuestSpotRequestObject
+
+	request.SpotId = spotId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.AcceptGuestSpot(ctx.Request().Context(), request.(AcceptGuestSpotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcceptGuestSpot")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(AcceptGuestSpotResponseObject); ok {
+		return validResponse.VisitAcceptGuestSpotResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// CancelGuestSpot operation middleware
+func (sh *strictHandler) CancelGuestSpot(ctx *echo.Context, spotId SpotId) error {
+	var request CancelGuestSpotRequestObject
+
+	request.SpotId = spotId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CancelGuestSpot(ctx.Request().Context(), request.(CancelGuestSpotRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelGuestSpot")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(CancelGuestSpotResponseObject); ok {
+		return validResponse.VisitCancelGuestSpotResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // GetHealth operation middleware
 func (sh *strictHandler) GetHealth(ctx *echo.Context) error {
 	var request GetHealthRequestObject
@@ -945,41 +1755,134 @@ func (sh *strictHandler) GetPublicStudio(ctx *echo.Context, slug string) error {
 	return nil
 }
 
+// GetStudioSettings operation middleware
+func (sh *strictHandler) GetStudioSettings(ctx *echo.Context) error {
+	var request GetStudioSettingsRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetStudioSettings(ctx.Request().Context(), request.(GetStudioSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStudioSettings")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetStudioSettingsResponseObject); ok {
+		return validResponse.VisitGetStudioSettingsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// UpdateStudioSettings operation middleware
+func (sh *strictHandler) UpdateStudioSettings(ctx *echo.Context) error {
+	var request UpdateStudioSettingsRequestObject
+
+	var body UpdateStudioSettingsJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateStudioSettings(ctx.Request().Context(), request.(UpdateStudioSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateStudioSettings")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(UpdateStudioSettingsResponseObject); ok {
+		return validResponse.VisitUpdateStudioSettingsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"fBJd2oionc1MidKGWiHa44Uhj+RN6IjhIvm/AQA=",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

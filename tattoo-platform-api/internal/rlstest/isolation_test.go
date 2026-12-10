@@ -43,22 +43,92 @@ const (
 // assignee is the user the row is assigned to, or uuid.Nil for an unassigned row. A
 // scoped table must make the row visible to an active guest who is the assignee, and to
 // no other guest; a denied table ignores assignee.
+//
+// idColumn names the uuid column the returned id is read back from: "id" when empty.
+// client_artists has no id of its own, so it returns and names client_id.
 type fixture struct {
-	table  string
-	stance stance
-	insert func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
+	table    string
+	stance   stance
+	idColumn string
+	insert   func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
+}
+
+// idCol is the column f's ids are read from.
+func (f fixture) idCol() string {
+	if f.idColumn == "" {
+		return "id"
+	}
+	return f.idColumn
 }
 
 // fixtures holds one entry per tenant table. Add yours here when you add a tenant table.
+//
+// A scoped table's "unassigned" row belongs to someone else: the inserts that need a
+// user create a second one in the same transaction (users is global), so a guest's
+// failed write is a row-level security error rather than a foreign key error.
 var fixtures = []fixture{
 	{
 		table:  "clients",
-		stance: denied, // Task 3 makes it scoped through client_artists.
-		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
-			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+		stance: scoped, // a guest sees the clients client_artists assigns to them
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// Planning ruling 6: the assignment first, then the client, through the
+			// deferred foreign key, the order clients.Service.Create uses (Task 5).
+			id := uuid.New()
+			if assignee != uuid.Nil {
+				if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: assignee}); err != nil {
+					return uuid.Nil, err
+				}
+			}
+			c, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
 			return c.ID, err
 		},
 	},
+	{
+		table:    "client_artists",
+		stance:   scoped, // a guest sees their own assignments
+		idColumn: "client_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			// The assignment is written first, so a refused write is refused by
+			// client_artists' own policy, not by the clients insert after it.
+			id := uuid.New()
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: user}); err != nil {
+				return uuid.Nil, err
+			}
+			_, err = q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
+			return id, err
+		},
+	},
+	{
+		table:  "guest_spots",
+		stance: scoped, // a guest sees their own spots, also while inactive
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			s, err := q.CreateGuestSpot(ctx, sqlc.CreateGuestSpotParams{
+				TenantID:  tenantID,
+				UserID:    user,
+				GuestName: "Fixture",
+				StartsOn:  time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC),
+				EndsOn:    time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+			})
+			return s.ID, err
+		},
+	},
+}
+
+// userOrStranger returns assignee, or for uuid.Nil a new user nobody is signed in as.
+func userOrStranger(ctx context.Context, q *sqlc.Queries, assignee uuid.UUID) (uuid.UUID, error) {
+	if assignee != uuid.Nil {
+		return assignee, nil
+	}
+	u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: "stranger-" + uuid.NewString() + "@example.test"})
+	return u.ID, err
 }
 
 // globalTables lists the tables that have a tenant_id column but are global by design,
@@ -85,6 +155,25 @@ const tenantPolicyExpr = `(tenant_id = (NULLIF(current_setting('app.tenant_id'::
 // a denied table, as pg_policies stores it. It was read back from clients_guest in
 // db/migrations/00005_guest_roles.sql, not typed by hand.
 const guestDeniedExpr = `app_is_staff()`
+
+// guestScopedPrefix is how the <table>_guest expression of every scoped table begins, as
+// pg_policies stores it: staff, or a guest (never guest_inactive) and then the table's
+// own predicate. It was read back from client_artists_guest and clients_guest in
+// db/migrations/00006_guests.sql. The source form is
+//
+//	app_is_staff() OR (app_current_role() = 'guest' AND <predicate>)
+//
+// Postgres wraps the OR and the AND in parentheses and casts the literal to text. The
+// predicate itself differs per table; TestGuestStance proves it behaves.
+const guestScopedPrefix = `(app_is_staff() OR ((app_current_role() = 'guest'::text) AND `
+
+// guestSpotsTable is the one scoped table whose policy also admits guest_inactive, so a
+// guest outside every window still sees their own spots (and can accept an invitation).
+// Its whole expression is pinned in guestSpotsExpr, read back from guest_spots_guest in
+// db/migrations/00006_guests.sql; Postgres stores the IN list as = ANY (ARRAY[...]).
+const guestSpotsTable = "guest_spots"
+
+const guestSpotsExpr = `(app_is_staff() OR ((app_current_role() = ANY (ARRAY['guest'::text, 'guest_inactive'::text])) AND (user_id = app_current_user_id())))`
 
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
@@ -174,9 +263,18 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want the same expression in both",
 						table, p.name, show(p.using), show(p.check))
 				}
-				if i >= 0 && fixtures[i].stance == denied && (p.using == nil || *p.using != guestDeniedExpr) {
+				if i < 0 || p.using == nil {
+					continue
+				}
+				switch {
+				case fixtures[i].stance == denied && *p.using != guestDeniedExpr:
 					t.Errorf("table %s: fixture says denied but policy %s USING = %s, want %s",
-						table, p.name, show(p.using), guestDeniedExpr)
+						table, p.name, *p.using, guestDeniedExpr)
+				case fixtures[i].stance == scoped && table == guestSpotsTable && *p.using != guestSpotsExpr:
+					t.Errorf("table %s: policy %s USING = %s, want %s", table, p.name, *p.using, guestSpotsExpr)
+				case fixtures[i].stance == scoped && table != guestSpotsTable && !strings.HasPrefix(*p.using, guestScopedPrefix):
+					t.Errorf("table %s: fixture says scoped but policy %s USING = %s, want it to begin %s",
+						table, p.name, *p.using, guestScopedPrefix)
 				}
 			}
 

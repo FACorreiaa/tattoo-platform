@@ -16,6 +16,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/clientip"
@@ -35,6 +36,8 @@ type Deps struct {
 	Identity       *identity.Service
 	// Clients serves GET /clients. Nil only in tests that do not reach it.
 	Clients *clients.Handler
+	// Guests serves guest spots and studio settings. Nil only in tests that do not reach it.
+	Guests *guests.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -45,6 +48,7 @@ type handlers struct {
 	tenancy  *tenancy.Handler
 	identity *identity.Handler
 	clients  *clients.Handler
+	guests   *guests.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -87,6 +91,36 @@ func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantR
 // ListClients lists the active studio's clients.
 func (h *handlers) ListClients(ctx context.Context, req api.ListClientsRequestObject) (api.ListClientsResponseObject, error) {
 	return h.clients.ListClients(ctx, req)
+}
+
+// ListGuestSpots lists the guest spots the caller may see.
+func (h *handlers) ListGuestSpots(ctx context.Context, req api.ListGuestSpotsRequestObject) (api.ListGuestSpotsResponseObject, error) {
+	return h.guests.ListGuestSpots(ctx, req)
+}
+
+// InviteGuest invites a guest artist for a spot.
+func (h *handlers) InviteGuest(ctx context.Context, req api.InviteGuestRequestObject) (api.InviteGuestResponseObject, error) {
+	return h.guests.InviteGuest(ctx, req)
+}
+
+// AcceptGuestSpot confirms the caller's own invitation.
+func (h *handlers) AcceptGuestSpot(ctx context.Context, req api.AcceptGuestSpotRequestObject) (api.AcceptGuestSpotResponseObject, error) {
+	return h.guests.AcceptGuestSpot(ctx, req)
+}
+
+// CancelGuestSpot cancels a spot.
+func (h *handlers) CancelGuestSpot(ctx context.Context, req api.CancelGuestSpotRequestObject) (api.CancelGuestSpotResponseObject, error) {
+	return h.guests.CancelGuestSpot(ctx, req)
+}
+
+// GetStudioSettings returns the studio's settings.
+func (h *handlers) GetStudioSettings(ctx context.Context, req api.GetStudioSettingsRequestObject) (api.GetStudioSettingsResponseObject, error) {
+	return h.guests.GetStudioSettings(ctx, req)
+}
+
+// UpdateStudioSettings changes the studio's settings.
+func (h *handlers) UpdateStudioSettings(ctx context.Context, req api.UpdateStudioSettingsRequestObject) (api.UpdateStudioSettingsResponseObject, error) {
+	return h.guests.UpdateStudioSettings(ctx, req)
 }
 
 // maxBodyBytes is the global request body limit.
@@ -136,6 +170,7 @@ func NewServer(deps Deps) *echo.Echo {
 		tenancy:  tenancy.NewHandler(deps.Tenancy),
 		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
 		clients:  deps.Clients,
+		guests:   deps.Guests,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

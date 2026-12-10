@@ -1,0 +1,8 @@
+{{tf "guest_invite.greeting" .GuestName}}
+
+{{tf "guest_invite.body" .StudioName (date .StartsOn) (date .EndsOn)}}
+{{t "guest_invite.action"}}
+
+{{.URL}}
+
+{{t "guest_invite.ignore"}}

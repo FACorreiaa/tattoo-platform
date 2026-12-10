@@ -38,7 +38,7 @@ func TestGuestStance(t *testing.T) {
 			}
 
 			// (a) An unassigned row is invisible to a guest, and a guest cannot write one.
-			if ids := idsIn(t, d, guest, f.table); slices.Contains(ids, unassigned) {
+			if ids := idsIn(t, d, guest, f); slices.Contains(ids, unassigned) {
 				t.Errorf("guest sees the unassigned row of %s", f.table)
 			}
 			err := r.WithTenant(ctx, guest, func(q *sqlc.Queries) error {
@@ -52,7 +52,7 @@ func TestGuestStance(t *testing.T) {
 			switch f.stance {
 			case scoped:
 				// (b) The row assigned to the guest, and only that row.
-				if ids := idsIn(t, d, guest, f.table); len(ids) != 1 || ids[0] != assigned {
+				if ids := idsIn(t, d, guest, f); len(ids) != 1 || ids[0] != assigned {
 					t.Errorf("guest sees %v of %s, want only the row assigned to them (%s)", ids, f.table, assigned)
 				}
 			case denied:
@@ -64,8 +64,12 @@ func TestGuestStance(t *testing.T) {
 				t.Fatalf("fixture for %s has stance %q", f.table, f.stance)
 			}
 
-			// (d) A guest outside their access window sees nothing.
-			if n := countIn(t, d.Runtime, inactive, f.table); n != 0 {
+			// (d) A guest outside their access window sees nothing, except their own spots.
+			if f.table == guestSpotsTable {
+				if ids := idsIn(t, d, inactive, f); len(ids) != 1 || ids[0] != assigned {
+					t.Errorf("inactive guest sees %v of %s, want only their own row (%s)", ids, f.table, assigned)
+				}
+			} else if n := countIn(t, d.Runtime, inactive, f.table); n != 0 {
 				t.Errorf("inactive guest sees %d rows of %s, want 0", n, f.table)
 			}
 
@@ -104,12 +108,15 @@ func seedGuest(t *testing.T, d testdb.DB, tenantID uuid.UUID) uuid.UUID {
 	return u.ID
 }
 
-// idsIn lists the ids of the rows of table that scope s can see, on the runtime pool.
-func idsIn(t *testing.T, d testdb.DB, s rls.Scope, table string) []uuid.UUID {
+// idsIn lists the ids (f.idCol) of the rows of f's table that scope s can see, on the
+// runtime pool.
+func idsIn(t *testing.T, d testdb.DB, s rls.Scope, f fixture) []uuid.UUID {
 	t.Helper()
+	table := f.table
 	var ids []uuid.UUID
 	if err := inScopeTx(t, d.Runtime, s, func(tx pgx.Tx) error {
-		rows, err := tx.Query(context.Background(), "SELECT id FROM "+ident(table)+" ORDER BY id")
+		col := pgx.Identifier{f.idCol()}.Sanitize()
+		rows, err := tx.Query(context.Background(), "SELECT "+col+" FROM "+ident(table)+" ORDER BY "+col)
 		if err != nil {
 			return err
 		}
