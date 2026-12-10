@@ -184,7 +184,7 @@ function AssignArtists(props: AssignArtistsProps): ReactElement {
         </ul>
       )}
       {problem === undefined ? undefined : <ErrorNote>{problem}</ErrorNote>}
-      {members.isError ? (
+      {members.isError && !isStudioSwitch(members.error) ? (
         <ErrorNote>{failureMessage(members.error, () => m.client_members_failed())}</ErrorNote>
       ) : undefined}
       {members.isSuccess ? (

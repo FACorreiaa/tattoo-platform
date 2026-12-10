@@ -50,7 +50,10 @@ function StatusLine({ spot }: { spot: GuestSpotSummary | undefined }): ReactElem
   if (spot === undefined) {
     return <p className={LINE}>{m.guest_spot_inactive()}</p>;
   }
-  if (spot.access === "ended" || spot.access === "cancelled") {
+  if (spot.access === "cancelled") {
+    return <p className={LINE}>{m.spot_cancelled()}</p>;
+  }
+  if (spot.access === "ended") {
     return <p className={LINE}>{m.spot_ended()}</p>;
   }
   if (spot.status === "invited") {

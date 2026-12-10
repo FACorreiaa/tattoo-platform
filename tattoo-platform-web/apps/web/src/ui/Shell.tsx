@@ -106,7 +106,11 @@ function MenuSheet({ nav, utilities, openOnMount }: SheetProps & { openOnMount: 
 function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: ShellProps): ReactElement {
   const desktop = useMediaQuery(DESKTOP);
   const content = (
-    <main id={MAIN_ID} tabIndex={-1} className="min-w-0 flex-1 px-4 py-8 outline-none lg:px-12 lg:py-12">
+    <main
+      id={MAIN_ID}
+      tabIndex={-1}
+      className="min-w-0 flex-1 px-4 py-8 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid lg:px-12 lg:py-12"
+    >
       <div className="mx-auto w-full max-w-page">{children}</div>
     </main>
   );

@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -11,7 +11,7 @@ import { ArtistList, AssignArtists } from "./AssignArtists.tsx";
 import { BackLink, Facts } from "./ClientFacts.tsx";
 import { ClientForm } from "./ClientForm.tsx";
 import type { ClientDetail as Detail, MemberRole } from "./clientQueries.ts";
-import { clientQuery, failureMessage, isRefusal, isSessionLost } from "./clientQueries.ts";
+import { clientQuery, failureMessage, isRefusal, isSessionLost, isStudioSwitch } from "./clientQueries.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
 
@@ -26,14 +26,22 @@ interface ClientDetailProps {
 interface ViewProps extends Omit<ClientDetailProps, "clientId"> {
   client: Detail;
   onEdit: () => void;
+  /** Back from the form: "Editar" takes focus, so it is not lost with the button that was pressed. */
+  focusEdit: boolean;
 }
 
-function ClientView({ client, onEdit, role, studioSlug, onSessionLost }: ViewProps): ReactElement {
+function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost }: ViewProps): ReactElement {
+  const editButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (focusEdit) {
+      editButton.current?.focus();
+    }
+  }, [focusEdit]);
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
         <h1 className={CONSOLE_TITLE}>{client.name}</h1>
-        <Button variant="ghost" onPress={onEdit}>
+        <Button ref={editButton} variant="ghost" onPress={onEdit}>
           {m.client_edit()}
         </Button>
       </div>
@@ -80,16 +88,19 @@ function Failed({ error, onRetry }: { error: unknown; onRetry: () => void }): Re
   );
 }
 
-/** View mode and edit mode. The form refreshes the cache itself once saved. */
-function useEditing(): { editing: boolean; edit: () => void; stop: () => void } {
-  const [editing, setEditing] = useState(false);
+/**
+ * View mode and edit mode. The form refreshes the cache itself once saved. `returned` is true once the
+ * form has closed, so the view puts focus back on "Editar"; the first view of the page takes no focus.
+ */
+function useEditing(): { editing: boolean; returned: boolean; edit: () => void; stop: () => void } {
+  const [mode, setMode] = useState<"view" | "edit" | "returned">("view");
   const edit = useCallback(() => {
-    setEditing(true);
+    setMode("edit");
   }, []);
   const stop = useCallback(() => {
-    setEditing(false);
+    setMode("returned");
   }, []);
-  return { editing, edit, stop };
+  return { editing: mode === "edit", returned: mode === "returned", edit, stop };
 }
 
 /**
@@ -103,7 +114,7 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
-  const { editing, edit, stop } = useEditing();
+  const { editing, returned, edit, stop } = useEditing();
   const lost = isSessionLost(client.error);
   useEffect(() => {
     if (lost) {
@@ -114,11 +125,13 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
     <article className="flex flex-col gap-8">
       <BackLink />
       {client.isPending ? <Loading /> : undefined}
-      {client.isError ? <Failed error={client.error} onRetry={retry} /> : undefined}
+      {/* A studio switched in another tab is said once, by the console's notice; /me is rechecked. */}
+      {client.isError && !isStudioSwitch(client.error) ? <Failed error={client.error} onRetry={retry} /> : undefined}
       {client.isSuccess && editing ? (
         <>
           <h1 className={CONSOLE_TITLE}>{client.data.name}</h1>
           <ClientForm
+            focusOnOpen
             studioSlug={studioSlug}
             client={client.data}
             onSaved={stop}
@@ -131,6 +144,7 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
         <ClientView
           client={client.data}
           onEdit={edit}
+          focusEdit={returned}
           role={role}
           studioSlug={studioSlug}
           onSessionLost={onSessionLost}

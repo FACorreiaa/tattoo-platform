@@ -10,6 +10,7 @@ import { m } from "@/paraglide/messages.js";
 import { renderConsole, resetConsole } from "@/testing/console.tsx";
 import { empty, json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
+import { queryClient } from "./queryClient.ts";
 import { StudioSwitcher } from "./StudioSwitcher.tsx";
 
 const DEMO_ID = "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa";
@@ -41,6 +42,10 @@ const AT_OWN = { ...AT_DEMO, activeTenant: OWN, activeTenantId: OWN_ID };
 
 function Page(): ReactElement {
   return <p>console page</p>;
+}
+
+function Deeper(): ReactElement {
+  return <p>deeper page</p>;
 }
 
 function trigger(name: string): HTMLElement {
@@ -104,6 +109,64 @@ describe(StudioSwitcher, () => {
     await apiClient.POST("/auth/logout");
 
     expect(headers).toStrictEqual([OWN_ID]);
+  });
+
+  it("lands on /app after a switch: the page it was on belongs to the studio it left", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({
+      "GET /me": onceThen(json(200, AT_DEMO), json(200, AT_OWN)),
+      "PUT /me/active-tenant": empty(),
+    });
+    const pathname = renderConsole(Page, { more: { "/deeper": Deeper }, initial: "/app/deeper" });
+    await screen.findByText("deeper page");
+    fireEvent.click(trigger(DEMO.name));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: OWN.name }));
+
+    await expect(screen.findByText("console page")).resolves.toBeDefined();
+
+    expect(pathname()).toBe("/app");
+    expect(trigger(OWN.name)).toBeDefined();
+    expect(screen.queryByText(m.studio_changed())).toBeNull();
+    expect(seen.filter(({ key }) => key === "GET /me")).toHaveLength(2);
+  });
+
+  it("stays on the page when another tab switched: only this tab's own switch moves it", async () => {
+    expect.hasAssertions();
+
+    stubApi({ "GET /me": onceThen(json(200, AT_DEMO), json(200, AT_OWN)) });
+    const pathname = renderConsole(Page, { more: { "/deeper": Deeper }, initial: "/app/deeper" });
+    await screen.findByText("deeper page");
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+
+    await expect(screen.findByText(m.studio_changed())).resolves.toBeDefined();
+
+    expect(pathname()).toBe("/app/deeper");
+  });
+
+  it("clears the notice from another tab's switch when this tab switches itself", async () => {
+    expect.hasAssertions();
+
+    const otherTabThenBack = onceThen(json(200, AT_OWN), json(200, AT_DEMO));
+    stubApi({
+      "GET /me": onceThen(json(200, AT_DEMO), otherTabThenBack),
+      "PUT /me/active-tenant": empty(),
+    });
+    renderConsole(Page);
+    await screen.findByText("console page");
+    // Another tab switched to the guest's own studio; a background /me brings it in.
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+
+    await expect(screen.findByText(m.studio_changed())).resolves.toBeDefined();
+
+    fireEvent.click(trigger(OWN.name));
+    fireEvent.click(await screen.findByRole("menuitemradio", { name: DEMO.name }));
+
+    await waitFor(() => {
+      expect(trigger(DEMO.name)).toBeDefined();
+    });
+
+    expect(screen.queryByText(m.studio_changed())).toBeNull();
   });
 
   it("says so when the switch fails, and stays in the studio", async () => {

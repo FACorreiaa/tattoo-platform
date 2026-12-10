@@ -117,7 +117,7 @@ function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElemen
             selectionMode="single"
             selectedKeys={selected}
             onSelectionChange={choose}
-            className="flex flex-col py-1 outline-none"
+            className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid"
           >
             {me.memberships.map((membership) => (
               <StudioItem key={membership.tenant.slug} membership={membership} />

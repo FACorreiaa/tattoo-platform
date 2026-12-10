@@ -122,7 +122,7 @@ interface GuestSpotsProps {
 }
 
 /** The studio's guest spots, grouped by the API's `access`: happening now, upcoming, and past. */
-function GuestSpots({ studioSlug, onSessionLost }: GuestSpotsProps): ReactElement {
+function GuestSpots({ studioSlug, onSessionLost }: GuestSpotsProps): ReactElement | undefined {
   const spots = useQuery(spotsQuery(studioSlug));
   const { refetch } = spots;
   const retry = useCallback(() => {
@@ -136,6 +136,10 @@ function GuestSpots({ studioSlug, onSessionLost }: GuestSpotsProps): ReactElemen
   }, [lost, onSessionLost]);
   if (spots.isPending) {
     return <Skeleton />;
+  }
+  // A studio switched in another tab is said once, by the console's notice; /me is rechecked.
+  if (spots.isError && isStudioSwitch(spots.error)) {
+    return undefined;
   }
   if (spots.isError) {
     return (

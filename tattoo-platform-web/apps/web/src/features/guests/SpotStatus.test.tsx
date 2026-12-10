@@ -47,14 +47,24 @@ describe(SpotStatus, () => {
 
   it.each([
     ["ended", ENDED],
-    ["cancelled", CANCELLED],
     ["invited, its window closed,", { ...INVITED, access: "ended" } satisfies Summary],
-  ])("says a %s spot is over, with nothing to accept", async (_name, spot) => {
-    expect.assertions(2);
+  ])("says an %s spot has ended, with nothing to accept", async (_name, spot) => {
+    expect.assertions(3);
 
     show(spot);
 
     await expect(screen.findByText(m.spot_ended())).resolves.toBeDefined();
+    expect(screen.queryByText(m.spot_cancelled())).toBeNull();
+    expect(screen.queryByRole("button", { name: m.spot_accept() })).toBeNull();
+  });
+
+  it("says a cancelled spot was cancelled, not that it ended", async () => {
+    expect.assertions(3);
+
+    show(CANCELLED);
+
+    await expect(screen.findByText(m.spot_cancelled())).resolves.toBeDefined();
+    expect(screen.queryByText(m.spot_ended())).toBeNull();
     expect(screen.queryByRole("button", { name: m.spot_accept() })).toBeNull();
   });
 

@@ -75,6 +75,51 @@ describe(ConsoleLayout, () => {
     });
   });
 
+  it("says so in the informational style, not as an error", async () => {
+    expect.assertions(3);
+
+    stubApi({
+      "GET /me": onceThen(
+        json(200, { ...ME, activeTenant: DEMO, activeTenantId: TENANT_ID }),
+        json(200, { ...ME, activeTenant: OUTRO, activeTenantId: OTHER_ID }),
+      ),
+      "POST /auth/logout": json(409, { code: "studio_changed", message: "x" }),
+    });
+    renderRoutes({ "/app": ConsoleLayout }, "/app");
+    await screen.findAllByText("Estúdio Tinta Demo");
+    await apiClient.POST("/auth/logout");
+    const text = await screen.findByText(m.studio_changed());
+    const notice = text.closest("output");
+
+    // An `output` is a polite live region (role status), where ErrorNote is an alert in `danger`.
+    expect(notice).not.toBeNull();
+    expect(notice?.className).not.toContain("danger");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("clears the notice once /me shows this tab was in the active studio after all", async () => {
+    expect.hasAssertions();
+
+    const recheck = held();
+    const seen = stubApi({
+      "GET /me": onceThen(json(200, { ...ME, activeTenant: DEMO, activeTenantId: TENANT_ID }), recheck.handler),
+      "POST /auth/logout": json(409, { code: "studio_changed", message: "x" }),
+    });
+    renderRoutes({ "/app": ConsoleLayout }, "/app");
+    await screen.findAllByText("Estúdio Tinta Demo");
+    await apiClient.POST("/auth/logout");
+
+    await expect(screen.findByText(m.studio_changed())).resolves.toBeDefined();
+
+    recheck.release(Response.json({ ...ME, activeTenant: DEMO, activeTenantId: TENANT_ID }));
+
+    await waitFor(() => {
+      expect(screen.queryByText(m.studio_changed())).toBeNull();
+    });
+
+    expect(seen.filter(({ key }) => key === "GET /me")).toHaveLength(2);
+  });
+
   it("keeps the rendered studio's id until a background /me for another studio has been taken in", async () => {
     expect.assertions(3);
 

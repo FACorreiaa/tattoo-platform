@@ -3,7 +3,7 @@ import { ENDONYMS, LOCALES } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { ClientDetail, ClientInput, ClientRef } from "./clientQueries.ts";
-import { ApiFailureError, atHandle, failureMessage, isStudioSwitch, SOURCE_LABELS, SOURCES } from "./clientQueries.ts";
+import { atHandle, codeOf, failureMessage, isStudioSwitch, SOURCE_LABELS, SOURCES } from "./clientQueries.ts";
 
 /** Most clients are Portuguese numbers; the country code is there to keep, or to change. */
 const PHONE_PREFIX = "+351 ";
@@ -24,34 +24,17 @@ interface Values {
 type ValueName = Exclude<keyof Values, "referrer">;
 type Errors = Partial<Record<Field, string | undefined>>;
 
-/** The field each `invalid_field` message names, as the server spells it. */
-const SERVER_FIELDS: Readonly<Record<string, Field>> = {
-  name: "name",
-  email: "email",
-  phone: "phone",
-  instagramHandle: "instagram",
-  instagram: "instagram",
-  locale: "locale",
-  source: "source",
-  referredBy: "referredBy",
-};
-
-const FIELD_ERRORS: Readonly<Record<Field, () => string>> = {
-  name: () => m.client_name_required(),
-  email: () => m.client_email_invalid(),
-  phone: () => m.client_phone_invalid(),
-  instagram: () => m.client_instagram_invalid(),
-  locale: () => m.client_locale_invalid(),
-  source: () => m.client_source_invalid(),
-  referredBy: () => m.client_referrer_invalid(),
-};
-
-const INVALID_FIELD_PREFIX = "invalid field: ";
-
-/** The other refusals that belong on a field. */
-const FIELD_OF_CODE: Readonly<Record<string, Field>> = {
-  client_email_taken: "email",
-  unknown_referrer: "referredBy",
+/** Each refusal that belongs on a field, by its `code`: the field, and what to say there. */
+const FIELD_ERRORS: Readonly<Record<string, { field: Field; message: () => string }>> = {
+  invalid_name: { field: "name", message: () => m.client_name_invalid() },
+  invalid_email: { field: "email", message: () => m.client_email_invalid() },
+  invalid_phone: { field: "phone", message: () => m.client_phone_invalid() },
+  invalid_instagram: { field: "instagram", message: () => m.client_instagram_invalid() },
+  invalid_locale: { field: "locale", message: () => m.client_locale_invalid() },
+  invalid_source: { field: "source", message: () => m.client_source_invalid() },
+  invalid_referrer: { field: "referredBy", message: () => m.client_referrer_invalid() },
+  unknown_referrer: { field: "referredBy", message: () => m.client_referrer_invalid() },
+  client_email_taken: { field: "email", message: () => m.client_email_taken() },
 };
 
 /** A new client starts blank with the phone's country code; an edit starts from what is stored, the handle with its @. */
@@ -89,31 +72,20 @@ function toInput(values: Values): ClientInput {
   };
 }
 
-/** A refusal that names a field (`invalid_field`, a taken email, an unknown referrer), else undefined. */
-function fieldOf(error: ApiFailureError): Field | undefined {
-  if (error.code === "invalid_field") {
-    const detail = error.detail ?? "";
-    return detail.startsWith(INVALID_FIELD_PREFIX)
-      ? SERVER_FIELDS[detail.slice(INVALID_FIELD_PREFIX.length)]
-      : undefined;
-  }
-  return error.code === undefined ? undefined : FIELD_OF_CODE[error.code];
-}
-
 /**
- * Where a refusal belongs: on the field it names, or, without one, above the buttons. A studio switched
- * in another tab gets no message here: the console's notice is the only one.
+ * Where a refusal belongs, read from its `code` alone: on the field it names, or, without one, above the
+ * buttons. A studio switched in another tab gets no message here: the console's notice is the only one.
  */
 function placeFailure(error: unknown): { field: Field | undefined; message: string | undefined } {
   if (isStudioSwitch(error)) {
     return { field: undefined, message: undefined };
   }
-  const field = error instanceof ApiFailureError ? fieldOf(error) : undefined;
-  if (field === undefined) {
-    return { field, message: failureMessage(error, () => m.client_save_failed()) };
+  const code = codeOf(error);
+  const onField = code === undefined ? undefined : FIELD_ERRORS[code];
+  if (onField === undefined) {
+    return { field: undefined, message: failureMessage(error, () => m.client_save_failed()) };
   }
-  const taken = error instanceof ApiFailureError && error.code === "client_email_taken";
-  return { field, message: taken ? m.client_email_taken() : FIELD_ERRORS[field]() };
+  return { field: onField.field, message: onField.message() };
 }
 
 interface Option {

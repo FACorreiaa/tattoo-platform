@@ -10,7 +10,7 @@ import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 import type { MemberRole } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { json, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { GuestsPage } from "./GuestsPage.tsx";
 
@@ -30,12 +30,16 @@ function sessionAs(role: MemberRole): ActiveSession {
   };
 }
 
-function show(role: MemberRole): ReturnType<typeof stubApi> {
-  const seen = stubApi({
-    "GET /guest-spots": json(200, { items: [], total: 0 }),
-    "GET /studio/settings": json(200, SETTINGS),
-    "PATCH /studio/settings": json(200, SETTINGS),
-  });
+type Routes = Parameters<typeof stubApi>[0];
+
+const OWNER_ROUTES: Routes = {
+  "GET /guest-spots": json(200, { items: [], total: 0 }),
+  "GET /studio/settings": json(200, SETTINGS),
+  "PATCH /studio/settings": json(200, SETTINGS),
+};
+
+function show(role: MemberRole, routes: Routes = OWNER_ROUTES): ReturnType<typeof stubApi> {
+  const seen = stubApi(routes);
   function Page(): ReactElement {
     const session = useMemo(() => sessionAs(role), []);
     return (
@@ -62,6 +66,22 @@ describe(GuestsPage, () => {
     await expect(screen.findByRole("heading", { level: 1, name: m.guests_title() })).resolves.toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: m.invite_title() })).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: m.window_title() })).toBeDefined();
+  });
+
+  it("leaves reads refused with studio_changed to the console's notice: no message of its own", async () => {
+    expect.hasAssertions();
+
+    const changed = json(409, { code: "studio_changed", message: "x" });
+    const seen = show("owner", { "GET /guest-spots": changed, "GET /studio/settings": changed });
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key.startsWith("GET"))).toHaveLength(2);
+    });
+    // Let the refused reads settle into the page.
+    await pause(50);
+
+    expect(screen.queryByText(m.guests_failed())).toBeNull();
+    expect(screen.queryByText(m.window_load_failed())).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reloads the spots after the access window is saved, since their groups depend on it", async () => {

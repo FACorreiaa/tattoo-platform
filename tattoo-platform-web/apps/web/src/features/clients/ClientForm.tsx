@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement, RefObject, SubmitEvent } from "react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -32,6 +32,8 @@ interface ClientFormProps {
   onCancel?: (() => void) | undefined;
   /** Called when the session or its studio went away mid-visit, so the console can recheck. */
   onSessionLost?: (() => void) | undefined;
+  /** Focus the name field when the form opens in place of something focused (the detail page's "Editar"). */
+  focusOnOpen?: boolean | undefined;
 }
 
 interface FormState {
@@ -80,6 +82,15 @@ function useSave(
   return { save, pending: mutation.isPending };
 }
 
+/** Moves focus to `input` once, when the form opens, if asked to. */
+function useFocusOnOpen(input: RefObject<HTMLInputElement | null>, focusOnOpen: boolean | undefined): void {
+  useEffect(() => {
+    if (focusOnOpen === true) {
+      input.current?.focus();
+    }
+  }, [input, focusOnOpen]);
+}
+
 function useClientForm(props: ClientFormProps): FormState {
   const [values, setValues] = useState(() => startingValues(props.client));
   const [errors, setErrors] = useState<Errors>({});
@@ -104,6 +115,7 @@ function useClientForm(props: ClientFormProps): FormState {
     [inputs],
   );
   const { save, pending } = useSave(props, show);
+  useFocusOnOpen(nameInput, props.focusOnOpen);
   const update = useCallback((field: ValueName, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: undefined }));

@@ -175,14 +175,35 @@ describe(ClientList, () => {
     });
   });
 
-  it("says a guest's spot is not active, without rechecking the session", async () => {
-    expect.assertions(3);
+  it("says a guest's spot is not active and rechecks the session once, without asking again", async () => {
+    expect.hasAssertions();
 
     const seen = stubApi({ "GET /clients": json(403, { code: "guest_spot_inactive", message: "x" }) });
     show();
 
     await expect(screen.findByText(m.guest_spot_inactive())).resolves.toBeDefined();
-    expect(sessionLost).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(sessionLost).toHaveBeenCalledTimes(1);
+    });
+
     expect(seen.filter(({ key }) => key === "GET /clients")).toHaveLength(1);
+  });
+
+  it("shows nothing of its own when the read is answered studio_changed: the console says it", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({ "GET /clients": json(409, { code: "studio_changed", message: "x" }) });
+    show();
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key === "GET /clients")).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.queryAllByTestId("client-skeleton")).toHaveLength(0);
+    });
+
+    expect(screen.queryByText(m.clients_failed())).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: m.common_retry() })).toBeNull();
   });
 });

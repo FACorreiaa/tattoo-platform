@@ -11,7 +11,7 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
 import type { Client, ClientPage } from "./clientQueries.ts";
-import { atHandle, clientsQuery, failureMessage, isRefusal, isSessionLost } from "./clientQueries.ts";
+import { atHandle, clientsQuery, failureMessage, isRefusal, isSessionLost, isStudioSwitch } from "./clientQueries.ts";
 
 /** Skeleton name widths, so the placeholder rows look like names of different lengths. */
 const SKELETON_WIDTHS = ["w-40", "w-56", "w-48", "w-36", "w-52", "w-44"] as const;
@@ -175,7 +175,8 @@ function ClientList({ studioSlug, onSessionLost }: ClientListProps): ReactElemen
         className="max-w-(--container-prose)"
       />
       {clients.isPending ? <SkeletonRows /> : undefined}
-      {clients.isError ? (
+      {/* A studio switched in another tab is said once, by the console's notice; /me is rechecked. */}
+      {clients.isError && !isStudioSwitch(clients.error) ? (
         <div className="flex flex-col items-start gap-4">
           <ErrorNote>{failureMessage(clients.error, () => m.clients_failed())}</ErrorNote>
           {isRefusal(clients.error) ? undefined : (

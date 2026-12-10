@@ -7,7 +7,7 @@ import { queryClient } from "@/features/session/queryClient.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderNested, renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { held, json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { ClientForm } from "./ClientForm.tsx";
 import type { ClientDetail } from "./clientQueries.ts";
@@ -75,8 +75,10 @@ describe(ClientForm, () => {
     expect.hasAssertions();
 
     // /me answers the same studio again, so the form stays mounted and an inline copy would still show.
+    // The recheck is held, so the notice can be seen before /me answers and clears it.
+    const recheck = held();
     const seen = stubApi({
-      "GET /me": json(200, ME),
+      "GET /me": onceThen(json(200, ME), recheck.handler),
       "POST /clients": json(409, { code: "studio_changed", message: "x" }),
     });
     function Page(): ReactElement {
@@ -91,7 +93,14 @@ describe(ClientForm, () => {
     });
 
     expect(screen.getAllByText(m.studio_changed())).toHaveLength(1);
-    expect(screen.getByRole("alert").textContent).toBe(m.studio_changed());
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    recheck.release(Response.json(ME));
+
+    await waitFor(() => {
+      expect(screen.queryByText(m.studio_changed())).toBeNull();
+    });
+
     expect(screen.getByLabelText(m.client_name_label())).toHaveProperty("value", "Ana Sousa");
     expect(saved).not.toHaveBeenCalled();
   });
@@ -153,19 +162,35 @@ describe(ClientForm, () => {
   });
 
   it.each([
-    ["phone", () => m.client_phone_label(), () => m.client_phone_invalid()],
-    ["instagramHandle", () => m.client_instagram_label(), () => m.client_instagram_invalid()],
-    ["email", () => m.client_email_label(), () => m.client_email_invalid()],
-  ])("shows the server's invalid field: %s on that field", async (field, label, message) => {
-    expect.assertions(3);
+    ["invalid_name", () => m.client_name_label(), () => m.client_name_invalid()],
+    ["invalid_email", () => m.client_email_label(), () => m.client_email_invalid()],
+    ["invalid_phone", () => m.client_phone_label(), () => m.client_phone_invalid()],
+    ["invalid_instagram", () => m.client_instagram_label(), () => m.client_instagram_invalid()],
+    ["invalid_locale", () => m.client_locale_label(), () => m.client_locale_invalid()],
+    ["invalid_source", () => m.client_source_label(), () => m.client_source_invalid()],
+    ["invalid_referrer", () => m.client_referrer_label(), () => m.client_referrer_invalid()],
+    ["unknown_referrer", () => m.client_referrer_label(), () => m.client_referrer_invalid()],
+  ])("puts the server's %s on its field, from the code alone", async (code, label, message) => {
+    expect.assertions(2);
 
-    show({ "POST /clients": json(422, { code: "invalid_field", message: `invalid field: ${field}` }) });
+    // The message is for people and says nothing the form reads.
+    show({ "POST /clients": json(422, { code, message: "x" }) });
     await type(m.client_name_label(), "Ana Sousa");
     submit();
 
     await expect(screen.findByText(message())).resolves.toBeDefined();
     expect(screen.getByLabelText(label()).getAttribute("aria-invalid")).toBe("true");
-    expect(screen.getByLabelText(m.client_name_label()).hasAttribute("aria-invalid")).toBe(false);
+  });
+
+  it("does not read a field from the message of an unknown code", async () => {
+    expect.assertions(2);
+
+    show({ "POST /clients": json(422, { code: "invalid_field", message: "invalid field: phone" }) });
+    await type(m.client_name_label(), "Ana Sousa");
+    submit();
+
+    await expect(screen.findByText(m.client_save_failed())).resolves.toBeDefined();
+    expect(screen.getByLabelText(m.client_phone_label()).hasAttribute("aria-invalid")).toBe(false);
   });
 
   it("says on the email field that another client has it", async () => {
@@ -180,15 +205,18 @@ describe(ClientForm, () => {
     expect(screen.getByLabelText(m.client_email_label()).getAttribute("aria-invalid")).toBe("true");
   });
 
-  it("says a guest's spot is not active", async () => {
-    expect.assertions(2);
+  it("says a guest's spot is not active, and rechecks the session once so the console can close", async () => {
+    expect.hasAssertions();
 
     show({ "POST /clients": json(403, { code: "guest_spot_inactive", message: "x" }) });
     await type(m.client_name_label(), "Ana Sousa");
     submit();
 
     await expect(screen.findByText(m.guest_spot_inactive())).resolves.toBeDefined();
-    expect(sessionLost).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(sessionLost).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("rechecks the session when it is gone", async () => {

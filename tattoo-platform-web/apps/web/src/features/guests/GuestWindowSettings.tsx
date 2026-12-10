@@ -89,7 +89,7 @@ function WindowForm({ studioSlug, settings }: { studioSlug: string; settings: St
 }
 
 /** The studio's guest access window (days before and after a spot) and the time zone it counts days in. */
-function GuestWindowSettings({ studioSlug }: { studioSlug: string }): ReactElement {
+function GuestWindowSettings({ studioSlug }: { studioSlug: string }): ReactElement | undefined {
   const settings = useQuery(settingsQuery(studioSlug));
   if (settings.isPending) {
     return (
@@ -97,6 +97,10 @@ function GuestWindowSettings({ studioSlug }: { studioSlug: string }): ReactEleme
         <output className="sr-only">{m.common_loading()}</output>
       </div>
     );
+  }
+  // A studio switched in another tab is said once, by the console's notice; /me is rechecked.
+  if (settings.isError && isStudioSwitch(settings.error)) {
+    return undefined;
   }
   if (settings.isError) {
     return <ErrorNote>{guestFailureMessage(settings.error, () => m.window_load_failed())}</ErrorNote>;

@@ -57,6 +57,14 @@ function held(): { handler: Handler; release: (response: Response) => void } {
   };
 }
 
+/** Resolves after `ms` of real time: for proving that nothing more happens meanwhile, such as a loop. */
+async function pause(ms: number): Promise<void> {
+  // oxlint-disable-next-line promise/avoid-new -- the one way to let real time pass in a test
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
 /**
  * Replaces the global fetch with a table of handlers. No network: an unlisted route answers 404 so a
  * test fails loudly instead of hanging. Undo with `vi.unstubAllGlobals()`.
@@ -76,4 +84,4 @@ function stubApi(routes: Routes): SeenRequest[] {
 }
 
 export type { Handler, Routes, SeenRequest };
-export { empty, held, json, onceThen, stubApi };
+export { empty, held, json, onceThen, pause, stubApi };

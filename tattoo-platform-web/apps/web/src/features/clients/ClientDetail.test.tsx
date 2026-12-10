@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { empty, json, onceThen, stubApi } from "@/testing/stubApi.ts";
+import { empty, json, onceThen, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { ClientDetail } from "./ClientDetail.tsx";
 import type { ClientDetail as Detail, MemberRole, StudioMember } from "./clientQueries.ts";
@@ -154,6 +154,99 @@ describe(ClientDetail, () => {
     await expect(screen.findByRole("button", { name: m.client_edit() })).resolves.toBeDefined();
   });
 
+  it("moves focus into the form on Editar, and back to Editar on Cancelar", async () => {
+    expect.hasAssertions();
+
+    show({ [DETAIL]: json(200, ANA), [MEMBERS]: json(200, { items: [OWNER] }) });
+    const edit = await screen.findByRole("button", { name: m.client_edit() });
+
+    // Opening the page does not grab focus.
+    expect(document.activeElement).not.toBe(edit);
+
+    fireEvent.click(edit);
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByLabelText(m.client_name_label()));
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: m.common_cancel() }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: m.client_edit() }));
+    });
+  });
+
+  it("puts focus back on Editar after saving", async () => {
+    expect.hasAssertions();
+
+    show({
+      [DETAIL]: json(200, ANA),
+      [MEMBERS]: json(200, { items: [OWNER] }),
+      [`PUT /clients/${ANA_ID}`]: json(200, ANA),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: m.client_edit() }));
+    fireEvent.click(screen.getByRole("button", { name: m.client_save() }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: m.client_edit() }));
+    });
+  });
+
+  it("leaves a studio switched in another tab to the console: no message of its own on assign", async () => {
+    expect.hasAssertions();
+
+    const seen = show({
+      [DETAIL]: json(200, ANA),
+      [MEMBERS]: json(200, { items: [OWNER, ARTIST, GUEST] }),
+      [`PUT /clients/${ANA_ID}/artists/${GUEST.userId}`]: json(409, { code: "studio_changed", message: "x" }),
+    });
+    fireEvent.change(await screen.findByLabelText(m.client_assign_label()), { target: { value: GUEST.userId } });
+    fireEvent.click(screen.getByRole("button", { name: m.client_assign_submit() }));
+
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key.startsWith("PUT"))).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: m.client_assign_submit() }).getAttribute("aria-busy")).toBeNull();
+    });
+
+    expect(screen.queryByText(m.client_assign_failed())).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves a studio switched in another tab to the console: no message of its own on a read", async () => {
+    expect.hasAssertions();
+
+    const seen = show({
+      [DETAIL]: json(200, ANA),
+      [MEMBERS]: json(409, { code: "studio_changed", message: "x" }),
+    });
+    await screen.findByRole("heading", { level: 1, name: "Ana Sousa" });
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key === MEMBERS)).toHaveLength(1);
+    });
+    // Let the refused read settle into the page.
+    await pause(50);
+
+    expect(screen.queryByText(m.client_members_failed())).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows nothing of its own when the client read is answered studio_changed", async () => {
+    expect.hasAssertions();
+
+    const seen = show({ [DETAIL]: json(409, { code: "studio_changed", message: "x" }) });
+    await waitFor(() => {
+      expect(seen.filter(({ key }) => key === DETAIL)).toHaveLength(1);
+    });
+    // Let the refused read settle into the page.
+    await pause(50);
+
+    expect(screen.queryByText(m.client_failed())).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sessionLost).not.toHaveBeenCalled();
+  });
+
   it("says when the client does not exist or is not visible", async () => {
     expect.assertions(1);
 
@@ -162,13 +255,16 @@ describe(ClientDetail, () => {
     await expect(screen.findByText(m.client_not_found())).resolves.toBeDefined();
   });
 
-  it("says a guest's spot is not active, without rechecking the session", async () => {
-    expect.assertions(2);
+  it("says a guest's spot is not active and rechecks the session once, so the console can close", async () => {
+    expect.hasAssertions();
 
     show({ [DETAIL]: json(403, { code: "guest_spot_inactive", message: "x" }) }, "guest");
 
     await expect(screen.findByText(m.guest_spot_inactive())).resolves.toBeDefined();
-    expect(sessionLost).not.toHaveBeenCalled();
+
+    await waitFor(() => {
+      expect(sessionLost).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("rechecks the session on a 403 no_active_studio", async () => {

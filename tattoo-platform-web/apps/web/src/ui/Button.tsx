@@ -1,4 +1,4 @@
-import type { JSX, ReactElement, ReactNode } from "react";
+import type { JSX, ReactElement, ReactNode, Ref } from "react";
 import type { ButtonProps as AriaButtonProps, ButtonRenderProps } from "react-aria-components";
 import { Button as AriaButton, composeRenderProps } from "react-aria-components";
 
@@ -10,6 +10,8 @@ import { buttonStyles } from "./buttonStyles.ts";
 interface ButtonProps extends AriaButtonProps {
   /** `primary` is the one vermilion action on a screen; everything else is `ghost`. */
   variant?: ButtonVariant;
+  /** The `button` itself, for moving focus back to it. */
+  ref?: Ref<HTMLButtonElement> | undefined;
 }
 
 /** A 20 px, 1.5 px-stroke arc in `currentColor`. The one looping animation DESIGN.md allows. */

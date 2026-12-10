@@ -139,7 +139,7 @@ function describeMember(member: StudioMember): string {
 // The console's shared helpers (src/lib), passed on so the client pages keep one import for their data.
 export type { MemberRole, SpotDates } from "@/lib/members.ts";
 export { formatSpotDates } from "@/lib/members.ts";
-export { isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
+export { codeOf, isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
 export type { Client, ClientDetail, ClientInput, ClientPage, ClientRef, ClientSource, StudioMember };
 export {
   ApiFailureError,

@@ -111,12 +111,15 @@ function ReferrerField({ studioSlug, value, onChange, excludeId, error }: Referr
         offset={4}
         className="w-(--trigger-width) overflow-auto rounded-lg border border-line-strong bg-surface-overlay shadow-overlay"
       >
-        <ListBox<ClientRef> className="flex flex-col py-1 outline-none" renderEmptyState={EmptyState}>
+        <ListBox<ClientRef>
+          className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid"
+          renderEmptyState={EmptyState}
+        >
           {(client) => (
             <ListBoxItem
               id={client.id}
               textValue={client.name}
-              className="flex min-h-11 cursor-default items-center px-3 text-base text-fg outline-none data-focused:bg-surface-raised data-selected:font-semibold data-selected:text-accent-text"
+              className="flex min-h-11 cursor-default items-center px-3 text-base text-fg outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid data-focused:bg-surface-raised data-selected:font-semibold data-selected:text-accent-text"
             >
               {client.name}
             </ListBoxItem>
