@@ -106,16 +106,22 @@ async function seriousViolations(page: Page): Promise<string[]> {
     .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`);
 }
 
-/** Asks for a link on `/login` as `email` and opens it; ends on the page the link leads to. */
+/** Opens a sign-in link and presses sign in, as its owner does: the page sends nothing until then. */
+async function followLink(page: Page, say: Copy, link: string): Promise<void> {
+  await page.goto(link);
+  await page.getByRole("button", { name: say("verify_sign_in") }).click();
+}
+
+/** Asks for a link on `/login` as `email` and follows it; ends on the page the link leads to. */
 async function signIn(page: Page, say: Copy, email = DEMO_OWNER): Promise<string> {
   const before = await latestEmail(page.request, email);
   await page.goto("/login");
   await page.getByLabel(say("login_email_label")).fill(email);
   await page.getByRole("button", { name: say("login_submit") }).click();
   const { link } = await nextEmail(page.request, email, before);
-  await page.goto(link);
+  await followLink(page, say, link);
   return link;
 }
 
 export type { Copy, Locale, Outbox };
-export { copy, DEMO_OWNER, LOCALES, latestEmail, nextEmail, seriousViolations, signIn };
+export { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn };

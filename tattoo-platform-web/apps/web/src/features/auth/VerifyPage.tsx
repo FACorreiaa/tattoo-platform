@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
@@ -12,7 +12,7 @@ import { PAGE_TITLE } from "@/ui/typography.ts";
 
 import { removeTokenFromAddress, tokenInAddress, verifyOnce } from "./verifyLink.ts";
 
-type Shown = "pending" | "invalid" | "failed";
+type Shown = "ready" | "pending" | "invalid" | "failed";
 
 function Message({ title, body, children }: { title: string; body: string; children: ReactNode }): ReactElement {
   return (
@@ -34,38 +34,16 @@ function NewLinkAction({ variant }: { variant: "primary" | "ghost" }): ReactElem
   );
 }
 
-/**
- * One try at exchanging the token. Keyed by attempt in the page, so "try again" mounts a fresh one.
- * StrictMode runs the effect twice; both runs await the same request (`verifyOnce`), and only the
- * live run acts on the answer.
- */
-function Verification({ token, onRetry }: { token: string | undefined; onRetry: () => void }): ReactElement {
-  const navigate = useNavigate();
-  const [shown, setShown] = useState<Shown>(token === undefined ? "invalid" : "pending");
-
-  useEffect(() => {
-    if (token === undefined) {
-      return undefined;
-    }
-    removeTokenFromAddress();
-    let live = true;
-    async function settle(link: string): Promise<void> {
-      const outcome = await verifyOnce(link);
-      if (!live) {
-        return;
-      }
-      if (outcome === "signed-in") {
-        await navigate({ to: "/app", replace: true });
-      } else {
-        setShown(outcome);
-      }
-    }
-    void settle(token);
-    return () => {
-      live = false;
-    };
-  }, [token, navigate]);
-
+function VerifyStep({ shown, onSignIn }: { shown: Shown; onSignIn: () => void }): ReactElement {
+  if (shown === "ready") {
+    return (
+      <Message title={m.verify_ready_title()} body={m.verify_ready_body()}>
+        <Button variant="primary" onPress={onSignIn}>
+          {m.verify_sign_in()}
+        </Button>
+      </Message>
+    );
+  }
   if (shown === "pending") {
     return <output className="text-lg text-fg-muted">{m.verify_pending()}</output>;
   }
@@ -79,7 +57,7 @@ function Verification({ token, onRetry }: { token: string | undefined; onRetry: 
   return (
     <Message title={m.verify_failed_title()} body={m.verify_failed_body()}>
       <div className="flex flex-wrap gap-3">
-        <Button variant="primary" onPress={onRetry}>
+        <Button variant="primary" onPress={onSignIn}>
           {m.common_retry()}
         </Button>
         <NewLinkAction variant="ghost" />
@@ -89,22 +67,40 @@ function Verification({ token, onRetry }: { token: string | undefined; onRetry: 
 }
 
 /**
- * `/auth/verify?token=…`, the page the email links to. The token is read on the first render and kept
- * in state; `Verification` then takes it out of the address before the request. The router re-matches
- * on that change, and the page carries on with the token it already has.
+ * `/auth/verify?token=…`, the page the email links to. Nothing is sent until the person presses sign in:
+ * mail scanners open links to check them, and a request on load would let one spend the single-use link
+ * before its owner does. The token is read on the first render and kept in state. It stays in the address
+ * until the press, so a reload before then still works; the press takes it out of the address (and so out
+ * of history and any `Referer`) before the request. `verifyOnce` makes a double press send one request.
  */
 function VerifyPage(): ReactElement {
   useDocumentTitle(m.login_page_title());
-  // Read once and never set: after the first render the address no longer has it.
+  const navigate = useNavigate();
+  // Read once and never set: after the press the address no longer has it.
   // oxlint-disable-next-line react/hook-use-state
   const [token] = useState(tokenInAddress);
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => {
-    setAttempt((count) => count + 1);
-  }, []);
+  const [shown, setShown] = useState<Shown>(token === undefined ? "invalid" : "ready");
+
+  const signIn = useCallback(async (): Promise<void> => {
+    if (token === undefined) {
+      return;
+    }
+    removeTokenFromAddress();
+    setShown("pending");
+    const outcome = await verifyOnce(token);
+    if (outcome === "signed-in") {
+      await navigate({ to: "/app", replace: true });
+    } else {
+      setShown(outcome);
+    }
+  }, [token, navigate]);
+  const press = useCallback(() => {
+    void signIn();
+  }, [signIn]);
+
   return (
     <CenteredPage corner={LocaleSwitcher}>
-      <Verification key={attempt} token={token} onRetry={retry} />
+      <VerifyStep shown={shown} onSignIn={press} />
     </CenteredPage>
   );
 }

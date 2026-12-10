@@ -7,9 +7,9 @@ const NO_CONTENT = 204;
 const UNAUTHORIZED = 401;
 
 /**
- * One request per token for the life of the page. A sign-in link is single-use, so a second POST (React
- * StrictMode runs effects twice in development; a remount runs them again) would answer "already used"
- * after a successful sign-in. Every caller for a token awaits the same promise. A failure that is not
+ * One request per token for the life of the page. A sign-in link is single-use, so a second POST (a
+ * double press on sign in) would answer "already used" after a successful sign-in. Every caller for a
+ * token awaits the same promise. A failure that is not
  * the link's fault is forgotten, so "try again" sends a fresh request.
  */
 const attempts = new Map<string, Promise<VerifyOutcome>>();

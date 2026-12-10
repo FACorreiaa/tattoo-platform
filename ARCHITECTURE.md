@@ -230,7 +230,9 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
 - **Auth.** An opaque session token in the `tp_session` cookie (HttpOnly, SameSite=Lax,
   Secure unless `ENV=dev`), also accepted as `Authorization: Bearer` for future native
   clients. Only the SHA-256 hash is stored. Magic links are single use with a 15-minute
-  TTL. Passkeys are planned for Phase 4.
+  TTL. `/auth/verify` sends nothing until the person presses "Entrar": mail scanners
+  open links, and spending the token on page load would let them use it up. Passkeys
+  are planned for Phase 4.
 - **No enumeration.** `POST /auth/magic-link` returns 202 whether or not the email exists.
 - **Locale.** `i18n.Negotiate(explicit, userLocale, acceptLanguage, tenantDefault)` picks
   the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
