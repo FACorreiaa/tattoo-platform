@@ -24,6 +24,7 @@ const SPOT = {
   access: "active",
   accessOpensAt: "2026-11-23T00:00:00Z",
   accessClosesAt: "2026-12-22T00:00:00Z",
+  timeZone: "Europe/Lisbon",
 };
 const MEMBERSHIPS = [
   { tenant: DEMO, role: "guest", guestSpot: SPOT },

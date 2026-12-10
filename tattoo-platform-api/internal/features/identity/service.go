@@ -348,6 +348,7 @@ type GuestSpot struct {
 	Access   guestwindow.Access
 	OpensAt  time.Time // the studio's window for the spot opens
 	ClosesAt time.Time // and closes
+	TimeZone string    // the studio's IANA zone; OpensAt and ClosesAt are midnights in it
 }
 
 // Me is the signed-in user.
@@ -451,7 +452,7 @@ func (s *Service) guestSpot(ctx context.Context, userID uuid.UUID, src guestMemb
 		spots = append(spots, GuestSpot{
 			ID: r.ID, StartsOn: dateOf(r.StartsOn), EndsOn: dateOf(r.EndsOn), Status: r.Status,
 			Access:  w.AccessAt(r.Status, r.StartsOn, r.EndsOn, now),
-			OpensAt: w.Opens(r.StartsOn), ClosesAt: w.Closes(r.EndsOn),
+			OpensAt: w.Opens(r.StartsOn), ClosesAt: w.Closes(r.EndsOn), TimeZone: src.timeZone,
 		})
 	}
 	return summarise(spots), nil

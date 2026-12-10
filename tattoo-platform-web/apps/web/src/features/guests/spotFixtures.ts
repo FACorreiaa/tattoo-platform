@@ -15,6 +15,7 @@ const INVITED: Summary = {
   access: "upcoming",
   accessOpensAt: OPENS_AT,
   accessClosesAt: "2027-02-03T00:00:00Z",
+  timeZone: "Europe/Lisbon",
 };
 const UPCOMING: Summary = { ...INVITED, status: "confirmed" };
 const ENDED: Summary = { ...INVITED, status: "confirmed", access: "ended" };

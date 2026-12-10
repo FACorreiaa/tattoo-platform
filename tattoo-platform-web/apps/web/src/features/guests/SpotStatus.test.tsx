@@ -1,10 +1,11 @@
 import { cleanup, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { formatSpotDates } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import { januaryDay, restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 
 import type { Summary } from "./spotFixtures.ts";
@@ -63,5 +64,24 @@ describe(SpotStatus, () => {
     show(undefined);
 
     await expect(screen.findByText(m.guest_spot_inactive())).resolves.toBeDefined();
+  });
+
+  describe("in the studio's time zone", () => {
+    // A guest in Lisbon at a Madrid studio: one hour behind it.
+    beforeEach(() => {
+      setHostZone("Europe/Lisbon");
+    });
+
+    afterEach(restoreHostZone);
+
+    it("says access opens on the studio's day, not the viewer's", async () => {
+      expect.assertions(1);
+
+      // 00:00 in Madrid on 6 January is still 23:00 on 5 January in Lisbon.
+      show({ ...UPCOMING, accessOpensAt: "2027-01-05T23:00:00Z", timeZone: "Europe/Madrid" });
+      const opens = m.spot_opens({ date: januaryDay(6) });
+
+      await expect(screen.findByText(opens)).resolves.toBeDefined();
+    });
   });
 });

@@ -780,6 +780,7 @@ type spotSummary struct {
 	Access         string    `json:"access"`
 	AccessOpensAt  time.Time `json:"accessOpensAt"`
 	AccessClosesAt time.Time `json:"accessClosesAt"`
+	TimeZone       string    `json:"timeZone"`
 }
 
 // meMemberships is GET /me as session, keyed by studio slug.
@@ -963,6 +964,9 @@ func TestMeGuestSpotSummary(t *testing.T) {
 	f.member(t, user, f.tenant(t, "staff-studio", "pt-PT"), "artist")
 	f.member(t, user, f.tenant(t, "no-spots", "pt-PT"), "guest")
 
+	// Each summary carries its own studio's zone, not a shared default.
+	f.exec(t, "UPDATE tenants SET time_zone = 'Europe/Madrid' WHERE slug = 'has-upcoming'")
+
 	ms := meMemberships(t, e, f.session(t, g))
 	if len(ms) != 5 {
 		t.Fatalf("memberships: %d, want 5", len(ms))
@@ -972,10 +976,11 @@ func TestMeGuestSpotSummary(t *testing.T) {
 		id           uuid.UUID
 		start, end   string
 		status, want string
+		zone         string
 	}{
-		{"has-active", active.ID, "2026-10-12", "2026-10-20", "confirmed", "active"},
-		{"has-upcoming", nearest.ID, "2026-11-20", "2026-11-25", "invited", "upcoming"},
-		{"has-past", latest.ID, "2026-08-01", "2026-08-10", "confirmed", "ended"},
+		{"has-active", active.ID, "2026-10-12", "2026-10-20", "confirmed", "active", "Europe/Lisbon"},
+		{"has-upcoming", nearest.ID, "2026-11-20", "2026-11-25", "invited", "upcoming", "Europe/Madrid"},
+		{"has-past", latest.ID, "2026-08-01", "2026-08-10", "confirmed", "ended", "Europe/Lisbon"},
 	}
 	for _, c := range cases {
 		m := ms[c.slug]
@@ -985,6 +990,9 @@ func TestMeGuestSpotSummary(t *testing.T) {
 		s := m.guestSpot(t)
 		if s.ID != c.id || s.StartsOn != c.start || s.EndsOn != c.end || s.Status != c.status || s.Access != c.want {
 			t.Errorf("%s: guestSpot = %+v, want %s %s..%s %s %s", c.slug, s, c.id, c.start, c.end, c.status, c.want)
+		}
+		if s.TimeZone != c.zone {
+			t.Errorf("%s: timeZone %q, want %q", c.slug, s.TimeZone, c.zone)
 		}
 	}
 	if s := ms["has-active"].guestSpot(t); !s.AccessOpensAt.Equal(windowOpens) || !s.AccessClosesAt.Equal(windowCloses) {

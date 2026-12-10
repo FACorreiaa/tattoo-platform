@@ -140,6 +140,7 @@ func guestSpotSummary(s *GuestSpot) *api.GuestSpotSummary {
 		Access:         api.GuestSpotSummaryAccess(s.Access),
 		AccessOpensAt:  s.OpensAt,
 		AccessClosesAt: s.ClosesAt,
+		TimeZone:       s.TimeZone,
 	}
 }
 

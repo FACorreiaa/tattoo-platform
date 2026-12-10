@@ -963,7 +963,7 @@ components:
         spot at the studio. It is the spot that grants access now; else the nearest upcoming
         one, invited or confirmed (earliest startsOn); else the latest past one, ended or
         cancelled (latest endsOn).
-      required: [id, startsOn, endsOn, status, access, accessOpensAt, accessClosesAt]
+      required: [id, startsOn, endsOn, status, access, accessOpensAt, accessClosesAt, timeZone]
       properties:
         id:
           type: string
@@ -995,6 +995,11 @@ components:
           description: >-
             When the window closes (00:00 studio time, the day after endsOn plus
             guestAccessDaysAfter days).
+        timeZone:
+          type: string
+          description: >-
+            The studio's IANA time zone, e.g. Europe/Lisbon. accessOpensAt and
+            accessClosesAt are midnights in it, so show them in this zone, not the viewer's.
     Me:
       type: object
       required: [email, locale, activeTenant, activeTenantId, memberships]

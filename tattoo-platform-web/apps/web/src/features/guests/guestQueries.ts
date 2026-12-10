@@ -116,11 +116,11 @@ const TIME_ZONES: readonly { value: string; label: () => string }[] = [
 ];
 
 /**
- * When a spot's access opens, as the day in the viewer's own time zone. The API sends the instant
- * (00:00 studio time); `/me` does not carry the studio's zone, and a viewer is almost always in it.
+ * When a spot's access opens, as the day in the studio's `timeZone`. The API sends the instant,
+ * 00:00 studio time, which in a zone to the west is still the day before.
  */
-function formatOpensAt(instant: string): string {
-  return new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long" }).format(new Date(instant));
+function formatOpensAt(instant: string, timeZone: string): string {
+  return new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone }).format(new Date(instant));
 }
 
 /** What to say for each refusal a guest-spot operation can get. */

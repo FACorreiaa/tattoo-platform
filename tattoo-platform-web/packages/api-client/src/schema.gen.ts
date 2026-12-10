@@ -448,6 +448,8 @@ export interface components {
              * @description When the window closes (00:00 studio time, the day after endsOn plus guestAccessDaysAfter days).
              */
             accessClosesAt: string;
+            /** @description The studio's IANA time zone, e.g. Europe/Lisbon. accessOpensAt and accessClosesAt are midnights in it, so show them in this zone, not the viewer's. */
+            timeZone: string;
         };
         Me: {
             email: string;

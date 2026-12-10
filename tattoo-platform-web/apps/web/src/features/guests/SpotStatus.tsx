@@ -56,7 +56,7 @@ function StatusLine({ spot }: { spot: GuestSpotSummary | undefined }): ReactElem
   if (spot.status === "invited") {
     return <Invitation spotId={spot.id} />;
   }
-  return <p className={LINE}>{m.spot_opens({ date: formatOpensAt(spot.accessOpensAt) })}</p>;
+  return <p className={LINE}>{m.spot_opens({ date: formatOpensAt(spot.accessOpensAt, spot.timeZone) })}</p>;
 }
 
 interface SpotStatusProps {

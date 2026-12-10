@@ -46,7 +46,7 @@ function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProp
       <CheckboxButton className="group flex min-h-11 cursor-default items-center gap-3 text-base text-fg">
         {({ isSelected: checked }) => (
           <>
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface-raised text-fg group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface-raised text-fg group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus group-data-focus-visible:outline-solid">
               {checked ? <Tick /> : undefined}
             </span>
             <span>{label}</span>
