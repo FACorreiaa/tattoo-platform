@@ -19,7 +19,7 @@
 - the guest-stance rule, the access table and the stale-tab guard;
 - `client_artists`, `guest_spots` and `contact.*`.
 
-Migrations start at `00008`.
+Migrations start at `00009` (Phase 1a used 00005–00008).
 
 ## Rulings made while planning
 
@@ -119,7 +119,7 @@ Migrations start at `00008`.
 
 ```
 tattoo-platform-api/
-  db/migrations/00008_sequence_grants.sql  00009_vip.sql  00010_consent.sql  00011_campaigns.sql
+  db/migrations/00009_sequence_grants.sql  00010_vip.sql  00011_consent.sql  00012_campaigns.sql
   db/queries/{vip.sql,consent.sql,campaigns.sql,auth.sql}
   internal/platform/jobs/{jobs.go,jobs_test.go}
   internal/platform/db/migrate.go            # goose, then rivermigrate, then grants
@@ -147,12 +147,12 @@ tattoo-platform-web/apps/web/
 ### Task 1: River jobs, in-transaction enqueue, sign-in mail through a job
 
 **Files:**
-- Create: `internal/platform/jobs/{jobs.go,jobs_test.go}`, `internal/platform/rls/jobs.go`, `db/migrations/00008_sequence_grants.sql`, `internal/features/identity/jobs.go`
+- Create: `internal/platform/jobs/{jobs.go,jobs_test.go}`, `internal/platform/rls/jobs.go`, `db/migrations/00009_sequence_grants.sql`, `internal/features/identity/jobs.go`
 - Modify: `go.mod`, `internal/platform/db/migrate.go`, `internal/platform/testdb/testdb.go`, `internal/features/identity/service.go` (drop the goroutine and semaphore), `cmd/server/main.go`, `internal/config/config.go` (`RUN_JOBS`), `.golangci.yml` (depguard: allow pgxpool in `internal/platform/jobs`), `ARCHITECTURE.md` (Jobs), `AGENTS.md` (§3, §4)
 
 **Interfaces:**
 - Produces:
-  - Migration 00008: `ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO app_runtime`.
+  - Migration 00009: `ALTER DEFAULT PRIVILEGES FOR ROLE app_owner IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO app_runtime`.
   - `db.Migrate` runs goose, then `rivermigrate` up, then `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO app_runtime; GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO app_runtime`. All of it runs as `app_owner`. `testdb.New` gets the same.
   - `rls.Inserter` interface, which `*river.Client[pgx.Tx]` satisfies:
 
@@ -216,7 +216,7 @@ tattoo-platform-web/apps/web/
 ### Task 3: Event ledger, scoring and tiers (domain + jobs)
 
 **Files:**
-- Create: `db/migrations/00009_vip.sql`, `db/queries/vip.sql`, `internal/features/vip/{score.go,score_test.go,service.go,jobs.go,service_test.go,jobs_test.go}`
+- Create: `db/migrations/00010_vip.sql`, `db/queries/vip.sql`, `internal/features/vip/{score.go,score_test.go,service.go,jobs.go,service_test.go,jobs_test.go}`
 - Modify: `internal/rlstest/isolation_test.go` (fixtures: `client_events` and `vip_tiers`, `client_scores`), `cmd/server/main.go` (register workers and periodic job)
 
 **Interfaces:**
@@ -314,7 +314,7 @@ tattoo-platform-web/apps/web/
 ### Task 5: Consent and unsubscribe
 
 **Files:**
-- Create: `db/migrations/00010_consent.sql`, `db/queries/consent.sql`, `internal/features/consent/{service.go,handler.go,unsubscribe.go,service_test.go,handler_test.go}`
+- Create: `db/migrations/00011_consent.sql`, `db/queries/consent.sql`, `internal/features/consent/{service.go,handler.go,unsubscribe.go,service_test.go,handler_test.go}`
 - Modify: `api/openapi.yaml`, `internal/rlstest/isolation_test.go` (`consents` fixture, `unsubscribe_tokens` in `globalTables` with its comment), `internal/platform/httpx/{server.go,access.go}`
 
 **Interfaces:**
@@ -359,7 +359,7 @@ tattoo-platform-web/apps/web/
 ### Task 6: Campaigns API — compose, audience, send, WhatsApp queue
 
 **Files:**
-- Create: `db/migrations/00011_campaigns.sql`, `db/queries/campaigns.sql`, `internal/features/campaigns/{render.go,render_test.go,service.go,handler.go,service_test.go,handler_test.go}`
+- Create: `db/migrations/00012_campaigns.sql`, `db/queries/campaigns.sql`, `internal/features/campaigns/{render.go,render_test.go,service.go,handler.go,service_test.go,handler_test.go}`
 - Modify: `api/openapi.yaml`, `internal/rlstest/isolation_test.go` (`campaigns` and `campaign_messages` fixtures), `internal/platform/httpx/{server.go,access.go}`, `internal/platform/i18n/messages/*.json` (default templates)
 
 **Interfaces:**
