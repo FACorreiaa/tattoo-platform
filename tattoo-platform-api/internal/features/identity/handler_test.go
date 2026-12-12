@@ -449,12 +449,15 @@ func TestDevOutboxLatest(t *testing.T) {
 	f.requireWorked(t, 1)
 
 	rec := do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=Ana@Example.com"})
-	var b map[string]string
+	var b map[string]json.RawMessage
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &b) != nil {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if b["subject"] == "" || !strings.Contains(b["text"], "/auth/verify?token=") || len(b) != 2 {
-		t.Fatalf("body = %v, want exactly subject and text", b)
+	var subject, text string
+	_ = json.Unmarshal(b["subject"], &subject)
+	_ = json.Unmarshal(b["text"], &text)
+	if subject == "" || !strings.Contains(text, "/auth/verify?token=") || len(b) != 3 || string(b["headers"]) != "{}" {
+		t.Fatalf("body = %s, want exactly subject, text and headers {}", rec.Body)
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=ghost@example.com"}), http.StatusNotFound, "not_found")
 }

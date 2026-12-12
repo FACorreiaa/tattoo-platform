@@ -18,24 +18,33 @@ const resendBaseURL = "https://api.resend.com"
 
 // Resend sends through the Resend API, POST {BaseURL}/emails.
 type Resend struct {
-	APIKey  string
-	From    string       // "Name <address>"
-	BaseURL string       // default https://api.resend.com; tests point it at a stub server
-	Client  *http.Client // default: 30 s timeout
+	APIKey    string
+	FromEmail string       // MAIL_FROM
+	FromName  string       // MAIL_FROM_NAME, replaced by Message.FromName when set
+	BaseURL   string       // default https://api.resend.com; tests point it at a stub server
+	Client    *http.Client // default: 30 s timeout
 }
 
 type resendPayload struct {
-	From    string   `json:"from"`
-	To      []string `json:"to"`
-	Subject string   `json:"subject"`
-	Text    string   `json:"text"`
-	HTML    string   `json:"html,omitempty"`
+	From    string            `json:"from"`
+	To      []string          `json:"to"`
+	Subject string            `json:"subject"`
+	Text    string            `json:"text"`
+	HTML    string            `json:"html,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // Send delivers m. A non-2xx answer is an error naming the status only: the response
 // body may echo the recipient, so it is neither logged nor returned.
 func (r Resend) Send(ctx context.Context, m Message) error {
-	body, err := json.Marshal(resendPayload{From: r.From, To: []string{m.To}, Subject: m.Subject, Text: m.Text, HTML: m.HTML})
+	if err := validate(m); err != nil {
+		return err
+	}
+	name := r.FromName
+	if m.FromName != "" {
+		name = m.FromName
+	}
+	body, err := json.Marshal(resendPayload{From: formatFrom(name, r.FromEmail), To: []string{m.To}, Subject: m.Subject, Text: m.Text, HTML: m.HTML, Headers: m.Headers})
 	if err != nil {
 		return fmt.Errorf("mailer: encode: %w", err)
 	}

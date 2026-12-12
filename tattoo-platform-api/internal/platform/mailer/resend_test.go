@@ -34,7 +34,7 @@ func TestResendSendsPayload(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	m := mailer.Resend{APIKey: "k", From: "Tattoo Platform <no-reply@example.com>", BaseURL: srv.URL + "/", Client: srv.Client()}
+	m := mailer.Resend{APIKey: "k", FromEmail: "no-reply@example.com", FromName: "Tattoo Platform", BaseURL: srv.URL + "/", Client: srv.Client()}
 	err := m.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: "S", Text: "T", HTML: "<p>H</p>", Purpose: "login_link"})
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +63,7 @@ func TestResendOmitsEmptyHTML(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"em_2"}`))
 	}))
 	defer srv.Close()
-	m := mailer.Resend{APIKey: "k", From: "f@example.com", BaseURL: srv.URL}
+	m := mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL}
 	if err := m.Send(t.Context(), mailer.Message{To: "a@b.com", Subject: "S", Text: "T"}); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestResendNon2xxIsError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"message":"bad"}`))
 	}))
 	defer srv.Close()
-	m := mailer.Resend{APIKey: "k", From: "f@example.com", BaseURL: srv.URL}
+	m := mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL}
 	err := m.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: "S", Text: "secret-link"})
 	if err == nil || !strings.Contains(err.Error(), "422") {
 		t.Fatalf("err = %v, want an error naming 422", err)
@@ -133,7 +133,7 @@ func TestNew(t *testing.T) {
 	if !ok {
 		t.Fatalf("prod: got %T, want mailer.Resend", m)
 	}
-	if r.From != "Tattoo Platform <no-reply@example.com>" || r.APIKey != "k" {
+	if r.FromEmail != "no-reply@example.com" || r.FromName != "Tattoo Platform" || r.APIKey != "k" {
 		t.Errorf("prod: %+v", r)
 	}
 
@@ -151,5 +151,58 @@ func TestRedactEmail(t *testing.T) {
 		if got := mailer.RedactEmail(in); got != want {
 			t.Errorf("RedactEmail(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestResendFromFormatting(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"Estúdio Demo", "Estúdio Demo <noreply@example.com>"},
+		{"Ink, Co.", `"Ink, Co." <noreply@example.com>`},
+		{`Say "hi" \ you`, `"Say \"hi\" \\ you" <noreply@example.com>`},
+		{"", "noreply@example.com"},
+	} {
+		var got map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			_, _ = w.Write([]byte(`{"id":"em_3"}`))
+		}))
+		m := mailer.Resend{APIKey: "k", FromEmail: "noreply@example.com", FromName: "default", BaseURL: srv.URL}
+		msg := mailer.Message{To: "a@b.com", Subject: "S", Text: "T", FromName: tc.name}
+		if tc.name == "" {
+			m.FromName = ""
+		}
+		if err := m.Send(t.Context(), msg); err != nil {
+			t.Fatal(err)
+		}
+		srv.Close()
+		if got["from"] != tc.want {
+			t.Errorf("FromName %q: from = %q, want %q", tc.name, got["from"], tc.want)
+		}
+	}
+}
+
+func TestSettingsFromQuotesSpecials(t *testing.T) {
+	s := mailer.Settings{FromEmail: "n@example.com", FromName: "Ink, Co."}
+	if got := s.From(); got != `"Ink, Co." <n@example.com>` {
+		t.Errorf("From() = %q", got)
+	}
+}
+
+func TestResendFallsBackToConfiguredName(t *testing.T) {
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"id":"em_4"}`))
+	}))
+	defer srv.Close()
+	m := mailer.Resend{APIKey: "k", FromEmail: "n@example.com", FromName: "Ink, Co.", BaseURL: srv.URL}
+	if err := m.Send(t.Context(), mailer.Message{To: "a@b.com", Subject: "S", Text: "T"}); err != nil {
+		t.Fatal(err)
+	}
+	if got["from"] != `"Ink, Co." <n@example.com>` {
+		t.Errorf("from = %v", got["from"])
+	}
+	if _, ok := got["headers"]; ok {
+		t.Errorf("headers present without any: %v", got)
 	}
 }

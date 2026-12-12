@@ -19,8 +19,11 @@ type Outbox struct {
 // NewOutbox returns an empty Outbox.
 func NewOutbox() *Outbox { return &Outbox{} }
 
-// Send records m. It logs the purpose and a redacted recipient, never the body.
+// Send records m, or refuses it with ErrBadHeader like Resend does. It logs the purpose and a redacted recipient, never the body.
 func (o *Outbox) Send(ctx context.Context, m Message) error {
+	if err := validate(m); err != nil {
+		return err
+	}
 	o.mu.Lock()
 	o.messages = append(o.messages, m)
 	o.mu.Unlock()

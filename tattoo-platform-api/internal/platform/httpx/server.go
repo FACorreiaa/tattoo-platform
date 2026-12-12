@@ -313,13 +313,24 @@ func magicLinkLimiter() echo.MiddlewareFunc {
 
 // devOutboxLatest returns the subject and text of the latest message to ?email=, so a
 // developer or an e2e test can follow a sign-in link without a real inbox.
+// devOutboxMessage is what GET /dev/outbox/latest returns; headers is {} when none.
+type devOutboxMessage struct {
+	Subject string            `json:"subject"`
+	Text    string            `json:"text"`
+	Headers map[string]string `json:"headers"`
+}
+
 func devOutboxLatest(o *mailer.Outbox) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		m, ok := o.Latest(strings.ToLower(strings.TrimSpace(c.QueryParam("email"))))
 		if !ok {
 			return echo.ErrNotFound
 		}
-		return c.JSON(http.StatusOK, map[string]string{"subject": m.Subject, "text": m.Text})
+		headers := m.Headers
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		return c.JSON(http.StatusOK, devOutboxMessage{Subject: m.Subject, Text: m.Text, Headers: headers})
 	}
 }
 

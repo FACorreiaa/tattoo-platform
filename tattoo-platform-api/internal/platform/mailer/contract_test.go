@@ -2,8 +2,11 @@ package mailer_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 
 	"tt-platform-api/internal/platform/mailer"
@@ -15,14 +18,17 @@ import (
 func TestMailerContract(t *testing.T) {
 	msg := mailer.Message{To: "ana@example.com", Subject: "S", Text: "T", HTML: "<p>H</p>", Purpose: "login_link"}
 
-	type delivered struct{ to, subject, text, html string }
+	type delivered struct {
+		to, subject, text, html, fromName string
+		headers                           map[string]string
+	}
 	adapters := map[string]func(t *testing.T) (mailer.Mailer, func() []delivered){
 		"outbox": func(t *testing.T) (mailer.Mailer, func() []delivered) {
 			o := mailer.NewOutbox()
 			return o, func() []delivered {
 				var out []delivered
 				for _, m := range o.All() {
-					out = append(out, delivered{m.To, m.Subject, m.Text, m.HTML})
+					out = append(out, delivered{m.To, m.Subject, m.Text, m.HTML, m.FromName, m.Headers})
 				}
 				return out
 			}
@@ -33,15 +39,17 @@ func TestMailerContract(t *testing.T) {
 				var p struct {
 					To                  []string
 					Subject, Text, HTML string
+					From                string
+					Headers             map[string]string
 				}
 				_ = json.NewDecoder(r.Body).Decode(&p)
 				for _, to := range p.To {
-					out = append(out, delivered{to, p.Subject, p.Text, p.HTML})
+					out = append(out, delivered{to, p.Subject, p.Text, p.HTML, fromName(p.From), p.Headers})
 				}
 				_, _ = w.Write([]byte(`{"id":"em_1"}`))
 			}))
 			t.Cleanup(srv.Close)
-			return mailer.Resend{APIKey: "k", From: "f@example.com", BaseURL: srv.URL, Client: srv.Client()}, func() []delivered { return out }
+			return mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL, Client: srv.Client()}, func() []delivered { return out }
 		},
 	}
 
@@ -52,10 +60,51 @@ func TestMailerContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := sent()
-			want := delivered{msg.To, msg.Subject, msg.Text, msg.HTML}
-			if len(got) != 1 || got[0] != want {
+			want := delivered{msg.To, msg.Subject, msg.Text, msg.HTML, "", nil}
+			if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 				t.Fatalf("delivered %+v, want exactly %+v", got, want)
+			}
+
+			// FromName and the two list headers arrive verbatim.
+			rich := msg
+			rich.FromName = "Estúdio Demo"
+			rich.Headers = map[string]string{
+				"List-Unsubscribe":      "<https://example.com/u/abc>",
+				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+			}
+			if err := m.Send(t.Context(), rich); err != nil {
+				t.Fatal(err)
+			}
+			got = sent()
+			wantRich := delivered{rich.To, rich.Subject, rich.Text, rich.HTML, "Estúdio Demo", rich.Headers}
+			if len(got) != 2 || !reflect.DeepEqual(got[1], wantRich) {
+				t.Fatalf("delivered %+v, want %+v second", got, wantRich)
+			}
+
+			// Bad input is refused and nothing more is delivered.
+			for label, bad := range map[string]mailer.Message{
+				"bcc header":     {To: msg.To, Subject: "S", Text: "T", Headers: map[string]string{"Bcc": "x@example.com"}},
+				"header CRLF":    {To: msg.To, Subject: "S", Text: "T", Headers: map[string]string{"List-Unsubscribe": "<a>\r\nBcc: x"}},
+				"from name CRLF": {To: msg.To, Subject: "S", Text: "T", FromName: "a\r\nBcc: x"},
+				"from name LF":   {To: msg.To, Subject: "S", Text: "T", FromName: "a\nb"},
+			} {
+				if err := m.Send(t.Context(), bad); !errors.Is(err, mailer.ErrBadHeader) {
+					t.Errorf("%s: err = %v, want ErrBadHeader", label, err)
+				}
+			}
+			if n := len(sent()); n != 2 {
+				t.Errorf("%d delivered after refusals, want 2", n)
 			}
 		})
 	}
+}
+
+// fromName pulls the display name out of a from string: "Name <addr>" gives Name; a
+// bare address gives "".
+func fromName(from string) string {
+	name, _, ok := strings.Cut(from, " <")
+	if !ok {
+		return ""
+	}
+	return name
 }

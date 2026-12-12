@@ -9,6 +9,7 @@ package mailer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -19,6 +20,48 @@ type Message struct {
 	Text    string
 	HTML    string
 	Purpose string
+	// FromName, when set, replaces MAIL_FROM_NAME as the sender's display name; the
+	// address is always MAIL_FROM. CR or LF in it is ErrBadHeader.
+	FromName string
+	// Headers are extra mail headers. Only List-Unsubscribe and List-Unsubscribe-Post
+	// are accepted, matched by exact canonical case; anything else, or a value with
+	// CR or LF, is ErrBadHeader. Nil or empty is fine.
+	Headers map[string]string
+}
+
+// ErrBadHeader means a message carries a header or sender name that is not allowed.
+// Both adapters refuse it before doing anything.
+var ErrBadHeader = errors.New("mailer: bad header")
+
+var allowedHeaders = map[string]bool{"List-Unsubscribe": true, "List-Unsubscribe-Post": true}
+
+// validate is the one check both adapters run before sending or recording.
+func validate(m Message) error {
+	if strings.ContainsAny(m.FromName, "\r\n") {
+		return fmt.Errorf("%w: sender name", ErrBadHeader)
+	}
+	for k, v := range m.Headers {
+		if !allowedHeaders[k] {
+			return fmt.Errorf("%w: %q not allowed", ErrBadHeader, k)
+		}
+		if strings.ContainsAny(v, "\r\n") {
+			return fmt.Errorf("%w: %s value", ErrBadHeader, k)
+		}
+	}
+	return nil
+}
+
+// formatFrom renders "Name <address>", quoting the name per RFC 5322 when it holds
+// specials (and escaping " and \ inside). UTF-8 stays as it is. An empty name gives
+// the bare address.
+func formatFrom(name, addr string) string {
+	if name == "" {
+		return addr
+	}
+	if strings.ContainsAny(name, `()<>[]:;@\,."`) {
+		name = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) + `"`
+	}
+	return name + " <" + addr + ">"
 }
 
 // Mailer delivers a message.
@@ -37,12 +80,7 @@ type Settings struct {
 func (s Settings) Configured() bool { return s.APIKey != "" && s.FromEmail != "" }
 
 // From is the sender as "Name <address>", or the bare address without a name.
-func (s Settings) From() string {
-	if s.FromName == "" {
-		return s.FromEmail
-	}
-	return s.FromName + " <" + s.FromEmail + ">"
-}
+func (s Settings) From() string { return formatFrom(s.FromName, s.FromEmail) }
 
 // ErrNotConfigured means a non-dev environment has no RESEND_API_KEY or MAIL_FROM.
 var ErrNotConfigured = errors.New("mailer: RESEND_API_KEY and MAIL_FROM are required outside dev")
@@ -57,7 +95,7 @@ func New(s Settings, env string) (Mailer, error) {
 	if !s.Configured() {
 		return nil, ErrNotConfigured
 	}
-	return Resend{APIKey: s.APIKey, From: s.From()}, nil
+	return Resend{APIKey: s.APIKey, FromEmail: s.FromEmail, FromName: s.FromName}, nil
 }
 
 // RedactEmail keeps only the top-level domain: "<redacted>@<redacted>.com".
