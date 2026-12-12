@@ -45,12 +45,18 @@ const (
 // no other guest; a denied table ignores assignee.
 //
 // idColumn names the uuid column the returned id is read back from: "id" when empty.
-// client_artists has no id of its own, so it returns and names client_id.
+// client_artists and client_scores have no id of their own, so they return and name
+// client_id.
+//
+// appendOnly marks a ledger app_runtime may only read and insert (UPDATE and DELETE are
+// revoked). TestTenantCannotModifyOtherTenant then expects permission denied for both,
+// and proves the cross-tenant refusal with an INSERT instead of an UPDATE.
 type fixture struct {
-	table    string
-	stance   stance
-	idColumn string
-	insert   func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
+	table      string
+	stance     stance
+	idColumn   string
+	appendOnly bool
+	insert     func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
 }
 
 // idCol is the column f's ids are read from.
@@ -120,6 +126,70 @@ var fixtures = []fixture{
 			return s.ID, err
 		},
 	},
+	{
+		table:      "client_events",
+		stance:     scoped, // a guest sees the events of the clients assigned to them
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The client comes first (the event's foreign key is not deferred), so a
+			// refused write of this fixture is refused by clients' policy. The
+			// client_events policy itself is proved by TestClientEventsGuestWrites and
+			// by the cross-tenant INSERT in assertAppendOnly.
+			client, err := fixtureClient(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			e, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+				TenantID: tenantID, ClientID: client, Kind: "reply", OccurredAt: time.Now(),
+			})
+			return e.ID, err
+		},
+	},
+	{
+		table:  "vip_tiers",
+		stance: denied, // tiers are the studio's pricing; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// rank and min_score are unique per studio and TestGuestStance inserts two
+			// tiers, so each insert takes the next rank after the tiers the scope sees.
+			tiers, err := q.ListVipTiers(ctx)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			n := len(tiers)%6 + 1
+			tr, err := q.CreateVipTier(ctx, sqlc.CreateVipTierParams{
+				TenantID: tenantID, Rank: int16(n), Name: fmt.Sprintf("Tier %d", n), MinScore: int32(n * 100),
+			})
+			return tr.ID, err
+		},
+	},
+	{
+		table:    "client_scores",
+		stance:   denied, // scores rank the studio's clients; guests see none
+		idColumn: "client_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			err = q.UpsertClientScore(ctx, sqlc.UpsertClientScoreParams{
+				TenantID: tenantID, ClientID: c.ID, Score: 1, Components: []byte(`{}`), ComputedAt: time.Now(),
+			})
+			return c.ID, err
+		},
+	},
+}
+
+// fixtureClient creates a client for tenantID, assigned to assignee unless it is uuid.Nil,
+// in the order clients.Service.Create uses, and returns its id.
+func fixtureClient(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	id := uuid.New()
+	if assignee != uuid.Nil {
+		if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: assignee}); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	c, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
+	return c.ID, err
 }
 
 // userOrStranger returns assignee, or for uuid.Nil a new user nobody is signed in as.
@@ -398,7 +468,8 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 }
 
 // TestTenantCannotModifyOtherTenant: B's UPDATE and DELETE reach none of A's rows, and A
-// cannot move its own row to B.
+// cannot move its own row to B. On an append-only table UPDATE and DELETE are refused
+// outright, and A cannot copy its row into B either.
 func TestTenantCannotModifyOtherTenant(t *testing.T) {
 	d := testdb.New(t)
 	r := rls.New(d.Runtime)
@@ -406,6 +477,11 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 		t.Run(f.table, func(t *testing.T) {
 			a, b := seedTenantPair(t, d)
 			insertAs(t, r, f, a)
+
+			if f.appendOnly {
+				assertAppendOnly(t, d, f, a, b)
+				return
+			}
 
 			if n := execAs(t, d.Runtime, b, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id"); n != 0 {
 				t.Errorf("tenant B updated %d rows of %s belonging to tenant A, want 0", n, f.table)
@@ -426,6 +502,47 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 				t.Fatalf("tenant A has %d rows of %s afterwards, want its 1 row untouched", n, f.table)
 			}
 		})
+	}
+}
+
+// assertAppendOnly is TestTenantCannotModifyOtherTenant for an append-only table: as B and
+// as A, UPDATE and DELETE are permission denied, and A inserting a copy of its row that
+// carries B's tenant_id fails the table's own WITH CHECK. A's row is left as it was.
+func assertAppendOnly(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	for _, tenant := range []uuid.UUID{b, a} {
+		for _, sql := range []string{
+			"UPDATE " + ident(f.table) + " SET tenant_id = tenant_id",
+			"DELETE FROM " + ident(f.table),
+		} {
+			err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, sql)
+				return err
+			})
+			if !isPermissionDenied(err) {
+				t.Errorf("%s on append-only %s: err = %v, want permission denied", sql, f.table, err)
+			}
+		}
+	}
+
+	// The copy is built from A's own row, so only tenant_id differs and the policy is
+	// what refuses it: RLS WITH CHECK runs before foreign keys and unique indexes.
+	err := inTenantTx(t, d.Runtime, a, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO "+ident(f.table)+
+			" SELECT (jsonb_populate_record(NULL::"+ident(f.table)+", to_jsonb(r) || jsonb_build_object('tenant_id', $1::uuid))).* FROM "+
+			ident(f.table)+" r", b)
+		return err
+	})
+	if !isRLSViolation(err) {
+		t.Errorf("tenant A copying its %s row to tenant B: err = %v, want a row-level security violation", f.table, err)
+	}
+
+	if n := countAs(t, d.Runtime, a, f.table); n != 1 {
+		t.Fatalf("tenant A has %d rows of %s afterwards, want its 1 row untouched", n, f.table)
+	}
+	if n := countAs(t, d.Runtime, b, f.table); n != 0 {
+		t.Fatalf("tenant B has %d rows of %s afterwards, want 0", n, f.table)
 	}
 }
 
@@ -813,6 +930,14 @@ func isRLSViolation(err error) bool {
 	// 42501 is also a missing GRANT ("permission denied for table"), so check the message.
 	return errors.As(err, &pgErr) && pgErr.Code == "42501" &&
 		strings.Contains(pgErr.Message, "row-level security")
+}
+
+// isPermissionDenied reports a missing privilege: 42501 with Postgres's "permission
+// denied" message, not a row-level security refusal.
+func isPermissionDenied(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "42501" &&
+		strings.Contains(pgErr.Message, "permission denied")
 }
 
 // singleConnPool opens a runtime pool of one connection, so consecutive uses share it.

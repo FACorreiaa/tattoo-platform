@@ -61,6 +61,17 @@ func lookup(cat map[string]string, key string) (string, error) {
 	return v, nil
 }
 
+// Message returns the message for key in locale's catalog, for text the server writes
+// outside an email template (the default tiers' perks, for one). An unknown locale falls
+// back to pt-PT, as in Render; a missing key is an error.
+func Message(locale, key string) (string, error) {
+	cat, ok := catalogs[locale]
+	if !ok {
+		cat = catalogs[Default]
+	}
+	return lookup(cat, key)
+}
+
 // Render renders the named email template for a locale and returns the subject,
 // plain-text body and HTML body. An unknown locale falls back to pt-PT; an
 // unknown template name or a missing message key is an error.

@@ -25,5 +25,7 @@
   "date.month.9": "September",
   "date.month.10": "October",
   "date.month.11": "November",
-  "date.month.12": "December"
+  "date.month.12": "December",
+  "vip.perks.gold": "priority booking",
+  "vip.perks.black": "first refusal on exclusives"
 }

@@ -72,6 +72,25 @@ func TestRenderEscapesHTML(t *testing.T) {
 	}
 }
 
+// Message looks a key up in a locale's catalog, falling back to pt-PT as Render does.
+func TestMessage(t *testing.T) {
+	for _, tc := range []struct{ locale, want string }{
+		{"en", "priority booking"},
+		{"pt-PT", "marcação prioritária"},
+		{"es", "reserva prioritaria"},
+		{"fr", "marcação prioritária"},
+		{"", "marcação prioritária"},
+	} {
+		got, err := Message(tc.locale, "vip.perks.gold")
+		if err != nil || got != tc.want {
+			t.Errorf("Message(%q, vip.perks.gold) = %q, %v; want %q", tc.locale, got, err, tc.want)
+		}
+	}
+	if _, err := Message("en", "no.such.key"); err == nil {
+		t.Error("Message with a missing key: want an error")
+	}
+}
+
 func TestMissingMessageKeyIsAnError(t *testing.T) {
 	cat := map[string]string{}
 	if _, err := lookup(cat, "login_link.body"); err == nil {

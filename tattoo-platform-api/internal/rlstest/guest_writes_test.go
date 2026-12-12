@@ -345,3 +345,45 @@ func TestGuestSpotWrites(t *testing.T) {
 		}
 	})
 }
+
+// TestClientEventsGuestWrites proves client_events' own policy, which the fixture cannot
+// reach (its client insert is refused first): a guest may insert an event for a client
+// assigned to them and for no other, another studio may not insert one carrying this
+// studio's id, and nobody, a guest included, may change or remove an event.
+func TestClientEventsGuestWrites(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	mine := uuid.New()
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: w.tenant, ClientID: mine, UserID: w.guest.UserID}); err != nil {
+			return err
+		}
+		_, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: w.tenant, ID: mine, Name: "Mine"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO client_events (tenant_id, client_id, kind, occurred_at) VALUES ($1, $2, 'reply', now())`
+
+	if err := w.exec(t, w.guest, insert, w.tenant, w.client); !isRLSViolation(err) {
+		t.Errorf("guest inserting an event for an unassigned client: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.inactive, insert, w.tenant, mine); !isRLSViolation(err) {
+		t.Errorf("inactive guest inserting an event: err = %v, want a row-level security violation", err)
+	}
+	other := seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8])
+	if err := w.exec(t, rls.System(other), insert, w.tenant, w.client); !isRLSViolation(err) {
+		t.Errorf("another studio inserting an event with this studio's id: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.guest, insert, w.tenant, mine); err != nil {
+		t.Fatalf("guest inserting an event for their own client: %v", err)
+	}
+	for _, sql := range []string{`UPDATE client_events SET kind = 'session'`, `DELETE FROM client_events`} {
+		if err := w.exec(t, w.guest, sql); !isPermissionDenied(err) {
+			t.Errorf("guest: %s: err = %v, want permission denied", sql, err)
+		}
+	}
+	if n := countIn(t, w.d.Runtime, rls.System(w.tenant), "client_events"); n != 1 {
+		t.Fatalf("%d events, want the guest's 1", n)
+	}
+}

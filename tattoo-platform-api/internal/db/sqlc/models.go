@@ -5,6 +5,7 @@
 package sqlc
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,6 +23,28 @@ type Client struct {
 	Source             *string
 	ReferredByClientID *uuid.UUID
 	UpdatedAt          time.Time
+}
+
+type ClientEvent struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	ClientID     uuid.UUID
+	Kind         string
+	ValueCents   int64
+	OccurredAt   time.Time
+	VoidsEventID *uuid.UUID
+	Note         *string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+}
+
+type ClientScore struct {
+	TenantID   uuid.UUID
+	ClientID   uuid.UUID
+	Score      int32
+	TierID     *uuid.UUID
+	Components json.RawMessage
+	ComputedAt time.Time
 }
 
 type GuestSpot struct {
@@ -60,4 +83,14 @@ type User struct {
 	Email     string
 	Locale    *string
 	CreatedAt time.Time
+}
+
+type VipTier struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	Rank        int16
+	Name        string
+	MinScore    int32
+	DiscountPct int16
+	Perks       string
 }

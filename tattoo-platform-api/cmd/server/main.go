@@ -20,6 +20,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/jobs"
@@ -68,10 +69,17 @@ func run() error {
 	runner := rls.New(pool).WithJobs(inserter)
 	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
+	vipSvc := vip.NewService(runner, time.Now)
+
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
 		idSvc.AddWorkers(workers)
-		stopJobs, err := jobs.Start(ctx, pool, workers, identity.PeriodicJobs())
+		vipSvc.AddWorkers(workers)
+		vipPeriodic, err := vip.PeriodicJobs()
+		if err != nil {
+			return err
+		}
+		stopJobs, err := jobs.Start(ctx, pool, workers, append(identity.PeriodicJobs(), vipPeriodic...))
 		if err != nil {
 			return err
 		}
