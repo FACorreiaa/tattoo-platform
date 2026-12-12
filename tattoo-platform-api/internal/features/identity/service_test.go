@@ -336,6 +336,9 @@ func TestRequestLinkCapSparesARequesterThatSignedIn(t *testing.T) {
 	if _, err := f.svc.VerifyLink(owner, f.linkToken(t, "ana@example.com")); err != nil {
 		t.Fatal(err)
 	}
+	// Sessions slide for 30 days, so an owner asks for a link after months of use, when
+	// the session finally lapsed. That old sign-in still counts.
+	f.exec(t, `UPDATE magic_links SET used_at = now() - interval '200 days'`)
 	for i := range 4 {
 		for range 5 {
 			if err := f.svc.RequestLink(from(fmt.Sprintf("198.51.100.%d", i+1)), "ana@example.com", "", ""); err != nil {

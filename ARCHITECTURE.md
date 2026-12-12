@@ -237,7 +237,7 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
 - **Sign-in limits.** Per account, in a rolling hour: 5 links per requester (an IPv4
   address or an IPv6 /64, stored as `magic_links.requested_from`) and 20 in all. Both
   are silent (still 202), and per requester so a stranger who knows an owner's address
-  cannot lock the owner out. A requester whose link was used in the last 30 days skips
+  cannot lock the owner out. A requester whose link was used in the last year skips
   the cap of 20 (not its own 5), so a few addresses together cannot shut the owner out
   of a place they already sign in from; a new address stays capped. Per address,
   whatever the email, outside dev: a burst of 10 then one a minute, over which the

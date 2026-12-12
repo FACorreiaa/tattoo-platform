@@ -14,15 +14,16 @@ FOR UPDATE;
 -- A user's links in the last hour: all of them, and those asked for from requester
 -- (clientip.Bucket). Requests with no known address ('', stored NULL) count as one
 -- requester, so a missing address never escapes the per-requester limit.
--- known_requester: a link asked for from requester was used in the last 30 days, so
--- the owner has signed in from there. Only someone who can read the inbox makes one,
+-- known_requester: a link asked for from requester was used in the last year, so the
+-- owner has signed in from there. A year, not 30 days: sessions slide for 30 days, so
+-- an owner asks for a new link only once one lapses, often months after the last. Only someone who can read the inbox makes one,
 -- so it lets that address past the per-account cap. An unknown address never is.
 SELECT count(*) AS total,
        count(*) FILTER (WHERE requested_from IS NOT DISTINCT FROM NULLIF(@requester::text, '')::inet) AS from_requester,
        EXISTS (
            SELECT 1 FROM magic_links k
            WHERE k.user_id = @user_id
-             AND k.used_at > now() - interval '30 days'
+             AND k.used_at > now() - interval '1 year'
              AND k.requested_from = NULLIF(@requester::text, '')::inet
        ) AS known_requester
 FROM magic_links
