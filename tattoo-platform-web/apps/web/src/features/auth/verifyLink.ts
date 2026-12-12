@@ -7,9 +7,9 @@ const NO_CONTENT = 204;
 const UNAUTHORIZED = 401;
 
 /**
- * One request per token for the life of the page. A sign-in link is single-use, so a second POST (React
- * StrictMode runs effects twice in development; a remount runs them again) would answer "already used"
- * after a successful sign-in. Every caller for a token awaits the same promise. A failure that is not
+ * One request per token for the life of the page. A sign-in link is single-use, so a second POST (a
+ * double press on sign in) would answer "already used" after a successful sign-in. Every caller for a
+ * token awaits the same promise. A failure that is not
  * the link's fault is forgotten, so "try again" sends a fresh request.
  */
 const attempts = new Map<string, Promise<VerifyOutcome>>();
@@ -21,8 +21,8 @@ function tokenInAddress(): string | undefined {
 }
 
 /**
- * Takes the token out of the address bar and the history entry, before anything is sent, so it is in
- * neither the browser history nor a `Referer`. The router's own history state is kept.
+ * Takes the token out of the address bar and the history entry once the link is spent, so it stays in
+ * neither the browser history nor a later `Referer`. The router's own history state is kept.
  */
 function removeTokenFromAddress(): void {
   const url = new URL(globalThis.location.href);

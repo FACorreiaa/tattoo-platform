@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { setLocale } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import { empty, stubApi } from "@/testing/stubApi.ts";
+import { empty, json, stubApi } from "@/testing/stubApi.ts";
 
 import { LoginPage } from "./LoginPage.tsx";
 
@@ -66,6 +66,18 @@ describe(LoginPage, () => {
     await submit("demo@estudio.test");
 
     await expect(screen.findByText(m.login_send_failed())).resolves.toBeDefined();
+    expect(screen.queryByRole("heading", { name: m.login_sent_title() })).toBeNull();
+  });
+
+  it("asks to wait a few minutes when this connection has asked too often", async () => {
+    expect.assertions(3);
+
+    stubApi({ [REQUEST]: json(429, { code: "too_many_requests", message: "x" }) });
+    renderRoutes({ "/login": LoginPage }, "/login");
+    await submit("demo@estudio.test");
+
+    await expect(screen.findByText(m.login_too_many())).resolves.toBeDefined();
+    expect(screen.queryByText(m.login_send_failed())).toBeNull();
     expect(screen.queryByRole("heading", { name: m.login_sent_title() })).toBeNull();
   });
 

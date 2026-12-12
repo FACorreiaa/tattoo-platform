@@ -14,6 +14,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -21,12 +22,18 @@ import (
 )
 
 const (
-	linkTTLMinutes  = 15 // magic-link lifetime, also shown in the email
-	sessionTTLDays  = 30 // session lifetime, renewed by sliding expiry
-	maxLinksPerHour = 5  // per user, rolling hour, counted in magic_links
-	maxEmailLength  = 254
-	linkWorkTimeout = 10 * time.Second // bound on one dispatched link request
-	maxPendingLinks = 32               // dispatched link requests allowed at once
+	linkTTLMinutes = 15 // magic-link lifetime, also shown in the email
+	sessionTTLDays = 30 // session lifetime, renewed by sliding expiry
+	// Rolling-hour limits, counted in magic_links. The first is per requester (one IPv4
+	// address or IPv6 /64), so a stranger who knows an owner's address spends only their
+	// own allowance and cannot lock the owner out; the second caps one inbox however many
+	// addresses ask. A requester whose link was used in the last year skips the second,
+	// so a few addresses together cannot shut the owner out of a place they sign in from.
+	maxLinksPerRequester = 5
+	maxLinksPerUser      = 20
+	maxEmailLength       = 254
+	linkWorkTimeout      = 10 * time.Second // bound on one dispatched link request
+	maxPendingLinks      = 32               // dispatched link requests allowed at once
 )
 
 var (
@@ -82,8 +89,9 @@ func NormalizeEmail(s string) (email string, ok bool) {
 // one and a rate-limited one all return in the same time, with no transaction, row
 // lock or commit on the request path to tell them apart. Phase 1: River job.
 //
-// An invalid address dispatches nothing. An unknown address, and a user over the rate
-// limit, send nothing: there is no account auto-creation in Phase 0. At most
+// An invalid address dispatches nothing. An unknown address, and a user over a rate
+// limit (maxLinksPerRequester from the caller's clientip.Bucket, maxLinksPerUser in
+// all), send nothing: there is no account auto-creation in Phase 0. At most
 // maxPendingLinks dispatches run at once; beyond that the request is dropped and
 // logged, and the caller still answers 202.
 //
@@ -98,6 +106,7 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 		return nil
 	}
 	rid := requestid.From(ctx)
+	requester := clientip.Bucket(clientip.From(ctx))
 	select {
 	case s.pending <- struct{}{}:
 	default:
@@ -107,7 +116,7 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 	}
 	s.cfg.Dispatch(func() {
 		defer func() { <-s.pending }()
-		s.processLink(rid, addr, locale, acceptLanguage)
+		s.processLink(rid, requester, addr, locale, acceptLanguage)
 	})
 	return nil
 }
@@ -115,7 +124,7 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 // processLink is the dispatched part of RequestLink. It gets everything by value and
 // builds its own context carrying only the request id, bounded by linkWorkTimeout.
 // Errors and panics are logged with a redacted address, never returned.
-func (s *Service) processLink(rid, addr, locale, acceptLanguage string) {
+func (s *Service) processLink(rid, requester, addr, locale, acceptLanguage string) {
 	ctx, cancel := context.WithTimeout(requestid.With(context.Background(), rid), linkWorkTimeout)
 	defer cancel()
 	defer func() {
@@ -124,7 +133,7 @@ func (s *Service) processLink(rid, addr, locale, acceptLanguage string) {
 				"recipient", mailer.RedactEmail(addr), "panic", fmt.Sprint(r))
 		}
 	}()
-	msg, ok, err := s.prepareLink(ctx, addr, locale, acceptLanguage)
+	msg, ok, err := s.prepareLink(ctx, requester, addr, locale, acceptLanguage)
 	if err != nil {
 		slog.ErrorContext(ctx, "magic link request failed", "request_id", rid,
 			"recipient", mailer.RedactEmail(addr), "err", err)
@@ -139,9 +148,9 @@ func (s *Service) processLink(rid, addr, locale, acceptLanguage string) {
 	}
 }
 
-// prepareLink looks the user up, applies the rate limit, stores a new link and renders
+// prepareLink looks the user up, applies the rate limits, stores a new link and renders
 // the email. ok is false when nothing is to be sent: unknown user or rate limited.
-func (s *Service) prepareLink(ctx context.Context, addr, locale, acceptLanguage string) (msg mailer.Message, ok bool, err error) {
+func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, ok bool, err error) {
 	raw, hash := NewToken()
 	var userLocale, tenantDefault string
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
@@ -154,15 +163,18 @@ func (s *Service) prepareLink(ctx context.Context, addr, locale, acceptLanguage 
 		if err != nil {
 			return err
 		}
-		n, err := q.CountRecentMagicLinks(ctx, u.ID)
+		n, err := q.CountRecentMagicLinks(ctx, sqlc.CountRecentMagicLinksParams{Requester: requester, UserID: u.ID})
 		if err != nil {
 			return err
 		}
-		if n >= maxLinksPerHour {
-			slog.InfoContext(ctx, "magic link rate limited", "request_id", requestid.From(ctx), "user_id", u.ID)
+		if n.FromRequester >= maxLinksPerRequester || (n.Total >= maxLinksPerUser && !n.KnownRequester) {
+			slog.InfoContext(ctx, "magic link rate limited", "request_id", requestid.From(ctx), "user_id", u.ID,
+				"from_requester", n.FromRequester, "total", n.Total, "known_requester", n.KnownRequester)
 			return nil
 		}
-		if err := q.CreateMagicLink(ctx, sqlc.CreateMagicLinkParams{TokenHash: hash, UserID: u.ID, TtlMinutes: linkTTLMinutes}); err != nil {
+		if err := q.CreateMagicLink(ctx, sqlc.CreateMagicLinkParams{
+			TokenHash: hash, UserID: u.ID, TtlMinutes: linkTTLMinutes, Requester: requester,
+		}); err != nil {
 			return err
 		}
 		tenantDefault, err = q.EarliestMembershipLocale(ctx, u.ID)

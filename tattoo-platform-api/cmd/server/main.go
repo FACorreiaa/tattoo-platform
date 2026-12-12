@@ -54,11 +54,12 @@ func run() error {
 	runner := rls.New(pool)
 
 	e := httpx.NewServer(httpx.Deps{
-		Env:      cfg.Env,
-		Tenancy:  tenancy.NewService(runner),
-		Identity: identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
-		Clients:  clients.NewHandler(clients.NewService(runner)),
-		Outbox:   outbox,
+		Env:            cfg.Env,
+		TrustedProxies: cfg.TrustedProxies,
+		Tenancy:        tenancy.NewService(runner),
+		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
+		Clients:        clients.NewHandler(clients.NewService(runner)),
+		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
 

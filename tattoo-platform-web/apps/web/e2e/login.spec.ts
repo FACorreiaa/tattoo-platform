@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import type { Locale } from "./support.ts";
-import { copy, DEMO_OWNER, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
+import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
 
 // The specs share the demo owner and its sign-in links, so they run one after another.
 test.describe.configure({ mode: "serial" });
@@ -36,7 +36,17 @@ async function signInIn(page: Page, locale: Locale): Promise<void> {
   const email = await nextEmail(page.request, DEMO_OWNER, before);
   expect(email.subject, "the email is in the chosen language").toBe(SUBJECTS[locale]);
   usedLinks.push(email.link);
+
+  // A mail scanner opens the link first, with scripts running. That must not spend it.
+  const scanner = await page.context().newPage();
+  await scanner.goto(email.link);
+  await expect(scanner.getByRole("heading", { level: 1 })).toHaveText(say("verify_ready_title"));
+  await scanner.close();
+
   await page.goto(email.link);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("verify_ready_title"));
+  expect(await seriousViolations(page), "axe on /auth/verify").toStrictEqual([]);
+  await page.getByRole("button", { name: say("verify_sign_in") }).click();
 }
 
 async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
@@ -65,7 +75,7 @@ test("a link that was already used says so and offers a new one", async ({ page 
   const say = copy("pt-PT");
   const link = usedLinks.at(-1);
   expect(link, "an earlier test signed in").toBeDefined();
-  await page.goto(link ?? "/auth/verify");
+  await followLink(page, say, link ?? "/auth/verify");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("verify_invalid_title"));
   await expect(page.getByText(say("verify_invalid_body"))).toBeVisible();

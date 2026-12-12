@@ -196,7 +196,9 @@ storage, llm, imaging); do not create them before a task needs them.
 - **Testing as the wrong role.** A test on the owner pool proves nothing about isolation.
   Isolation tests run on `testdb.DB.Runtime`.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
-  unknown addresses, and the web shows the same text for both.
+  unknown addresses, and the web shows the same text for both. Its other answers say nothing
+  about the email: 400 for a body that is not valid JSON, and 429, which depends only on the
+  caller's address. Per-account limits stay silent.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.

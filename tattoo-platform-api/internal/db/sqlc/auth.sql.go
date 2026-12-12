@@ -27,31 +27,64 @@ func (q *Queries) ConsumeMagicLink(ctx context.Context, tokenHash []byte) (uuid.
 }
 
 const countRecentMagicLinks = `-- name: CountRecentMagicLinks :one
-SELECT count(*)
+SELECT count(*) AS total,
+       count(*) FILTER (WHERE requested_from IS NOT DISTINCT FROM NULLIF($1::text, '')::inet) AS from_requester,
+       EXISTS (
+           SELECT 1 FROM magic_links k
+           WHERE k.user_id = $2
+             AND k.used_at > now() - interval '1 year'
+             AND k.requested_from = NULLIF($1::text, '')::inet
+       ) AS known_requester
 FROM magic_links
-WHERE user_id = $1 AND created_at > now() - interval '1 hour'
+WHERE user_id = $2 AND created_at > now() - interval '1 hour'
 `
 
-func (q *Queries) CountRecentMagicLinks(ctx context.Context, userID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countRecentMagicLinks, userID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+type CountRecentMagicLinksParams struct {
+	Requester string
+	UserID    uuid.UUID
+}
+
+type CountRecentMagicLinksRow struct {
+	Total          int64
+	FromRequester  int64
+	KnownRequester bool
+}
+
+// A user's links in the last hour: all of them, and those asked for from requester
+// (clientip.Bucket). Requests with no known address (”, stored NULL) count as one
+// requester, so a missing address never escapes the per-requester limit.
+// known_requester: a link asked for from requester was used in the last year, so the
+// owner has signed in from there. A year, not 30 days: sessions slide for 30 days, so
+// an owner asks for a new link only once one lapses, often months after the last. Only someone who can read the inbox makes one,
+// so it lets that address past the per-account cap. An unknown address never is.
+func (q *Queries) CountRecentMagicLinks(ctx context.Context, arg CountRecentMagicLinksParams) (CountRecentMagicLinksRow, error) {
+	row := q.db.QueryRow(ctx, countRecentMagicLinks, arg.Requester, arg.UserID)
+	var i CountRecentMagicLinksRow
+	err := row.Scan(&i.Total, &i.FromRequester, &i.KnownRequester)
+	return i, err
 }
 
 const createMagicLink = `-- name: CreateMagicLink :exec
-INSERT INTO magic_links (token_hash, user_id, expires_at)
-VALUES ($1, $2, now() + make_interval(mins => $3::int))
+INSERT INTO magic_links (token_hash, user_id, expires_at, requested_from)
+VALUES ($1, $2, now() + make_interval(mins => $3::int),
+        NULLIF($4::text, '')::inet)
 `
 
 type CreateMagicLinkParams struct {
 	TokenHash  []byte
 	UserID     uuid.UUID
 	TtlMinutes int32
+	Requester  string
 }
 
+// requester is clientip.Bucket of the caller; ” stores NULL.
 func (q *Queries) CreateMagicLink(ctx context.Context, arg CreateMagicLinkParams) error {
-	_, err := q.db.Exec(ctx, createMagicLink, arg.TokenHash, arg.UserID, arg.TtlMinutes)
+	_, err := q.db.Exec(ctx, createMagicLink,
+		arg.TokenHash,
+		arg.UserID,
+		arg.TtlMinutes,
+		arg.Requester,
+	)
 	return err
 }
 

@@ -42,9 +42,12 @@ paths:
       operationId: requestMagicLink
       summary: Email a sign-in link
       description: >
-        Always answers 202 with an empty body, whether or not an account has this
-        address, so the endpoint never reveals which emails exist. Only a body that
-        is not valid JSON is a 400 (code invalid_request).
+        Answers 202 with an empty body, whether or not an account has this address,
+        so the endpoint never reveals which emails exist. A body that is not valid
+        JSON is a 400 (code invalid_request). Outside dev, one caller address (an
+        IPv4 address or an IPv6 /64) may ask 10 times in a burst and once a minute
+        after that, whatever the emails; over that it is a 429 (code
+        too_many_requests) with Retry-After.
       parameters:
         - name: Accept-Language
           in: header
@@ -62,6 +65,17 @@ paths:
           description: Accepted. A link is sent if the address belongs to an account.
         "400":
           description: The body is not valid JSON (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: This address asked too often (code too_many_requests). Not sent in dev.
+          headers:
+            Retry-After:
+              description: Seconds to wait before asking again.
+              schema:
+                type: integer
           content:
             application/json:
               schema:

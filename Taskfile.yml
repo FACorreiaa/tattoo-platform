@@ -30,7 +30,7 @@ tasks:
     cmds:
       - cd tattoo-platform-api && go tool oapi-codegen -config oapi-codegen.yaml api/openapi.yaml
       - cd tattoo-platform-api && sqlc generate
-      - cd tattoo-platform-web && vp run @tp/api-client#generate
+      - cd tattoo-platform-web && vp run --no-cache @tp/api-client#generate
 
   dev:
     desc: API on :8080 and web on :5173
