@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"testing"
 	"time"
 
@@ -16,14 +15,14 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/identity/identitytest"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
-
-var tokenInLink = regexp.MustCompile(`/auth/verify\?token=([A-Za-z0-9_-]+)`)
 
 type fixture struct {
 	d      testdb.DB
@@ -37,11 +36,8 @@ func newFixture(t *testing.T) fixture {
 	t.Helper()
 	d := testdb.New(t)
 	outbox := mailer.NewOutbox()
-	runtime := rls.New(d.Runtime)
-	idSvc := identity.NewService(runtime, outbox, identity.Config{
-		PublicBaseURL: "http://app.test",
-		Dispatch:      func(f func()) { f() }, // synchronous: the outbox is filled when RequestLink returns
-	}, time.Now)
+	runtime := jobstest.Runner(t, d.Runtime)
+	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
 	e := httpx.NewServer(httpx.Deps{
 		Env:      "dev",
 		Tenancy:  tenancy.NewService(runtime),
@@ -89,23 +85,7 @@ func (f fixture) client(t *testing.T, tn sqlc.Tenant, name string, email, ig *st
 // session signs email in through the service and returns the raw session token.
 func (f fixture) session(t *testing.T, email string) string {
 	t.Helper()
-	ctx := context.Background()
-	if err := f.idSvc.RequestLink(ctx, email, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	m, ok := f.outbox.Latest(email)
-	if !ok {
-		t.Fatalf("no message to %s", email)
-	}
-	match := tokenInLink.FindStringSubmatch(m.Text)
-	if match == nil {
-		t.Fatalf("no link in %q", m.Text)
-	}
-	raw, err := f.idSvc.VerifyLink(ctx, match[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
+	return identitytest.SignIn(t, f.d, f.idSvc, f.outbox, email)
 }
 
 func (f fixture) getClients(session string) *httptest.ResponseRecorder {

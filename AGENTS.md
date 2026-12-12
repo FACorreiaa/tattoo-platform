@@ -48,6 +48,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - `set_config('app.tenant_id', $1, true)` — transaction-local only. Never session-level `SET`.
 - DB roles: `app_owner` (migrations, owns all objects), `app_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing). API and worker connect as `app_runtime`.
 - Feature code never touches `*pgxpool.Pool`; it holds an `*rls.Runner`. Only `internal/platform/{db,rls,testdb}`, `internal/rlstest`, `internal/platform/httpx` wiring and `cmd/**` may import pgxpool (lint-enforced, Task 13).
+  *Phase 1b: `internal/platform/jobs` too, because River's driver takes the pool.*
 - Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
   *Superseded in Phase 1a (planning ruling 1): no `SECURITY DEFINER` functions at all; such
   lookups go through a global table of ids (section 6).*
@@ -67,6 +68,8 @@ The only way to the database is an `*rls.Runner` from `rls.New(pool)`:
 ```go
 runner.WithTenant(ctx, scope, func(q *sqlc.Queries) error { … }) // tenant tables
 runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five global tables only
+runner.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error { … }) // and enqueue
+runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })            // and enqueue
 ```
 
 - `scope` is an `rls.Scope{TenantID, UserID, Role}`: `principal.Scope()` for a signed-in
@@ -101,6 +104,23 @@ runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five g
 - Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
 - Migrations must be backward compatible with the image that is already running: in
   production they run before the new pods start. Add first, remove in a later release.
+
+### Jobs
+
+- River runs inside `cmd/server` when `RUN_JOBS` is true (the default). See ARCHITECTURE.md, Jobs.
+- Enqueue only through the `Enqueuer` of `WithTenantJobs` or `GlobalJobs`, in the transaction
+  of the write that causes the job. Never enqueue after the commit, and never from a
+  goroutine.
+- A per-tenant job's arguments carry `TenantID`; its worker opens
+  `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
+- Jobs are idempotent: River retries a failed one. A job that writes before an external call
+  (a mail send) undoes the write when the call fails, as `send_login_link` does.
+- `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
+  00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
+- Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it.
+- Tests work jobs with `jobstest.WorkAvailable(t, d.Runtime, workers)` and build the runner
+  with `jobstest.Runner(t, d.Runtime)`. Handler tests sign in with `identitytest.SignIn`.
+  Assert how many jobs were worked, so "nothing was sent" cannot pass because nothing ran.
 
 ### Contract and generated code
 
@@ -163,7 +183,7 @@ Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provide
 ```
 tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   api/openapi.yaml                   contract
-  cmd/server/  cmd/seed/             binaries (cmd/worker arrives with River)
+  cmd/server/  cmd/seed/  cmd/migrate/  binaries; River's worker runs inside cmd/server (RUN_JOBS)
   db/bootstrap/roles.sql             creates app_owner and app_runtime
   db/migrations/  db/queries/        goose SQL, sqlc queries
   internal/api/                      generated server (committed)
@@ -171,8 +191,10 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/config/                   env config
   internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
                                      contact (email, phone, Instagram normalisers),
-                                     guestwindow (the guest access-window rule)
-  internal/features/                 tenancy, identity, clients, guests (one package per feature)
+                                     guestwindow (the guest access-window rule),
+                                     jobs (River: inserter, worker, queues, DailyAt; jobstest)
+  internal/features/                 tenancy, identity, clients, guests (one package per feature);
+                                     identity/identitytest signs users in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
@@ -188,8 +210,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 `internal/platform/` knows nothing about features, except `httpx`, which wires them
 into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals. Later
-phases add `internal/adapters/` for vendor code and more platform packages (jobs,
-storage, llm, imaging); do not create them before a task needs them.
+phases add `internal/adapters/` for vendor code and more platform packages (storage,
+llm, imaging); do not create them before a task needs them.
 
 ## 5. How to add a feature
 

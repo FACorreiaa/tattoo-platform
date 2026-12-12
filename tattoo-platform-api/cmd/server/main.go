@@ -13,6 +13,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/labstack/echo/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/features/clients"
@@ -21,9 +22,13 @@ import (
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 )
+
+// jobsStopTimeout bounds the wait for running jobs at shutdown, after HTTP has drained.
+const jobsStopTimeout = 15 * time.Second
 
 func main() {
 	if err := run(); err != nil {
@@ -55,18 +60,42 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	runner := rls.New(pool)
+	// Every process enqueues, in the transaction of the write that causes the job.
+	inserter, err := jobs.NewInserter(pool)
+	if err != nil {
+		return err
+	}
+	runner := rls.New(pool).WithJobs(inserter)
+	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
+
+	if cfg.RunJobs {
+		workers := river.NewWorkers()
+		idSvc.AddWorkers(workers)
+		stopJobs, err := jobs.Start(ctx, pool, workers, identity.PeriodicJobs())
+		if err != nil {
+			return err
+		}
+		// Deferred after pool.Close, so it runs first: once the HTTP server has drained,
+		// running jobs get up to jobsStopTimeout to finish before the pool closes.
+		defer func() {
+			c, cancel := context.WithTimeout(context.Background(), jobsStopTimeout)
+			defer cancel()
+			if err := stopJobs(c); err != nil {
+				slog.Error("jobs did not stop cleanly", "err", err)
+			}
+		}()
+	}
 
 	e := httpx.NewServer(httpx.Deps{
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,
 		Tenancy:        tenancy.NewService(runner),
-		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now),
+		Identity:       idSvc,
 		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		Outbox:         outbox,
 	})
-	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env)
+	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.
 	sc := echo.StartConfig{

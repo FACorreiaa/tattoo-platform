@@ -54,7 +54,7 @@ tasks:
     desc: API tests with the race detector, as CI runs them (TEST_DATABASE_URL from .env)
     dir: tattoo-platform-api
     cmds:
-      - go test ./... -count=1 -race
+      - go test ./... -count=1 -race -timeout 30m
 
   lint:
     desc: Lint everything, as CI does (golangci-lint v2.15.0 incl. depguard and gofumpt; oxlint, oxfmt, i18n)

@@ -110,6 +110,18 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const deleteMagicLink = `-- name: DeleteMagicLink :exec
+DELETE FROM magic_links
+WHERE token_hash = $1
+`
+
+// Forgets a link whose email could not be sent, so the failed attempt does not count
+// against the hourly limits and no unsent live token is left behind.
+func (q *Queries) DeleteMagicLink(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteMagicLink, tokenHash)
+	return err
+}
+
 const deleteMagicLinksOfEmails = `-- name: DeleteMagicLinksOfEmails :execrows
 DELETE FROM magic_links ml
 USING users u
@@ -321,6 +333,36 @@ func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeExpiredSessions = `-- name: PurgeExpiredSessions :execrows
+DELETE FROM sessions
+WHERE expires_at < now()
+`
+
+func (q *Queries) PurgeExpiredSessions(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeExpiredSessions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeMagicLinks = `-- name: PurgeMagicLinks :execrows
+DELETE FROM magic_links
+WHERE (used_at IS NULL AND expires_at < now() - interval '1 day')
+   OR used_at < now() - interval '1 year'
+`
+
+// Retention (PurgeExpiredAuth): an unused link a day past its expiry, and a used link
+// over a year old. Used links are kept for a year because known_requester in
+// CountRecentMagicLinks reads them.
+func (q *Queries) PurgeMagicLinks(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeMagicLinks)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setActiveTenantBySlug = `-- name: SetActiveTenantBySlug :one

@@ -129,3 +129,21 @@ DELETE FROM magic_links ml
 USING users u
 WHERE ml.user_id = u.id
   AND u.email = ANY (@emails::text[]);
+
+-- name: DeleteMagicLink :exec
+-- Forgets a link whose email could not be sent, so the failed attempt does not count
+-- against the hourly limits and no unsent live token is left behind.
+DELETE FROM magic_links
+WHERE token_hash = $1;
+
+-- name: PurgeMagicLinks :execrows
+-- Retention (PurgeExpiredAuth): an unused link a day past its expiry, and a used link
+-- over a year old. Used links are kept for a year because known_requester in
+-- CountRecentMagicLinks reads them.
+DELETE FROM magic_links
+WHERE (used_at IS NULL AND expires_at < now() - interval '1 day')
+   OR used_at < now() - interval '1 year';
+
+-- name: PurgeExpiredSessions :execrows
+DELETE FROM sessions
+WHERE expires_at < now();

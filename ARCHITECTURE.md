@@ -28,7 +28,7 @@ Fixed by the owner:
 | Layer | Choice |
 |---|---|
 | API | Go 1.27.5, Echo v5, oapi-codegen strict server, pgx/v5 + sqlc, goose, caarlos0/env |
-| Jobs | River (planned, Phase 1) |
+| Jobs | River v0.51, in the API process (Phase 1) |
 | Database | Postgres 18 |
 | Web | React 19 on Vite+, TanStack Router and Query, Tailwind v4, React Aria Components, Paraglide JS |
 | Client | openapi-typescript + openapi-fetch, generated from the contract |
@@ -44,7 +44,7 @@ flowchart LR
   subgraph Cluster["maat cluster, namespace horus (Phase 4)"]
     WEB["web: React build"]
     API["api: cmd/server"]
-    WRK["worker: cmd/worker, River (planned)"]
+    WRK["worker: River, inside cmd/server (RUN_JOBS)"]
     PG[("Postgres 18, RLS")]
   end
   subgraph External["External, each behind a port with a fake"]
@@ -62,6 +62,7 @@ flowchart LR
   API -- "app_runtime" --> PG
   WRK -- "app_runtime" --> PG
   API --> MAIL
+  WRK --> MAIL
   API -.-> LLM
   API -.-> PAY
   WRK -.-> GCAL
@@ -331,6 +332,9 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   of a place they already sign in from; a new address stays capped. Per address,
   whatever the email, outside dev: a burst of 10 then one a minute, over which the
   answer is 429 `too_many_requests` with `Retry-After`; it is in memory, per pod.
+- **Sign-in retention.** `purge_expired_auth`, daily at 04:00 UTC, deletes unused magic
+  links a day after they expire, used ones after a year (the cap exemption above reads
+  them), and expired sessions. `requested_from` is personal data and goes with its row.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside
@@ -388,11 +392,39 @@ provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: 
 
 ## Jobs
 
-**Planned (Phase 1).** River on the same Postgres, run by `cmd/worker` as `app_runtime`.
+River on the same Postgres, inside `cmd/server`, as `app_runtime` (Phase 1 ruling 1:
+one deployment for the pilot). `RUN_JOBS` (default `true`) decides whether a process
+works jobs; every process enqueues them. Moving the worker to its own deployment later
+is configuration plus a `main`.
 
-- River's tables are outside RLS.
-- Every job's arguments carry `tenant_id`. A worker middleware wraps `Work` in
-  `WithTenant(ctx, rls.System(tenantID), …)`, so a job sees exactly one studio.
+- **Migrations.** `db.Migrate` runs goose, then `rivermigrate`, both as `app_owner`. It
+  grants nothing: `app_runtime` reaches River's tables through the default privileges of
+  00001 (tables) and 00009 (sequences). A blanket grant after migrating would undo a
+  later `REVOKE`, such as an append-only ledger's.
+- **Enqueue in the write's transaction.** `rls.Runner.WithTenantJobs` and `GlobalJobs`
+  hand `fn` an `Enqueuer` bound to the open transaction, so a job exists exactly when
+  the write that caused it commits. The runner gets its insert-only client from
+  `jobs.NewInserter` through `WithJobs`; without one, `Enqueue` returns `rls.ErrNoJobs`.
+- **Tenancy.** River's tables are global, outside RLS. Every per-tenant job carries
+  `tenant_id` in its arguments, and its worker opens
+  `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
+  it: explicit over magic. Platform jobs that touch only global tables
+  (`send_login_link`, `purge_expired_auth`) carry no tenant.
+- **Queues.** `default` (10 at a time), `email` (2, Resend's default rate of 2 per
+  second) for studio mail, and `auth_email` (2) for sign-in links alone, so a campaign
+  never holds a sign-in up.
+- **Retention.** River deletes completed jobs after 24 hours (its default) and, set in
+  `jobs.Start`, discarded ones after 24 hours too (its default is a week), because job
+  arguments hold email addresses.
+- **Schedules.** Periodic jobs are enqueued by the elected leader only.
+  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock.
+- **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
+  Its arguments are the address, the locale inputs and the requester bucket; the job
+  mints the token, so no raw token is stored. A failed or panicking send deletes the link
+  it inserted before River retries (3 attempts in all), so a mail outage neither spends
+  the hourly allowance nor leaves an unsent live token.
+- **Tests** work jobs inline with `jobstest.WorkAvailable(t, pool, workers)`, a real
+  River client on the runtime pool. Handler tests sign in with `identitytest.SignIn`.
 - Work that spans studios (nightly scoring, token refresh) is a periodic job that only
   fans out one job per tenant.
 - Jobs are idempotent; webhooks dedupe through `stripe_events`.

@@ -15,7 +15,8 @@
 // Feature code never touches *pgxpool.Pool. It holds a *Runner and does all of its
 // work inside WithTenant (tenant tables) or Global (the global tables only), so there
 // is no code path that queries a tenant table without the tenant being set by this
-// package.
+// package. WithTenantJobs and GlobalJobs are the same with a River job enqueuer bound to
+// the transaction (jobs.go).
 package rls
 
 import (
@@ -39,6 +40,7 @@ const rollbackTimeout = 5 * time.Second
 // Runner runs functions in a transaction on the pool it wraps.
 type Runner struct {
 	pool *pgxpool.Pool
+	ins  Inserter // nil unless WithJobs: Enqueue then returns ErrNoJobs
 }
 
 // New wraps pool. The pool is the runtime pool (app_runtime) in the API and worker.
@@ -64,15 +66,7 @@ const setScopeSQL = "select set_config('app.tenant_id', $1, true), " +
 // value after the rollback. A nil tenant (ErrNoTenant), an unknown role (ErrBadRole) or
 // a guest with no user (ErrNoUser) returns before the database is reached.
 func (r *Runner) WithTenant(ctx context.Context, s Scope, fn func(q *sqlc.Queries) error) error {
-	if err := s.validate(); err != nil {
-		return err
-	}
-	return r.inTx(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, setScopeSQL, s.TenantID.String(), s.userSetting(), string(s.Role)); err != nil {
-			return fmt.Errorf("rls: set scope: %w", err)
-		}
-		return fn(sqlc.New(tx))
-	})
+	return r.WithTenantJobs(ctx, s, func(q *sqlc.Queries, _ Enqueuer) error { return fn(q) })
 }
 
 // Global runs fn in a transaction with no tenant set, and commits if fn returns nil.

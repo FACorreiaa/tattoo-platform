@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"testing"
 	"time"
 
@@ -16,14 +15,13 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/identity/identitytest"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
-	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
-
-var tokenInLink = regexp.MustCompile(`/auth/verify\?token=([A-Za-z0-9_-]+)`)
 
 // apiFixture is the real server over a migrated database, with sessions from identity.
 type apiFixture struct {
@@ -43,11 +41,8 @@ func newAPIFixtureWith(t *testing.T, mail mailer.Mailer) apiFixture {
 	d := testdb.New(t)
 	sf := newSvcFixtureWith(t, d, mail)
 	links := mailer.NewOutbox()
-	runtime := rls.New(d.Runtime)
-	idSvc := identity.NewService(runtime, links, identity.Config{
-		PublicBaseURL: baseURL,
-		Dispatch:      func(f func()) { f() },
-	}, func() time.Time { return *sf.now })
+	runtime := jobstest.Runner(t, d.Runtime)
+	idSvc := identity.NewService(runtime, links, identity.Config{PublicBaseURL: baseURL}, func() time.Time { return *sf.now })
 	e := httpx.NewServer(httpx.Deps{
 		Env:      "dev",
 		Tenancy:  tenancy.NewService(runtime),
@@ -61,23 +56,7 @@ func newAPIFixtureWith(t *testing.T, mail mailer.Mailer) apiFixture {
 // session signs email in and returns the raw session token.
 func (f apiFixture) session(t *testing.T, email string) string {
 	t.Helper()
-	ctx := context.Background()
-	if err := f.idSvc.RequestLink(ctx, email, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	m, ok := f.links.Latest(email)
-	if !ok {
-		t.Fatalf("no sign-in link to %s", email)
-	}
-	match := tokenInLink.FindStringSubmatch(m.Text)
-	if match == nil {
-		t.Fatalf("no link in %q", m.Text)
-	}
-	raw, err := f.idSvc.VerifyLink(ctx, match[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
+	return identitytest.SignIn(t, f.d, f.idSvc, f.links, email)
 }
 
 // call sends method path with body as JSON, the session cookie and, unless studio is

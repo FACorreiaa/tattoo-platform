@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
@@ -33,8 +34,7 @@ const (
 	// so a few addresses together cannot shut the owner out of a place they sign in from.
 	maxLinksPerRequester = 5
 	maxLinksPerUser      = 20
-	linkWorkTimeout      = 10 * time.Second // bound on one dispatched link request
-	maxPendingLinks      = 32               // dispatched link requests allowed at once
+	linkWorkTimeout      = 10 * time.Second // bound on one attempt of the send_login_link job
 )
 
 var (
@@ -48,47 +48,37 @@ var (
 // Config is what the service needs from process configuration.
 type Config struct {
 	PublicBaseURL string // origin of the web app; links point at {PublicBaseURL}/auth/verify
-	// Dispatch runs the body of a link request after RequestLink has returned. Nil
-	// means a new goroutine; tests pass a synchronous function so they need no waiting.
-	Dispatch func(func())
 }
 
 // Service signs users in and resolves sessions. Its own tables are global and it reads
 // them through rls.Global. The one tenant table it reads is guest_spots, for a guest's
 // access window, always under that guest's own guest_inactive scope.
 type Service struct {
-	db      *rls.Runner
-	mail    mailer.Mailer
-	cfg     Config
-	now     func() time.Time
-	pending chan struct{} // semaphore over dispatched link requests
+	db   *rls.Runner
+	mail mailer.Mailer
+	cfg  Config
+	now  func() time.Time
 }
 
-// NewService returns a Service. now is the clock the guest access window is read at;
-// production passes time.Now.
+// NewService returns a Service. db must have a job inserter (rls.Runner.WithJobs) for
+// RequestLink, and the workers from AddWorkers must run somewhere for links to be sent.
+// now is the clock the guest access window is read at; production passes time.Now.
 func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config, now func() time.Time) *Service {
-	if cfg.Dispatch == nil {
-		cfg.Dispatch = func(f func()) { go f() }
-	}
-	return &Service{db: db, mail: mail, cfg: cfg, now: now, pending: make(chan struct{}, maxPendingLinks)}
+	return &Service{db: db, mail: mail, cfg: cfg, now: now}
 }
 
 // RequestLink emails a sign-in link to email if it belongs to a user.
 //
-// The caller's path does no database or network work at all: it normalises the
-// address and dispatches the rest (lookup, rate limit, insert, render, send) to run
-// afterwards, on a context detached from the request. So an unknown address, a known
-// one and a rate-limited one all return in the same time, with no transaction, row
-// lock or commit on the request path to tell them apart. Phase 1: River job.
+// It only enqueues a send_login_link job (jobs.go) carrying the normalised address, the
+// locale inputs and the caller's clientip.Bucket. The job does the rest: lookup, rate
+// limits, insert, render and send. So the request path runs the same single insert for
+// an unknown address, a known one and a rate-limited one, and never waits on the user
+// row lock or the mail provider. An invalid address enqueues nothing.
 //
-// An invalid address dispatches nothing. An unknown address, and a user over a rate
-// limit (maxLinksPerRequester from the caller's clientip.Bucket, maxLinksPerUser in
-// all), send nothing: there is no account auto-creation in Phase 0. At most
-// maxPendingLinks dispatches run at once; beyond that the request is dropped and
-// logged, and the caller still answers 202.
-//
-// The error is always nil today. It is kept so callers do not change when Phase 1
-// enqueues a job, which can fail.
+// The job sends nothing to an unknown address, or to a user over a rate limit
+// (maxLinksPerRequester from the caller's bucket, maxLinksPerUser in all): there is no
+// account auto-creation. The error is the enqueue's; the handler logs it and still
+// answers 202.
 //
 // The email locale is i18n.Negotiate(locale, the user's locale, acceptLanguage, the
 // default locale of the user's earliest studio).
@@ -97,52 +87,24 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 	if !ok {
 		return nil
 	}
-	rid := requestid.From(ctx)
-	requester := clientip.Bucket(clientip.From(ctx))
-	select {
-	case s.pending <- struct{}{}:
-	default:
-		slog.WarnContext(ctx, "magic link request dropped: too many pending", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr))
-		return nil
+	args := SendLoginLinkArgs{
+		Email: addr, Locale: locale, AcceptLanguage: acceptLanguage,
+		Requester: clientip.Bucket(clientip.From(ctx)),
 	}
-	s.cfg.Dispatch(func() {
-		defer func() { <-s.pending }()
-		s.processLink(rid, requester, addr, locale, acceptLanguage)
+	err := s.db.GlobalJobs(ctx, func(_ *sqlc.Queries, enq rls.Enqueuer) error {
+		return enq.Enqueue(ctx, args, &river.InsertOpts{Metadata: requestMetadata(ctx)})
 	})
+	if err != nil {
+		return fmt.Errorf("identity: request link: %w", err)
+	}
 	return nil
 }
 
-// processLink is the dispatched part of RequestLink. It gets everything by value and
-// builds its own context carrying only the request id, bounded by linkWorkTimeout.
-// Errors and panics are logged with a redacted address, never returned.
-func (s *Service) processLink(rid, requester, addr, locale, acceptLanguage string) {
-	ctx, cancel := context.WithTimeout(requestid.With(context.Background(), rid), linkWorkTimeout)
-	defer cancel()
-	defer func() {
-		if r := recover(); r != nil {
-			slog.ErrorContext(ctx, "magic link request panicked", "request_id", rid,
-				"recipient", mailer.RedactEmail(addr), "panic", fmt.Sprint(r))
-		}
-	}()
-	msg, ok, err := s.prepareLink(ctx, requester, addr, locale, acceptLanguage)
-	if err != nil {
-		slog.ErrorContext(ctx, "magic link request failed", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr), "err", err)
-		return
-	}
-	if !ok {
-		return
-	}
-	if err := s.mail.Send(ctx, msg); err != nil {
-		slog.ErrorContext(ctx, "login link send failed", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr), "err", err)
-	}
-}
-
 // prepareLink looks the user up, applies the rate limits, stores a new link and renders
-// the email. ok is false when nothing is to be sent: unknown user or rate limited.
-func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, ok bool, err error) {
+// the email; hash is the stored link's. ok is false when nothing is to be sent: unknown
+// user or rate limited. If rendering fails after the link was stored, err comes with
+// that link's hash, for the caller to delete.
+func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, hash []byte, ok bool, err error) {
 	raw, hash := NewToken()
 	var userLocale, tenantDefault string
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
@@ -180,10 +142,10 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 		return nil
 	})
 	if err != nil {
-		return mailer.Message{}, false, fmt.Errorf("identity: request link: %w", err)
+		return mailer.Message{}, nil, false, fmt.Errorf("identity: request link: %w", err)
 	}
 	if !ok {
-		return mailer.Message{}, false, nil
+		return mailer.Message{}, nil, false, nil
 	}
 
 	// Rendered and sent after the commit, so no transaction is held open across the
@@ -192,9 +154,9 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 	lang := i18n.Negotiate(locale, userLocale, acceptLanguage, tenantDefault)
 	subject, text, html, err := i18n.Render(lang, "login_link", i18n.LoginLinkData{URL: link, ExpiresMinutes: linkTTLMinutes})
 	if err != nil {
-		return mailer.Message{}, false, fmt.Errorf("identity: render login link: %w", err)
+		return mailer.Message{}, hash, false, fmt.Errorf("identity: render login link: %w", err)
 	}
-	return mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}, true, nil
+	return mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}, hash, true, nil
 }
 
 // VerifyLink spends a magic link and opens a session, returning the raw session token.
