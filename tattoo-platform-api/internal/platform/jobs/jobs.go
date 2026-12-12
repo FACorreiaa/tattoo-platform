@@ -60,13 +60,7 @@ func NewInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 // not stop it, so the caller decides when, after the HTTP server has drained. stop
 // waits for running jobs to finish, or for its own context to end.
 func Start(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob) (stop func(context.Context) error, err error) {
-	c, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:                      Queues(),
-		Workers:                     workers,
-		PeriodicJobs:                periodic,
-		DiscardedJobRetentionPeriod: discardedJobRetention,
-		Logger:                      slog.Default(),
-	})
+	c, err := river.NewClient(riverpgxv5.New(pool), clientConfig(workers, periodic))
 	if err != nil {
 		return nil, fmt.Errorf("jobs: new client: %w", err)
 	}
@@ -74,6 +68,23 @@ func Start(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, peri
 		return nil, fmt.Errorf("jobs: start: %w", err)
 	}
 	return c.Stop, nil
+}
+
+// clientConfig is the working client's configuration.
+//
+// River's reindexer is off (a non-nil, empty ReindexerIndexNames): it runs REINDEX on
+// river_job's indexes, which only their owner, app_owner, may do, so as app_runtime it
+// would fail every night and log an error per index. Retention keeps river_job small
+// instead: finished jobs are deleted after 24 hours and autovacuum reuses the space.
+func clientConfig(workers *river.Workers, periodic []*river.PeriodicJob) *river.Config {
+	return &river.Config{
+		Queues:                      Queues(),
+		Workers:                     workers,
+		PeriodicJobs:                periodic,
+		DiscardedJobRetentionPeriod: discardedJobRetention,
+		ReindexerIndexNames:         []string{},
+		Logger:                      slog.Default(),
+	}
 }
 
 // DailyAt is a periodic schedule that fires once a day at hour:00 on loc's wall clock,

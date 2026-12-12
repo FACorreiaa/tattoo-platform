@@ -1,0 +1,19 @@
+package jobs
+
+import (
+	"testing"
+	"time"
+)
+
+// The server's client must not run River's reindexer: app_runtime does not own
+// river_job's indexes, so every REINDEX would fail. A nil list means River's defaults;
+// only a non-nil empty one turns it off.
+func TestClientConfigTurnsOffTheReindexer(t *testing.T) {
+	c := clientConfig(nil, nil)
+	if c.ReindexerIndexNames == nil || len(c.ReindexerIndexNames) != 0 {
+		t.Fatalf("ReindexerIndexNames = %#v, want a non-nil empty list", c.ReindexerIndexNames)
+	}
+	if c.DiscardedJobRetentionPeriod != 24*time.Hour {
+		t.Fatalf("DiscardedJobRetentionPeriod = %v, want 24h", c.DiscardedJobRetentionPeriod)
+	}
+}

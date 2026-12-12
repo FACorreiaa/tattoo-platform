@@ -416,6 +416,13 @@ is configuration plus a `main`.
 - **Retention.** River deletes completed jobs after 24 hours (its default) and, set in
   `jobs.Start`, discarded ones after 24 hours too (its default is a week), because job
   arguments hold email addresses.
+- **No reindexer.** River's nightly reindexer is off (`ReindexerIndexNames` is an empty
+  list in `jobs.Start`): it runs `REINDEX` on `river_job`'s indexes, which only their
+  owner, `app_owner`, may do, so as `app_runtime` it would fail every night. Nothing
+  else rebuilds them. Retention keeps the table small (finished jobs go after a day)
+  and autovacuum reuses the freed space, but it does not compact the indexes. At pilot
+  volume that bloat is negligible; if it ever matters, reindex as `app_owner`, for
+  example from the migration job.
 - **Schedules.** Periodic jobs are enqueued by the elected leader only.
   `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
