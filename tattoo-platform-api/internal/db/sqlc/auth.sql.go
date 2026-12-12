@@ -28,7 +28,13 @@ func (q *Queries) ConsumeMagicLink(ctx context.Context, tokenHash []byte) (uuid.
 
 const countRecentMagicLinks = `-- name: CountRecentMagicLinks :one
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE requested_from IS NOT DISTINCT FROM NULLIF($1::text, '')::inet) AS from_requester
+       count(*) FILTER (WHERE requested_from IS NOT DISTINCT FROM NULLIF($1::text, '')::inet) AS from_requester,
+       EXISTS (
+           SELECT 1 FROM magic_links k
+           WHERE k.user_id = $2
+             AND k.used_at > now() - interval '30 days'
+             AND k.requested_from = NULLIF($1::text, '')::inet
+       ) AS known_requester
 FROM magic_links
 WHERE user_id = $2 AND created_at > now() - interval '1 hour'
 `
@@ -39,17 +45,21 @@ type CountRecentMagicLinksParams struct {
 }
 
 type CountRecentMagicLinksRow struct {
-	Total         int64
-	FromRequester int64
+	Total          int64
+	FromRequester  int64
+	KnownRequester bool
 }
 
 // A user's links in the last hour: all of them, and those asked for from requester
 // (clientip.Bucket). Requests with no known address (”, stored NULL) count as one
 // requester, so a missing address never escapes the per-requester limit.
+// known_requester: a link asked for from requester was used in the last 30 days, so
+// the owner has signed in from there. Only someone who can read the inbox makes one,
+// so it lets that address past the per-account cap. An unknown address never is.
 func (q *Queries) CountRecentMagicLinks(ctx context.Context, arg CountRecentMagicLinksParams) (CountRecentMagicLinksRow, error) {
 	row := q.db.QueryRow(ctx, countRecentMagicLinks, arg.Requester, arg.UserID)
 	var i CountRecentMagicLinksRow
-	err := row.Scan(&i.Total, &i.FromRequester)
+	err := row.Scan(&i.Total, &i.FromRequester, &i.KnownRequester)
 	return i, err
 }
 

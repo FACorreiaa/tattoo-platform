@@ -27,7 +27,8 @@ const (
 	// Rolling-hour limits, counted in magic_links. The first is per requester (one IPv4
 	// address or IPv6 /64), so a stranger who knows an owner's address spends only their
 	// own allowance and cannot lock the owner out; the second caps one inbox however many
-	// addresses ask.
+	// addresses ask. A requester whose link was used in the last 30 days skips the second,
+	// so a few addresses together cannot shut the owner out of a place they sign in from.
 	maxLinksPerRequester = 5
 	maxLinksPerUser      = 20
 	maxEmailLength       = 254
@@ -166,9 +167,9 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 		if err != nil {
 			return err
 		}
-		if n.FromRequester >= maxLinksPerRequester || n.Total >= maxLinksPerUser {
+		if n.FromRequester >= maxLinksPerRequester || (n.Total >= maxLinksPerUser && !n.KnownRequester) {
 			slog.InfoContext(ctx, "magic link rate limited", "request_id", requestid.From(ctx), "user_id", u.ID,
-				"from_requester", n.FromRequester, "total", n.Total)
+				"from_requester", n.FromRequester, "total", n.Total, "known_requester", n.KnownRequester)
 			return nil
 		}
 		if err := q.CreateMagicLink(ctx, sqlc.CreateMagicLinkParams{
