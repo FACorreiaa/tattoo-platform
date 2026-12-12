@@ -70,8 +70,9 @@ function VerifyStep({ shown, onSignIn }: { shown: Shown; onSignIn: () => void })
  * `/auth/verify?token=…`, the page the email links to. Nothing is sent until the person presses sign in:
  * mail scanners open links to check them, and a request on load would let one spend the single-use link
  * before its owner does. The token is read on the first render and kept in state. It stays in the address
- * until the press, so a reload before then still works; the press takes it out of the address (and so out
- * of history and any `Referer`) before the request. `verifyOnce` makes a double press send one request.
+ * until the server answers that the link is used up (signed in, or expired or already used), so a reload
+ * before then, or after a network failure, still works; then it is taken out of the address and history.
+ * `verifyOnce` makes a double press send one request.
  */
 function VerifyPage(): ReactElement {
   useDocumentTitle(m.login_page_title());
@@ -85,9 +86,14 @@ function VerifyPage(): ReactElement {
     if (token === undefined) {
       return;
     }
-    removeTokenFromAddress();
     setShown("pending");
     const outcome = await verifyOnce(token);
+    if (outcome === "failed") {
+      // The link is unspent: keep it in the address so a reload can still use it.
+      setShown(outcome);
+      return;
+    }
+    removeTokenFromAddress();
     if (outcome === "signed-in") {
       await navigate({ to: "/app", replace: true });
     } else {

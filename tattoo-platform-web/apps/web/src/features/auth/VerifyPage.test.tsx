@@ -46,7 +46,7 @@ describe(VerifyPage, () => {
     expect(globalThis.location.search).toBe("?token=tok-wait");
   });
 
-  it("on press, posts the token once, after taking it out of the URL, then opens /app", async () => {
+  it("on press, posts the token once, then opens /app with the token gone from the address", async () => {
     expect.assertions(4);
 
     const seen = stubApi({ [VERIFY]: empty(204) });
@@ -58,12 +58,12 @@ describe(VerifyPage, () => {
 
     expect(seen.filter(({ key }) => key === VERIFY)).toHaveLength(1);
     expect(seen[0]?.body).toStrictEqual({ token: "tok-ok" });
-    expect(seen[0]?.search).toBe("");
+    expect(globalThis.location.search).toBe("");
     expect(pathname()).toBe("/app");
   });
 
-  it("says the link expired or was used, and offers a new one, on 401", async () => {
-    expect.assertions(4);
+  it("says the link expired or was used, offers a new one and drops the token, on 401", async () => {
+    expect.assertions(5);
 
     const seen = stubApi({ [VERIFY]: json(401, { code: "invalid_link", message: "x" }) });
     visit("/auth/verify?token=tok-used");
@@ -74,6 +74,7 @@ describe(VerifyPage, () => {
     expect(screen.getByText(m.verify_invalid_body())).toBeDefined();
     expect(action.getAttribute("href")).toBe("/login");
     expect(seen).toHaveLength(1);
+    expect(globalThis.location.search).toBe("");
   });
 
   it("treats a visit without a token as an unusable link and sends nothing", async () => {
@@ -86,8 +87,8 @@ describe(VerifyPage, () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("tells a server or network failure apart from a used link, and tries again on request", async () => {
-    expect.assertions(3);
+  it("tells a server or network failure apart from a used link, keeps the unspent link, and tries again", async () => {
+    expect.assertions(4);
 
     const seen = stubApi({ [VERIFY]: json(500, { code: "internal", message: "x" }) });
     visit("/auth/verify?token=tok-500");
@@ -95,6 +96,8 @@ describe(VerifyPage, () => {
 
     await expect(screen.findByRole("heading", { name: m.verify_failed_title() })).resolves.toBeDefined();
     expect(screen.queryByText(m.verify_invalid_body())).toBeNull();
+    // The link was not spent, so a reload must still be able to use it.
+    expect(globalThis.location.search).toBe("?token=tok-500");
 
     fireEvent.click(screen.getByRole("button", { name: m.common_retry() }));
     await screen.findByRole("heading", { name: m.verify_failed_title() });
