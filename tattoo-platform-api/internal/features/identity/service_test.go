@@ -367,6 +367,46 @@ func TestRequestLinkCapsLinksPerAccount(t *testing.T) {
 	}
 }
 
+// A few addresses together can reach the account cap, but not shut out an address the
+// owner has signed in from: a link asked for there and then used lets that address past
+// the cap (its own limit of 5 still holds). A new address stays capped.
+func TestRequestLinkCapSparesARequesterThatSignedIn(t *testing.T) {
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	owner := from("203.0.113.9")
+	if err := f.svc.RequestLink(owner, "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.VerifyLink(owner, f.linkToken(t, "ana@example.com")); err != nil {
+		t.Fatal(err)
+	}
+	// Sessions slide for 30 days, so an owner asks for a link after months of use, when
+	// the session finally lapsed. That old sign-in still counts.
+	f.exec(t, `UPDATE magic_links SET used_at = now() - interval '200 days'`)
+	for i := range 4 {
+		for range 5 {
+			if err := f.svc.RequestLink(from(fmt.Sprintf("198.51.100.%d", i+1)), "ana@example.com", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if n := len(f.outbox.All()); n != 20 {
+		t.Fatalf("outbox has %d messages after the owner's link and 4x5 others, want 20", n)
+	}
+	if err := f.svc.RequestLink(from("192.0.2.50"), "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.outbox.All()); n != 20 {
+		t.Fatalf("a new address got a link past the cap: outbox has %d messages, want 20", n)
+	}
+	if err := f.svc.RequestLink(owner, "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.outbox.All()); n != 21 {
+		t.Fatalf("the owner's address was capped: outbox has %d messages, want 21", n)
+	}
+}
+
 func TestVerifyLinkSingleUse(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)

@@ -174,7 +174,7 @@ func NewServer(deps Deps) *echo.Echo {
 			c.SetRequest(c.Request().WithContext(requestid.With(c.Request().Context(), id)))
 		},
 	}))
-	e.Use(withClientIP)
+	e.Use(withClientIP(deps.TrustedProxies))
 	e.Use(middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
 		HandleError:   true,
 		LogMethod:     true,
@@ -231,12 +231,35 @@ func ipExtractor(trusted []netip.Prefix) echo.IPExtractor {
 }
 
 // withClientIP puts the caller's address on the request context, for code that sees
-// only a context.Context (the strict handlers and the services below them).
-func withClientIP(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		c.SetRequest(c.Request().WithContext(clientip.With(c.Request().Context(), c.RealIP())))
-		return next(c)
+// only a context.Context (the strict handlers and the services below them). An address
+// inside trusted is a proxy's, not a caller's: the ingress sent no X-Forwarded-For, or
+// only proxies are in it. It is stored as unknown (""), because counting it would put
+// every caller behind that proxy in one bucket. magicLinkLimiter logs it.
+func withClientIP(trusted []netip.Prefix) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			ip := c.RealIP()
+			if isTrusted(ip, trusted) {
+				ip = ""
+			}
+			c.SetRequest(c.Request().WithContext(clientip.With(c.Request().Context(), ip)))
+			return next(c)
+		}
 	}
+}
+
+func isTrusted(ip string, trusted []netip.Prefix) bool {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap().WithZone("")
+	for _, p := range trusted {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -258,11 +281,23 @@ func magicLinkLimiter() echo.MiddlewareFunc {
 		ExpiresIn: linkLimiterIdle,
 	})
 	mw, err := middleware.RateLimiterConfig{
+		// An unknown address (see withClientIP) is not limited here: every caller would
+		// share its allowance. The per-account limits in identity still apply. It is
+		// logged here, on link requests only, so probes from inside the trusted range do
+		// not bury the warning: it means the ingress is not forwarding the caller.
 		Skipper: func(c *echo.Context) bool {
-			return c.Request().Method != http.MethodPost || c.Path() != "/auth/magic-link"
+			if c.Request().Method != http.MethodPost || c.Path() != "/auth/magic-link" {
+				return true
+			}
+			if clientip.Bucket(clientip.From(c.Request().Context())) != "" {
+				return false
+			}
+			slog.WarnContext(c.Request().Context(), "sign-in request from an unknown address: not limited per address; is the ingress forwarding the caller (X-Forwarded-For, TRUSTED_PROXIES)?",
+				"request_id", requestid.From(c.Request().Context()), "address", c.RealIP())
+			return true
 		},
 		IdentifierExtractor: func(c *echo.Context) (string, error) {
-			return clientip.Bucket(c.RealIP()), nil
+			return clientip.Bucket(clientip.From(c.Request().Context())), nil
 		},
 		Store: store,
 		DenyHandler: func(c *echo.Context, _ string, _ error) error {

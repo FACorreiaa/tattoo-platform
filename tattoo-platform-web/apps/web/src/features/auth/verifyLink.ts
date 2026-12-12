@@ -21,8 +21,8 @@ function tokenInAddress(): string | undefined {
 }
 
 /**
- * Takes the token out of the address bar and the history entry, before anything is sent, so it is in
- * neither the browser history nor a `Referer`. The router's own history state is kept.
+ * Takes the token out of the address bar and the history entry once the link is spent, so it stays in
+ * neither the browser history nor a later `Referer`. The router's own history state is kept.
  */
 function removeTokenFromAddress(): void {
   const url = new URL(globalThis.location.href);

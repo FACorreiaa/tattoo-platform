@@ -3,7 +3,9 @@
 -- spend the owner's whole allowance and lock them out.
 --
 -- requested_from is clientip.Bucket of the caller: an IPv4 address, or an IPv6 /64.
--- It is personal data, kept only as long as the magic_links row.
+-- It is personal data, kept as long as the magic_links row. Nothing deletes old rows
+-- yet: a retention job is owed before the pilot. It must keep used links for a year,
+-- which the account-cap exemption reads (CountRecentMagicLinks).
 --
 -- Nullable, so the image already running (which does not write it) keeps working while
 -- this migration runs before it is replaced.
