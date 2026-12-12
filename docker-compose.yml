@@ -1,6 +1,10 @@
 services:
   postgres:
     image: postgres:18
+    # An init as PID 1 reaps exec'd processes. Without it, a healthcheck that times out
+    # under slow disk is reaped by the postmaster as an "untracked child" and every
+    # backend is restarted.
+    init: true
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
