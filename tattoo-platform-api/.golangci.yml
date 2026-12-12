@@ -8,6 +8,7 @@ linters:
     - depguard
     - errcheck
     - errorlint
+    - forbidigo
     - gocheckcompilerdirectives
     - gocritic
     - gosec
@@ -44,6 +45,19 @@ linters:
           deny:
             - pkg: github.com/jackc/pgx/v5/pgxpool
               desc: feature code holds an *rls.Runner, never the pool (AGENTS.md section 3)
+        # The runtime sizes GOMAXPROCS from the container's CPU limit and keeps it
+        # current. This rule and forbidigo stop code from switching that off.
+        runtime-owns-gomaxprocs:
+          list-mode: lax
+          deny:
+            - pkg: go.uber.org/automaxprocs
+              desc: the runtime reads the container CPU limit itself since Go 1.25; this turns its updates off
+    forbidigo:
+      forbid:
+        # forbidigo sees the function, not its arguments, so the one call that
+        # only reads the value, GOMAXPROCS(0), carries a nolint.
+        - pattern: ^runtime\.GOMAXPROCS$
+          msg: setting GOMAXPROCS turns off the runtime's container-aware updates
     errorlint:
       asserts: false
     gocritic:
