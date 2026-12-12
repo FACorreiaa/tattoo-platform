@@ -242,6 +242,27 @@ func TestMagicLinkLimiterSkipsAProxyAddress(t *testing.T) {
 	}
 }
 
+// The warning about a proxy's own address is raised where it changes something, a link
+// request, not on every request from inside the trusted range (probes, health checks),
+// which would bury it.
+func TestProxyAddressWarnsOnlyOnLinkRequests(t *testing.T) {
+	logs := captureLogs(t)
+	e := httpx.NewServer(httpx.Deps{
+		Env: "staging", Identity: identityWithoutWork(),
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")},
+	})
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", nil)
+	r.RemoteAddr = "10.42.0.1:5000"
+	e.ServeHTTP(httptest.NewRecorder(), r)
+	if strings.Contains(logs.String(), `"level":"WARN"`) {
+		t.Fatalf("health check from inside the trusted range logged a warning: %s", logs)
+	}
+	askForLink(t, e, "10.42.0.7:5000")
+	if !strings.Contains(logs.String(), "unknown address") {
+		t.Fatalf("link request from a proxy's own address logged no warning: %s", logs)
+	}
+}
+
 // Dev is reached only from the developer's machine, and the e2e suite signs in many
 // times from one address against a server it reuses between runs.
 func TestMagicLinkRequestsAreNotLimitedPerAddressInDev(t *testing.T) {
