@@ -165,7 +165,10 @@ func TestClientIPBehindTrustedProxy(t *testing.T) {
 	for _, tc := range []struct{ remote, xff, want string }{
 		{"10.42.0.7:5000", "198.51.100.1", "198.51.100.1"},
 		{"10.42.0.7:5000", "1.2.3.4, 198.51.100.1", "198.51.100.1"},
-		{"10.42.0.7:5000", "", "10.42.0.7"},
+		// The proxy's own address is no caller's: it is treated as unknown, so a
+		// misconfigured ingress cannot put every caller in one bucket.
+		{"10.42.0.7:5000", "", ""},
+		{"10.42.0.7:5000", "10.42.0.9", ""},
 		{"203.0.113.9:4321", "198.51.100.1", "203.0.113.9"},
 		{"127.0.0.1:4321", "198.51.100.1", "127.0.0.1"},
 		{"10.43.0.1:4321", "198.51.100.1", "10.43.0.1"},
@@ -222,6 +225,20 @@ func TestMagicLinkRequestsAreLimitedPerAddress(t *testing.T) {
 	}
 	if rec := askForLink(t, e, "[2001:db8:1:2::ff]:4321"); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("11th request from one /64: status %d, want 429", rec.Code)
+	}
+}
+
+// When the resolved address is a trusted proxy, nobody's address is known. Limiting it
+// would make every caller share one allowance, so the per-address limit stands aside.
+func TestMagicLinkLimiterSkipsAProxyAddress(t *testing.T) {
+	e := httpx.NewServer(httpx.Deps{
+		Env: "staging", Identity: identityWithoutWork(),
+		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")},
+	})
+	for i := range 15 {
+		if rec := askForLink(t, e, "10.42.0.7:5000"); rec.Code != http.StatusAccepted {
+			t.Fatalf("request %d from the proxy itself: status %d, want 202", i+1, rec.Code)
+		}
 	}
 }
 
