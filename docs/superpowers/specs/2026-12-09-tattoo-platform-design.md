@@ -226,6 +226,7 @@ A business plan and technical sketch (2026-12-12) proposed a stack and schema of
 | Unique `(tenant_id, whatsapp_number)` | Phase 1a contact normalisation and its uniqueness rules | Already built; phone is optional. |
 | Refund the second buyer of an exclusive | Reserve before payment | Nobody pays for a design they cannot get. |
 | One tenant per artist | Tenant = studio; a solo artist is a studio of one | Studios with residents and guests are the pilot's reality. |
+| Platform wordmark, "Powered by" footer, B2B landing page (second input, 2026-12-12) | The studio's name wherever a brand would go (DESIGN.md) | Supply-side; waits for strangers. Pitch founding artists with their own page, logo and work instead. |
 
 ## Non-goals (MVP)
 Native apps, live video, Apple photo/video integration, AI-generated mockups, WhatsApp Cloud API, Instagram DM inbox (API is reply-only within 24h), client accounts, multi-location studios, platform subscription billing, revenue splits or payouts to guests, guests selling designs in the host shop, moving clients between studios.
@@ -242,7 +243,7 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 | Guest sees studio data | Restrictive guest policies in Postgres (fail closed on unset role), access window checked per request, isolation-suite guest cases |
 
 ## Open questions (not blocking Phase 0 — defaults in brackets)
-1. Product name + domain [codename `tattoo-platform`].
+1. Product name + domain [codename `tattoo-platform`]. Needed before the first founding artist's bio link (Phase 4 deploy): with path routing the domain is in every studio link and in email, so changing it afterwards is a rename. Pick it once, deliberately; not a 30-minute placeholder.
 2. Platform fee on sales/deposits; artist subscription [0% during pilot]. Candidates from 2026-12-12 in "Business model": €29–79/month, 10–15% shop, 2–3% deposits, €150–300 setup.
 3. Who drafts license terms (exclusive vs personal use), jurisdiction [PT].
 4. Do pilot artists have Instagram Business/Creator + Google Calendar?
@@ -254,8 +255,8 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 10. Certificate wording: what an exclusive licence grants and whether any rights transfer [same lawyer as question 3, PT].
 11. Custom domains at all? [no; would replace ARCHITECTURE decision 6].
 12. Sell designs to buyers abroad, outside the studio's own clients? Brings VAT (OSS) and merchant-of-record questions [studio's own market first].
-13. Who carries Stripe fees and disputes on destination charges, and do fees cover them [decide before live payments].
-14. A per-studio accent colour? [no: logo, cover, bio and links only; DESIGN.md unchanged].
+13. Who carries Stripe fees and disputes on destination charges, and do fees cover them [decide before live payments]. Also check which name buyers see on Stripe receipts and card statements (unverified for Connect).
+14. A per-studio accent colour? [no: logo, cover, bio and links only; DESIGN.md unchanged]. Test with the founding artists instead of deciding blind: build each one's `/{slug}` by hand with their logo, cover and work in the shared theme, show it on their phone, note unprompted reactions, and count who puts the link in their bio. Reopen only if at least 2 name colour, unprompted, as a reason not to use it; if reopened, weigh a few pre-verified accent presets (each a full token set plus `on-accent`), never free hex.
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.
