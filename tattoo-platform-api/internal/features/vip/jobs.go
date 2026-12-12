@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"math"
 	"time"
+	// Europe/Lisbon must resolve on images with no zoneinfo, or PeriodicJobs fails.
+	_ "time/tzdata"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"

@@ -469,6 +469,208 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /clients/{clientId}/events:
+    get:
+      operationId: listClientEvents
+      summary: A client's activity ledger, newest first
+      description: >-
+        Every event recorded for the client, voided ones marked. Void rows themselves are
+        not listed. A guest sees the ledger of the clients assigned to them.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The events and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientEventList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: recordClientEvent
+      summary: Record an activity of a client
+      description: >-
+        Appends the event to the client's ledger; the client's score is recomputed in the
+        background (and, for a session of a referred client, the referrer's). A guest
+        records on the clients assigned to them. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientEventInput"
+      responses:
+        "201":
+          description: The event as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientEvent"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_event_kind (not one of
+            ClientEventKind), invalid_event_value (negative, over 1000000000, or set on a
+            booking_kept or reply), event_in_future (more than a day ahead) or
+            invalid_event_note (over 200 characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/events/{eventId}/void:
+    post:
+      operationId: voidClientEvent
+      summary: Void an event of a client's ledger
+      description: >-
+        The ledger is append-only: a void row cancels the event, which stays listed and
+        marked voided, and the scores are recomputed as for a new event. Staff void any
+        event; a guest only the events they recorded. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: Voided.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found), or the client
+            has no such event (event_not_found). A guest gets event_not_found for an event
+            someone else recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The event is voided already (code already_voided), or the active studio changed
+            in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/score:
+    get:
+      operationId: getClientScore
+      summary: A client's VIP score, what it is made of, and its tier (staff only)
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: >-
+            The score as last computed. A client not scored yet (its first recompute has
+            not run) has zero components, no tier and a null computedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientScore"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /guest-spots:
     get:
       operationId: listGuestSpots
@@ -775,6 +977,180 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /vip/ranking:
+    get:
+      operationId: getVipRanking
+      summary: The studio's top 20 clients by VIP score (staff only)
+      description: >-
+        Ordered by score, highest first; equal scores by name, then id. A client not scored
+        yet counts as 0.
+      parameters:
+        - name: view
+          in: query
+          required: false
+          description: >-
+            active (the default) ranks every client; tattooed only clients with at least one
+            session in the 24-month window. Any other value is a 400 invalid_request.
+          schema:
+            type: string
+            enum: [active, tattooed]
+      responses:
+        "200":
+          description: Up to 20 clients, and how many were returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipRanking"
+        "400":
+          description: A view that is not active or tattooed (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /vip/distribution:
+    get:
+      operationId: getVipDistribution
+      summary: How many clients hold each tier (staff only)
+      responses:
+        "200":
+          description: >-
+            Every tier by rank, including those nobody holds, and the clients with no tier
+            (below the lowest tier, or not scored yet).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipDistribution"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /vip/tiers:
+    get:
+      operationId: listVipTiers
+      summary: The studio's VIP tiers, by rank (staff only)
+      responses:
+        "200":
+          description: The tiers and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipTierList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: replaceVipTiers
+      summary: Replace the studio's VIP tiers (owner only)
+      description: >-
+        One to four tiers, ranked 1 to n, with minScore strictly increasing with rank. A
+        rank that exists keeps its id (campaign drafts name tiers by id); ranks above n are
+        removed. Every client's tier is recomputed in the background. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VipTiersInput"
+      responses:
+        "200":
+          description: The tiers as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipTierList"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The tiers are not valid (code invalid_tiers): not 1 to 4 of them, ranks not
+            exactly 1 to n, minScore not above 0 or not strictly increasing with rank, a
+            name not 1 to 30 characters, discountPct outside 0 to 50, perks over 200
+            characters, or control characters in a name or perks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     ClientId:
@@ -793,6 +1169,13 @@ components:
         format: uuid
     SpotId:
       name: spotId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventId:
+      name: eventId
       in: path
       required: true
       schema:
@@ -824,6 +1207,13 @@ components:
         createdAt:
           type: string
           format: date-time
+        tier:
+          # Always sent, null when there is none. Not in required only so that the web's
+          # existing ClientDetail fixtures still type-check; the web may require it later.
+          nullable: true
+          x-omitempty: false
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
     ClientLocale:
       type: string
       description: The language to write to the client in.
@@ -857,6 +1247,12 @@ components:
         createdAt:
           type: string
           format: date-time
+        tier:
+          # As Client.tier: always sent, null when there is none.
+          nullable: true
+          x-omitempty: false
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
         referredBy:
           $ref: "#/components/schemas/ClientRef"
         artists:
@@ -866,7 +1262,9 @@ components:
             $ref: "#/components/schemas/StudioMember"
     ClientRef:
       type: object
-      description: Absent when there is no referrer, or when the caller cannot see it.
+      description: >-
+        A client by id and name. As ClientDetail.referredBy it is absent when there is no
+        referrer, or when the caller cannot see it.
       required: [id, name]
       properties:
         id:
@@ -1186,6 +1584,242 @@ components:
         timeZone:
           type: string
           description: IANA time zone the access window counts days in, such as Europe/Lisbon.
+    TierRef:
+      type: object
+      description: >-
+        A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier
+        by its rank. Null on a client with no tier, and always null for a guest.
+      required: [rank, name]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 4
+        name:
+          type: string
+    ClientEventKind:
+      type: string
+      description: >-
+        What the client did: a session (tattooed), a kept booking, a shop purchase, or a
+        reply to a message.
+      enum: [session, booking_kept, shop_purchase, reply]
+    ClientEventInput:
+      type: object
+      description: >-
+        An event as a member records it. kind is a plain string so that a bad one is a 422
+        invalid_event_kind, not a 400.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          description: One of ClientEventKind.
+        valueCents:
+          type: integer
+          format: int64
+          default: 0
+          description: >-
+            What the client paid, in cents, for a session or a shop purchase: 0 to
+            1000000000. Must be 0 (or absent) for booking_kept and reply.
+        occurredAt:
+          type: string
+          format: date-time
+          description: When it happened; absent means now. At most a day ahead.
+        note:
+          type: string
+          description: Trimmed; up to 200 characters. Blank is none.
+    ClientEvent:
+      type: object
+      required: [id, kind, valueCents, occurredAt, voided]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ClientEventKind"
+        valueCents:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: Absent when there is none.
+        voided:
+          type: boolean
+          description: True once the event has been voided; it no longer counts.
+    ClientEventList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/ClientEvent"
+        total:
+          type: integer
+    ScoreComponents:
+      type: object
+      description: >-
+        A score and what it is made of, counting only events in the last 24 months. raw is
+        40 per session, 1 per 10 euros spent (sessions and shop purchases), 10 per kept
+        booking, 15 per shop purchase, 25 per converted referral and 2 per reply. recency
+        comes from lastActivity: 1.0 under 90 days, 0.75 under 180, 0.5 under 365, 0.3
+        beyond, 0 with no activity. score is raw times recency, rounded.
+      required: [sessions, spendPoints, bookingsKept, shopPurchases, referralsConverted, replies, raw, recency, lastActivity, score]
+      properties:
+        sessions:
+          type: integer
+        spendPoints:
+          type: integer
+        bookingsKept:
+          type: integer
+        shopPurchases:
+          type: integer
+        referralsConverted:
+          type: integer
+        replies:
+          type: integer
+        raw:
+          type: integer
+        recency:
+          type: number
+          format: double
+        lastActivity:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: integer
+    ClientScore:
+      type: object
+      required: [components, tier, computedAt]
+      properties:
+        components:
+          $ref: "#/components/schemas/ScoreComponents"
+        tier:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+        computedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the score was computed; null for a client not scored yet.
+    VipRankingEntry:
+      type: object
+      required: [rank, client, score, tier, lastActivity]
+      properties:
+        rank:
+          type: integer
+          description: Position in the ranking, from 1. Equal scores still get distinct positions.
+        client:
+          $ref: "#/components/schemas/ClientRef"
+        score:
+          type: integer
+        tier:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+        lastActivity:
+          type: string
+          format: date-time
+          nullable: true
+    VipRanking:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VipRankingEntry"
+        total:
+          type: integer
+          description: How many items there are (at most 20).
+    VipTierCount:
+      type: object
+      required: [tier, count]
+      properties:
+        tier:
+          $ref: "#/components/schemas/TierRef"
+        count:
+          type: integer
+    VipDistribution:
+      type: object
+      required: [tiers, untiered]
+      properties:
+        tiers:
+          type: array
+          description: Every tier, by rank.
+          items:
+            $ref: "#/components/schemas/VipTierCount"
+        untiered:
+          type: integer
+          description: Clients below the lowest tier, or not scored yet.
+    VipTier:
+      type: object
+      required: [id, rank, name, minScore, discountPct, perks]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Kept across edits of the same rank.
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 4
+        name:
+          type: string
+        minScore:
+          type: integer
+          description: The lowest score that holds this tier.
+        discountPct:
+          type: integer
+          minimum: 0
+          maximum: 50
+        perks:
+          type: string
+          description: Empty when none.
+    VipTierList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: By rank.
+          items:
+            $ref: "#/components/schemas/VipTier"
+        total:
+          type: integer
+    VipTierInput:
+      type: object
+      required: [rank, name, minScore, discountPct]
+      properties:
+        rank:
+          type: integer
+          description: 1 to n, each once.
+        name:
+          type: string
+          description: 1 to 30 characters after trimming, no control characters.
+        minScore:
+          type: integer
+          description: Above 0, and above every lower rank's.
+        discountPct:
+          type: integer
+          description: 0 to 50.
+        perks:
+          type: string
+          description: Up to 200 characters after trimming, no control characters. Absent is none.
+    VipTiersInput:
+      type: object
+      required: [tiers]
+      properties:
+        tiers:
+          type: array
+          description: One to four tiers.
+          items:
+            $ref: "#/components/schemas/VipTierInput"
     Error:
       type: object
       required: [code, message]

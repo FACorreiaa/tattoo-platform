@@ -19,6 +19,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -39,6 +40,9 @@ type Deps struct {
 	Clients *clients.Handler
 	// Guests serves guest spots and studio settings. Nil only in tests that do not reach it.
 	Guests *guests.Handler
+	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
+	// do not reach it.
+	VIP *vip.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -50,6 +54,7 @@ type handlers struct {
 	identity *identity.Handler
 	clients  *clients.Handler
 	guests   *guests.Handler
+	vip      *vip.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -154,6 +159,46 @@ func (h *handlers) UpdateStudioSettings(ctx context.Context, req api.UpdateStudi
 	return h.guests.UpdateStudioSettings(ctx, req)
 }
 
+// ListClientEvents lists a client's activity ledger.
+func (h *handlers) ListClientEvents(ctx context.Context, req api.ListClientEventsRequestObject) (api.ListClientEventsResponseObject, error) {
+	return h.vip.ListClientEvents(ctx, req)
+}
+
+// RecordClientEvent records an activity of a client.
+func (h *handlers) RecordClientEvent(ctx context.Context, req api.RecordClientEventRequestObject) (api.RecordClientEventResponseObject, error) {
+	return h.vip.RecordClientEvent(ctx, req)
+}
+
+// VoidClientEvent voids an event of a client's ledger.
+func (h *handlers) VoidClientEvent(ctx context.Context, req api.VoidClientEventRequestObject) (api.VoidClientEventResponseObject, error) {
+	return h.vip.VoidClientEvent(ctx, req)
+}
+
+// GetClientScore returns a client's score, its components and tier.
+func (h *handlers) GetClientScore(ctx context.Context, req api.GetClientScoreRequestObject) (api.GetClientScoreResponseObject, error) {
+	return h.vip.GetClientScore(ctx, req)
+}
+
+// GetVipRanking returns the studio's top clients by score.
+func (h *handlers) GetVipRanking(ctx context.Context, req api.GetVipRankingRequestObject) (api.GetVipRankingResponseObject, error) {
+	return h.vip.GetVipRanking(ctx, req)
+}
+
+// GetVipDistribution counts the clients per tier.
+func (h *handlers) GetVipDistribution(ctx context.Context, req api.GetVipDistributionRequestObject) (api.GetVipDistributionResponseObject, error) {
+	return h.vip.GetVipDistribution(ctx, req)
+}
+
+// ListVipTiers lists the studio's tiers.
+func (h *handlers) ListVipTiers(ctx context.Context, req api.ListVipTiersRequestObject) (api.ListVipTiersResponseObject, error) {
+	return h.vip.ListVipTiers(ctx, req)
+}
+
+// ReplaceVipTiers replaces the studio's tiers.
+func (h *handlers) ReplaceVipTiers(ctx context.Context, req api.ReplaceVipTiersRequestObject) (api.ReplaceVipTiersResponseObject, error) {
+	return h.vip.ReplaceVipTiers(ctx, req)
+}
+
 // maxBodyBytes is the global request body limit.
 const maxBodyBytes = 64 << 10
 
@@ -202,6 +247,7 @@ func NewServer(deps Deps) *echo.Echo {
 		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
 		clients:  deps.Clients,
 		guests:   deps.Guests,
+		vip:      deps.VIP,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

@@ -57,6 +57,17 @@ var operationAccess = map[string]access{
 	"CancelGuestSpot":      accessOwner,
 	"GetStudioSettings":    accessOwner,
 	"UpdateStudioSettings": accessOwner,
+	// A guest reads and records the activity of the clients assigned to them (the
+	// client_events policy), and voids only what they recorded (vip.Service).
+	"ListClientEvents":  accessMember,
+	"RecordClientEvent": accessMember,
+	"VoidClientEvent":   accessMember,
+	// Scores, the ranking and tiers are staff only: a guest never sees the studio's VIPs.
+	"GetClientScore":     accessStaff,
+	"GetVipRanking":      accessStaff,
+	"GetVipDistribution": accessStaff,
+	"ListVipTiers":       accessStaff,
+	"ReplaceVipTiers":    accessOwner,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

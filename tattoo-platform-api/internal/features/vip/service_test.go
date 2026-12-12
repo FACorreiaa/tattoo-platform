@@ -269,6 +269,8 @@ func TestRecordEventValidates(t *testing.T) {
 		{"value on booking_kept", vip.EventInput{Kind: "booking_kept", ValueCents: 100, OccurredAt: testNow}, vip.ErrBadValue},
 		{"value on reply", vip.EventInput{Kind: "reply", ValueCents: 1, OccurredAt: testNow}, vip.ErrBadValue},
 		{"negative value", vip.EventInput{Kind: "session", ValueCents: -1, OccurredAt: testNow}, vip.ErrBadValue},
+		{"value over the cap", vip.EventInput{Kind: "session", ValueCents: 1_000_000_001, OccurredAt: testNow}, vip.ErrBadValue},
+		{"shop value over the cap", vip.EventInput{Kind: "shop_purchase", ValueCents: 1 << 62, OccurredAt: testNow}, vip.ErrBadValue},
 		{"over a day ahead", vip.EventInput{Kind: "session", OccurredAt: testNow.Add(day + time.Second)}, vip.ErrFuture},
 		{"long note", vip.EventInput{Kind: "reply", OccurredAt: testNow, Note: strings.Repeat("é", 201)}, vip.ErrBadNote},
 	} {
@@ -289,12 +291,13 @@ func TestRecordEventValidates(t *testing.T) {
 		{Kind: "reply", OccurredAt: testNow, Note: strings.Repeat("é", 200)},
 		{Kind: "booking_kept", OccurredAt: testNow},
 		{Kind: "shop_purchase", ValueCents: 0, OccurredAt: testNow},
+		{Kind: "session", ValueCents: 1_000_000_000, OccurredAt: testNow},
 	} {
 		if _, err := f.svc.RecordEvent(ctx, owner, c, in); err != nil {
 			t.Errorf("%+v: %v", in, err)
 		}
 	}
-	f.requireWorked(t, 4)
+	f.requireWorked(t, 5)
 }
 
 func TestVoidEventRefuses(t *testing.T) {

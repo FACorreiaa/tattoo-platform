@@ -71,6 +71,15 @@ type Client struct {
 	Source       *string
 	ReferredByID *uuid.UUID
 	CreatedAt    time.Time
+	// Tier is the client's VIP tier, nil with none. It is read under the caller's
+	// policies, which show a guest no scores, so it is always nil for a guest.
+	Tier *TierRef
+}
+
+// TierRef names a VIP tier by rank and name.
+type TierRef struct {
+	Rank int
+	Name string
 }
 
 // ClientRef names another client.
@@ -158,7 +167,9 @@ func (s *Service) List(ctx context.Context, p tenancy.Principal, q string) ([]Cl
 		}
 		out = make([]Client, 0, len(rows))
 		for i := range rows {
-			out = append(out, toClient(&rows[i]))
+			c := toClient(&rows[i].Client)
+			c.Tier = tierRef(rows[i].TierRank, rows[i].TierName)
+			out = append(out, c)
 		}
 		return nil
 	})
@@ -222,6 +233,7 @@ func (s *Service) Get(ctx context.Context, p tenancy.Principal, id uuid.UUID) (C
 		out.Client = Client{
 			ID: row.ID, Name: row.Name, Email: row.Email, Phone: row.PhoneE164, Instagram: row.InstagramHandle,
 			Locale: row.Locale, Source: row.Source, ReferredByID: row.ReferredByClientID, CreatedAt: row.CreatedAt,
+			Tier: tierRef(row.TierRank, row.TierName),
 		}
 		if row.ReferredByClientID != nil && row.ReferrerName != nil {
 			out.ReferredBy = &ClientRef{ID: *row.ReferredByClientID, Name: *row.ReferrerName}
@@ -289,6 +301,14 @@ func (s *Service) Update(ctx context.Context, p tenancy.Principal, id uuid.UUID,
 			return mapWriteError(err)
 		}
 		out = toClient(&row)
+		tier, err := q.GetClientTier(ctx, id)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows): // no tier, or a guest
+		case err != nil:
+			return err
+		default:
+			out.Tier = &TierRef{Rank: int(tier.Rank), Name: tier.Name}
+		}
 		return nil
 	})
 	if err != nil {
@@ -506,6 +526,13 @@ func toClient(r *sqlc.Client) Client {
 		ID: r.ID, Name: r.Name, Email: r.Email, Phone: r.PhoneE164, Instagram: r.InstagramHandle,
 		Locale: r.Locale, Source: r.Source, ReferredByID: r.ReferredByClientID, CreatedAt: r.CreatedAt,
 	}
+}
+
+func tierRef(rank *int16, name *string) *TierRef {
+	if rank == nil || name == nil {
+		return nil
+	}
+	return &TierRef{Rank: int(*rank), Name: *name}
 }
 
 // date is d's calendar date at 00:00 UTC, the form the API writes a date in.

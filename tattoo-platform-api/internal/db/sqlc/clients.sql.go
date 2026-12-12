@@ -150,9 +150,11 @@ func (q *Queries) CreateClientWithID(ctx context.Context, arg CreateClientWithID
 }
 
 const getClient = `-- name: GetClient :one
-SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at, r.name AS referrer_name
+SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at, r.name AS referrer_name, t.rank AS tier_rank, t.name AS tier_name
 FROM clients c
 LEFT JOIN clients r ON r.tenant_id = c.tenant_id AND r.id = c.referred_by_client_id
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
 WHERE c.id = $1
 `
 
@@ -169,10 +171,13 @@ type GetClientRow struct {
 	ReferredByClientID *uuid.UUID
 	UpdatedAt          time.Time
 	ReferrerName       *string
+	TierRank           *int16
+	TierName           *string
 }
 
-// One client, with its referrer's name. The referrer is read under the same policies, so
-// referrer_name is null both when there is no referrer and when the scope cannot see it.
+// One client, with its referrer's name and its VIP tier. Both are read under the same
+// policies, so referrer_name is null both when there is no referrer and when the scope
+// cannot see it, and tier_rank and tier_name are null with no tier and for a guest.
 func (q *Queries) GetClient(ctx context.Context, id uuid.UUID) (GetClientRow, error) {
 	row := q.db.QueryRow(ctx, getClient, id)
 	var i GetClientRow
@@ -189,7 +194,30 @@ func (q *Queries) GetClient(ctx context.Context, id uuid.UUID) (GetClientRow, er
 		&i.ReferredByClientID,
 		&i.UpdatedAt,
 		&i.ReferrerName,
+		&i.TierRank,
+		&i.TierName,
 	)
+	return i, err
+}
+
+const getClientTier = `-- name: GetClientTier :one
+SELECT t.rank, t.name
+FROM client_scores s
+JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE s.client_id = $1
+`
+
+type GetClientTierRow struct {
+	Rank int16
+	Name string
+}
+
+// A client's VIP tier. No row: no score yet, no tier, or a scope (a guest) that sees no
+// scores.
+func (q *Queries) GetClientTier(ctx context.Context, clientID uuid.UUID) (GetClientTierRow, error) {
+	row := q.db.QueryRow(ctx, getClientTier, clientID)
+	var i GetClientTierRow
+	err := row.Scan(&i.Rank, &i.Name)
 	return i, err
 }
 
@@ -318,13 +346,16 @@ func (q *Queries) RemoveClientArtist(ctx context.Context, arg RemoveClientArtist
 }
 
 const searchClients = `-- name: SearchClients :many
-SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at FROM clients
+SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at, t.rank AS tier_rank, t.name AS tier_name
+FROM clients c
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
 WHERE $1::text = ''
-   OR strpos(lower(name), $1::text) > 0
-   OR strpos(coalesce(email, ''), $1::text) > 0
-   OR ($2::text <> '' AND strpos(coalesce(phone_e164, ''), $2::text) > 0)
-   OR ($3::text <> '' AND strpos(coalesce(instagram_handle, ''), $3::text) > 0)
-ORDER BY name, id
+   OR strpos(lower(c.name), $1::text) > 0
+   OR strpos(coalesce(c.email, ''), $1::text) > 0
+   OR ($2::text <> '' AND strpos(coalesce(c.phone_e164, ''), $2::text) > 0)
+   OR ($3::text <> '' AND strpos(coalesce(c.instagram_handle, ''), $3::text) > 0)
+ORDER BY c.name, c.id
 `
 
 type SearchClientsParams struct {
@@ -333,31 +364,40 @@ type SearchClientsParams struct {
 	HandleQ string
 }
 
+type SearchClientsRow struct {
+	Client   Client
+	TierRank *int16
+	TierName *string
+}
+
 // The clients the scope sees that match: @q (lowercase) in the name or email, @phone_q in
 // the phone number, @handle_q in the Instagram handle. An empty @q matches every client;
 // an empty @phone_q or @handle_q matches none. strpos, not LIKE, so % and _ in a search
-// are plain characters.
-func (q *Queries) SearchClients(ctx context.Context, arg SearchClientsParams) ([]Client, error) {
+// are plain characters. Each carries its VIP tier, read under the same policies: a guest
+// sees no client_scores or vip_tiers row, so tier_rank and tier_name are null for them.
+func (q *Queries) SearchClients(ctx context.Context, arg SearchClientsParams) ([]SearchClientsRow, error) {
 	rows, err := q.db.Query(ctx, searchClients, arg.Q, arg.PhoneQ, arg.HandleQ)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Client{}
+	items := []SearchClientsRow{}
 	for rows.Next() {
-		var i Client
+		var i SearchClientsRow
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.ID,
-			&i.Name,
-			&i.Email,
-			&i.PhoneE164,
-			&i.InstagramHandle,
-			&i.CreatedAt,
-			&i.Locale,
-			&i.Source,
-			&i.ReferredByClientID,
-			&i.UpdatedAt,
+			&i.Client.TenantID,
+			&i.Client.ID,
+			&i.Client.Name,
+			&i.Client.Email,
+			&i.Client.PhoneE164,
+			&i.Client.InstagramHandle,
+			&i.Client.CreatedAt,
+			&i.Client.Locale,
+			&i.Client.Source,
+			&i.Client.ReferredByClientID,
+			&i.Client.UpdatedAt,
+			&i.TierRank,
+			&i.TierName,
 		); err != nil {
 			return nil, err
 		}

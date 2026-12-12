@@ -101,6 +101,7 @@ func run() error {
 		Identity:       idSvc,
 		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
+		VIP:            vip.NewHandler(vipSvc),
 		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)

@@ -29,6 +29,21 @@ func (q *Queries) ClientReferrer(ctx context.Context, id uuid.UUID) (*uuid.UUID,
 	return referred_by_client_id, err
 }
 
+const countUntieredClients = `-- name: CountUntieredClients :one
+SELECT count(*)::int AS untiered
+FROM clients c
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+WHERE s.tier_id IS NULL
+`
+
+// Clients with no tier: below the lowest tier, or not scored yet.
+func (q *Queries) CountUntieredClients(ctx context.Context) (int32, error) {
+	row := q.db.QueryRow(ctx, countUntieredClients)
+	var untiered int32
+	err := row.Scan(&untiered)
+	return untiered, err
+}
+
 const countedClientEvents = `-- name: CountedClientEvents :many
 SELECT e.kind, e.value_cents, e.occurred_at
 FROM client_events e
@@ -103,8 +118,19 @@ func (q *Queries) CreateVipTier(ctx context.Context, arg CreateVipTierParams) (V
 	return i, err
 }
 
+const deleteVipTiersAbove = `-- name: DeleteVipTiersAbove :exec
+DELETE FROM vip_tiers WHERE rank > $1
+`
+
+// Removes the tiers ranked above @rank. Scores holding one lose their tier (SET NULL)
+// until the recompute.
+func (q *Queries) DeleteVipTiersAbove(ctx context.Context, rank int16) error {
+	_, err := q.db.Exec(ctx, deleteVipTiersAbove, rank)
+	return err
+}
+
 const getClientEvent = `-- name: GetClientEvent :one
-SELECT e.id, e.kind,
+SELECT e.id, e.kind, e.created_by,
        EXISTS (SELECT 1 FROM client_events v
                WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id)::bool AS voided
 FROM client_events e
@@ -117,17 +143,23 @@ type GetClientEventParams struct {
 }
 
 type GetClientEventRow struct {
-	ID     uuid.UUID
-	Kind   string
-	Voided bool
+	ID        uuid.UUID
+	Kind      string
+	CreatedBy *uuid.UUID
+	Voided    bool
 }
 
-// One event of one client, and whether a void names it. client_id is matched too: the
-// foreign keys only keep an event and its void in the same studio.
+// One event of one client, its author, and whether a void names it. client_id is matched
+// too: the foreign keys only keep an event and its void in the same studio.
 func (q *Queries) GetClientEvent(ctx context.Context, arg GetClientEventParams) (GetClientEventRow, error) {
 	row := q.db.QueryRow(ctx, getClientEvent, arg.ClientID, arg.ID)
 	var i GetClientEventRow
-	err := row.Scan(&i.ID, &i.Kind, &i.Voided)
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.CreatedBy,
+		&i.Voided,
+	)
 	return i, err
 }
 
@@ -145,6 +177,36 @@ func (q *Queries) GetClientScore(ctx context.Context, clientID uuid.UUID) (Clien
 		&i.TierID,
 		&i.Components,
 		&i.ComputedAt,
+	)
+	return i, err
+}
+
+const getClientScoreWithTier = `-- name: GetClientScoreWithTier :one
+SELECT s.score, s.components, s.computed_at, t.rank AS tier_rank, t.name AS tier_name
+FROM client_scores s
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE s.client_id = $1
+`
+
+type GetClientScoreWithTierRow struct {
+	Score      int32
+	Components json.RawMessage
+	ComputedAt time.Time
+	TierRank   *int16
+	TierName   *string
+}
+
+// A client's score with its tier's rank and name, null when it has no tier. No row: the
+// client has not been scored yet.
+func (q *Queries) GetClientScoreWithTier(ctx context.Context, clientID uuid.UUID) (GetClientScoreWithTierRow, error) {
+	row := q.db.QueryRow(ctx, getClientScoreWithTier, clientID)
+	var i GetClientScoreWithTierRow
+	err := row.Scan(
+		&i.Score,
+		&i.Components,
+		&i.ComputedAt,
+		&i.TierRank,
+		&i.TierName,
 	)
 	return i, err
 }
@@ -366,6 +428,17 @@ func (q *Queries) LockClientScore(ctx context.Context, arg LockClientScoreParams
 	return err
 }
 
+const lockVipTiers = `-- name: LockVipTiers :exec
+SELECT pg_advisory_xact_lock(hashtextextended('vip.tiers:' || CAST($1::uuid AS text), 0))
+`
+
+// Serialises replacing a studio's tiers until the transaction ends, so two replaces do
+// not interleave their upserts.
+func (q *Queries) LockVipTiers(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockVipTiers, tenantID)
+	return err
+}
+
 const referralSessionDates = `-- name: ReferralSessionDates :many
 SELECT max(e.occurred_at)::timestamptz AS last_session
 FROM clients r
@@ -429,4 +502,133 @@ func (q *Queries) UpsertClientScore(ctx context.Context, arg UpsertClientScorePa
 		arg.ComputedAt,
 	)
 	return err
+}
+
+const upsertVipTier = `-- name: UpsertVipTier :one
+INSERT INTO vip_tiers (tenant_id, rank, name, min_score, discount_pct, perks)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, rank) DO UPDATE
+SET name = EXCLUDED.name,
+    min_score = EXCLUDED.min_score,
+    discount_pct = EXCLUDED.discount_pct,
+    perks = EXCLUDED.perks
+RETURNING tenant_id, id, rank, name, min_score, discount_pct, perks
+`
+
+type UpsertVipTierParams struct {
+	TenantID    uuid.UUID
+	Rank        int16
+	Name        string
+	MinScore    int32
+	DiscountPct int16
+	Perks       string
+}
+
+// Replaces the tier at @rank, keeping its id, or adds it. Campaign drafts hold tier ids,
+// so a tier edit must not change them.
+func (q *Queries) UpsertVipTier(ctx context.Context, arg UpsertVipTierParams) (VipTier, error) {
+	row := q.db.QueryRow(ctx, upsertVipTier,
+		arg.TenantID,
+		arg.Rank,
+		arg.Name,
+		arg.MinScore,
+		arg.DiscountPct,
+		arg.Perks,
+	)
+	var i VipTier
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Rank,
+		&i.Name,
+		&i.MinScore,
+		&i.DiscountPct,
+		&i.Perks,
+	)
+	return i, err
+}
+
+const vipRanking = `-- name: VipRanking :many
+SELECT c.id, c.name, coalesce(s.score, 0)::int AS score, s.components,
+       t.rank AS tier_rank, t.name AS tier_name
+FROM clients c
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE NOT $1::bool OR coalesce((s.components ->> 'sessions')::int, 0) >= 1
+ORDER BY coalesce(s.score, 0) DESC, c.name, c.id
+LIMIT 20
+`
+
+type VipRankingRow struct {
+	ID         uuid.UUID
+	Name       string
+	Score      int32
+	Components json.RawMessage
+	TierRank   *int16
+	TierName   *string
+}
+
+// The top 20 clients by score, ties by name then id. A client not scored yet counts as 0.
+// With @tattooed, only clients with at least one counted session (components.sessions,
+// in the 24-month window). components is null for a client not scored yet.
+func (q *Queries) VipRanking(ctx context.Context, tattooed bool) ([]VipRankingRow, error) {
+	rows, err := q.db.Query(ctx, vipRanking, tattooed)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VipRankingRow{}
+	for rows.Next() {
+		var i VipRankingRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Score,
+			&i.Components,
+			&i.TierRank,
+			&i.TierName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const vipTierCounts = `-- name: VipTierCounts :many
+SELECT t.rank, t.name, count(s.client_id)::int AS clients
+FROM vip_tiers t
+LEFT JOIN client_scores s ON s.tenant_id = t.tenant_id AND s.tier_id = t.id
+GROUP BY t.tenant_id, t.id
+ORDER BY t.rank
+`
+
+type VipTierCountsRow struct {
+	Rank    int16
+	Name    string
+	Clients int32
+}
+
+// Every tier, by rank, with how many clients hold it; a tier nobody holds counts 0.
+func (q *Queries) VipTierCounts(ctx context.Context) ([]VipTierCountsRow, error) {
+	rows, err := q.db.Query(ctx, vipTierCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []VipTierCountsRow{}
+	for rows.Next() {
+		var i VipTierCountsRow
+		if err := rows.Scan(&i.Rank, &i.Name, &i.Clients); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

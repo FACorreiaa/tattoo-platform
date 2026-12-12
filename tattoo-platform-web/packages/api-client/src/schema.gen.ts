@@ -195,6 +195,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/clients/{clientId}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A client's activity ledger, newest first
+         * @description Every event recorded for the client, voided ones marked. Void rows themselves are not listed. A guest sees the ledger of the clients assigned to them.
+         */
+        get: operations["listClientEvents"];
+        put?: never;
+        /**
+         * Record an activity of a client
+         * @description Appends the event to the client's ledger; the client's score is recomputed in the background (and, for a session of a referred client, the referrer's). A guest records on the clients assigned to them. Send X-Tp-Tenant.
+         */
+        post: operations["recordClientEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/events/{eventId}/void": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Void an event of a client's ledger
+         * @description The ledger is append-only: a void row cancels the event, which stays listed and marked voided, and the scores are recomputed as for a new event. Staff void any event; a guest only the events they recorded. Send X-Tp-Tenant.
+         */
+        post: operations["voidClientEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A client's VIP score, what it is made of, and its tier (staff only) */
+        get: operations["getClientScore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/guest-spots": {
         parameters: {
             query?: never;
@@ -297,6 +358,64 @@ export interface paths {
         patch: operations["updateStudioSettings"];
         trace?: never;
     };
+    "/vip/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The studio's top 20 clients by VIP score (staff only)
+         * @description Ordered by score, highest first; equal scores by name, then id. A client not scored yet counts as 0.
+         */
+        get: operations["getVipRanking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vip/distribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How many clients hold each tier (staff only) */
+        get: operations["getVipDistribution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/vip/tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The studio's VIP tiers, by rank (staff only) */
+        get: operations["listVipTiers"];
+        /**
+         * Replace the studio's VIP tiers (owner only)
+         * @description One to four tiers, ranked 1 to n, with minScore strictly increasing with rank. A rank that exists keeps its id (campaign drafts name tiers by id); ranks above n are removed. Every client's tier is recomputed in the background. Send X-Tp-Tenant.
+         */
+        put: operations["replaceVipTiers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -315,6 +434,7 @@ export interface components {
             source?: components["schemas"]["ClientSource"];
             /** Format: date-time */
             createdAt: string;
+            tier?: components["schemas"]["TierRef"] | null;
         };
         /**
          * @description The language to write to the client in.
@@ -340,11 +460,12 @@ export interface components {
             source?: components["schemas"]["ClientSource"];
             /** Format: date-time */
             createdAt: string;
+            tier?: components["schemas"]["TierRef"] | null;
             referredBy?: components["schemas"]["ClientRef"];
             /** @description The members assigned to the client, ordered by email. A guest sees only themselves. */
             artists: components["schemas"]["StudioMember"][];
         };
-        /** @description Absent when there is no referrer, or when the caller cannot see it. */
+        /** @description A client by id and name. As ClientDetail.referredBy it is absent when there is no referrer, or when the caller cannot see it. */
         ClientRef: {
             /** Format: uuid */
             id: string;
@@ -530,6 +651,135 @@ export interface components {
             /** @description IANA time zone the access window counts days in, such as Europe/Lisbon. */
             timeZone: string;
         };
+        /** @description A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier by its rank. Null on a client with no tier, and always null for a guest. */
+        TierRef: {
+            rank: number;
+            name: string;
+        };
+        /**
+         * @description What the client did: a session (tattooed), a kept booking, a shop purchase, or a reply to a message.
+         * @enum {string}
+         */
+        ClientEventKind: "session" | "booking_kept" | "shop_purchase" | "reply";
+        /** @description An event as a member records it. kind is a plain string so that a bad one is a 422 invalid_event_kind, not a 400. */
+        ClientEventInput: {
+            /** @description One of ClientEventKind. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description What the client paid, in cents, for a session or a shop purchase: 0 to 1000000000. Must be 0 (or absent) for booking_kept and reply.
+             * @default 0
+             */
+            valueCents: number;
+            /**
+             * Format: date-time
+             * @description When it happened; absent means now. At most a day ahead.
+             */
+            occurredAt?: string;
+            /** @description Trimmed; up to 200 characters. Blank is none. */
+            note?: string;
+        };
+        ClientEvent: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ClientEventKind"];
+            /** Format: int64 */
+            valueCents: number;
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description Absent when there is none. */
+            note?: string;
+            /** @description True once the event has been voided; it no longer counts. */
+            voided: boolean;
+        };
+        ClientEventList: {
+            /** @description Newest first. */
+            items: components["schemas"]["ClientEvent"][];
+            total: number;
+        };
+        /** @description A score and what it is made of, counting only events in the last 24 months. raw is 40 per session, 1 per 10 euros spent (sessions and shop purchases), 10 per kept booking, 15 per shop purchase, 25 per converted referral and 2 per reply. recency comes from lastActivity: 1.0 under 90 days, 0.75 under 180, 0.5 under 365, 0.3 beyond, 0 with no activity. score is raw times recency, rounded. */
+        ScoreComponents: {
+            sessions: number;
+            spendPoints: number;
+            bookingsKept: number;
+            shopPurchases: number;
+            referralsConverted: number;
+            replies: number;
+            raw: number;
+            /** Format: double */
+            recency: number;
+            /** Format: date-time */
+            lastActivity: string | null;
+            score: number;
+        };
+        ClientScore: {
+            components: components["schemas"]["ScoreComponents"];
+            tier: components["schemas"]["TierRef"] | null;
+            /**
+             * Format: date-time
+             * @description When the score was computed; null for a client not scored yet.
+             */
+            computedAt: string | null;
+        };
+        VipRankingEntry: {
+            /** @description Position in the ranking, from 1. Equal scores still get distinct positions. */
+            rank: number;
+            client: components["schemas"]["ClientRef"];
+            score: number;
+            tier: components["schemas"]["TierRef"] | null;
+            /** Format: date-time */
+            lastActivity: string | null;
+        };
+        VipRanking: {
+            items: components["schemas"]["VipRankingEntry"][];
+            /** @description How many items there are (at most 20). */
+            total: number;
+        };
+        VipTierCount: {
+            tier: components["schemas"]["TierRef"];
+            count: number;
+        };
+        VipDistribution: {
+            /** @description Every tier, by rank. */
+            tiers: components["schemas"]["VipTierCount"][];
+            /** @description Clients below the lowest tier, or not scored yet. */
+            untiered: number;
+        };
+        VipTier: {
+            /**
+             * Format: uuid
+             * @description Kept across edits of the same rank.
+             */
+            id: string;
+            rank: number;
+            name: string;
+            /** @description The lowest score that holds this tier. */
+            minScore: number;
+            discountPct: number;
+            /** @description Empty when none. */
+            perks: string;
+        };
+        VipTierList: {
+            /** @description By rank. */
+            items: components["schemas"]["VipTier"][];
+            total: number;
+        };
+        VipTierInput: {
+            /** @description 1 to n, each once. */
+            rank: number;
+            /** @description 1 to 30 characters after trimming, no control characters. */
+            name: string;
+            /** @description Above 0, and above every lower rank's. */
+            minScore: number;
+            /** @description 0 to 50. */
+            discountPct: number;
+            /** @description Up to 200 characters after trimming, no control characters. Absent is none. */
+            perks?: string;
+        };
+        VipTiersInput: {
+            /** @description One to four tiers. */
+            tiers: components["schemas"]["VipTierInput"][];
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -541,6 +791,7 @@ export interface components {
         ClientId: string;
         UserId: string;
         SpotId: string;
+        EventId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1170,6 +1421,268 @@ export interface operations {
             };
         };
     };
+    listClientEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The events and their total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEventList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordClientEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientEventInput"];
+            };
+        };
+        responses: {
+            /** @description The event as stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientEvent"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is not valid, each with its own code: invalid_event_kind (not one of ClientEventKind), invalid_event_value (negative, over 1000000000, or set on a booking_kept or reply), event_in_future (more than a day ahead) or invalid_event_note (over 200 characters). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    voidClientEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Voided. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found), or the client has no such event (event_not_found). A guest gets event_not_found for an event someone else recorded. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The event is voided already (code already_voided), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getClientScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The score as last computed. A client not scored yet (its first recompute has not run) has zero components, no tier and a null computedAt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientScore"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listGuestSpots: {
         parameters: {
             query?: never;
@@ -1573,6 +2086,228 @@ export interface operations {
                 };
             };
             /** @description A day count missing, null or outside 0 to 60, or a time zone missing or not an IANA name such as Europe/Lisbon (code invalid_settings). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getVipRanking: {
+        parameters: {
+            query?: {
+                /** @description active (the default) ranks every client; tattooed only clients with at least one session in the 24-month window. Any other value is a 400 invalid_request. */
+                view?: "active" | "tattooed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 clients, and how many were returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VipRanking"];
+                };
+            };
+            /** @description A view that is not active or tattooed (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getVipDistribution: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every tier by rank, including those nobody holds, and the clients with no tier (below the lowest tier, or not scored yet). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VipDistribution"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listVipTiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tiers and their total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VipTierList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    replaceVipTiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VipTiersInput"];
+            };
+        };
+        responses: {
+            /** @description The tiers as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VipTierList"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The tiers are not valid (code invalid_tiers): not 1 to 4 of them, ranks not exactly 1 to n, minScore not above 0 or not strictly increasing with rank, a name not 1 to 30 characters, discountPct outside 0 to 50, perks over 200 characters, or control characters in a name or perks. */
             422: {
                 headers: {
                     [name: string]: unknown;

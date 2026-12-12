@@ -247,14 +247,22 @@ func toAPI(c Client) api.Client {
 	return api.Client{
 		Id: c.ID, Name: c.Name, Email: c.Email, Phone: c.Phone, InstagramHandle: c.Instagram,
 		Locale: (*api.ClientLocale)(c.Locale), Source: (*api.ClientSource)(c.Source), CreatedAt: c.CreatedAt,
+		Tier: tierToAPI(c.Tier),
 	}
+}
+
+func tierToAPI(t *TierRef) *api.TierRef {
+	if t == nil {
+		return nil
+	}
+	return &api.TierRef{Rank: t.Rank, Name: t.Name}
 }
 
 func detailToAPI(d ClientDetail) api.ClientDetail {
 	c := toAPI(d.Client)
 	out := api.ClientDetail{
 		Id: c.Id, Name: c.Name, Email: c.Email, Phone: c.Phone, InstagramHandle: c.InstagramHandle,
-		Locale: c.Locale, Source: c.Source, CreatedAt: c.CreatedAt,
+		Locale: c.Locale, Source: c.Source, CreatedAt: c.CreatedAt, Tier: c.Tier,
 		Artists: make([]api.StudioMember, 0, len(d.Artists)),
 	}
 	if d.ReferredBy != nil {

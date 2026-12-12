@@ -22,6 +22,30 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ClientEventKind.
+const (
+	ClientEventKindBookingKept  ClientEventKind = "booking_kept"
+	ClientEventKindReply        ClientEventKind = "reply"
+	ClientEventKindSession      ClientEventKind = "session"
+	ClientEventKindShopPurchase ClientEventKind = "shop_purchase"
+)
+
+// Valid indicates whether the value is a known member of the ClientEventKind enum.
+func (e ClientEventKind) Valid() bool {
+	switch e {
+	case ClientEventKindBookingKept:
+		return true
+	case ClientEventKindReply:
+		return true
+	case ClientEventKindSession:
+		return true
+	case ClientEventKindShopPurchase:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClientLocale.
 const (
 	ClientLocaleEn   ClientLocale = "en"
@@ -226,6 +250,24 @@ func (e StudioMemberRole) Valid() bool {
 	}
 }
 
+// Defines values for GetVipRankingParamsView.
+const (
+	GetVipRankingParamsViewActive   GetVipRankingParamsView = "active"
+	GetVipRankingParamsViewTattooed GetVipRankingParamsView = "tattooed"
+)
+
+// Valid indicates whether the value is a known member of the GetVipRankingParamsView enum.
+func (e GetVipRankingParamsView) Valid() bool {
+	switch e {
+	case GetVipRankingParamsViewActive:
+		return true
+	case GetVipRankingParamsViewTattooed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Client defines model for Client.
 type Client struct {
 	CreatedAt time.Time `json:"createdAt"`
@@ -246,6 +288,7 @@ type Client struct {
 
 	// Source How the client found the studio.
 	Source *ClientSource `json:"source,omitempty"`
+	Tier   *TierRef      `json:"tier"`
 }
 
 // ClientDetail defines model for ClientDetail.
@@ -268,11 +311,53 @@ type ClientDetail struct {
 	// Phone E.164, such as +351912345678.
 	Phone *string `json:"phone,omitempty"`
 
-	// ReferredBy Absent when there is no referrer, or when the caller cannot see it.
+	// ReferredBy A client by id and name. As ClientDetail.referredBy it is absent when there is no referrer, or when the caller cannot see it.
 	ReferredBy *ClientRef `json:"referredBy,omitempty"`
 
 	// Source How the client found the studio.
 	Source *ClientSource `json:"source,omitempty"`
+	Tier   *TierRef      `json:"tier"`
+}
+
+// ClientEvent defines model for ClientEvent.
+type ClientEvent struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Kind What the client did: a session (tattooed), a kept booking, a shop purchase, or a reply to a message.
+	Kind ClientEventKind `json:"kind"`
+
+	// Note Absent when there is none.
+	Note       *string   `json:"note,omitempty"`
+	OccurredAt time.Time `json:"occurredAt"`
+	ValueCents int64     `json:"valueCents"`
+
+	// Voided True once the event has been voided; it no longer counts.
+	Voided bool `json:"voided"`
+}
+
+// ClientEventInput An event as a member records it. kind is a plain string so that a bad one is a 422 invalid_event_kind, not a 400.
+type ClientEventInput struct {
+	// Kind One of ClientEventKind.
+	Kind string `json:"kind"`
+
+	// Note Trimmed; up to 200 characters. Blank is none.
+	Note *string `json:"note,omitempty"`
+
+	// OccurredAt When it happened; absent means now. At most a day ahead.
+	OccurredAt *time.Time `json:"occurredAt,omitempty"`
+
+	// ValueCents What the client paid, in cents, for a session or a shop purchase: 0 to 1000000000. Must be 0 (or absent) for booking_kept and reply.
+	ValueCents *int64 `json:"valueCents,omitempty"`
+}
+
+// ClientEventKind What the client did: a session (tattooed), a kept booking, a shop purchase, or a reply to a message.
+type ClientEventKind string
+
+// ClientEventList defines model for ClientEventList.
+type ClientEventList struct {
+	// Items Newest first.
+	Items []ClientEvent `json:"items"`
+	Total int           `json:"total"`
 }
 
 // ClientInput Optional fields that are absent or blank are stored as none. Values are plain strings so that a bad one is a 422 with that field's own code (invalid_email, invalid_phone, ...), not a 400.
@@ -308,10 +393,20 @@ type ClientList struct {
 // ClientLocale The language to write to the client in.
 type ClientLocale string
 
-// ClientRef Absent when there is no referrer, or when the caller cannot see it.
+// ClientRef A client by id and name. As ClientDetail.referredBy it is absent when there is no referrer, or when the caller cannot see it.
 type ClientRef struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
+}
+
+// ClientScore defines model for ClientScore.
+type ClientScore struct {
+	// Components A score and what it is made of, counting only events in the last 24 months. raw is 40 per session, 1 per 10 euros spent (sessions and shop purchases), 10 per kept booking, 15 per shop purchase, 25 per converted referral and 2 per reply. recency comes from lastActivity: 1.0 under 90 days, 0.75 under 180, 0.5 under 365, 0.3 beyond, 0 with no activity. score is raw times recency, rounded.
+	Components ScoreComponents `json:"components"`
+
+	// ComputedAt When the score was computed; null for a client not scored yet.
+	ComputedAt *time.Time `json:"computedAt"`
+	Tier       *TierRef   `json:"tier"`
 }
 
 // ClientSource How the client found the studio.
@@ -449,6 +544,20 @@ type PublicStudio struct {
 	Slug          string `json:"slug"`
 }
 
+// ScoreComponents A score and what it is made of, counting only events in the last 24 months. raw is 40 per session, 1 per 10 euros spent (sessions and shop purchases), 10 per kept booking, 15 per shop purchase, 25 per converted referral and 2 per reply. recency comes from lastActivity: 1.0 under 90 days, 0.75 under 180, 0.5 under 365, 0.3 beyond, 0 with no activity. score is raw times recency, rounded.
+type ScoreComponents struct {
+	BookingsKept       int        `json:"bookingsKept"`
+	LastActivity       *time.Time `json:"lastActivity"`
+	Raw                int        `json:"raw"`
+	Recency            float64    `json:"recency"`
+	ReferralsConverted int        `json:"referralsConverted"`
+	Replies            int        `json:"replies"`
+	Score              int        `json:"score"`
+	Sessions           int        `json:"sessions"`
+	ShopPurchases      int        `json:"shopPurchases"`
+	SpendPoints        int        `json:"spendPoints"`
+}
+
 // SetActiveTenantRequest defines model for SetActiveTenantRequest.
 type SetActiveTenantRequest struct {
 	Slug string `json:"slug"`
@@ -502,13 +611,106 @@ type StudioSettingsInput struct {
 	TimeZone string `json:"timeZone"`
 }
 
+// TierRef A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier by its rank. Null on a client with no tier, and always null for a guest.
+type TierRef struct {
+	Name string `json:"name"`
+	Rank int    `json:"rank"`
+}
+
 // VerifyMagicLinkRequest defines model for VerifyMagicLinkRequest.
 type VerifyMagicLinkRequest struct {
 	Token string `json:"token"`
 }
 
+// VipDistribution defines model for VipDistribution.
+type VipDistribution struct {
+	// Tiers Every tier, by rank.
+	Tiers []VipTierCount `json:"tiers"`
+
+	// Untiered Clients below the lowest tier, or not scored yet.
+	Untiered int `json:"untiered"`
+}
+
+// VipRanking defines model for VipRanking.
+type VipRanking struct {
+	Items []VipRankingEntry `json:"items"`
+
+	// Total How many items there are (at most 20).
+	Total int `json:"total"`
+}
+
+// VipRankingEntry defines model for VipRankingEntry.
+type VipRankingEntry struct {
+	// Client A client by id and name. As ClientDetail.referredBy it is absent when there is no referrer, or when the caller cannot see it.
+	Client       ClientRef  `json:"client"`
+	LastActivity *time.Time `json:"lastActivity"`
+
+	// Rank Position in the ranking, from 1. Equal scores still get distinct positions.
+	Rank  int      `json:"rank"`
+	Score int      `json:"score"`
+	Tier  *TierRef `json:"tier"`
+}
+
+// VipTier defines model for VipTier.
+type VipTier struct {
+	DiscountPct int `json:"discountPct"`
+
+	// Id Kept across edits of the same rank.
+	Id openapi_types.UUID `json:"id"`
+
+	// MinScore The lowest score that holds this tier.
+	MinScore int    `json:"minScore"`
+	Name     string `json:"name"`
+
+	// Perks Empty when none.
+	Perks string `json:"perks"`
+	Rank  int    `json:"rank"`
+}
+
+// VipTierCount defines model for VipTierCount.
+type VipTierCount struct {
+	Count int `json:"count"`
+
+	// Tier A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier by its rank. Null on a client with no tier, and always null for a guest.
+	Tier TierRef `json:"tier"`
+}
+
+// VipTierInput defines model for VipTierInput.
+type VipTierInput struct {
+	// DiscountPct 0 to 50.
+	DiscountPct int `json:"discountPct"`
+
+	// MinScore Above 0, and above every lower rank's.
+	MinScore int `json:"minScore"`
+
+	// Name 1 to 30 characters after trimming, no control characters.
+	Name string `json:"name"`
+
+	// Perks Up to 200 characters after trimming, no control characters. Absent is none.
+	Perks *string `json:"perks,omitempty"`
+
+	// Rank 1 to n, each once.
+	Rank int `json:"rank"`
+}
+
+// VipTierList defines model for VipTierList.
+type VipTierList struct {
+	// Items By rank.
+	Items []VipTier `json:"items"`
+	Total int       `json:"total"`
+}
+
+// VipTiersInput defines model for VipTiersInput.
+type VipTiersInput struct {
+	// Tiers One to four tiers.
+	Tiers []VipTierInput `json:"tiers"`
+}
+
 // ClientId defines model for ClientId.
 type ClientId = openapi_types.UUID
+
+// EventId defines model for EventId.
+type EventId = openapi_types.UUID
 
 // SpotId defines model for SpotId.
 type SpotId = openapi_types.UUID
@@ -527,6 +729,15 @@ type ListClientsParams struct {
 	Q *string `form:"q,omitempty" json:"q,omitempty"`
 }
 
+// GetVipRankingParams defines parameters for GetVipRanking.
+type GetVipRankingParams struct {
+	// View active (the default) ranks every client; tattooed only clients with at least one session in the 24-month window. Any other value is a 400 invalid_request.
+	View *GetVipRankingParamsView `form:"view,omitempty" json:"view,omitempty"`
+}
+
+// GetVipRankingParamsView defines parameters for GetVipRanking.
+type GetVipRankingParamsView string
+
 // RequestMagicLinkJSONRequestBody defines body for RequestMagicLink for application/json ContentType.
 type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 
@@ -539,6 +750,9 @@ type CreateClientJSONRequestBody = ClientInput
 // UpdateClientJSONRequestBody defines body for UpdateClient for application/json ContentType.
 type UpdateClientJSONRequestBody = ClientInput
 
+// RecordClientEventJSONRequestBody defines body for RecordClientEvent for application/json ContentType.
+type RecordClientEventJSONRequestBody = ClientEventInput
+
 // InviteGuestJSONRequestBody defines body for InviteGuest for application/json ContentType.
 type InviteGuestJSONRequestBody = InviteGuestRequest
 
@@ -547,6 +761,9 @@ type SetActiveTenantJSONRequestBody = SetActiveTenantRequest
 
 // UpdateStudioSettingsJSONRequestBody defines body for UpdateStudioSettings for application/json ContentType.
 type UpdateStudioSettingsJSONRequestBody = StudioSettingsInput
+
+// ReplaceVipTiersJSONRequestBody defines body for ReplaceVipTiers for application/json ContentType.
+type ReplaceVipTiersJSONRequestBody = VipTiersInput
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -577,6 +794,18 @@ type ServerInterface interface {
 	// AssignClientArtist Assign a member of the studio to a client (staff only)
 	// (PUT /clients/{clientId}/artists/{userId})
 	AssignClientArtist(ctx *echo.Context, clientId ClientId, userId UserId) error
+	// ListClientEvents A client's activity ledger, newest first
+	// (GET /clients/{clientId}/events)
+	ListClientEvents(ctx *echo.Context, clientId ClientId) error
+	// RecordClientEvent Record an activity of a client
+	// (POST /clients/{clientId}/events)
+	RecordClientEvent(ctx *echo.Context, clientId ClientId) error
+	// VoidClientEvent Void an event of a client's ledger
+	// (POST /clients/{clientId}/events/{eventId}/void)
+	VoidClientEvent(ctx *echo.Context, clientId ClientId, eventId EventId) error
+	// GetClientScore A client's VIP score, what it is made of, and its tier (staff only)
+	// (GET /clients/{clientId}/score)
+	GetClientScore(ctx *echo.Context, clientId ClientId) error
 	// ListGuestSpots The active studio's guest spots, ordered by start date
 	// (GET /guest-spots)
 	ListGuestSpots(ctx *echo.Context) error
@@ -610,6 +839,18 @@ type ServerInterface interface {
 	// UpdateStudioSettings Change the active studio's settings (owner only)
 	// (PATCH /studio/settings)
 	UpdateStudioSettings(ctx *echo.Context) error
+	// GetVipDistribution How many clients hold each tier (staff only)
+	// (GET /vip/distribution)
+	GetVipDistribution(ctx *echo.Context) error
+	// GetVipRanking The studio's top 20 clients by VIP score (staff only)
+	// (GET /vip/ranking)
+	GetVipRanking(ctx *echo.Context, params GetVipRankingParams) error
+	// ListVipTiers The studio's VIP tiers, by rank (staff only)
+	// (GET /vip/tiers)
+	ListVipTiers(ctx *echo.Context) error
+	// ReplaceVipTiers Replace the studio's VIP tiers (owner only)
+	// (PUT /vip/tiers)
+	ReplaceVipTiers(ctx *echo.Context) error
 }
 
 // ServerInterfaceWrapper converts echo contexts to parameters.
@@ -771,6 +1012,78 @@ func (w *ServerInterfaceWrapper) AssignClientArtist(ctx *echo.Context) error {
 	return err
 }
 
+// ListClientEvents converts echo context to params.
+func (w *ServerInterfaceWrapper) ListClientEvents(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "clientId" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clientId", ctx.Param("clientId"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter clientId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListClientEvents(ctx, clientId)
+	return err
+}
+
+// RecordClientEvent converts echo context to params.
+func (w *ServerInterfaceWrapper) RecordClientEvent(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "clientId" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clientId", ctx.Param("clientId"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter clientId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.RecordClientEvent(ctx, clientId)
+	return err
+}
+
+// VoidClientEvent converts echo context to params.
+func (w *ServerInterfaceWrapper) VoidClientEvent(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "clientId" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clientId", ctx.Param("clientId"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter clientId: %s", err))
+	}
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", ctx.Param("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter eventId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.VoidClientEvent(ctx, clientId, eventId)
+	return err
+}
+
+// GetClientScore converts echo context to params.
+func (w *ServerInterfaceWrapper) GetClientScore(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "clientId" -------------
+	var clientId ClientId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "clientId", ctx.Param("clientId"), &clientId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter clientId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetClientScore(ctx, clientId)
+	return err
+}
+
 // ListGuestSpots converts echo context to params.
 func (w *ServerInterfaceWrapper) ListGuestSpots(ctx *echo.Context) error {
 	var err error
@@ -891,6 +1204,51 @@ func (w *ServerInterfaceWrapper) UpdateStudioSettings(ctx *echo.Context) error {
 	return err
 }
 
+// GetVipDistribution converts echo context to params.
+func (w *ServerInterfaceWrapper) GetVipDistribution(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetVipDistribution(ctx)
+	return err
+}
+
+// GetVipRanking converts echo context to params.
+func (w *ServerInterfaceWrapper) GetVipRanking(ctx *echo.Context) error {
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetVipRankingParams
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", ctx.QueryParams(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter view: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetVipRanking(ctx, params)
+	return err
+}
+
+// ListVipTiers converts echo context to params.
+func (w *ServerInterfaceWrapper) ListVipTiers(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListVipTiers(ctx)
+	return err
+}
+
+// ReplaceVipTiers converts echo context to params.
+func (w *ServerInterfaceWrapper) ReplaceVipTiers(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ReplaceVipTiers(ctx)
+	return err
+}
+
 // This is a simple interface which specifies echo.Route addition functions which
 // are present on both echo.Echo and echo.Group, since we want to allow using
 // either of them for path registration
@@ -951,6 +1309,10 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.PUT(options.BaseURL+"/clients/:clientId", wrapper.UpdateClient, options.OperationMiddlewares["updateClient"]...)
 	router.DELETE(options.BaseURL+"/clients/:clientId/artists/:userId", wrapper.UnassignClientArtist, options.OperationMiddlewares["unassignClientArtist"]...)
 	router.PUT(options.BaseURL+"/clients/:clientId/artists/:userId", wrapper.AssignClientArtist, options.OperationMiddlewares["assignClientArtist"]...)
+	router.GET(options.BaseURL+"/clients/:clientId/events", wrapper.ListClientEvents, options.OperationMiddlewares["listClientEvents"]...)
+	router.POST(options.BaseURL+"/clients/:clientId/events", wrapper.RecordClientEvent, options.OperationMiddlewares["recordClientEvent"]...)
+	router.POST(options.BaseURL+"/clients/:clientId/events/:eventId/void", wrapper.VoidClientEvent, options.OperationMiddlewares["voidClientEvent"]...)
+	router.GET(options.BaseURL+"/clients/:clientId/score", wrapper.GetClientScore, options.OperationMiddlewares["getClientScore"]...)
 	router.GET(options.BaseURL+"/guest-spots", wrapper.ListGuestSpots, options.OperationMiddlewares["listGuestSpots"]...)
 	router.POST(options.BaseURL+"/guest-spots", wrapper.InviteGuest, options.OperationMiddlewares["inviteGuest"]...)
 	router.POST(options.BaseURL+"/guest-spots/:spotId/accept", wrapper.AcceptGuestSpot, options.OperationMiddlewares["acceptGuestSpot"]...)
@@ -958,6 +1320,10 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/studio/members", wrapper.ListStudioMembers, options.OperationMiddlewares["listStudioMembers"]...)
 	router.GET(options.BaseURL+"/studio/settings", wrapper.GetStudioSettings, options.OperationMiddlewares["getStudioSettings"]...)
 	router.PATCH(options.BaseURL+"/studio/settings", wrapper.UpdateStudioSettings, options.OperationMiddlewares["updateStudioSettings"]...)
+	router.GET(options.BaseURL+"/vip/ranking", wrapper.GetVipRanking, options.OperationMiddlewares["getVipRanking"]...)
+	router.GET(options.BaseURL+"/vip/distribution", wrapper.GetVipDistribution, options.OperationMiddlewares["getVipDistribution"]...)
+	router.GET(options.BaseURL+"/vip/tiers", wrapper.ListVipTiers, options.OperationMiddlewares["listVipTiers"]...)
+	router.PUT(options.BaseURL+"/vip/tiers", wrapper.ReplaceVipTiers, options.OperationMiddlewares["replaceVipTiers"]...)
 
 }
 
@@ -1612,6 +1978,356 @@ func (response AssignClientArtist422JSONResponse) VisitAssignClientArtistRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientEventsRequestObject struct {
+	ClientId ClientId `json:"clientId"`
+}
+
+type ListClientEventsResponseObject interface {
+	VisitListClientEventsResponse(w http.ResponseWriter) error
+}
+
+type ListClientEvents200JSONResponse ClientEventList
+
+func (response ListClientEvents200JSONResponse) VisitListClientEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientEvents401JSONResponse Error
+
+func (response ListClientEvents401JSONResponse) VisitListClientEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientEvents403JSONResponse Error
+
+func (response ListClientEvents403JSONResponse) VisitListClientEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientEvents404JSONResponse Error
+
+func (response ListClientEvents404JSONResponse) VisitListClientEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClientEvents409JSONResponse Error
+
+func (response ListClientEvents409JSONResponse) VisitListClientEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEventRequestObject struct {
+	ClientId ClientId `json:"clientId"`
+	Body     *RecordClientEventJSONRequestBody
+}
+
+type RecordClientEventResponseObject interface {
+	VisitRecordClientEventResponse(w http.ResponseWriter) error
+}
+
+type RecordClientEvent201JSONResponse ClientEvent
+
+func (response RecordClientEvent201JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent400JSONResponse Error
+
+func (response RecordClientEvent400JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent401JSONResponse Error
+
+func (response RecordClientEvent401JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent403JSONResponse Error
+
+func (response RecordClientEvent403JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent404JSONResponse Error
+
+func (response RecordClientEvent404JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent409JSONResponse Error
+
+func (response RecordClientEvent409JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecordClientEvent422JSONResponse Error
+
+func (response RecordClientEvent422JSONResponse) VisitRecordClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VoidClientEventRequestObject struct {
+	ClientId ClientId `json:"clientId"`
+	EventId  EventId  `json:"eventId"`
+}
+
+type VoidClientEventResponseObject interface {
+	VisitVoidClientEventResponse(w http.ResponseWriter) error
+}
+
+type VoidClientEvent204Response struct {
+}
+
+func (response VoidClientEvent204Response) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type VoidClientEvent400JSONResponse Error
+
+func (response VoidClientEvent400JSONResponse) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VoidClientEvent401JSONResponse Error
+
+func (response VoidClientEvent401JSONResponse) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VoidClientEvent403JSONResponse Error
+
+func (response VoidClientEvent403JSONResponse) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VoidClientEvent404JSONResponse Error
+
+func (response VoidClientEvent404JSONResponse) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type VoidClientEvent409JSONResponse Error
+
+func (response VoidClientEvent409JSONResponse) VisitVoidClientEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClientScoreRequestObject struct {
+	ClientId ClientId `json:"clientId"`
+}
+
+type GetClientScoreResponseObject interface {
+	VisitGetClientScoreResponse(w http.ResponseWriter) error
+}
+
+type GetClientScore200JSONResponse ClientScore
+
+func (response GetClientScore200JSONResponse) VisitGetClientScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClientScore401JSONResponse Error
+
+func (response GetClientScore401JSONResponse) VisitGetClientScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClientScore403JSONResponse Error
+
+func (response GetClientScore403JSONResponse) VisitGetClientScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClientScore404JSONResponse Error
+
+func (response GetClientScore404JSONResponse) VisitGetClientScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetClientScore409JSONResponse Error
+
+func (response GetClientScore409JSONResponse) VisitGetClientScoreResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2309,6 +3025,302 @@ func (response UpdateStudioSettings422JSONResponse) VisitUpdateStudioSettingsRes
 	return err
 }
 
+type GetVipDistributionRequestObject struct {
+}
+
+type GetVipDistributionResponseObject interface {
+	VisitGetVipDistributionResponse(w http.ResponseWriter) error
+}
+
+type GetVipDistribution200JSONResponse VipDistribution
+
+func (response GetVipDistribution200JSONResponse) VisitGetVipDistributionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipDistribution401JSONResponse Error
+
+func (response GetVipDistribution401JSONResponse) VisitGetVipDistributionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipDistribution403JSONResponse Error
+
+func (response GetVipDistribution403JSONResponse) VisitGetVipDistributionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipDistribution409JSONResponse Error
+
+func (response GetVipDistribution409JSONResponse) VisitGetVipDistributionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipRankingRequestObject struct {
+	Params GetVipRankingParams
+}
+
+type GetVipRankingResponseObject interface {
+	VisitGetVipRankingResponse(w http.ResponseWriter) error
+}
+
+type GetVipRanking200JSONResponse VipRanking
+
+func (response GetVipRanking200JSONResponse) VisitGetVipRankingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipRanking400JSONResponse Error
+
+func (response GetVipRanking400JSONResponse) VisitGetVipRankingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipRanking401JSONResponse Error
+
+func (response GetVipRanking401JSONResponse) VisitGetVipRankingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipRanking403JSONResponse Error
+
+func (response GetVipRanking403JSONResponse) VisitGetVipRankingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVipRanking409JSONResponse Error
+
+func (response GetVipRanking409JSONResponse) VisitGetVipRankingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVipTiersRequestObject struct {
+}
+
+type ListVipTiersResponseObject interface {
+	VisitListVipTiersResponse(w http.ResponseWriter) error
+}
+
+type ListVipTiers200JSONResponse VipTierList
+
+func (response ListVipTiers200JSONResponse) VisitListVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVipTiers401JSONResponse Error
+
+func (response ListVipTiers401JSONResponse) VisitListVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVipTiers403JSONResponse Error
+
+func (response ListVipTiers403JSONResponse) VisitListVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVipTiers409JSONResponse Error
+
+func (response ListVipTiers409JSONResponse) VisitListVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiersRequestObject struct {
+	Body *ReplaceVipTiersJSONRequestBody
+}
+
+type ReplaceVipTiersResponseObject interface {
+	VisitReplaceVipTiersResponse(w http.ResponseWriter) error
+}
+
+type ReplaceVipTiers200JSONResponse VipTierList
+
+func (response ReplaceVipTiers200JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiers400JSONResponse Error
+
+func (response ReplaceVipTiers400JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiers401JSONResponse Error
+
+func (response ReplaceVipTiers401JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiers403JSONResponse Error
+
+func (response ReplaceVipTiers403JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiers409JSONResponse Error
+
+func (response ReplaceVipTiers409JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReplaceVipTiers422JSONResponse Error
+
+func (response ReplaceVipTiers422JSONResponse) VisitReplaceVipTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// Logout End the current session
@@ -2338,6 +3350,18 @@ type StrictServerInterface interface {
 	// AssignClientArtist Assign a member of the studio to a client (staff only)
 	// (PUT /clients/{clientId}/artists/{userId})
 	AssignClientArtist(ctx context.Context, request AssignClientArtistRequestObject) (AssignClientArtistResponseObject, error)
+	// ListClientEvents A client's activity ledger, newest first
+	// (GET /clients/{clientId}/events)
+	ListClientEvents(ctx context.Context, request ListClientEventsRequestObject) (ListClientEventsResponseObject, error)
+	// RecordClientEvent Record an activity of a client
+	// (POST /clients/{clientId}/events)
+	RecordClientEvent(ctx context.Context, request RecordClientEventRequestObject) (RecordClientEventResponseObject, error)
+	// VoidClientEvent Void an event of a client's ledger
+	// (POST /clients/{clientId}/events/{eventId}/void)
+	VoidClientEvent(ctx context.Context, request VoidClientEventRequestObject) (VoidClientEventResponseObject, error)
+	// GetClientScore A client's VIP score, what it is made of, and its tier (staff only)
+	// (GET /clients/{clientId}/score)
+	GetClientScore(ctx context.Context, request GetClientScoreRequestObject) (GetClientScoreResponseObject, error)
 	// ListGuestSpots The active studio's guest spots, ordered by start date
 	// (GET /guest-spots)
 	ListGuestSpots(ctx context.Context, request ListGuestSpotsRequestObject) (ListGuestSpotsResponseObject, error)
@@ -2371,6 +3395,18 @@ type StrictServerInterface interface {
 	// UpdateStudioSettings Change the active studio's settings (owner only)
 	// (PATCH /studio/settings)
 	UpdateStudioSettings(ctx context.Context, request UpdateStudioSettingsRequestObject) (UpdateStudioSettingsResponseObject, error)
+	// GetVipDistribution How many clients hold each tier (staff only)
+	// (GET /vip/distribution)
+	GetVipDistribution(ctx context.Context, request GetVipDistributionRequestObject) (GetVipDistributionResponseObject, error)
+	// GetVipRanking The studio's top 20 clients by VIP score (staff only)
+	// (GET /vip/ranking)
+	GetVipRanking(ctx context.Context, request GetVipRankingRequestObject) (GetVipRankingResponseObject, error)
+	// ListVipTiers The studio's VIP tiers, by rank (staff only)
+	// (GET /vip/tiers)
+	ListVipTiers(ctx context.Context, request ListVipTiersRequestObject) (ListVipTiersResponseObject, error)
+	// ReplaceVipTiers Replace the studio's VIP tiers (owner only)
+	// (PUT /vip/tiers)
+	ReplaceVipTiers(ctx context.Context, request ReplaceVipTiersRequestObject) (ReplaceVipTiersResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx *echo.Context, request any) (any, error)
@@ -2692,6 +3728,130 @@ func (sh *strictHandler) AssignClientArtist(ctx *echo.Context, clientId ClientId
 		return err
 	} else if validResponse, ok := response.(AssignClientArtistResponseObject); ok {
 		return validResponse.VisitAssignClientArtistResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListClientEvents operation middleware
+func (sh *strictHandler) ListClientEvents(ctx *echo.Context, clientId ClientId) error {
+	var request ListClientEventsRequestObject
+
+	request.ClientId = clientId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListClientEvents(ctx.Request().Context(), request.(ListClientEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClientEvents")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListClientEventsResponseObject); ok {
+		return validResponse.VisitListClientEventsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// RecordClientEvent operation middleware
+func (sh *strictHandler) RecordClientEvent(ctx *echo.Context, clientId ClientId) error {
+	var request RecordClientEventRequestObject
+
+	request.ClientId = clientId
+
+	var body RecordClientEventJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.RecordClientEvent(ctx.Request().Context(), request.(RecordClientEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecordClientEvent")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(RecordClientEventResponseObject); ok {
+		return validResponse.VisitRecordClientEventResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// VoidClientEvent operation middleware
+func (sh *strictHandler) VoidClientEvent(ctx *echo.Context, clientId ClientId, eventId EventId) error {
+	var request VoidClientEventRequestObject
+
+	request.ClientId = clientId
+	request.EventId = eventId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.VoidClientEvent(ctx.Request().Context(), request.(VoidClientEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "VoidClientEvent")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(VoidClientEventResponseObject); ok {
+		return validResponse.VisitVoidClientEventResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetClientScore operation middleware
+func (sh *strictHandler) GetClientScore(ctx *echo.Context, clientId ClientId) error {
+	var request GetClientScoreRequestObject
+
+	request.ClientId = clientId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetClientScore(ctx.Request().Context(), request.(GetClientScoreRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetClientScore")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetClientScoreResponseObject); ok {
+		return validResponse.VisitGetClientScoreResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
@@ -3026,99 +4186,258 @@ func (sh *strictHandler) UpdateStudioSettings(ctx *echo.Context) error {
 	return nil
 }
 
+// GetVipDistribution operation middleware
+func (sh *strictHandler) GetVipDistribution(ctx *echo.Context) error {
+	var request GetVipDistributionRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVipDistribution(ctx.Request().Context(), request.(GetVipDistributionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVipDistribution")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetVipDistributionResponseObject); ok {
+		return validResponse.VisitGetVipDistributionResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetVipRanking operation middleware
+func (sh *strictHandler) GetVipRanking(ctx *echo.Context, params GetVipRankingParams) error {
+	var request GetVipRankingRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetVipRanking(ctx.Request().Context(), request.(GetVipRankingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVipRanking")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetVipRankingResponseObject); ok {
+		return validResponse.VisitGetVipRankingResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListVipTiers operation middleware
+func (sh *strictHandler) ListVipTiers(ctx *echo.Context) error {
+	var request ListVipTiersRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListVipTiers(ctx.Request().Context(), request.(ListVipTiersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVipTiers")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListVipTiersResponseObject); ok {
+		return validResponse.VisitListVipTiersResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ReplaceVipTiers operation middleware
+func (sh *strictHandler) ReplaceVipTiers(ctx *echo.Context) error {
+	var request ReplaceVipTiersRequestObject
+
+	var body ReplaceVipTiersJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ReplaceVipTiers(ctx.Request().Context(), request.(ReplaceVipTiersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReplaceVipTiers")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ReplaceVipTiersResponseObject); ok {
+		return validResponse.VisitReplaceVipTiersResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"KvanjX97rCaBG9zh+j6/u7v/GQA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
