@@ -4,6 +4,10 @@
 
 Tattoo artists run their business across Instagram (portfolio, DMs), WhatsApp (messages), Google Calendar (appointments) and nothing at all for client loyalty. Goal: one platform, same codebase, each studio an isolated space, synced outward where APIs allow. A pilot artist (pt-PT) asked for: VIP client ranking + YouTube-members-style tiers with discounts and individual promo/invite messages; a shop that sells watermarked designs with an exclusivity price; an AI intake assistant for when they are away (referral, source, art, size, body placement) with a "croqui" so the client can show placement.
 
+Proposed positioning (2026-12-12, not decided): "Shopify for tattoo artists". Each studio gets one branded place, its link in the Instagram bio, that replaces the DMs, the WhatsApp back-and-forth and the manual flash sales. Generic booking tools (Calendly, Fresha) cover the calendar only. What they lack, and the pilot artist asked for, is the product: **VIP loyalty**, a **protected design shop**, and **24/7 AI intake with a croqui**. The 2026-12-12 input adds that the shop could sell to people abroad who love the art but cannot travel to be tattooed (open question 12).
+
+Scope warning (owner's rule): branding, certificates and anything sold beyond the studio's own clients are supply-side scope. While the count of strangers using the product is 0, they wait behind what gets the first artists and clients onto it.
+
 MVP serves **both** a sales demo and a real pilot with one or more artists → demo-grade polish on production-grade foundations. UI/UX is the selling point; clean code and performance are non-negotiable.
 
 `apps/tattoo-platform/` is empty, not a git repo. Architecture pass done by a Fable 5.2 Plan agent, merged here.
@@ -17,6 +21,21 @@ MVP serves **both** a sales demo and a real pilot with one or more artists → d
 - Payments: **Stripe Connect** (cards, MB WAY, Multibanco), test mode for demo, live for pilot.
 - Web first, Go API.
 - Guest artists (2026-12-09): guests come and go; the same guest returns for several spots. **The studio keeps everything** that comes in during a spot (clients, leads, bookings; studio stays GDPR controller); the guest loses access when the spot ends. **While visiting, a guest sees only their own work**: their own bookings, leads and clients, plus the studio agenda; never the studio's client list, VIP ranking, campaigns or shop revenue.
+
+## Business model and go-to-market (proposed 2026-12-12, not decided)
+
+The platform earns where it brings money in (shop sales, kept VIP bookings), not only where it saves time, so subscription and transaction fees can be combined. Candidate numbers, for the user to decide (open question 2):
+
+| Stream | Candidate | Notes |
+|---|---|---|
+| Studio subscription | €29–€79 / month | Tiers by active clients, AI intake volume and, later, custom domain. Needs platform billing, a non-goal for the MVP. |
+| Shop commission | 10–15 % of each design sold | Stripe Connect `application_fee_amount`, already in the shop design. With destination charges the platform pays Stripe's fees and carries disputes (open question 13). |
+| Deposit fee | 2–3 %, optional | Same mechanism. At 2–3 % it barely covers Stripe's own fee, and at 0 % in the pilot each charge costs the platform. |
+| Concierge setup | €150–€300 one-off | The platform team sets up the studio profile and the first shop catalogue until the self-serve backoffice exists. |
+
+**Founding artists (proposal).** 3–5: the pilot artist plus 2–4 peers, offered free setup and 6 months free in exchange for weekly feedback and the studio page as their primary Instagram bio link. Success measure: artists who use it every week as their bio link, and clients who complete an intake from it. During the pilot every fee is 0 %.
+
+**Link-in-bio first.** Most clients arrive from Instagram on a phone, so `/{slug}` and everything under it (intake, croqui, shop, booking) is mobile-first. Each is a lazy route; only the first load of `/{slug}` is gated, at 100 KiB (Cross-cutting), and it already measures 99.3, so nothing new may land in it.
 
 ## Stack (my picks — correct me)
 
@@ -69,10 +88,11 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 - CRM: `clients(name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)`, `client_events(kind, value_cents, occurred_at)` append-only ledger, `consents(channel, status, proof, wording_version, at)`
 - VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)`
 - Campaigns: `campaigns(kind, channel, audience, template)`, `campaign_messages(client_id, channel, status, wa_link, sent_at)`
-- Intake: `intakes(status, structured jsonb, transcript, client_id)`, `intake_assets(kind, placement jsonb)`, `llm_usage(tokens, cost_micros)`
+- Intake: `intakes(status, structured jsonb, transcript, client_id)`, `intake_assets(kind, placement jsonb)`, `llm_usage(tokens, cost_micros)`, `intake_rules(styles_offered, excluded_styles, excluded_placements, min_session_cents)` per studio
+- Studio profile: `studio_profiles(logo_key, cover_key, bio, links)`
 - Agenda: `availability_rules, appointments(starts_at, ends_at, status, deposit_cents, gcal_event_id), calendar_connections, busy_blocks`
 - Portfolio: `posts, media, social_connections, crossposts(status, ig_media_id)`
-- Shop: `designs(price_cents, exclusive_price_cents, state, original_key, preview_key), orders(kind, state, stripe_pi, expires_at), licenses(type, terms_version), download_grants`
+- Shop: `designs(price_cents, exclusive_price_cents, state, original_key, preview_key), orders(kind, state, stripe_pi, expires_at), licenses(type, terms_version, certificate_id, certificate_sha256), download_grants`
 
 ## Ports and adapters
 
@@ -86,14 +106,25 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
   `(40·sessions + 1·spend_per_€10 + 10·bookings_kept + 15·shop_purchases + 25·referrals_converted + 2·replies) × recency` (1.0 <90d, 0.75 <180d, 0.5 <365d, 0.3 beyond). Components stored → console shows *why* a client ranks.
 - Default tiers (editable): Bronze 50 / Silver 150 (5%) / Gold 350 (10%, priority booking) / Black 700 (15%, first refusal on exclusives). Badges everywhere the client appears; discount auto-applies at checkout/deposit.
 - Ranking view: top-20 leaderboard, toggle "most active" / "already tattooed", tier distribution chart.
-- Campaign: audience by tier/segment + template (promo, promo reminder, "new post — like & share"), one personalised message per client ("Como cliente Gold VIP…"). Email via River job; WhatsApp "send queue" screen, one card per client, tap → prefilled wa.me, mark sent, next.
+- Campaign: audience by tier/segment + template (promo, promo reminder, "new post — like & share"; later: priority slots for VIPs and a discount code per campaign, not in Phase 1), one personalised message per client ("Como cliente Gold VIP…"). Email via River job; WhatsApp "send queue" screen, one card per client, tap → prefilled wa.me, mark sent, next.
 - Consent per channel with proof; no consent → excluded from audience. Email carries List-Unsubscribe + tokenised link. GDPR: studio = controller, platform = processor; export + erase per client ship in MVP.
 
 **AI intake + croqui**
 - Public `/{slug}/intake` chat, AI disclosure upfront. Tools: `submit_intake` (referral, source, idea, size cm, placement, references, budget range, availability), `request_croqui`. Studio locale + FAQ in system prompt. No health questions.
-- Croqui: client-side canvas over front/back SVG body outline; upload art, move/scale/rotate (pointer + pinch). Saves composite PNG + `{side, x, y, scale, rotation, region}` normalised. AI-generated mockups = later.
+- Flow in four steps (2026-12-12): (1) idea and triage in the chat; (2) croqui placement; (3) size and budget: the croqui's estimate in cm, checked against the studio's minimum session price; (4) contact details (name, WhatsApp or Instagram, preferred days) and submit. The client sees a summary before sending.
+- Hybrid chat. Short questions with quick-reply chips (source: Instagram, referral, walk-in…, the values of `clients.source`), because typing everything is slow on a phone. Extra fields: style, cover-up yes/no, first tattoo or returning client (a flag, not a source), budget acknowledged.
+- **Hard no's.** Each studio lists styles and placements it does not do (cover-ups, fingers…) and its minimum session price. They go into the system prompt, and the server also checks the submitted fields. A request for something on the list gets a polite decline before the client invests any time; no lead is created and the conversation is not kept (its `llm_usage` row is).
+- References: up to 3 images (JPEG, PNG or WebP, 10 MB each), uploaded straight to R2 through presigned PUTs, so the API never carries the bytes. The URL is issued per intake session, rate limited, short-lived and signed with the declared `Content-Length` and type, so it cannot take a bigger file; uploads never attached to a submitted intake are swept by a periodic job. The bucket's CORS allows the app origin, so the croqui canvas can export a composite that contains them.
+- The draft is kept on the device (`localStorage`, per studio) so an accidental reload keeps the progress: answers and upload keys only, never image data, and it expires after 7 days. It is deleted on submit.
+- Croqui: client-side canvas over a front, back, left or right SVG body outline (gender-neutral line art, shipped in the bundle), with zoom presets for detail zones (arm/forearm, leg/calf, torso/ribs, hands/neck). The artwork is the client's upload or a design picked from the studio's shop. Move, scale and rotate by pointer and pinch; opacity slider and `multiply` blending so a white sketch background disappears; flip; reset.
+- Size estimate: each zone has a calibrated cm-per-unit ratio (a forearm is about 26 cm), so the croqui shows a live `~14 × 6 cm`. It is labelled an estimate; the artist quotes.
+- It saves a composite PNG and `{view, zone, artwork, x, y, scale, rotation, opacity, flipped, width_cm, height_cm}`, with x and y normalised to 0–1 so it renders the same on any screen. AI-generated mockups = later.
+- Canvas library: chosen in the Phase 2 plan by bundle weight. `react-konva` is the candidate, but with `konva` and React's reconciler it is roughly 90–100 KiB gz on its own; a hand-written canvas is the fallback. Either way the croqui loads as its own chunk when the step opens, with its own budget set in that plan, and never counts against the first load of `/{slug}`.
+- Picking a shop design as the artwork arrives with the shop (Phase 3); before that the artwork is an upload.
+- Lead card for the artist: croqui snapshot beside the references; zone, size and style; client name, source and first tattoo or returning; one tap opens a prefilled `wa.me` quote in the studio's language ("Olá Mariana! Vi o teu pedido e o croqui para o antebraço (~14 cm)…"). A client who left only an Instagram handle gets the same text to copy into a DM.
+- Cut from v1: 3D body models (slow and fiddly on phones); background removal on uploads (`multiply` covers white backgrounds, and libraries like `rembg` need Python or a GPU); booking from the intake (the artist confirms by WhatsApp first, because session lengths vary).
 - Cost/abuse (unauth endpoint, shared $20 cap): per-IP + per-session rate limit, 12-turn cap, low output cap, per-tenant + global daily budget from `llm_usage`. Budget hit or API error → same screen becomes plain form with same fields + croqui. Demo tenant always uses fake.
-- Artist inbox: leads new → replied → booked → archived; one action converts lead → client + draft appointment.
+- Artist inbox: leads new → replied (quoted) → booked → archived; declined requests never become leads. One action converts lead → client + draft appointment.
 
 **Agenda**
 - Availability rules, appointments, optional Stripe deposit; public booking request confirmed by artist.
@@ -109,6 +140,15 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Watermark: River job, pure Go (`image/draw`, `x/image`) — no libvips/ffmpeg in cluster. Tiled diagonal mark + studio handle on downscaled preview; input megapixel cap. Originals in private bucket only. Accept JPEG/PNG/WebP (iOS converts HEIC on selection).
 - Exclusivity: `UPDATE designs SET state='reserved' WHERE id=$1 AND state='available'` — row count picks winner. Order holds reservation with `expires_at`; sweeper releases expired. Exclusive = cards + MB WAY only by default (Multibanco settles in days).
 - Fulfil only on webhook (dedupe via `stripe_events`): `sold`, retire from catalogue, license row (terms version), download grant → 5-min presigned URL. Non-exclusive = personal-use license, stays listed.
+- Because the design is reserved before payment, two buyers never both pay for one exclusive, so no refund flow is needed.
+- Certificate of authenticity and exclusive licence (2026-12-12), for exclusive buyouts. An exclusive licence is not a transfer of copyright, so it is not called ownership (open question 10). A PDF names the design, the buyer, the date and the licence terms version; it carries a random certificate id, and the license row stores the id and the PDF's SHA-256. A public page `/{slug}/certificate/{id}` shows the design, the date and whether it is valid, never the buyer, so an erase request leaves nothing public. Phase 3.
+- Protection is deterrence, not DRM: a browser cannot stop screenshots. Previews are downscaled and watermarked on the server, originals sit in a private bucket and leave only through short-lived URLs after payment. Invisible buyer marks embedded in the file come later, if piracy shows up.
+
+**Studio profile** (2026-12-12; concierge in the pilot, self-serve later)
+- Per studio: logo, cover image, bio and social links, on top of the one shared theme of DESIGN.md. A per-studio accent colour is **not** adopted: DESIGN.md has one theme and forbids a second accent, and an accent is four tokens plus a fixed `on-accent`, so one brand colour cannot be checked by a single contrast test (open question 14; the owner keeps design verdicts).
+- Delivered with the public studio data the page already loads, not a separate call.
+- Pilot: the platform team configures it (concierge setup). Later: a backoffice with logo and cover upload and a live preview.
+- Custom domains (`inkbyjoao.com`) are **not planned**. They would mean resolving the tenant from `Host`, several origins (the session cookie is host-only), an apex that cannot take a CNAME, and an Ingress plus certificate per domain merged in `platform/infra`. That needs a decision replacing ARCHITECTURE decision 6 (open question 11). Studio subdomains stay out (no wildcard certificates).
 
 **Guest artists** (guest spots)
 - Owner invites a guest by email (magic link) and schedules one or more spots (dates, optional announce). Guest accepts → spot `confirmed`. Same guest, many spots over time; one membership, many `guest_spots` rows.
@@ -147,9 +187,17 @@ Read as: after approval, Fable 5.2 agents (Agent tool, `model: fable`) write the
 |---|---|---|
 | 0 Foundation | Docs, skeletons, tenancy + RLS, auth, i18n, tokens, CI, `cmd/seed` demo studio | Log in to seeded studio in pt-PT/EN/ES; RLS suite green |
 | 1 CRM + VIP + guests | Clients, event ledger, score, tiers, ranking, campaigns, consent, unsubscribe; guest role, invites, `guest_spots`, access window, guest RLS scoping, guest-spot announcement | Tiered promo sent by email; WhatsApp queue worked through; invited guest sees only their own clients during the spot and nothing after it |
-| 2 Intake, agenda, portfolio | Chat + form fallback, croqui, inbox, appointments, Google sync, reminders, IG cross-post; booking/intake with a guest, guest spots on public page, guest posts credited | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
-| 3 Shop | Connect onboarding, watermark job, checkout, exclusivity, downloads | Test-mode exclusive purchase retires design; two concurrent buyers → one winner |
+| 2 Intake, agenda, portfolio | Chat + form fallback, hard no's (`intake_rules`), croqui, lead card with `wa.me` quote, studio profile (logo, cover, bio, links), inbox, appointments, Google sync, reminders, IG cross-post; booking/intake with a guest, guest spots on public page, guest posts credited | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
+| 3 Shop | Connect onboarding, watermark job, checkout, exclusivity, downloads, certificate of authenticity, shop design as croqui artwork | Test-mode exclusive purchase retires design; two concurrent buyers → one winner |
 | 4 Pilot | Infra, backups, live Stripe, GDPR export/erase, load + a11y pass | One real artist live in production |
+
+After the pilot (direction, not planned; ordered by what artists ask for):
+- **Self-serve backoffice**: studio profile editor with live preview, shop catalogue manager.
+- **WhatsApp Cloud API** behind the `Messenger` port, for VIP campaigns and aftercare reminders sent without a tap per client, once Meta business verification is done.
+- **Photo placement preview**: the client photographs their own arm, leg or back and sees the design on their skin. Needs image segmentation and an image model, neither of which is in the stack (Haiku reads images but does not make them, and there is no GPU in the cluster), so it is a new decision when it comes.
+- **Native apps** (Swift first, then Kotlin), on the same OpenAPI contract and bearer sessions:
+  - artist app: push for new leads and sales, a quote or deposit link from the chair, iPad export from Procreate into the shop;
+  - client app or wallet: bought designs and certificates, aftercare timers, VIP tier, alerts when a favourite artist drops designs or opens guest spots. It needs client accounts, a non-goal today.
 
 Long-lead items started in Phase 2: Meta App Review (IG publish), Google OAuth verification (Calendar scopes are sensitive; pilots as test users meanwhile).
 
@@ -159,6 +207,25 @@ Long-lead items started in Phase 2: Meta App Review (IG publish), Google OAuth v
 - Postgres StatefulSet on PV `/data/pg-<app>` (mkdir on `lumina-green`, owner 999:999), backup cronjob, runtime role per `docs/runbook-db-roles.md`; migrations PreSync after pg_dump → backward compatible.
 - Sealed secrets in `secrets/<app>/` (namespace + name bound): Anthropic key (add row to `llm-haiku-trial.md`), Resend, Stripe, Google, Instagram, R2.
 - Traefik Ingress + letsencrypt-prod, A record at registrar.
+
+## Considered and declined (input of 2026-12-12)
+
+A business plan and technical sketch (2026-12-12) proposed a stack and schema of its own. The product ideas are folded in above. These technical parts conflict with decisions already made and built, so they stay as they are. Changing them would be a re-architecture, which waits for measured use.
+
+| Proposal | Stays | Why |
+|---|---|---|
+| Tenant per artist subdomain (`artist.platform.com`) | Path routing `/{slug}`; custom domains not planned (open question 11) | No wildcard certificates on the cluster. |
+| Tenant from an `X-Tenant-Slug` header | Server resolves `/{slug}`; console reads the session's principal | The tenant is never taken from the client. `X-Tp-Tenant` only guards stale tabs. (`Host` would only matter with custom domains, open question 11.) |
+| JWT for artists and apps | Opaque hashed session token, cookie or bearer | Revocable, nothing usable leaks (ARCHITECTURE decision 10). |
+| Redis for tenant config and rate limits | Postgres; per-pod in-memory limiter | One fewer service on a single node; the lookups are cheap. |
+| chi / `net/http`, `domain/`, `middleware/`, `pkg/` layout | Echo v5, `internal/features` + `internal/platform` | Built and working, and shared with the sibling apps. |
+| `bimg`/libvips watermarking, WebP previews | Pure Go (`image/draw`, `x/image`), JPEG previews | No cgo or libvips in the cluster; the standard library and `x/image` only decode WebP. |
+| Gemini Flash or GPT-4o-mini for intake | `claude-haiku-5-5` behind a wire-format adapter | Platform rule (Haiku trial). |
+| Theme hex codes in a JSONB column | One shared theme; studios add logo, cover, bio, links | DESIGN.md is the selling point; free colours break contrast. |
+| Counters on `clients` (`tattoo_count`, `total_spent_cents`, `vip_tier`) | Append-only `client_events`, computed `client_scores` | The score explains itself and is recomputable. |
+| Unique `(tenant_id, whatsapp_number)` | Phase 1a contact normalisation and its uniqueness rules | Already built; phone is optional. |
+| Refund the second buyer of an exclusive | Reserve before payment | Nobody pays for a design they cannot get. |
+| One tenant per artist | Tenant = studio; a solo artist is a studio of one | Studios with residents and guests are the pilot's reality. |
 
 ## Non-goals (MVP)
 Native apps, live video, Apple photo/video integration, AI-generated mockups, WhatsApp Cloud API, Instagram DM inbox (API is reply-only within 24h), client accounts, multi-location studios, platform subscription billing, revenue splits or payouts to guests, guests selling designs in the host shop, moving clients between studios.
@@ -176,13 +243,19 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 
 ## Open questions (not blocking Phase 0 — defaults in brackets)
 1. Product name + domain [codename `tattoo-platform`].
-2. Platform fee on sales/deposits; artist subscription [0% during pilot].
+2. Platform fee on sales/deposits; artist subscription [0% during pilot]. Candidates from 2026-12-12 in "Business model": €29–79/month, 10–15% shop, 2–3% deposits, €150–300 setup.
 3. Who drafts license terms (exclusive vs personal use), jurisdiction [PT].
 4. Do pilot artists have Instagram Business/Creator + Google Calendar?
 5. Email sending domain; studios send under own name? [platform domain, studio as From name].
 6. Deposits default required or optional; refund policy [optional].
 7. Guest access window around a spot [14 days before, 7 days after; editable per studio].
 8. Can a guest message the clients they tattooed after the spot, through the studio? [no; studio decides].
+9. Founding-artist terms: who besides the pilot artist, and what they commit to [free setup + 6 months free for weekly feedback and the bio link].
+10. Certificate wording: what an exclusive licence grants and whether any rights transfer [same lawyer as question 3, PT].
+11. Custom domains at all? [no; would replace ARCHITECTURE decision 6].
+12. Sell designs to buyers abroad, outside the studio's own clients? Brings VAT (OSS) and merchant-of-record questions [studio's own market first].
+13. Who carries Stripe fees and disputes on destination charges, and do fees cover them [decide before live payments].
+14. A per-studio accent colour? [no: logo, cover, bio and links only; DESIGN.md unchanged].
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.

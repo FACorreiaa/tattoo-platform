@@ -25,7 +25,8 @@ Portugal, so the default locale is pt-PT, with English and Spanish from day one.
 | Croqui | The client places their art on a body outline to show where it goes | 2 |
 | Agenda | Availability, appointments, optional deposit, Google Calendar sync, reminders | 2 |
 | Portfolio | Posts with media, public gallery, Instagram cross-post | 2 |
-| Design shop | Sells watermarked designs, with an exclusivity price that retires the design once sold | 3 |
+| Design shop | Sells watermarked designs, with an exclusivity price that retires the design once sold and a certificate of authenticity | 3 |
+| Studio profile | Logo, cover, bio and links on the studio page; set up by the team in the pilot | 2 |
 
 Phase 0 (this branch) builds the foundation only: docs, API and web skeletons, tenancy
 with Postgres Row-Level Security, magic-link auth, i18n, design tokens, CI and a seeded
