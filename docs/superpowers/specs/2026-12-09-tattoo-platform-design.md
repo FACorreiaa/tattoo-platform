@@ -57,7 +57,7 @@ tattoo-platform/
   docs/superpowers/specs/2026-12-09-tattoo-platform-design.md   # this plan, committed
   api/
     api/openapi.yaml
-    cmd/{server,worker,seed}/
+    cmd/{server,worker,seed}/          # Phase 1b: no cmd/worker; the River worker runs in-process in cmd/server (RUN_JOBS)
     db/{migrations,queries}/
     internal/features/{identity,tenancy,clients,vip,campaigns,intake,agenda,portfolio,shop,billing}/
     internal/platform/{db,rls,jobs,mailer,storage,llm,imaging,i18n,httpx,ratelimit,metrics}/
@@ -76,8 +76,8 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 - `rls.WithTenant(ctx, pool, tenantID, fn func(q *sqlc.Queries) error)`: opens tx, `set_config('app.tenant_id', $1, true)` (transaction-local — pool reuses connections), runs fn. Feature code never touches the pool; lint forbids it outside `platform/db`.
 - Composite FKs `(tenant_id, id)`; tenant-scoped uniqueness.
 - **Within-tenant scoping for guests (Phase 1).** `WithTenant` grows to take the principal and also sets `app.user_id` and `app.role` with `set_config(…, true)`; jobs run as role `system`. Each tenant table gets a `RESTRICTIVE` policy declaring its guest stance: *scoped* (guest sees rows assigned to them: `artist_user_id = app.user_id`, or for clients a row in `client_artists`) or *denied* (VIP scores, campaigns, shop orders, billing). The policy admits `app.role` in `owner|artist|assistant|system`, admits `guest` only through the scope predicate, and an unset role matches nothing → fails closed like the tenant policy. Meta-test: every tenant table declares a guest stance; no silent default.
-- River: tables outside RLS; job args carry `tenant_id`; worker middleware wraps `Work` in `WithTenant`. Cross-tenant periodic work (nightly scoring) fans out one job per tenant.
-- Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. *(Changed in Phase 1a: no `SECURITY DEFINER` functions. A definer owned by `app_owner` reads zero rows under FORCE RLS, and a `set_config` inside one leaks into the caller's transaction. These lookups go through a global table holding only ids, then `WithTenant`.)* Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`.
+- River: tables outside RLS; job args carry `tenant_id`; worker middleware wraps `Work` in `WithTenant`. Cross-tenant periodic work (nightly scoring) fans out one job per tenant. *(Phase 1b: the River worker runs in-process in `cmd/server`, switched by `RUN_JOBS`, not in a separate `cmd/worker`; and there is no middleware: each per-tenant worker opens `WithTenant(rls.System(args.TenantID))` itself, explicit over magic.)*
+- Pre-tenant lookups (slug → tenant, Stripe webhook by connected account, OAuth callbacks, unsubscribe tokens) via narrow `SECURITY DEFINER` functions returning only `tenant_id`. *(Changed in Phase 1a: no `SECURITY DEFINER` functions. A definer owned by `app_owner` reads zero rows under FORCE RLS, and a `set_config` inside one leaks into the caller's transaction. These lookups go through a global table holding only ids, then `WithTenant`.)* Global tables: `users`, `tenants`, `memberships`, `oauth_states`, `stripe_events`. *(As built through Phase 1b: `users`, `tenants`, `memberships`, `magic_links`, `sessions`, `unsubscribe_tokens` and River's `river_*` tables; `oauth_states` and `stripe_events` come with their phases.)*
 - Routing: cert-manager HTTP-01 can't issue wildcards → single origin. Public `/{slug}`, `/{slug}/intake|shop|book|p/{post}`; console `/app/...`. Reserved-slug list.
 - **Isolation suite** (CI, as `app_runtime`): two tenants, every table — A reads 0 rows of B; unset setting → 0 rows; cross-tenant write fails. Meta-test fails if any table with `tenant_id` lacks FORCE RLS + policy.
 
@@ -86,7 +86,7 @@ Layering template: `norviq/norviq-backend-v2` (`features/` + `platform/`). Deplo
 - Identity: `users, passkeys, magic_links, sessions, tenants(slug, locale, stripe_account_id), memberships`
 - Guests: `guest_spots(user_id, starts_on, ends_on, status: invited|confirmed|cancelled, announce)` *(Phase 1a: inclusive calendar dates, not `starts_at/ends_at` timestamps; days count in the studio's `tenants.time_zone`)* (tenant table, history of every visit); `client_artists(client_id, user_id)` links a client to the artists who work with them; work rows (`appointments`, `intakes`, `posts`) carry `artist_user_id`.
 - CRM: `clients(name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)`, `client_events(kind, value_cents, occurred_at)` append-only ledger, `consents(channel, status, proof, wording_version, at)`
-- VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)`
+- VIP: `vip_tiers(name, min_score, badge, discount_pct, perks)`, `client_scores(score, tier_id, components jsonb)` *(Phase 1b: no `badge` column. A tier has a `rank`, 1 to 4, and its colour is the rank's token, Bronze to Black, in DESIGN.md.)*
 - Campaigns: `campaigns(kind, channel, audience, template)`, `campaign_messages(client_id, channel, status, wa_link, sent_at)`
 - Intake: `intakes(status, structured jsonb, transcript, client_id)`, `intake_assets(kind, placement jsonb)`, `llm_usage(tokens, cost_micros)`, `intake_rules(styles_offered, excluded_styles, excluded_placements, min_session_cents)` per studio
 - Studio profile: `studio_profiles(logo_key, cover_key, bio, links)`
@@ -106,8 +106,8 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
   `(40·sessions + 1·spend_per_€10 + 10·bookings_kept + 15·shop_purchases + 25·referrals_converted + 2·replies) × recency` (1.0 <90d, 0.75 <180d, 0.5 <365d, 0.3 beyond). Components stored → console shows *why* a client ranks.
 - Default tiers (editable): Bronze 50 / Silver 150 (5%) / Gold 350 (10%, priority booking) / Black 700 (15%, first refusal on exclusives). Badges everywhere the client appears; discount auto-applies at checkout/deposit.
 - Ranking view: top-20 leaderboard, toggle "most active" / "already tattooed", tier distribution chart.
-- Campaign: audience by tier/segment + template (promo, promo reminder, "new post — like & share"; later: priority slots for VIPs and a discount code per campaign, not in Phase 1), one personalised message per client ("Como cliente Gold VIP…"). Email via River job; WhatsApp "send queue" screen, one card per client, tap → prefilled wa.me, mark sent, next.
-- Consent per channel with proof; no consent → excluded from audience. Email carries List-Unsubscribe + tokenised link. GDPR: studio = controller, platform = processor; export + erase per client ship in MVP.
+- Campaign: audience by tier/segment *(Phase 1: tiers plus, optionally, the clients with no tier; segments are deferred)* + template (promo, promo reminder, "new post — like & share"; later: priority slots for VIPs and a discount code per campaign, not in Phase 1), one personalised message per client ("Como cliente Gold VIP…"). Email via River job; WhatsApp "send queue" screen, one card per client, tap → prefilled wa.me, mark sent, next.
+- Consent per channel with proof; no consent → excluded from audience. Email carries List-Unsubscribe + tokenised link. *(Phase 1b: the token's hash resolves through `unsubscribe_tokens`, a global table of ids only, before the studio is known; opening the link only reads, the page's button or the one-click `POST` withdraws.)* GDPR: studio = controller, platform = processor; export + erase per client ship in MVP.
 
 **AI intake + croqui**
 - Public `/{slug}/intake` chat, AI disclosure upfront. Tools: `submit_intake` (referral, source, idea, size cm, placement, references, budget range, availability), `request_croqui`. Studio locale + FAQ in system prompt. No health questions.

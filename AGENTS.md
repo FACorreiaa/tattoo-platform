@@ -52,6 +52,8 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
   *Superseded in Phase 1a (planning ruling 1): no `SECURITY DEFINER` functions at all; such
   lookups go through a global table of ids (section 6).*
+  *Phase 1b: the global tables are `users`, `tenants`, `memberships`, `magic_links`, `sessions`
+  and `unsubscribe_tokens` (the first such id table), plus River's own `river_*` tables.*
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
 - Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
@@ -67,7 +69,7 @@ The only way to the database is an `*rls.Runner` from `rls.New(pool)`:
 
 ```go
 runner.WithTenant(ctx, scope, func(q *sqlc.Queries) error { … }) // tenant tables
-runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the five global tables only
+runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the global tables only
 runner.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error { … }) // and enqueue
 runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })            // and enqueue
 ```
@@ -97,7 +99,9 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   guest can only link a client it created in the same transaction (`client_artists`), and
   can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
   42501. These are `SECURITY INVOKER` triggers, never definer functions.
-- `Global` is for the five global tables only. Never use it on a table with an RLS policy.
+- `Global` is for the global tables only: `users`, `tenants`, `memberships`, `magic_links`,
+  `sessions` and `unsubscribe_tokens` (River reaches its own `river_*` tables itself). Never
+  use it on a table with an RLS policy.
 - Every new tenant table gets a `fixture` entry, with its stance, in
   `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
   (`memberships` only) is not a way out: never add a tenant table to it.
@@ -117,7 +121,12 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   (a mail send) undoes the write when the call fails, as `send_login_link` does.
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
-- Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it.
+- Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
+  (scores), `email` (campaign mail) and `auth_email` (sign-in links alone).
+- Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
+  mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
+- Not all mail is a job yet: the guest invitation is still sent after the commit, in the
+  request, and its answer says whether it went (`emailSent`).
 - Tests work jobs with `jobstest.WorkAvailable(t, d.Runtime, workers)` and build the runner
   with `jobstest.Runner(t, d.Runtime)`. Handler tests sign in with `identitytest.SignIn`.
   Assert how many jobs were worked, so "nothing was sent" cannot pass because nothing ran.
@@ -192,13 +201,18 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
                                      contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
-                                     jobs (River: inserter, worker, queues, DailyAt; jobstest)
-  internal/features/                 tenancy, identity, clients, guests (one package per feature);
-                                     identity/identitytest signs users in for handler tests
+                                     jobs (River: inserter, worker, queues, DailyAt; jobstest),
+                                     token (raw token and its SHA-256)
+  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns
+                                     (one package per feature); vip owns the ledger, tiers and
+                                     scores and the recompute jobs, campaigns the
+                                     send_campaign_email job; identity/identitytest signs users
+                                     in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
-  apps/web/src/features/             feature code (session, clients, guests, i18n)
+  apps/web/src/features/             feature code (session, clients, guests, vip, consent,
+                                     campaigns, unsubscribe, i18n)
   apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
   apps/web/messages/                 pt-PT.json, en.json, es.json
   apps/web/e2e/                      Playwright
@@ -264,9 +278,16 @@ llm, imaging); do not create them before a task needs them.
 - **Running out of sign-in links in e2e.** A user gets 5 links an hour per requester (all
   e2e requests come from localhost) and 20 in all. `task seed` deletes the seeded users'
   links, so the suite reseeds in `globalSetup` and after `guests.spec.ts` and
-  `login.spec.ts`, which spend the most; a spec user the seed does not know (a fresh
+  `login.spec.ts`, which spend the most, and before each test of `campaigns.spec.ts`; a spec user the seed does not know (a fresh
   `e2e-guest-…` address) is never reset. Sign each user in
   once per test and keep that page or context, rather than signing in per step.
+- **A raw token in job arguments.** River keeps arguments in `river_job`, readable by
+  anyone with the database, for up to a day after the job. Pass ids and let the job mint the
+  token, storing only its hash.
+- **Counting on the demo studio's numbers outside the seed's own test.** `task seed` resets
+  the demo studio's VIP and campaign state (events not keyed `seed:<n>`, campaigns it did not
+  create, withdrawn seeded consents), but never deletes clients, and `clients.spec.ts` adds
+  one each run. Assert the tier spread in `TestSeedTierSpread`, not in e2e.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its other answers say nothing
   about the email: 400 for a body that is not valid JSON, and 429, which depends only on the

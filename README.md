@@ -63,6 +63,23 @@ and listed under [Environment](#environment).
 You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 24 clients. A second
 studio, `outro`, is seeded with one client that the demo owner must never see.
 
+The demo studio also opens on a VIP and campaign picture, dated from the day you seed, so
+it never decays:
+
+- the default tiers (Bronze 50, Silver 150 at 5%, Gold 350 at 10%, Black 700 at 15%);
+- an activity ledger that ranks Marta Costa Black, Inês Rodrigues and João Pereira Gold,
+  Diogo Martins, Miguel Sousa and Sofia Almeida Silver, four clients Bronze, and leaves 14
+  untiered (Tiago Carvalho among them, with no activity);
+- email consent for every client but Sofia Almeida, and WhatsApp consent for Marta, Inês,
+  Diogo and Rita Gomes;
+- one sent email campaign ("Oferta Gold e Black") and one guest-spot draft for the guest's
+  current spot.
+
+`task seed` puts that back on every run: it deletes activity and campaigns it did not
+write, grants again a seeded consent withdrawn since, and rescores the studio. It never
+deletes clients. Campaign emails land in the same outbox, under each client's address;
+their unsubscribe link opens `/u/<token>`.
+
 Two logins are seeded, both signed in the same way:
 
 | Login | Role |
@@ -84,6 +101,7 @@ Read by `tattoo-platform-api/internal/config`.
 | `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as. Dev: `postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable` |
 | `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only. Dev: `postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable` |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
+| `RUN_JOBS` | `true` | Whether this process works River jobs (sign-in links, campaign emails, score recomputes, the nightly scoring). Every process enqueues them; the worker runs inside `cmd/server` |
 | `TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is believed (the ingress; on the cluster `10.42.0.0/16`). Required outside `dev` |
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
@@ -138,8 +156,8 @@ tattoo-platform/
     api/openapi.yaml         the API contract; server and client are generated from it
     cmd/server, cmd/migrate, cmd/seed
     db/bootstrap, db/migrations, db/queries
-    internal/features/       tenancy, identity, clients
-    internal/platform/       db, rls, testdb, i18n, mailer, httpx
+    internal/features/       tenancy, identity, clients, guests, vip, consent, campaigns
+    internal/platform/       db, rls, testdb, i18n, mailer, httpx, jobs (River), token, ...
     internal/rlstest/        tenant isolation suite
   tattoo-platform-web/       Vite+ monorepo
     apps/web/                React console and public pages

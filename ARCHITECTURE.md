@@ -204,18 +204,23 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
 
 ### Global tables and pre-tenant lookups
 
-`users`, `tenants`, `memberships`, `magic_links` and `sessions` have no RLS policy. They
-are read through `Global`. (`memberships` has a `tenant_id` column because it links users
-to studios, but it is not a tenant table.) Resolving a slug to a studio is a plain query on
-`tenants`.
+`users`, `tenants`, `memberships`, `magic_links`, `sessions` and `unsubscribe_tokens`
+have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
+too; River reaches them itself. (`memberships` has a `tenant_id` column because it links
+users to studios, but it is not a tenant table; `unsubscribe_tokens` names its studio
+`studio_id`, so the RLS meta-test does not take it for one.) Resolving a slug to a studio is
+a plain query on `tenants`.
 
 Some later lookups must reach *into* tenant data before a tenant is known: an unsubscribe
 token, a Stripe webhook keyed by connected account, an OAuth callback. **They do not use
 `SECURITY DEFINER` functions.** A spike on Postgres 18 (2026-12-10) showed that a definer
 owned by `app_owner` reads zero rows of a FORCE RLS table, because FORCE binds the owner,
 and that a `set_config(…, true)` inside one to get round that leaks into the caller's
-transaction. Such lookups go through a global table that holds only ids (unsubscribe
-tokens, plan 1b), after which the caller enters `WithTenant`.
+transaction. Such lookups go through a global table that holds only ids, after which the
+caller enters `WithTenant`. The first is `unsubscribe_tokens` (Phase 1b ruling 6): the
+public `/public/unsubscribe/{token}` hashes the raw token, resolves the hash with `Global`
+to studio, client and channel, then reads and writes consent in
+`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws.
 
 ### Request flow
 
@@ -295,16 +300,29 @@ so there are no studio subdomains. Everything is one origin:
 | `client_artists` | tenant, scoped | `(tenant_id, client_id, user_id)`: the artists who work with a client. A guest sees a client only through a row here |
 | `clients` | tenant, scoped | adds `locale`, `source`, `referred_by_client_id`, `updated_at`; checks that `email` is trimmed lowercase, `phone_e164` is E.164 and `instagram_handle` has no `@`. Normalisers in `internal/platform/contact` |
 
+**Phase 1b:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `client_events` | tenant, scoped | Append-only ledger (`app_runtime` has no `UPDATE` or `DELETE`): `kind` `session`/`booking_kept`/`shop_purchase`/`reply`/`void`, `value_cents`, `occurred_at`, `note`, `created_by`. A mistake is cancelled by a `void` row naming the event (`voids_event_id`), one per event |
+| `vip_tiers` | tenant, denied | `rank` 1 to 4, `name`, `min_score`, `discount_pct` 0 to 50, `perks`. Rank and minimum unique per studio. A tier's colour comes from its rank (1 Bronze to 4 Black: the `tier-*` tokens of DESIGN.md, `TierBadge`), not a stored badge |
+| `client_scores` | tenant, denied | `score`, `tier_id`, `components` (jsonb, what the score is made of), `computed_at`. Written only by the recompute jobs, as `system` |
+| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel |
+| `unsubscribe_tokens` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `channel`, `used_at`. Ids only; `app_runtime` may insert and stamp `used_at`, never delete |
+| `campaigns` | tenant, denied | `kind` `promo`/`promo_reminder`/`new_post`/`guest_spot`, `channel`, `name`, `audience` (`{"tierIds", "includeUntiered"}`), `subject`, `body`, `guest_spot_id`, `link_url`, `status` `draft`/`sent` |
+| `campaign_messages` | tenant, denied | One per client a send reached, rendered at send time: `status` `queued`/`sent`/`skipped`/`failed`, `reason`, `wa_link` for WhatsApp |
+| `river_*` | global | River's job tables, migrated by `rivermigrate` |
+
+A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
+(by source, last visit and so on), which the spec names, are deferred past Phase 1.
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
-- CRM: `client_events` (append-only ledger), `consents`
-- VIP: `vip_tiers`, `client_scores`
-- Campaigns: `campaigns`, `campaign_messages`
 - Intake: `intakes`, `intake_assets`, `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
 - Portfolio: `posts`, `media`, `social_connections`, `crossposts`
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
-- Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4), River's own tables
+- Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4)
 
 Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
 
@@ -382,6 +400,11 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `SocialPublisher` | Marks the post published | Instagram | 2 |
 | `BlobStore` | Local disk | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
+
+Phase 1 has no `Messenger` interface yet: a WhatsApp send stores each message's `wa.me` link
+(`campaigns.whatsAppLink`) and the artist works the queue by hand, marking each card sent or
+skipped. The port is drawn when the Cloud API adapter arrives, so there is no fake to keep in
+step with nothing.
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
 `mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
@@ -430,6 +453,14 @@ is configuration plus a `main`.
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
   it inserted before River retries (3 attempts in all), so a mail outage neither spends
   the hourly allowance nor leaves an unsent live token.
+- **VIP scores** (`vip/jobs.go`, queue `default`). Recording or voiding an event enqueues
+  `recompute_client_score` for the client, and for its referrer when the event is a
+  session; replacing the tiers enqueues `recompute_tenant_scores`. Each recompute is a full
+  read of the ledger under the client's advisory lock, written as `system`, so a guest who
+  records a session never touches scores. The nightly `score_all_tenants` (03:00
+  Europe/Lisbon, `jobs.DailyAt`) only fans out one `recompute_tenant_scores` per studio, so
+  recency decays without new events. `(*vip.Service).RecomputeTenant` is the one code path,
+  shared by that worker and the demo seed.
 - **Campaign emails** are a `send_campaign_email` job per message on `email`
   (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
   (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh
@@ -440,6 +471,12 @@ is configuration plus a `main`.
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.
+- **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
+  `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
+  says whether it went.
+- **The demo seed enqueues nothing.** Its runner, `rls.New(ownerPool)`, has no inserter, so
+  it writes events, consents and the sent campaign through sqlc and calls
+  `RecomputeTenant` inline.
 - **Tests** work jobs inline with `jobstest.WorkAvailable(t, pool, workers)`, a real
   River client on the runtime pool. Handler tests sign in with `identitytest.SignIn`.
 - Work that spans studios (nightly scoring, token refresh) is a periodic job that only
@@ -488,3 +525,8 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 | 15 | Guest write guards are `SECURITY INVOKER` triggers (`00007`) | RLS cannot tell a new client from an existing one, nor limit an UPDATE's columns. "Created in this transaction" is `clients.created_at = now()`, with only staff able to set `created_at`. | Comparing `xmin` with the current transaction id: a client inserted under a savepoint has the subtransaction's xid, and any UPDATE makes an old client's row version look new. Definer functions (decision 11). |
 | 16 | `GuestSpotSummary.timeZone` in `/me` | The web formats `accessOpensAt` in the studio's zone, not the viewer's. Date-only `startsOn`/`endsOn` are formatted without a zone shift. | Formatting in the browser's zone. |
 | 17 | Product input of 2026-12-12: ideas recorded, its stack not | Hard no's, croqui detail, studio profile and certificates are in the spec; the business model is recorded as a proposal. Its subdomains, JWT, Redis, chi, libvips and other-vendor LLMs conflict with decisions above; the spec's "Considered and declined" table gives each reason. | Re-architecting before the product is measured with real users. |
+| 18 | The River worker runs inside `cmd/server`, switched by `RUN_JOBS` (Phase 1b ruling 1) | One deployment for the pilot; splitting later is configuration plus a `main`. | A `cmd/worker` deployment now. |
+| 19 | Sign-in links are a River job that mints its own token (ruling 3) | A job survives a restart and retries, where the Phase 0 goroutine lost work at shutdown. The arguments hold the address and locale inputs, never a raw token, and completed jobs go after 24 h. | The goroutine and its semaphore. A token minted in the request and passed in the arguments. |
+| 20 | Scores are derived, never stored as events (ruling 4) | Referrals converted are counted when the score is computed, so a guest's session never writes to another client's ledger. The ledger is append-only, corrected by `void` rows; score = `round(raw × recency)` over a rolling 24 months, recency from the latest counted activity. | Counters on `clients`; a referral event on the referrer's ledger. |
+| 21 | Unsubscribe through a global id-only table (ruling 6) | The link is read before the studio is known; `unsubscribe_tokens` holds only the hash and ids, and only `POST` withdraws, so a mail scanner following the link changes nothing. | A `SECURITY DEFINER` lookup (decision 11). |
+| 22 | One template per campaign, in the artist's language (ruling 7) | Defaults come from the studio's `default_locale`; the client's `locale` picks only the email chrome (footer, unsubscribe text). | A translated body per client locale. |
