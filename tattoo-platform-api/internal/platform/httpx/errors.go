@@ -41,7 +41,7 @@ func errorHandler(c *echo.Context, err error) {
 		body = errorBody{Code: codeFor(status), Message: message}
 	default:
 		slog.Error("unhandled error", "err", err, "request_id", c.Response().Header().Get(echo.HeaderXRequestID),
-			"method", c.Request().Method, "path", c.Request().URL.Path)
+			"method", c.Request().Method, "path", redactPath(c.Path(), c.Request().URL.Path))
 	}
 
 	if c.Request().Method == http.MethodHead {

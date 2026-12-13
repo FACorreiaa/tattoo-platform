@@ -5,11 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -385,5 +387,74 @@ func TestMalformedOneClickBody(t *testing.T) {
 	}
 	if n := len(s.withdrawals(t, s.a, c, consent.ChannelEmail)); n != 0 {
 		t.Fatalf("%d withdrawn rows, want 0", n)
+	}
+}
+
+// syncBuffer is a bytes.Buffer safe for the log handler and the test to share.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// captureLogs sends the default logger to a buffer for the rest of the test.
+func captureLogs(t *testing.T) *syncBuffer {
+	t.Helper()
+	buf := &syncBuffer{}
+	prev := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(prev) })
+	return buf
+}
+
+// TestUnsubscribeTokenNotLogged: the raw token is a capability (whoever holds it can
+// withdraw the client's consent), so it never reaches the logs. The request log keeps the
+// route template and a redacted path, on success, on 404, and on a 500 (a urlencoded body
+// with a semicolon, which the binder refuses with an untyped error).
+func TestUnsubscribeTokenNotLogged(t *testing.T) {
+	s := newStudio(t)
+	c := s.client(t, s.a, uuid.Nil)
+	raw := s.mint(t, s.a, c, consent.ChannelEmail)
+	unknown, _ := token.New()
+	logs := captureLogs(t)
+
+	path := "/public/unsubscribe/" + raw
+	if rec := s.call(t, http.MethodGet, path, "", uuid.Nil, nil); rec.Code != http.StatusOK {
+		t.Fatalf("get: %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.call(t, http.MethodPost, path, "", uuid.Nil, nil); rec.Code != http.StatusOK {
+		t.Fatalf("post: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, s.call(t, http.MethodGet, "/public/unsubscribe/"+unknown, "", uuid.Nil, nil), http.StatusNotFound, "unsubscribe_not_found")
+	rec := s.send(t, http.MethodPost, path, "", uuid.Nil, "application/x-www-form-urlencoded", strings.NewReader("a;b=c"))
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("semicolon body: %d %s; want the 500 this test uses to reach the unhandled-error log", rec.Code, rec.Body)
+	}
+
+	out := logs.String()
+	for _, tok := range []string{raw, unknown} {
+		if strings.Contains(out, tok) {
+			t.Fatalf("logs contain a raw unsubscribe token:\n%s", out)
+		}
+	}
+	if n := strings.Count(out, `"route":"/public/unsubscribe/:token"`); n != 4 {
+		t.Errorf("%d request logs name the route, want 4:\n%s", n, out)
+	}
+	if n := strings.Count(out, `"path":"/public/unsubscribe/[redacted]"`); n < 5 {
+		t.Errorf("%d logs carry the redacted path, want the 4 requests and the unhandled error:\n%s", n, out)
+	}
+	if !strings.Contains(out, `"msg":"unhandled error"`) {
+		t.Errorf("no unhandled-error log for the 500:\n%s", out)
 	}
 }

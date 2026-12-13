@@ -410,7 +410,7 @@ func logRequest(_ *echo.Context, v middleware.RequestLoggerValues) error {
 	attrs := []any{
 		"request_id", v.RequestID,
 		"method", v.Method,
-		"path", v.URIPath,
+		"path", redactPath(v.RoutePath, v.URIPath),
 		"route", v.RoutePath,
 		"status", v.Status,
 		"latency", v.Latency,
@@ -420,4 +420,41 @@ func logRequest(_ *echo.Context, v middleware.RequestLoggerValues) error {
 	}
 	slog.Info("request", attrs...)
 	return nil
+}
+
+// secretParams are the path parameters that carry a capability: whoever holds the value
+// can act with it (an unsubscribe token withdraws a client's consent). Raw tokens are never
+// logged, so a logged path shows them as redacted; the route template is logged as is.
+var secretParams = map[string]bool{"token": true}
+
+// redacted replaces a secret path segment in a logged path.
+const redacted = "[redacted]"
+
+// redactPath returns path with every segment that route binds to a secret parameter
+// replaced by [redacted]. If route has a secret parameter but the two do not line up
+// segment for segment (a wildcard, an encoded slash), the whole path is redacted rather
+// than risk logging the secret.
+func redactPath(route, path string) string {
+	if !strings.Contains(route, ":") {
+		return path
+	}
+	routeSegs, pathSegs := strings.Split(route, "/"), strings.Split(path, "/")
+	secret := false
+	for _, seg := range routeSegs {
+		if strings.HasPrefix(seg, ":") && secretParams[seg[1:]] {
+			secret = true
+		}
+	}
+	if !secret {
+		return path
+	}
+	if len(routeSegs) != len(pathSegs) {
+		return redacted
+	}
+	for i, seg := range routeSegs {
+		if strings.HasPrefix(seg, ":") && secretParams[seg[1:]] {
+			pathSegs[i] = redacted
+		}
+	}
+	return strings.Join(pathSegs, "/")
 }
