@@ -3071,7 +3071,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
+            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount} while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3209,7 +3209,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
+            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount} while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3276,7 +3276,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable). */
+            /** @description The draft is no longer valid against the studio as it is now: the guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable), or {discount} is used while a tier of the audience now gives 0% (code discount_placeholder_needs_discount). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3352,7 +3352,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable). */
+            /** @description The draft is no longer valid against the studio as it is now: the guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable), or {discount} is used while a tier of the audience now gives 0% (code discount_placeholder_needs_discount). */
             422: {
                 headers: {
                     [name: string]: unknown;

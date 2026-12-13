@@ -290,6 +290,7 @@
   "campaign_link_description": "Una dirección que empiece por https://.",
   "campaign_error_unknown_placeholder": "El mensaje tiene un marcador que no existe. Usa solo los marcadores de abajo.",
   "campaign_error_tier_placeholder": "Los marcadores de nivel y de descuento solo sirven cuando la campaña es solo para clientes con nivel. Quítalos o desmarca “Clientes sin nivel”.",
+  "campaign_error_discount_placeholder": "El marcador de descuento solo sirve si todos los niveles elegidos tienen descuento. Quítalo o deja fuera los niveles con un 0 %.",
   "campaign_error_guest_placeholder": "Los marcadores del guest y de las fechas solo sirven en una campaña de guest spot.",
   "campaign_error_body": "Escribe el mensaje, hasta 2000 caracteres.",
   "campaign_error_name": "Ponle un nombre a la campaña, hasta 80 caracteres.",

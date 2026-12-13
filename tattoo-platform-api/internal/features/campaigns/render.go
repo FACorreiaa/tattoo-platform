@@ -41,6 +41,9 @@ var (
 	// ErrTierPlaceholderNeedsTiers means {tier} or {discount} in a campaign whose audience
 	// includes untiered clients, who have neither.
 	ErrTierPlaceholderNeedsTiers = errors.New("campaigns: {tier} and {discount} need an audience of tiers only")
+	// ErrDiscountPlaceholderNeedsDiscount means {discount} in a campaign whose audience has
+	// a tier that gives 0%, whose clients would read "0% off".
+	ErrDiscountPlaceholderNeedsDiscount = errors.New("campaigns: {discount} needs every tier of the audience to give a discount")
 	// ErrGuestPlaceholderNeedsSpot means {guest} or {dates} outside a guest_spot campaign.
 	ErrGuestPlaceholderNeedsSpot = errors.New("campaigns: {guest} and {dates} need a guest_spot campaign")
 	// ErrLinkNeeded means a new_post campaign, or {link} anywhere, without a link.
@@ -96,8 +99,9 @@ func Render(tpl string, v Vars) (string, error) {
 
 // Validate checks a campaign's subject and body against its kind, audience, link and
 // spot: an unknown placeholder, then ErrTierPlaceholderNeedsTiers,
-// ErrGuestPlaceholderNeedsSpot, ErrLinkNeeded and ErrSpotNotAnnounceable, in that order.
-// c.Spot must be the spot c.GuestSpotID names, as the service loads it.
+// ErrDiscountPlaceholderNeedsDiscount, ErrGuestPlaceholderNeedsSpot, ErrLinkNeeded and
+// ErrSpotNotAnnounceable, in that order. c.Spot must be the spot c.GuestSpotID names, and
+// c.zeroDiscount must say whether a tier of the audience gives 0%, as prepare loads them.
 func Validate(c Campaign) error {
 	used := map[string]bool{}
 	for _, s := range []string{c.Subject, c.Body} {
@@ -112,6 +116,9 @@ func Validate(c Campaign) error {
 	}
 	if (used[phTier] || used[phDiscount]) && c.Audience.IncludeUntiered {
 		return ErrTierPlaceholderNeedsTiers
+	}
+	if used[phDiscount] && c.zeroDiscount {
+		return ErrDiscountPlaceholderNeedsDiscount
 	}
 	if (used[phGuest] || used[phDates]) && c.Kind != KindGuestSpot {
 		return ErrGuestPlaceholderNeedsSpot

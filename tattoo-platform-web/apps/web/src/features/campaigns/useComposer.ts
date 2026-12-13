@@ -24,6 +24,7 @@ type FieldErrors = Partial<Record<Field, string>>;
 const CODE_TEXTS: Readonly<Record<string, () => string>> = {
   unknown_placeholder: () => m.campaign_error_unknown_placeholder(),
   tier_placeholder_needs_tiers: () => m.campaign_error_tier_placeholder(),
+  discount_placeholder_needs_discount: () => m.campaign_error_discount_placeholder(),
   guest_placeholder_needs_spot: () => m.campaign_error_guest_placeholder(),
   invalid_body: () => m.campaign_error_body(),
   invalid_name: () => m.campaign_error_name(),
@@ -38,6 +39,7 @@ const CODE_TEXTS: Readonly<Record<string, () => string>> = {
 const FIELD_OF_CODE: Readonly<Record<string, Field>> = {
   unknown_placeholder: "body",
   tier_placeholder_needs_tiers: "body",
+  discount_placeholder_needs_discount: "body",
   guest_placeholder_needs_spot: "body",
   invalid_body: "body",
   invalid_name: "name",

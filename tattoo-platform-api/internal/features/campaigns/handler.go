@@ -50,6 +50,7 @@ var campaignErrors = []struct {
 	{ErrBadLink, api.Error{Code: "invalid_link", Message: "linkUrl must be an https URL"}},
 	{ErrBadAudience, api.Error{Code: "invalid_audience", Message: "the audience needs a tier of this studio, or includeUntiered"}},
 	{ErrTierPlaceholderNeedsTiers, api.Error{Code: "tier_placeholder_needs_tiers", Message: "{tier} and {discount} need an audience without untiered clients"}},
+	{ErrDiscountPlaceholderNeedsDiscount, api.Error{Code: "discount_placeholder_needs_discount", Message: "{discount} needs every tier of the audience to give a discount above 0%"}},
 	{ErrGuestPlaceholderNeedsSpot, api.Error{Code: "guest_placeholder_needs_spot", Message: "{guest} and {dates} are for guest_spot campaigns"}},
 	{ErrLinkNeeded, api.Error{Code: "link_needed", Message: "new_post campaigns and {link} need linkUrl"}},
 	{ErrSpotNotAnnounceable, errSpotNotAnnounced},

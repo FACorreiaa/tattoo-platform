@@ -311,6 +311,7 @@ func TestCampaignOverHTTP(t *testing.T) {
 func TestCampaignErrorsOverHTTP(t *testing.T) {
 	s := newStudio(t)
 	gold := s.tier(t, s.a, 3, "Gold", 10)
+	bronze := s.tier(t, s.a, 1, "Bronze", 0)
 	foreign := s.tier(t, s.b, 3, "Gold", 10)
 	quiet := s.spot(t, s.a, "Sara", "confirmed", false, time.Date(2027, 1, 12, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 20, 0, 0, 0, 0, time.UTC))
 	tiers := []uuid.UUID{gold}
@@ -329,6 +330,7 @@ func TestCampaignErrorsOverHTTP(t *testing.T) {
 	}{
 		{"unknown placeholder", campaignInput("promo", "email", tiers, false, "Olá", "Olá {nome}"), "unknown_placeholder"},
 		{"tier with untiered", campaignInput("promo", "email", tiers, true, "Olá", "Como {tier}"), "tier_placeholder_needs_tiers"},
+		{"discount with a 0% tier", campaignInput("promo", "email", []uuid.UUID{gold, bronze}, false, "Olá", "Tens {discount} de desconto"), "discount_placeholder_needs_discount"},
 		{"guest outside guest_spot", campaignInput("promo", "email", tiers, false, "Olá", "{guest}"), "guest_placeholder_needs_spot"},
 		{"link needed", campaignInput("new_post", "email", tiers, false, "Olá", "Novo"), "link_needed"},
 		{"spot not announceable", spot, "spot_not_announceable"},

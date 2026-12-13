@@ -695,6 +695,77 @@ func TestCreateValidation(t *testing.T) {
 	}
 }
 
+// {discount} needs every tier of the audience, as stored, to give a discount: a 0% tier
+// would read "0% de desconto". Create and update refuse it; preview and send check the
+// tiers again, so a tier set to 0% after the save refuses there too. A tier deleted since
+// the save reaches no one and is not held against the campaign.
+func TestDiscountPlaceholderNeedsDiscount(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	bronze := f.tier(t, a, 1, "Bronze", 0)
+	silver := f.tier(t, a, 2, "Silver", 5)
+	gold := f.tier(t, a, 3, "Gold", 10)
+	black := f.tier(t, a, 4, "Black", 15)
+
+	if _, err := f.svc.Create(ctx, owner, promoEmail(audience(bronze, gold))); !errors.Is(err, campaigns.ErrDiscountPlaceholderNeedsDiscount) {
+		t.Fatalf("create with Bronze (0%%) and {discount}: %v, want ErrDiscountPlaceholderNeedsDiscount", err)
+	}
+	subjectOnly := promoEmail(audience(bronze))
+	subjectOnly.Subject, subjectOnly.Body = "{discount} para ti", "Olá {name}"
+	if _, err := f.svc.Create(ctx, owner, subjectOnly); !errors.Is(err, campaigns.ErrDiscountPlaceholderNeedsDiscount) {
+		t.Fatalf("create with {discount} in the subject: %v, want ErrDiscountPlaceholderNeedsDiscount", err)
+	}
+	tierOnly := promoEmail(audience(bronze, gold))
+	tierOnly.Body = "Olá {name}, como cliente {tier} tens novidades."
+	if _, err := f.svc.Create(ctx, owner, tierOnly); err != nil {
+		t.Fatalf("create with Bronze and {tier} only: %v", err)
+	}
+	ok, err := f.svc.Create(ctx, owner, promoEmail(audience(gold, black)))
+	if err != nil {
+		t.Fatalf("create with Gold and Black: %v", err)
+	}
+	if _, err := f.svc.Update(ctx, owner, ok.ID, promoEmail(audience(bronze, gold))); !errors.Is(err, campaigns.ErrDiscountPlaceholderNeedsDiscount) {
+		t.Fatalf("update to Bronze and Gold: %v, want ErrDiscountPlaceholderNeedsDiscount", err)
+	}
+
+	// Black is deleted after the save: it reaches no one, so nothing is refused.
+	withSilver, err := f.svc.Create(ctx, owner, promoEmail(audience(silver, black)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.as(t, a, func(q *sqlc.Queries) error { return q.DeleteVipTiersAbove(ctx, 3) })
+	if _, err := f.svc.Preview(ctx, owner, withSilver.ID); err != nil {
+		t.Fatalf("preview with a deleted tier: %v", err)
+	}
+
+	// Gold drops to 0% after the save: preview and send refuse, and nothing is enqueued.
+	tx, err := f.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, a.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE vip_tiers SET discount_pct = 0 WHERE id = $1`, gold); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Preview(ctx, owner, ok.ID); !errors.Is(err, campaigns.ErrDiscountPlaceholderNeedsDiscount) {
+		t.Fatalf("preview after Gold went to 0%%: %v, want ErrDiscountPlaceholderNeedsDiscount", err)
+	}
+	if _, err := f.svc.Send(ctx, owner, ok.ID); !errors.Is(err, campaigns.ErrDiscountPlaceholderNeedsDiscount) {
+		t.Fatalf("send after Gold went to 0%%: %v, want ErrDiscountPlaceholderNeedsDiscount", err)
+	}
+	if n := len(f.emailJobs(t)); n != 0 {
+		t.Fatalf("%d email jobs after a refused send, want 0", n)
+	}
+}
+
 func TestUpdateListGet(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

@@ -290,6 +290,7 @@
   "campaign_link_description": "An address that starts with https://.",
   "campaign_error_unknown_placeholder": "The message has a placeholder that doesn't exist. Use only the placeholders below.",
   "campaign_error_tier_placeholder": "The tier and discount placeholders only work when the campaign is for tiered clients only. Remove them or untick “Clients with no tier”.",
+  "campaign_error_discount_placeholder": "The discount placeholder only works when every chosen tier gives a discount. Remove it or leave out the tiers at 0%.",
   "campaign_error_guest_placeholder": "The guest and dates placeholders only work in a guest spot campaign.",
   "campaign_error_body": "Write the message, up to 2,000 characters.",
   "campaign_error_name": "Give the campaign a name, up to 80 characters.",

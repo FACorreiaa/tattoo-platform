@@ -37,6 +37,8 @@ const CAMPAIGN_REFUSALS: Readonly<Record<string, () => string>> = {
   campaign_not_found: () => m.campaign_not_found(),
   campaign_already_sent: () => m.campaign_already_sent(),
   spot_not_announceable: () => m.campaign_error_spot(),
+  // A tier of the audience was set to 0% after the save: the preview and the send refuse it.
+  discount_placeholder_needs_discount: () => m.campaign_error_discount_placeholder(),
   message_not_found: () => m.queue_message_not_found(),
   consent_withdrawn: () => m.queue_consent_withdrawn(),
 };

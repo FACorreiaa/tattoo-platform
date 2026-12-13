@@ -158,6 +158,9 @@ type Campaign struct {
 	CreatedAt   time.Time
 	SentAt      *time.Time
 	Spot        *Spot
+	// zeroDiscount is whether a tier of the audience, as stored when prepare read the
+	// tiers, gives 0%. Set by prepare; a tier that no longer exists does not count.
+	zeroDiscount bool
 }
 
 // Counts is how many of a campaign's messages are in each status.
@@ -667,16 +670,23 @@ func validLink(s string) bool {
 
 // prepare reads what Validate needs and runs it: it loads c.Spot and checks the tiers. With
 // strict (create, update) a tier the studio does not have is ErrBadAudience; otherwise
-// (preview, send) it is returned among the missing tiers, which the audience ignores.
+// (preview, send) it is returned among the missing tiers, which the audience ignores. A
+// tier that gives 0% sets c.zeroDiscount, so {discount} is refused while one is in the
+// audience; a missing tier reaches no one and does not count.
 func prepare(ctx context.Context, q *sqlc.Queries, c *Campaign, strict bool) ([]uuid.UUID, error) {
 	tiers, err := q.ListVipTiers(ctx)
 	if err != nil {
 		return nil, err
 	}
 	missing := []uuid.UUID{}
+	c.zeroDiscount = false
 	for _, id := range c.Audience.TierIDs {
-		if !slices.ContainsFunc(tiers, func(t sqlc.VipTier) bool { return t.ID == id }) {
+		i := slices.IndexFunc(tiers, func(t sqlc.VipTier) bool { return t.ID == id })
+		switch {
+		case i < 0:
 			missing = append(missing, id)
+		case tiers[i].DiscountPct == 0:
+			c.zeroDiscount = true
 		}
 	}
 	if strict && len(missing) > 0 {

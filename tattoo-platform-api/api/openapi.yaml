@@ -1465,7 +1465,8 @@ paths:
             over 2000 characters), invalid_link (not an https URL with a host), invalid_audience
             (no tier and not includeUntiered, or a tier that is not one of the studio's),
             unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier}
-            or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates}
+            or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount}
+            while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates}
             outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and
             spot_not_announceable (guest_spot without a confirmed, announced spot of the studio).
           content:
@@ -1574,7 +1575,8 @@ paths:
             over 2000 characters), invalid_link (not an https URL with a host), invalid_audience
             (no tier and not includeUntiered, or a tier that is not one of the studio's),
             unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier}
-            or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates}
+            or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount}
+            while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates}
             outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and
             spot_not_announceable (guest_spot without a confirmed, announced spot of the studio).
           content:
@@ -1630,8 +1632,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The guest spot of a guest_spot campaign is no longer confirmed and announced
-            (code spot_not_announceable).
+            The draft is no longer valid against the studio as it is now: the guest spot of a
+            guest_spot campaign is no longer confirmed and announced (code
+            spot_not_announceable), or {discount} is used while a tier of the audience now gives
+            0% (code discount_placeholder_needs_discount).
           content:
             application/json:
               schema:
@@ -1691,8 +1695,10 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The guest spot of a guest_spot campaign is no longer confirmed and announced
-            (code spot_not_announceable).
+            The draft is no longer valid against the studio as it is now: the guest spot of a
+            guest_spot campaign is no longer confirmed and announced (code
+            spot_not_announceable), or {discount} is used while a tier of the audience now gives
+            0% (code discount_placeholder_needs_discount).
           content:
             application/json:
               schema:

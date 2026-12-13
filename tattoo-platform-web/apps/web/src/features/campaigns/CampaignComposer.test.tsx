@@ -108,6 +108,34 @@ describe(CampaignComposer, () => {
     });
   });
 
+  it("marks the body when the API answers discount_placeholder_needs_discount", async () => {
+    expect.assertions(3);
+
+    show({
+      "POST /campaigns": json(422, { code: "discount_placeholder_needs_discount", message: "a tier gives 0%" }),
+    });
+    await screen.findByRole("checkbox", { name: "Bronze" });
+    fireEvent.change(screen.getByLabelText(m.campaign_name_label()), { target: { value: "Inverno" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Bronze" }));
+    fireEvent.change(bodyField(), { target: { value: "Tens {discount} de desconto." } });
+    fireEvent.click(screen.getByRole("button", { name: m.campaign_save() }));
+
+    await expect(screen.findByText(m.campaign_error_discount_placeholder())).resolves.toBeDefined();
+    expect(bodyField().getAttribute("aria-invalid")).toBe("true");
+    expect(screen.queryByText(m.campaign_save_failed())).toBeNull();
+  });
+
+  it("says why the preview is refused when a tier of the audience now gives 0%", async () => {
+    expect.assertions(1);
+
+    show(
+      { [PREVIEW_KEY]: json(422, { code: "discount_placeholder_needs_discount", message: "a tier gives 0%" }) },
+      DRAFT,
+    );
+
+    await expect(screen.findByText(m.campaign_error_discount_placeholder())).resolves.toBeDefined();
+  });
+
   it("asks nothing of the API while the name is blank or no audience is chosen", async () => {
     expect.assertions(3);
 
