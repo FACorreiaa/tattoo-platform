@@ -23,6 +23,90 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CampaignChannel.
+const (
+	CampaignChannelEmail    CampaignChannel = "email"
+	CampaignChannelWhatsapp CampaignChannel = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the CampaignChannel enum.
+func (e CampaignChannel) Valid() bool {
+	switch e {
+	case CampaignChannelEmail:
+		return true
+	case CampaignChannelWhatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignKind.
+const (
+	CampaignKindGuestSpot     CampaignKind = "guest_spot"
+	CampaignKindNewPost       CampaignKind = "new_post"
+	CampaignKindPromo         CampaignKind = "promo"
+	CampaignKindPromoReminder CampaignKind = "promo_reminder"
+)
+
+// Valid indicates whether the value is a known member of the CampaignKind enum.
+func (e CampaignKind) Valid() bool {
+	switch e {
+	case CampaignKindGuestSpot:
+		return true
+	case CampaignKindNewPost:
+		return true
+	case CampaignKindPromo:
+		return true
+	case CampaignKindPromoReminder:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignMessageStatus.
+const (
+	CampaignMessageStatusFailed  CampaignMessageStatus = "failed"
+	CampaignMessageStatusQueued  CampaignMessageStatus = "queued"
+	CampaignMessageStatusSent    CampaignMessageStatus = "sent"
+	CampaignMessageStatusSkipped CampaignMessageStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the CampaignMessageStatus enum.
+func (e CampaignMessageStatus) Valid() bool {
+	switch e {
+	case CampaignMessageStatusFailed:
+		return true
+	case CampaignMessageStatusQueued:
+		return true
+	case CampaignMessageStatusSent:
+		return true
+	case CampaignMessageStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CampaignStatus.
+const (
+	CampaignStatusDraft CampaignStatus = "draft"
+	CampaignStatusSent  CampaignStatus = "sent"
+)
+
+// Valid indicates whether the value is a known member of the CampaignStatus enum.
+func (e CampaignStatus) Valid() bool {
+	switch e {
+	case CampaignStatusDraft:
+		return true
+	case CampaignStatusSent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ClientEventKind.
 const (
 	ClientEventKindBookingKept  ClientEventKind = "booking_kept"
@@ -303,6 +387,155 @@ func (e GetVipRankingParamsView) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// Campaign defines model for Campaign.
+type Campaign struct {
+	// Audience Clients holding one of the tiers, plus, with includeUntiered, the clients with no tier. A tier id that no longer exists matches nobody.
+	Audience CampaignAudience `json:"audience"`
+	Body     string           `json:"body"`
+	Channel  CampaignChannel  `json:"channel"`
+
+	// Counts How many of the campaign's messages are in each status.
+	Counts      CampaignCounts      `json:"counts"`
+	CreatedAt   time.Time           `json:"createdAt"`
+	GuestSpotId *openapi_types.UUID `json:"guestSpotId,omitempty"`
+	Id          openapi_types.UUID  `json:"id"`
+	Kind        CampaignKind        `json:"kind"`
+	LinkUrl     *string             `json:"linkUrl,omitempty"`
+	Name        string              `json:"name"`
+	SentAt      *time.Time          `json:"sentAt,omitempty"`
+	Status      CampaignStatus      `json:"status"`
+
+	// Subject Absent for WhatsApp.
+	Subject *string `json:"subject,omitempty"`
+}
+
+// CampaignAudience Clients holding one of the tiers, plus, with includeUntiered, the clients with no tier. A tier id that no longer exists matches nobody.
+type CampaignAudience struct {
+	IncludeUntiered bool                 `json:"includeUntiered"`
+	TierIds         []openapi_types.UUID `json:"tierIds"`
+}
+
+// CampaignChannel defines model for CampaignChannel.
+type CampaignChannel string
+
+// CampaignCounts How many of the campaign's messages are in each status.
+type CampaignCounts struct {
+	Failed  int `json:"failed"`
+	Queued  int `json:"queued"`
+	Sent    int `json:"sent"`
+	Skipped int `json:"skipped"`
+}
+
+// CampaignExcluded defines model for CampaignExcluded.
+type CampaignExcluded struct {
+	// NoConsent In the audience with no current granted consent for the channel, whatever their contact.
+	NoConsent int `json:"noConsent"`
+
+	// NoContact Consent granted, but no email (email) or phone (WhatsApp).
+	NoContact int `json:"noContact"`
+}
+
+// CampaignInput A campaign as a member composes it. kind and channel are plain strings so that a bad one is a 422 with its own code, not a 400. subject, body, linkUrl and name are trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates} and {link}, in the subject and the body.
+type CampaignInput struct {
+	// Audience Clients holding one of the tiers, plus, with includeUntiered, the clients with no tier. A tier id that no longer exists matches nobody.
+	Audience CampaignAudience `json:"audience"`
+
+	// Body 1 to 2000 characters.
+	Body string `json:"body"`
+
+	// Channel One of CampaignChannel.
+	Channel string `json:"channel"`
+
+	// GuestSpotId Required for guest_spot, a confirmed and announced spot; ignored for other kinds.
+	GuestSpotId *openapi_types.UUID `json:"guestSpotId,omitempty"`
+
+	// Kind One of CampaignKind.
+	Kind string `json:"kind"`
+
+	// LinkUrl An https URL; required for new_post and wherever {link} is used.
+	LinkUrl *string `json:"linkUrl,omitempty"`
+
+	// Name For the studio only; 1 to 80 characters.
+	Name string `json:"name"`
+
+	// Subject Email only, and required for it; 1 to 200 characters. Ignored for WhatsApp.
+	Subject *string `json:"subject,omitempty"`
+}
+
+// CampaignKind defines model for CampaignKind.
+type CampaignKind string
+
+// CampaignList defines model for CampaignList.
+type CampaignList struct {
+	// Items Newest first.
+	Items []Campaign `json:"items"`
+	Total int        `json:"total"`
+}
+
+// CampaignMessage A WhatsApp message waiting in the queue.
+type CampaignMessage struct {
+	Body       string                `json:"body"`
+	ClientId   openapi_types.UUID    `json:"clientId"`
+	ClientName string                `json:"clientName"`
+	Id         openapi_types.UUID    `json:"id"`
+	Status     CampaignMessageStatus `json:"status"`
+
+	// WaLink https://wa.me/<number>?text=<the body>, to open on the member's phone.
+	WaLink string `json:"waLink"`
+}
+
+// CampaignMessageStatus defines model for CampaignMessage.Status.
+type CampaignMessageStatus string
+
+// CampaignMessageList defines model for CampaignMessageList.
+type CampaignMessageList struct {
+	// Items By client name, then id.
+	Items []CampaignMessage `json:"items"`
+	Total int               `json:"total"`
+}
+
+// CampaignMessageStatusInput defines model for CampaignMessageStatusInput.
+type CampaignMessageStatusInput struct {
+	// Status sent or skipped. A plain string, so that a bad one is a 422.
+	Status string `json:"status"`
+}
+
+// CampaignPreview defines model for CampaignPreview.
+type CampaignPreview struct {
+	Eligible int              `json:"eligible"`
+	Excluded CampaignExcluded `json:"excluded"`
+
+	// MissingTierIds Tiers the audience names that no longer exist; usually empty.
+	MissingTierIds []openapi_types.UUID `json:"missingTierIds"`
+
+	// Sample The message as the first eligible client by name would get it.
+	Sample *CampaignSample `json:"sample,omitempty"`
+}
+
+// CampaignSample The message as the first eligible client by name would get it.
+type CampaignSample struct {
+	Body       string             `json:"body"`
+	ClientId   openapi_types.UUID `json:"clientId"`
+	ClientName string             `json:"clientName"`
+
+	// Subject Absent for WhatsApp.
+	Subject *string `json:"subject,omitempty"`
+
+	// WaLink WhatsApp only.
+	WaLink *string `json:"waLink,omitempty"`
+}
+
+// CampaignStatus defines model for CampaignStatus.
+type CampaignStatus string
+
+// CampaignTemplate defines model for CampaignTemplate.
+type CampaignTemplate struct {
+	Body string `json:"body"`
+
+	// Subject Absent for WhatsApp.
+	Subject *string `json:"subject,omitempty"`
 }
 
 // Client defines model for Client.
@@ -813,6 +1046,9 @@ type VipTiersInput struct {
 	Tiers []VipTierInput `json:"tiers"`
 }
 
+// CampaignId defines model for CampaignId.
+type CampaignId = openapi_types.UUID
+
 // ClientId defines model for ClientId.
 type ClientId = openapi_types.UUID
 
@@ -831,6 +1067,15 @@ type UserId = openapi_types.UUID
 // RequestMagicLinkParams defines parameters for RequestMagicLink.
 type RequestMagicLinkParams struct {
 	AcceptLanguage *string `json:"Accept-Language,omitempty"`
+}
+
+// GetCampaignDefaultsParams defines parameters for GetCampaignDefaults.
+type GetCampaignDefaultsParams struct {
+	// Kind One of CampaignKind.
+	Kind string `form:"kind" json:"kind"`
+
+	// Channel One of CampaignChannel.
+	Channel string `form:"channel" json:"channel"`
 }
 
 // ListClientsParams defines parameters for ListClients.
@@ -853,6 +1098,15 @@ type RequestMagicLinkJSONRequestBody = MagicLinkRequest
 
 // VerifyMagicLinkJSONRequestBody defines body for VerifyMagicLink for application/json ContentType.
 type VerifyMagicLinkJSONRequestBody = VerifyMagicLinkRequest
+
+// MarkCampaignMessageJSONRequestBody defines body for MarkCampaignMessage for application/json ContentType.
+type MarkCampaignMessageJSONRequestBody = CampaignMessageStatusInput
+
+// CreateCampaignJSONRequestBody defines body for CreateCampaign for application/json ContentType.
+type CreateCampaignJSONRequestBody = CampaignInput
+
+// UpdateCampaignJSONRequestBody defines body for UpdateCampaign for application/json ContentType.
+type UpdateCampaignJSONRequestBody = CampaignInput
 
 // CreateClientJSONRequestBody defines body for CreateClient for application/json ContentType.
 type CreateClientJSONRequestBody = ClientInput
@@ -895,6 +1149,33 @@ type ServerInterface interface {
 	// VerifyMagicLink Exchange a sign-in link token for a session
 	// (POST /auth/magic-link/verify)
 	VerifyMagicLink(ctx *echo.Context) error
+	// MarkCampaignMessage Mark a queued WhatsApp message sent or skipped (staff only)
+	// (POST /campaign-messages/{messageId}/status)
+	MarkCampaignMessage(ctx *echo.Context, messageId openapi_types.UUID) error
+	// ListCampaigns The studio's campaigns, newest first (staff only)
+	// (GET /campaigns)
+	ListCampaigns(ctx *echo.Context) error
+	// CreateCampaign Create a draft campaign (staff only)
+	// (POST /campaigns)
+	CreateCampaign(ctx *echo.Context) error
+	// GetCampaignDefaults The default template of a campaign kind and channel, in the studio's language (staff only)
+	// (GET /campaigns/defaults)
+	GetCampaignDefaults(ctx *echo.Context, params GetCampaignDefaultsParams) error
+	// GetCampaign One campaign with its message counts (staff only)
+	// (GET /campaigns/{campaignId})
+	GetCampaign(ctx *echo.Context, campaignId CampaignId) error
+	// UpdateCampaign Replace a draft's fields (staff only)
+	// (PUT /campaigns/{campaignId})
+	UpdateCampaign(ctx *echo.Context, campaignId CampaignId) error
+	// PreviewCampaign Who a send would reach now, and a sample message (staff only)
+	// (GET /campaigns/{campaignId}/preview)
+	PreviewCampaign(ctx *echo.Context, campaignId CampaignId) error
+	// GetCampaignQueue A campaign's WhatsApp messages still to send (staff only)
+	// (GET /campaigns/{campaignId}/queue)
+	GetCampaignQueue(ctx *echo.Context, campaignId CampaignId) error
+	// SendCampaign Send a draft (staff only)
+	// (POST /campaigns/{campaignId}/send)
+	SendCampaign(ctx *echo.Context, campaignId CampaignId) error
 	// ListClients The clients the caller may see, ordered by name
 	// (GET /clients)
 	ListClients(ctx *echo.Context, params ListClientsParams) error
@@ -1033,6 +1314,145 @@ func (w *ServerInterfaceWrapper) VerifyMagicLink(ctx *echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.VerifyMagicLink(ctx)
+	return err
+}
+
+// MarkCampaignMessage converts echo context to params.
+func (w *ServerInterfaceWrapper) MarkCampaignMessage(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "messageId" -------------
+	var messageId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageId", ctx.Param("messageId"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter messageId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.MarkCampaignMessage(ctx, messageId)
+	return err
+}
+
+// ListCampaigns converts echo context to params.
+func (w *ServerInterfaceWrapper) ListCampaigns(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListCampaigns(ctx)
+	return err
+}
+
+// CreateCampaign converts echo context to params.
+func (w *ServerInterfaceWrapper) CreateCampaign(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CreateCampaign(ctx)
+	return err
+}
+
+// GetCampaignDefaults converts echo context to params.
+func (w *ServerInterfaceWrapper) GetCampaignDefaults(ctx *echo.Context) error {
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCampaignDefaultsParams
+	// ------------- Required query parameter "kind" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "kind", ctx.QueryParams(), &params.Kind, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter kind: %s", err))
+	}
+
+	// ------------- Required query parameter "channel" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "channel", ctx.QueryParams(), &params.Channel, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter channel: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetCampaignDefaults(ctx, params)
+	return err
+}
+
+// GetCampaign converts echo context to params.
+func (w *ServerInterfaceWrapper) GetCampaign(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "campaignId" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaignId", ctx.Param("campaignId"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter campaignId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetCampaign(ctx, campaignId)
+	return err
+}
+
+// UpdateCampaign converts echo context to params.
+func (w *ServerInterfaceWrapper) UpdateCampaign(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "campaignId" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaignId", ctx.Param("campaignId"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter campaignId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.UpdateCampaign(ctx, campaignId)
+	return err
+}
+
+// PreviewCampaign converts echo context to params.
+func (w *ServerInterfaceWrapper) PreviewCampaign(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "campaignId" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaignId", ctx.Param("campaignId"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter campaignId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.PreviewCampaign(ctx, campaignId)
+	return err
+}
+
+// GetCampaignQueue converts echo context to params.
+func (w *ServerInterfaceWrapper) GetCampaignQueue(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "campaignId" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaignId", ctx.Param("campaignId"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter campaignId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetCampaignQueue(ctx, campaignId)
+	return err
+}
+
+// SendCampaign converts echo context to params.
+func (w *ServerInterfaceWrapper) SendCampaign(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "campaignId" -------------
+	var campaignId CampaignId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "campaignId", ctx.Param("campaignId"), &campaignId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter campaignId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.SendCampaign(ctx, campaignId)
 	return err
 }
 
@@ -1523,6 +1943,15 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/vip/distribution", wrapper.GetVipDistribution, options.OperationMiddlewares["getVipDistribution"]...)
 	router.GET(options.BaseURL+"/vip/tiers", wrapper.ListVipTiers, options.OperationMiddlewares["listVipTiers"]...)
 	router.PUT(options.BaseURL+"/vip/tiers", wrapper.ReplaceVipTiers, options.OperationMiddlewares["replaceVipTiers"]...)
+	router.GET(options.BaseURL+"/campaigns/defaults", wrapper.GetCampaignDefaults, options.OperationMiddlewares["getCampaignDefaults"]...)
+	router.GET(options.BaseURL+"/campaigns", wrapper.ListCampaigns, options.OperationMiddlewares["listCampaigns"]...)
+	router.POST(options.BaseURL+"/campaigns", wrapper.CreateCampaign, options.OperationMiddlewares["createCampaign"]...)
+	router.GET(options.BaseURL+"/campaigns/:campaignId", wrapper.GetCampaign, options.OperationMiddlewares["getCampaign"]...)
+	router.PUT(options.BaseURL+"/campaigns/:campaignId", wrapper.UpdateCampaign, options.OperationMiddlewares["updateCampaign"]...)
+	router.GET(options.BaseURL+"/campaigns/:campaignId/preview", wrapper.PreviewCampaign, options.OperationMiddlewares["previewCampaign"]...)
+	router.POST(options.BaseURL+"/campaigns/:campaignId/send", wrapper.SendCampaign, options.OperationMiddlewares["sendCampaign"]...)
+	router.GET(options.BaseURL+"/campaigns/:campaignId/queue", wrapper.GetCampaignQueue, options.OperationMiddlewares["getCampaignQueue"]...)
+	router.POST(options.BaseURL+"/campaign-messages/:messageId/status", wrapper.MarkCampaignMessage, options.OperationMiddlewares["markCampaignMessage"]...)
 
 }
 
@@ -1648,6 +2077,801 @@ func (response VerifyMagicLink401JSONResponse) VisitVerifyMagicLinkResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessageRequestObject struct {
+	MessageId openapi_types.UUID `json:"messageId"`
+	Body      *MarkCampaignMessageJSONRequestBody
+}
+
+type MarkCampaignMessageResponseObject interface {
+	VisitMarkCampaignMessageResponse(w http.ResponseWriter) error
+}
+
+type MarkCampaignMessage204Response struct {
+}
+
+func (response MarkCampaignMessage204Response) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type MarkCampaignMessage400JSONResponse Error
+
+func (response MarkCampaignMessage400JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessage401JSONResponse Error
+
+func (response MarkCampaignMessage401JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessage403JSONResponse Error
+
+func (response MarkCampaignMessage403JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessage404JSONResponse Error
+
+func (response MarkCampaignMessage404JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessage409JSONResponse Error
+
+func (response MarkCampaignMessage409JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MarkCampaignMessage422JSONResponse Error
+
+func (response MarkCampaignMessage422JSONResponse) VisitMarkCampaignMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaignsRequestObject struct {
+}
+
+type ListCampaignsResponseObject interface {
+	VisitListCampaignsResponse(w http.ResponseWriter) error
+}
+
+type ListCampaigns200JSONResponse CampaignList
+
+func (response ListCampaigns200JSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns401JSONResponse Error
+
+func (response ListCampaigns401JSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns403JSONResponse Error
+
+func (response ListCampaigns403JSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCampaigns409JSONResponse Error
+
+func (response ListCampaigns409JSONResponse) VisitListCampaignsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaignRequestObject struct {
+	Body *CreateCampaignJSONRequestBody
+}
+
+type CreateCampaignResponseObject interface {
+	VisitCreateCampaignResponse(w http.ResponseWriter) error
+}
+
+type CreateCampaign201JSONResponse Campaign
+
+func (response CreateCampaign201JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign400JSONResponse Error
+
+func (response CreateCampaign400JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign401JSONResponse Error
+
+func (response CreateCampaign401JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign403JSONResponse Error
+
+func (response CreateCampaign403JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign409JSONResponse Error
+
+func (response CreateCampaign409JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCampaign422JSONResponse Error
+
+func (response CreateCampaign422JSONResponse) VisitCreateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignDefaultsRequestObject struct {
+	Params GetCampaignDefaultsParams
+}
+
+type GetCampaignDefaultsResponseObject interface {
+	VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error
+}
+
+type GetCampaignDefaults200JSONResponse CampaignTemplate
+
+func (response GetCampaignDefaults200JSONResponse) VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignDefaults401JSONResponse Error
+
+func (response GetCampaignDefaults401JSONResponse) VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignDefaults403JSONResponse Error
+
+func (response GetCampaignDefaults403JSONResponse) VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignDefaults409JSONResponse Error
+
+func (response GetCampaignDefaults409JSONResponse) VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignDefaults422JSONResponse Error
+
+func (response GetCampaignDefaults422JSONResponse) VisitGetCampaignDefaultsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaignId"`
+}
+
+type GetCampaignResponseObject interface {
+	VisitGetCampaignResponse(w http.ResponseWriter) error
+}
+
+type GetCampaign200JSONResponse Campaign
+
+func (response GetCampaign200JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign401JSONResponse Error
+
+func (response GetCampaign401JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign403JSONResponse Error
+
+func (response GetCampaign403JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign404JSONResponse Error
+
+func (response GetCampaign404JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaign409JSONResponse Error
+
+func (response GetCampaign409JSONResponse) VisitGetCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaignId"`
+	Body       *UpdateCampaignJSONRequestBody
+}
+
+type UpdateCampaignResponseObject interface {
+	VisitUpdateCampaignResponse(w http.ResponseWriter) error
+}
+
+type UpdateCampaign200JSONResponse Campaign
+
+func (response UpdateCampaign200JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign400JSONResponse Error
+
+func (response UpdateCampaign400JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign401JSONResponse Error
+
+func (response UpdateCampaign401JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign403JSONResponse Error
+
+func (response UpdateCampaign403JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign404JSONResponse Error
+
+func (response UpdateCampaign404JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign409JSONResponse Error
+
+func (response UpdateCampaign409JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateCampaign422JSONResponse Error
+
+func (response UpdateCampaign422JSONResponse) VisitUpdateCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaignId"`
+}
+
+type PreviewCampaignResponseObject interface {
+	VisitPreviewCampaignResponse(w http.ResponseWriter) error
+}
+
+type PreviewCampaign200JSONResponse CampaignPreview
+
+func (response PreviewCampaign200JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaign401JSONResponse Error
+
+func (response PreviewCampaign401JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaign403JSONResponse Error
+
+func (response PreviewCampaign403JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaign404JSONResponse Error
+
+func (response PreviewCampaign404JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaign409JSONResponse Error
+
+func (response PreviewCampaign409JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewCampaign422JSONResponse Error
+
+func (response PreviewCampaign422JSONResponse) VisitPreviewCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignQueueRequestObject struct {
+	CampaignId CampaignId `json:"campaignId"`
+}
+
+type GetCampaignQueueResponseObject interface {
+	VisitGetCampaignQueueResponse(w http.ResponseWriter) error
+}
+
+type GetCampaignQueue200JSONResponse CampaignMessageList
+
+func (response GetCampaignQueue200JSONResponse) VisitGetCampaignQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignQueue401JSONResponse Error
+
+func (response GetCampaignQueue401JSONResponse) VisitGetCampaignQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignQueue403JSONResponse Error
+
+func (response GetCampaignQueue403JSONResponse) VisitGetCampaignQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignQueue404JSONResponse Error
+
+func (response GetCampaignQueue404JSONResponse) VisitGetCampaignQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCampaignQueue409JSONResponse Error
+
+func (response GetCampaignQueue409JSONResponse) VisitGetCampaignQueueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaignRequestObject struct {
+	CampaignId CampaignId `json:"campaignId"`
+}
+
+type SendCampaignResponseObject interface {
+	VisitSendCampaignResponse(w http.ResponseWriter) error
+}
+
+type SendCampaign200JSONResponse Campaign
+
+func (response SendCampaign200JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign400JSONResponse Error
+
+func (response SendCampaign400JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign401JSONResponse Error
+
+func (response SendCampaign401JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign403JSONResponse Error
+
+func (response SendCampaign403JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign404JSONResponse Error
+
+func (response SendCampaign404JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign409JSONResponse Error
+
+func (response SendCampaign409JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendCampaign422JSONResponse Error
+
+func (response SendCampaign422JSONResponse) VisitSendCampaignResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3804,6 +5028,33 @@ type StrictServerInterface interface {
 	// VerifyMagicLink Exchange a sign-in link token for a session
 	// (POST /auth/magic-link/verify)
 	VerifyMagicLink(ctx context.Context, request VerifyMagicLinkRequestObject) (VerifyMagicLinkResponseObject, error)
+	// MarkCampaignMessage Mark a queued WhatsApp message sent or skipped (staff only)
+	// (POST /campaign-messages/{messageId}/status)
+	MarkCampaignMessage(ctx context.Context, request MarkCampaignMessageRequestObject) (MarkCampaignMessageResponseObject, error)
+	// ListCampaigns The studio's campaigns, newest first (staff only)
+	// (GET /campaigns)
+	ListCampaigns(ctx context.Context, request ListCampaignsRequestObject) (ListCampaignsResponseObject, error)
+	// CreateCampaign Create a draft campaign (staff only)
+	// (POST /campaigns)
+	CreateCampaign(ctx context.Context, request CreateCampaignRequestObject) (CreateCampaignResponseObject, error)
+	// GetCampaignDefaults The default template of a campaign kind and channel, in the studio's language (staff only)
+	// (GET /campaigns/defaults)
+	GetCampaignDefaults(ctx context.Context, request GetCampaignDefaultsRequestObject) (GetCampaignDefaultsResponseObject, error)
+	// GetCampaign One campaign with its message counts (staff only)
+	// (GET /campaigns/{campaignId})
+	GetCampaign(ctx context.Context, request GetCampaignRequestObject) (GetCampaignResponseObject, error)
+	// UpdateCampaign Replace a draft's fields (staff only)
+	// (PUT /campaigns/{campaignId})
+	UpdateCampaign(ctx context.Context, request UpdateCampaignRequestObject) (UpdateCampaignResponseObject, error)
+	// PreviewCampaign Who a send would reach now, and a sample message (staff only)
+	// (GET /campaigns/{campaignId}/preview)
+	PreviewCampaign(ctx context.Context, request PreviewCampaignRequestObject) (PreviewCampaignResponseObject, error)
+	// GetCampaignQueue A campaign's WhatsApp messages still to send (staff only)
+	// (GET /campaigns/{campaignId}/queue)
+	GetCampaignQueue(ctx context.Context, request GetCampaignQueueRequestObject) (GetCampaignQueueResponseObject, error)
+	// SendCampaign Send a draft (staff only)
+	// (POST /campaigns/{campaignId}/send)
+	SendCampaign(ctx context.Context, request SendCampaignRequestObject) (SendCampaignResponseObject, error)
 	// ListClients The clients the caller may see, ordered by name
 	// (GET /clients)
 	ListClients(ctx context.Context, request ListClientsRequestObject) (ListClientsResponseObject, error)
@@ -4016,6 +5267,296 @@ func (sh *strictHandler) VerifyMagicLink(ctx *echo.Context) error {
 		return err
 	} else if validResponse, ok := response.(VerifyMagicLinkResponseObject); ok {
 		return validResponse.VisitVerifyMagicLinkResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// MarkCampaignMessage operation middleware
+func (sh *strictHandler) MarkCampaignMessage(ctx *echo.Context, messageId openapi_types.UUID) error {
+	var request MarkCampaignMessageRequestObject
+
+	request.MessageId = messageId
+
+	var body MarkCampaignMessageJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.MarkCampaignMessage(ctx.Request().Context(), request.(MarkCampaignMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MarkCampaignMessage")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(MarkCampaignMessageResponseObject); ok {
+		return validResponse.VisitMarkCampaignMessageResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListCampaigns operation middleware
+func (sh *strictHandler) ListCampaigns(ctx *echo.Context) error {
+	var request ListCampaignsRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListCampaigns(ctx.Request().Context(), request.(ListCampaignsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCampaigns")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListCampaignsResponseObject); ok {
+		return validResponse.VisitListCampaignsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// CreateCampaign operation middleware
+func (sh *strictHandler) CreateCampaign(ctx *echo.Context) error {
+	var request CreateCampaignRequestObject
+
+	var body CreateCampaignJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateCampaign(ctx.Request().Context(), request.(CreateCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCampaign")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(CreateCampaignResponseObject); ok {
+		return validResponse.VisitCreateCampaignResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetCampaignDefaults operation middleware
+func (sh *strictHandler) GetCampaignDefaults(ctx *echo.Context, params GetCampaignDefaultsParams) error {
+	var request GetCampaignDefaultsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCampaignDefaults(ctx.Request().Context(), request.(GetCampaignDefaultsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCampaignDefaults")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetCampaignDefaultsResponseObject); ok {
+		return validResponse.VisitGetCampaignDefaultsResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetCampaign operation middleware
+func (sh *strictHandler) GetCampaign(ctx *echo.Context, campaignId CampaignId) error {
+	var request GetCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCampaign(ctx.Request().Context(), request.(GetCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCampaign")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetCampaignResponseObject); ok {
+		return validResponse.VisitGetCampaignResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// UpdateCampaign operation middleware
+func (sh *strictHandler) UpdateCampaign(ctx *echo.Context, campaignId CampaignId) error {
+	var request UpdateCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	var body UpdateCampaignJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateCampaign(ctx.Request().Context(), request.(UpdateCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateCampaign")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(UpdateCampaignResponseObject); ok {
+		return validResponse.VisitUpdateCampaignResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// PreviewCampaign operation middleware
+func (sh *strictHandler) PreviewCampaign(ctx *echo.Context, campaignId CampaignId) error {
+	var request PreviewCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.PreviewCampaign(ctx.Request().Context(), request.(PreviewCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewCampaign")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(PreviewCampaignResponseObject); ok {
+		return validResponse.VisitPreviewCampaignResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetCampaignQueue operation middleware
+func (sh *strictHandler) GetCampaignQueue(ctx *echo.Context, campaignId CampaignId) error {
+	var request GetCampaignQueueRequestObject
+
+	request.CampaignId = campaignId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetCampaignQueue(ctx.Request().Context(), request.(GetCampaignQueueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCampaignQueue")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetCampaignQueueResponseObject); ok {
+		return validResponse.VisitGetCampaignQueueResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// SendCampaign operation middleware
+func (sh *strictHandler) SendCampaign(ctx *echo.Context, campaignId CampaignId) error {
+	var request SendCampaignRequestObject
+
+	request.CampaignId = campaignId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SendCampaign(ctx.Request().Context(), request.(SendCampaignRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendCampaign")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(SendCampaignResponseObject); ok {
+		return validResponse.VisitSendCampaignResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
@@ -4933,158 +6474,194 @@ func (sh *strictHandler) ReplaceVipTiers(ctx *echo.Context) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7H39chs38uCrdM1dlaW6EUXJsteR6qpWUZyNL47tsrTeq0tSKnAGJPHTEJgAGNLclB7mnuVe7KobwHxx",
-	"hqRsSbaz3D82Fgefjf5Gd+PPKFGzXEkurYlO/4xyptmMW67pr4tMcGlfpfhvIaPTKGd2GsWRZDMenUZJ",
-	"+BxHmv9RCM3T6NTqgseRSaZ8xrDfWOkZs9FpVBQCW9pljn2N1UJOotvbOHo5XzcJn9/HHJe56p/C5Orz",
-	"Z/inNMXIJFqM+JW64RJ7pRx/yK1QOOnVlINmC7D4GcZazcBOORRVR8iEvBlEcdciqdfaNXasyXDdu+vC",
-	"ffycXd+GxjVswX/lWuVcW8Hp90RzZnl6bhtDpszyAytmfHXcOOIzJrJVCL5WC64TZvigq5NIt1gzwtZY",
-	"NtFs9hOTacbXzBLDQtipKiyd0987J81Uwtwg/13zcXQa/bfDiqIOPXQOHWheu7a34Qj+XB0unyrZsaSX",
-	"g6PnJzGYIpkCM/A/nj47+u7o+OnJs+d/e9G5LKMKnWy5rEvX9jaOrOAa+7AsezuOTn9d3/tKcP2ej6Pb",
-	"3+NIFlnGRhkPOPTxQM2E5bPcLqPTMcsMv72tY9qvER0OwSGuYcjv5V7U6L94YnFVbpUXSpqSSzXxq9Da",
-	"I97azbpm5Ti3cTQVxiq93NjTdXnPE6XT18LYqL2ZsIRqyP6N/MCtR+7mNpi2wlizevjIN2Z8NuLaADNG",
-	"TCRPwSpCSseCY1A65ZqnMFoC0c4AzmFScGPBcG5AyWyJ7WeGZ3NuiMVYPjObdn5pi1SoX2jy6LbcEtOa",
-	"LaPb+sHtSPuxSFvzMdeap98vt1sakei3yxHikjD6SYo0iFWK2hJrboRMt4MLzfMzNseDVrbjOM9HhksL",
-	"iymXiFqagzAglezGa5UQ57gTAc1ZVvCLwArLPkLa5ydVeyEtnziinSuR8rSDr+iCg5IJJxogPQumzMCI",
-	"cwmu0xkIC1JBpuSEa0hUIa2p7WSkVMaZjDqPkuDaWG9jw+XCNpzrK5kXtgPQ0i+ZGWCeP4ImFm1A2AHg",
-	"9Ah8BnnGhAQHQTDIOJkFBiOWgpLctTk5PgYh5ywT6TWNe439Y5AKm54Mh7jrJnoFvGmu663koMbQQpjO",
-	"0+/GoCstZjMEfZGDVXA8HEIyZZollmszgO8zJm/ugFTNwf+FeCnwnPOcS5yFOYSdcSZxzMUAzi3MlMFt",
-	"p2wJbMoZLf9TsDPlY1ZkNjodxisLYbYmwSBnIo1BSEiwbwxjpYGB4cYIJcH9MVU55IVOpszwUxgidI6G",
-	"4X8D+KUwFkYchrCntN/XPg00UupGyMn1Dc8tMJmC5nm2bGyqj3xaiE1nvgFhf+7Ei/aGU5Ge1na4Z5m1",
-	"SvF0PwYGtFC/6ri99diBg/aAMEDsN4ZNCBu4LGa4UD9uFEf1zUdxhENdh6FI+8+zurpSHWVtS6T0rPLX",
-	"oEI0d/qGL7ixMBba2K01jdpkXYqGVZZlNbHadz5urtC+/6B6mMpb+gfLYCx4lhrPKTQPVIK4RPSHvxmr",
-	"UOVinhThA6K+oU91jmPWsRzUQtxHmvGJAbWQkKiUw17JjlBjikvuRHpEDIPBYH8te+pRtDx7ITLIgjqU",
-	"noHkPDW0uL/TNwapskiQiLOpmjEhB5+kc/0W/f1cssEV4fdvEe69ghyTbOAwfwBHiMxPh5Bxi6wuhlRM",
-	"BPKCVFlDaypkyrVJlOZmg8a2hic7Va2zf9DdWvisrDv1mBYhFSRKWq2yGl+uTgvH2O8cvUcB/BeigLDG",
-	"SVe9pNM/hd8iVAXhu6NjeHryDJ7/7cVvEc3/WzQc1pVE/FlzGCk7rQG2qUfCZc4SjqBkZsrrIB1pltxw",
-	"69BWTCT230LtbMniwNSIv7EsQ12BSTCcN5hsnwZW6aZrzs0ppYNO50udBdAh9lP+BlZ2B2b1GHzqdQ9G",
-	"o02YMTkp2IQj2Sy0sLxpFIKQdYGQ24N3V/Q3/p9Zw/FRg+8/4tEShOMeCOgBnBuo27WDCk9AWGJ03Rox",
-	"+IaaxFn4WsMeqch4RV0uij9Ns++xxXrtjv5zuESm0+F6aDhP11rSOMBF1RyNZzXLC7tGT0N4ELeDBTMQ",
-	"mp8BmlZeQfKHQrBKiPaX3PZqa22bbAVg92XurfhHqo37SRrbXwP3Hs7wk1rUUX2sCpnSD4Y8FnXELwVU",
-	"FJgYy6I4WrDs5lpI/BcfGWERPqT4R3GkEE+7KcS5gi6mTEpOhB6mceI2jhZTZg3L83Xd+0waSNx3SHki",
-	"SC3sM24StwCiQ2OZLT5F7xC2UjfWqhJJtd1uBt2ASrfw00qN+8+x3DBi+kTMuXQmAP/IZnnG4bfoR6Vn",
-	"Rfb//q8WCvgMcpbzLIaj4eHR8W/RAEqr6SlYBc+aRlOnzCGobdrSJbXaLHQChMpxw447UbvuT+xgKhW0",
-	"t/BKBlT8NG/cloy05/RqVxfXeHXhmRIiV6rZgmVgp1oVkykw2XnP0aFlIEy6tYzKDwqLqYLQFIQtrdi7",
-	"zr9x4xWWbHEUDlmw20LpVMjJB67JCOvcytx9RGQjTuZJ33dFk28hnVwUlsgibHgzNtJeelFyZXkbHfAr",
-	"/u+HNQXr0z2wktU4uBo3n2gmLUcwBmSS3Qy9danQo6hZhII7PzxvzpJpYOFnwMI/AxaTkjQluzKgxRrz",
-	"7k6gLKXT3TredsDupdZKd6lEaYe8vrSoHICR7IZfo8UJIuXSirHg2gtxA2YhbDIF1W1oeifHZn2OVlC1",
-	"7zr3fxTcWLwTXl0/SxJuTKdGhlqBUzJyZYFQxIBr7z1neFxjodG+pjYobxMr5txd9w6Hp8Mh7DkdBZAn",
-	"77tbmnMa5Ae2NN/zsdIcPW/oiKV/G8u0NW+Rg1mR+UFIaKJ7bmy5Bi5TbJBnhWkPeI4NnOXKJbJL1wMV",
-	"A1wwLRP/cHa5yDJ0NAjL07BBqeyU3FBGeY2+yBM1Qx7lFiSsgYWQqVpAkinjbPNASKFtFEcOEvQtJdJK",
-	"mEx4ljVcwNV5MylVIZP6gZfu5to10ko/B4uOux9mLIHMM1zceQxCJllhxJyvKM1dOEiwfdN3w7OlMA3n",
-	"ubrEH4X+/DWaFWbmD5R0bo+eG6FflKEDm0MfVkSP71yHV1wqyOX2y6OqSajy0ONAiGvJ9z6M+XKwhxU1",
-	"5TSXxWzG9LJL8wTmL239de9U5HR1e4Y8YDyu/WxAzZAYraNsoyBV3JT9Sb2XylG39zt7ywheEQ2XbIxo",
-	"f4WXnQHPjLsYkpxpHLOkenI/BiahdI3n7XGmM4GNwyHv1wbyYjBHOqQxHD9SGkpUhD3fyGHG/qrY62PP",
-	"5wZKCA9co3tiQzTWBTG2tZZ6gwXCnmPTNVYf35FnY1Ozv/3Ni1vo25zL9et0S3pS8myFPUhztlNhHFJ0",
-	"rX57QbU/gHOPSeRULnGtwhR0+G69s4fk6H8lno3w+z+dPuar+rm/On9zTmcK/3ZkOJgM4GWBZHb4WpiR",
-	"kgNoIJO7D2jQAXkbZiKVYjK1BoQkVmQUmS0UaeKuDoTxk0jluNBc8AXXT8yWRsx6YUFLitqov0KzNch0",
-	"ceafOMvsdFWMrB6Kuol+37Rs36trold0psSm3vM/8D+rk9a1nvL2lMIl2jeolx7SjrRUi7jzYpSJBHJ/",
-	"LfhpCtTd9KHm8ug250XdDRM0T/TUCDkZbKKzDbO34B7Ui7rKsYo9G4/F5EqaDk8vDX/pw0xaHABPp/Jg",
-	"E+Uy/OZCsWDMRIaeqfKs+EdhrAEuyKBYsGX3CRlvn2ypvLTxEH+Ma+vu2vovbCKS10Le9OJjP5pUl23b",
-	"HEzn7LzL/ELpfMUlk3Z7T/Q7wnYXrdbljo4b475Kuzmka1PRkEhj52uns3WXvP/io8pe5TIFQREo//vg",
-	"Kj9woyMp8jnXS9AOqMQXGVg2goyP6TuT5GL2U4EweBtSGFSATobf+Z+v0S0w4el+0NkCVHEEuvAxSGN+",
-	"jJRZRoxahTtsJUFzlpoz+MfLKzhEGZ6piSocP3fGNnma3AASFw3JlCc3/s6lLRU3Xh9sgyyrYEdr4Ul5",
-	"KexaQk6uei4TflY7g0Iad72xcSk1VblD066iJUuyrTq42xbnEdvaafVL2X3VjOjhVB4mTdyMVlC1uZdu",
-	"OirnXqGnSd3TsRUnCfYJrlplvCH/FpLrMiIP/2GMMNYtm2bq1ktKat6ehlswswE4tKQuILyV/CITyU0t",
-	"Dr8b3d7/eAEvhs9egJL8IMEuMFLp0umsufWhEbWr8CZA0eQ8WDvJW8kPaCndOs7KyhsbXzlArwS87uO2",
-	"ayJOTVZMNvNnalUGXjan6wJ0+yaz4xrLXVoiGBfkWSLuNWMp3qzELs7BGZLZ0gXxmRBokjFj4fgEZkra",
-	"qRlQvoQwcDKEHNmlC2qK4Yj+PBoCL7QyYHIuLez5zy6woREyZfbxqog6NUOrjp65gZvxVcfu10TJOdeI",
-	"EeHekEY+po8uhAw0T7hMMGhjxo3z8uEezpGGhV2ewtFg6OJW4LshWUsxDAd/e+Z/O3oxxL/Dn0+fP8M/",
-	"n8KIL5VMYxiWpjzzIw48dIVxySQC5/WriEHjRWgX2vodm595brv8GXFUX3bvBdJGvqvZont4v8TmyKoY",
-	"ZTXVThYh0DwA3FyEM+gbNc/8Dlc/mnBp3/HJo0rP16nK3wXU6WmSc5m+U0LazgZtGgvTNTvGzWNpT9wJ",
-	"hmrPDtgVZFtHGPbfScPcntekTK/2dwcO0jlNruwPzHKz1tmFbOB0k0MqrjukPlq6zd7rckKh86EZceKn",
-	"oQsVp3OvkscdbJ5PN1G2M0caORd30MfvSVhvY3VU5/oZnuLSSRz0oV7RXofIfXh812e1dHp2+5d1yS0K",
-	"M9OjerWcequEgJ+8Zcxa10dPTHAS2hA87FD5hvM8EAfi8ox9FDM89efDOJoJ6f4YdiUDdHrxelbl3Xod",
-	"yyqvpFoLm3D7ievq91013VU0mZuh9LhSVoLzRApZpdI0XVob8bEbMnH3MW5wKTVRoyfcp9kIV0xsyyp4",
-	"d3518RMcOsPs0PgWA7jyDmS/Y6Y5BIHslKkQ8UPMlOu5j8O0PMuAwUwY4x34/j7ylPrHkImbEOMcr+ZD",
-	"lAtYYZtfAYr3aCRfHcpvXudfiwRCcGCHefDh1Tuwgmu0vzVF05fRpO+ZvDGgC+miwU9iilEPISTOh7ZA",
-	"F4zKVKERUcNAwhoabABv0F2gZBUdGVRobOruy1i2QFDVAilpi6sI3mtb4VT4oTzvk9pxH23MI6Hua6JO",
-	"awYmBqfwnnySjrAmJN+x0uQzci4dnMTUoiXXxvfdLeIs7b5t0EXNH+omfWLAJ8mWkU7uyomX0S/ClJFb",
-	"sscjSgzxzVZRvbW29ViotA9fP3AtxsvNDlEbkvvXT++adU4k8h8E9hoV1geHtWYQvvxCK1GUfIoOhz3h",
-	"bO2d+iBypMcLZBNd19xokHPdlSR44X2dI5756wZPkG4hSnfEHm/Afbe/2qQ9UEJegKD9TG2vGuklples",
-	"veVfDU6dMYm8hc+MD15HobvHfIrc8XB/iw1vDg5or3Fly0lZW2HrhN/7suflzSpk3ikj8J/BbaPd4mOn",
-	"VhwN4OUfBcscWoSwogm3kApjhUws5H4AM+hMWV1juT9UiLrnyB7QYQlltHoDmj1HeCW6LLZUGBLP7xLb",
-	"EBjPNurEooMef6YUxkQrY4CnFMHtr53ZjJdMYeN99kzIMqWhI2DRkTiBwOk7U+XS4YQhwu8+tf7Ud65v",
-	"ujgaJoPXLlei+N7lLO2+LmxrW48bRxNWueZsHftcpc3wcz+yboWiHWwyiv3oa1ZVWhdr0a4J+aELku8+",
-	"xn7cOB+pOYeh16HoD3fTRYmEhH1PzHrc6LgkfrrmkjjuTrfrTjHoxrJ/dqRRbzlL8CSty7buZpC0MRm7",
-	"SF8lE94FlTU6YS+arkGEO0Vmf/9pGsTDxsj5SUwPSvcoRpixYRXmAGliTuaum3LTbXIEudlXl31LSbBj",
-	"5VZoUb5ELtkV3mXMIiuG83evojiah3SAaDg4GgxxRpVzyXIRnUZPB8PB0yimIk208ENW2Omhu7ElWCh3",
-	"vAgRCi9Ap1v02n3HpbrQBep7PDzp8De4yjGqsM6TEFLPhYGUZzzcfLlkBHUjUHXnzF+CTTlLPfQvuT24",
-	"oAb41/b1qBBQJ8MjxzKl9foMy/NMJLShw/8yTh+uxlh3ei4AnYZdTdj1ZXKEhD3Kpi4kgpNLi3Ohl5jO",
-	"14RYzOhl2Lk3UjxwqJU7iRmaBgdoYtVPo8UgpVkgezke+hQrJoFKntAVY4yyju79vdrMJNrxSNrknSbx",
-	"ytJUc2Ni58vhwGWaKyGDMaf5nLPMwGIqkqkLMDEuoASjuXGWMpobZyAHDvyvy7dvvFtnOPQACc4dH6Sw",
-	"P4C3hTUi5ZDyeUw+Ip+L6VcEe0zCq3fzk/IHNJzpp+dw+PxkH2YY22hu8KbNXUsJiblnhTYu5AD5ILmh",
-	"ZGF5LQ49pmtC2h7tmDZ1Bmruv4dEUjg5/s6v3ip1jap5WL7Zd/B+z61eHpCDYvCbjOIWtXirrrTyorhR",
-	"8e5XXyjNIXtVKs3dDB+89gm30Tos/91xDW7s9ypd3huyrximt03+5MNcWlzguANF/S03okvwFzgh5/TI",
-	"cLho8KFb0qoamg4iouHhw9MwMijC5lVE7sFfWtrxd4+xtIpMEd9dOCuoseWyFz0HQFyJAC2RxFpMtYa4",
-	"HZybJ0qmdBYLJmzppTRodAGb+NoMK0hZSeLbFrdDEgNGXPJASEKETlZ3OCe3SL/8ablNoofB/h7nzFY0",
-	"0C8JhWwKQi/1bH5dE40+4Ohbkn9kwnnSLuSNVAsZA0WXUUZtjsttURE2X5WJH10EWgtRQgHLeoUehzw+",
-	"MI5uBnjnjQdmMRgezAbXPliwjfC7M2D1AnaVI3GlBt4MSQsDXYUkKAYvVEtPEsZ6X9Yq02+5vJjhB0Ia",
-	"Lo1wK+JMJ9Pg60CZEIMvykI1PcDFLWAACg5slTYhfmifBN+rkIIOUyqSAnsMMs4oz/PvZdMBXKyYINR9",
-	"tKRQv1CLRioL/7z68eAF/ZVqlefIzp01XVY+gswFmdYAXVYW/aPgelmJtz82C7QGRd0f+6+V5OjB4/LQ",
-	"nX4mNJD5MIgei5i2VCZxNU8fYzVNMvELkura/Xztft73NaJ8NtBUGV4mJJLi6cbYo+/X+OVaSPdj2Mx3",
-	"j8OnmrvxEa8gqhBZDJt1m2xFxZ42gm4X4fo03CWZVpCtY/WOjSMYVsJk29yvjn21yiSo5BrOGyU3cT7y",
-	"QHQaBTSQ5sgXQKywL5B8UZbxLGTGDU23JOJGzStEbVQc0d9eCVMmf7V4pNOtF0ynxjEVllhIqT6LqZeu",
-	"kugmzATFHRvOoVYba38Al1ymdRivMtUL3BW/CC7Th5D8tSVtJ+6P7nnq9YyJbu2tixR9LNX4jWpgvkfp",
-	"Bo24364DrAI7IIVaaSjFnxMqlDoolYWRkGlVyaqpWe947TfNa889M2yqXH5jpfPBazU4MDp+IGmpQtnS",
-	"A8EN40rTXVt2w6UDg92apbdzHJz5dvwIkHCl9hqGpXfUrlTFOYV6WbeqBl93Sb7wZ1lxqPrJZzUoXf7i",
-	"ap4NoF4vyyNMfzU12PP6/LXvpleUdseTy0Eaivnhn6Fk/21NR2/y9H9wWzL0lprcBe6qyWH5WsAjqIy+",
-	"iPZa3rzjWw/Nt04eR0f0NEBKjlSNqB7iWiJtciWp7DVVBNuvyqBTmBa1Ximc1rYnY+9qPRk+3enCjqng",
-	"FUvQUUsmGVgQTVMCMVTrRnW4sH1hLI4Fl7UdSb9zKW55xhKqSyzLoquNoqzYKtxLAK6Lf0w4tTgFVq2p",
-	"u5bgnkd3jEZyCOA7kBq/Fiv2cWJKHqEL6ybbdivdRmX+Z57WVebP4rBfgbY93GnbO217J7X+U6XWzqr4",
-	"i1oVBHbhz893FNbwbFznWD0myHsnxMspn7hQNUpTICiZPqvk0GsPh3+67KBbpz9kvCsC+j2fqbl70mHG",
-	"lcSQY1XuNlCHw4SyitlWIlq63k4inYf0qU8V1fHGtv6Zrg6z6aS7GnmlbMklzJTmO3H4nysOgyzcGys9",
-	"EmnK5fVY6Wv6cSct/zo23iqXnWEAJtpJxKJc7HW56z1XMg7TwvZ7jbFzAkudh7IMDcDlZzHQ86+YfZ77",
-	"fe045o5j7jjmX55jPpL2H8oYVcq2L1TetIgCRtprdu0arHB1x5/6BrCqOqQmg+/Rp5NaYerOkJwQ7xoS",
-	"PNrVqhEv6uWqfToIM6Ak76hdTUJI2Hb56uZzlLV652X+Sm90TxT33VCUVbe/5puKcpF9ZNzKiqTCM7XX",
-	"HRA2/lFRJMF6PfUdn985inbXG/dwvXHen6TcJkf3UJf75smyP/LnPM+5TA0wz03POhisGteYqDBuguYi",
-	"3H7CwxDh3QhhamUeaiunyji+58H8qIYkbkZTJV73BlRu1vHdywANFvcVXmfUn9t57Oih1gsKnSThcWB3",
-	"rbGTVjtptTM7HufSwcuG6yB09qRyUmPlJa/9eKWTf2yso497RGe/fhtB7w25th3PcrWScDscXI451oRz",
-	"+3k0jz6hIEmPEeRKTPaaQC4igRpVj0o1ZWTs38PGLRuYMX2D0QcflEhBq4WpPa1fRuhnwvgsq5bhk/F0",
-	"Uhl225s9VQbDy/lXb/VUrwb3kJc7k11Y/05K7Gyah7ZpQulYz3qaboTN1osN5Np8X/aJ8eOdNX+sytPy",
-	"8MRnSJ0aseRmQiVqMZk4XXnlfVxFcKUl57VTHn7UT0yHOaPkvVozL+dfcWjWy/kXs2dqwFnH03fGzE5M",
-	"7cTUzph5JGOGeM71DZFp3SapuNXPQqb7cavDnGUFhz3JJwwhE7tiE0fD8D/CYMPdYx2hXPw1hf8qX/t9",
-	"P3YM71rI63FhC6wLN/MFs7ATvfSFbKdhErkuUlkOezRnszBRrxEkKynuPIZrszu8yXP4J5/7H9B+6a9b",
-	"clXZJcIAI8F/4OpyM5h7M8c/01ZTCGJfhsRYzEd0Fg9pMM5C8kZTXN5j+HpwaCLVlAMWKAczIWncAbhM",
-	"cZoZY5zo17NGxfBqFT5fsnwedwt5j5bb/Uj7zeEJL+d1xWBTfMIHAtm3IDp3InMnMu8kMstQXt/HXxFT",
-	"rWKnOu7xebNLS8q2Pju2IX3nEMFE7wSUzOBRxaxbiDDBWxSCqRxA/F/X7uPnRzY35MQHxyr9EmoiojTT",
-	"emVFWWxzfT5gqEb39Tqd3Ap7zsa/SWPcEzNB+CCC1RS2qo4t7AlrnIVcySqPshZ0Iffpj39zraBaUBzK",
-	"TLucKFdgOsx1vruy34VmbTIrdt6rtvcKq8UTXcadr0mFS3miutWYKEKGA0SG7csSYetm4FWrGlHQP4UG",
-	"qq3EMqNQFc54+eiyf8CGXkJ1tfpDRb8lpV34Gh44aXhdNbd+zOoFSdN9DVC+1WaiB2SqzVe2+9gqrmLn",
-	"xm+FAXrVZiumtyP5qt5O+wVOT3OIY42CO/QYB9CjS73ua1cIwVmrdCi+wKF7lFUYNDdjmLEbHsjUT9eg",
-	"fNpfUhuKqJuZ8AA6+af9S6/lOL5KGmEmVZk794/A+sldQfT2qO4NLEYlRMEgdygfbwX3AnBpSNPbTmCm",
-	"TIf+9fpsoyXVGdvGEK69fftABXw6Hj1+ZM911/u+a7hZ7B8udJVaO1/0XZCOXdhvxsO9s9DvQzkNb5g7",
-	"6tuj/1yTrvHNlFtz+Fuv7dodaF5PpQwqecOI9eHr30p6bvl6k9LhwSlhwoNYce0nX1q13t7/ZBV6dEXr",
-	"nfXaO/pKV92EcR7lp8+fuVeZyBPcKrqJ8svsn7Wkkq8LHYouN5KD988CvN2ZoOAFyrDO7dI7sZtvrivt",
-	"Q/vZaoH7anCHmDjaimPBcc8SC0Kumbu4RRx3dNCjcx/+if+hzF7ScPtd0Bfuwa16rb0nzuHvJS3NtlX6",
-	"Gc1Uaq93dllc5urBHRb1d9u7TcjG+2NftaDZCY4tXLsVVrf5qhqDqDs8HtFX8UY1bN2S6srKDaWjoia5",
-	"vpSzoi5QA0sI+e8xjLiQkxrVKO2vq7Ky1nG5et/7nj2wju0g767pi3ul/sjT2uXVOkbplr3+ro5gYazK",
-	"jXM04N79i4CUgFVKiCfGPZfrlbwBXDigUIcahGjAT0j1dcN967y2AYYdr90p6V/WfVyrnxPciR2+46+A",
-	"Jd9fMQPHR/pVyilnmZ3+e90t1U/U5CEdon6GvlPjei4SUseLvL2/12LOJTcGcq1G3O1ptvbS7Rf+kFv5",
-	"hW/KR0WX2VfHbVYchq4Per5wvbF3QjfxkgJSyFw1U5GbAPxD1+rAEvcleVt0HEXrqfwH8pL1PMj/yQ9c",
-	"LIRNpjz96g7wsR3xnfn4zN4hId+B0qdaUpzyE9NEMIdQeTHKROLf7EZ1Lisma6vsvqMO7hHwnneIckYM",
-	"zT/TgCNG8R0eHHlIpaqx+rVy7HHNmVbpOYRZUwI1ZGXjpN2WwhC5VmORcbptcIO0qtbtN8699gzz4Z/0",
-	"QMpt732jm+iUhLtDKZCcNyPlvEhVM15T6WncSsXxnelisa5IivL5kQG8oYDThRaWuxtIBu4KImFShtit",
-	"scoyn8bkbhBquyEdREk+gFRJkm72k593DvEw1TPPcFVdeVTvVNcYd22EED3bfMl6ha5qT2ff2Ryp9b1C",
-	"WD+sYbLyyPdaOoqbsGhfUoQifaZ+eOnjEh9GchH+BP5fLqQRBkbX5c6DOGMZPpBIIdI3XLZJsveR84Uq",
-	"shRSBXuIUQdVlStlvjDBvfdZKazEcpY5scNXExkDjeCenpjqcP07IMJ2Us0ZaJ5zRla/sJ64K6u9/nSa",
-	"X9ZpIPtyBUrygyQTyQ28e3t5BYYyffCi/6CGlf/zreQHF9Rqr9AZl3is5FuZFZkVOdN234GQwQgTIcv3",
-	"UWRavpjaLq5479S5jTb28WCxWBwgqh1UG9ke699KTmCorx4xtQTDIQ2dMss+d9Db2y/McWpt0rMG0388",
-	"z8g5Usas6+4yZ9rwnicATyu0JGJRhaUL0EKmDKvnEMep4TENv6BnOmHEUuAmYTn/xllm7fjATrUqJtMQ",
-	"kbD3/scLeDF89qKifq/EOO536K2kXq0V+YNT+X7xLR8QV+sTrYtA8otuxIfQZdnOV/aFoy13IU0dIU0l",
-	"uhLgDAiZZEVKL3C1Yxc9VRpuUdSbdcakI5bL0PLBybKcqdcZ5r7vaPA/IKjk2yLAgJotLzO9vJ5Mu8qM",
-	"UzVz1MMzlKi8wu4zl55Iue7OKRO0YR9ZgidIOQBei8InrI/j8ilvRslvw+3fDekg8wfwRTYm+SKPgdyN",
-	"ySAQDZt/Qxnnu3i8Hev8hhKzMfCN3n+vIuYcV9OgCmtEymEIVsHzoQd8GRXXYIQusu3V+ZtzF7hGxg8z",
-	"8LLQKueHr4UZKdmy7QKNr94YEhzAbs/hUaWai/wwFcZqMSrc9vp1qg8i/6He9AH5XXuqjlNwVaooy2W0",
-	"BM3kTex1RwSvJRyXirgLBfxVrq1QGIUs3ZCftocxoAv6nimqBoM/x+GcqkS4HR/amVFfWIv7SS1ghqFe",
-	"AZMRwZ3q1ZP1hWSOJCLkpPcW5m0tncSll03FZFrWRToD/kfBMvfNhFeefbqHWJM4SozSOMWu637ig8jf",
-	"+6VteIg+4AYSacrHrMjsPlF+81n3M7DMWqWoPF22bNI7s5BxZlxhjOD89kHMxycHMyUt1teQqVoM4Fwu",
-	"wZ2Uq4/hNNbhsO1p63tIfi74ovGWPJfFLDr91e8kiqOw0uj3+FGvK2tA73J55mAVHA8D6BzvnAa0W3Aq",
-	"WGEL/agPR5wDwtPpik1uoXR15N2u0B3T3jHtL296V1kSKq+RFzLTMqu3h3sjY1/viP4g8ivxwD5oP8c6",
-	"9zMtdJcAuyO/r5j8kNgIT+NgO2z3PBQ+r2vx3qnQoT925ikc4e/SPwY8E5JKbwCK8sRmSxAy0ZyR4Uct",
-	"sBdqTDQ1CTT+URiLD+ry3NW8p7hWNsuZmEhINRtb46xER2CjJYh0/8yrP2yk5hykrySF72ClA3hZ04me",
-	"+IIAG8pQblcbkvx/DXZz/063MPwXcbdtz+Z2jrado23naHvAdXo680XECVFbKj612D+l78SGT3x40Sz2",
-	"3BG/8I+MOHFg1CWPpmMh9jksnT3r2DaKauLD5XxP6wmmMaTCkMn7LrFNb+CzYQw51zcGOgodEuKsZKQa",
-	"OhE3n9Kud9/rsrZTwrV9fre3/38A",
+	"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",
+	"Gk8b+nqouqyL3nBdnd/NzX8NAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

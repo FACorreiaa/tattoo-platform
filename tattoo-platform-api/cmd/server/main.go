@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
@@ -104,6 +105,7 @@ func run() error {
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		VIP:            vip.NewHandler(vipSvc),
 		Consent:        consent.NewHandler(consent.NewService(runner)),
+		Campaigns:      campaigns.NewHandler(campaigns.NewService(runner)),
 		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)

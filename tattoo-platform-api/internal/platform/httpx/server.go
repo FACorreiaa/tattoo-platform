@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
@@ -47,6 +48,9 @@ type Deps struct {
 	// Consent serves consent records and the public unsubscribe link. Nil only in tests
 	// that do not reach it.
 	Consent *consent.Handler
+	// Campaigns serves campaigns, their preview and send, and the WhatsApp queue. Nil only
+	// in tests that do not reach it.
+	Campaigns *campaigns.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -54,12 +58,13 @@ type Deps struct {
 // handlers implements the generated strict server interface. Feature operations
 // are delegated to the feature's handler.
 type handlers struct {
-	tenancy  *tenancy.Handler
-	identity *identity.Handler
-	clients  *clients.Handler
-	guests   *guests.Handler
-	vip      *vip.Handler
-	consent  *consent.Handler
+	tenancy   *tenancy.Handler
+	identity  *identity.Handler
+	clients   *clients.Handler
+	guests    *guests.Handler
+	vip       *vip.Handler
+	consent   *consent.Handler
+	campaigns *campaigns.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -224,6 +229,51 @@ func (h *handlers) Unsubscribe(ctx context.Context, req api.UnsubscribeRequestOb
 	return h.consent.Unsubscribe(ctx, req)
 }
 
+// GetCampaignDefaults returns a campaign kind and channel's starting text.
+func (h *handlers) GetCampaignDefaults(ctx context.Context, req api.GetCampaignDefaultsRequestObject) (api.GetCampaignDefaultsResponseObject, error) {
+	return h.campaigns.GetCampaignDefaults(ctx, req)
+}
+
+// ListCampaigns lists the studio's campaigns.
+func (h *handlers) ListCampaigns(ctx context.Context, req api.ListCampaignsRequestObject) (api.ListCampaignsResponseObject, error) {
+	return h.campaigns.ListCampaigns(ctx, req)
+}
+
+// CreateCampaign saves a draft campaign.
+func (h *handlers) CreateCampaign(ctx context.Context, req api.CreateCampaignRequestObject) (api.CreateCampaignResponseObject, error) {
+	return h.campaigns.CreateCampaign(ctx, req)
+}
+
+// GetCampaign returns one campaign.
+func (h *handlers) GetCampaign(ctx context.Context, req api.GetCampaignRequestObject) (api.GetCampaignResponseObject, error) {
+	return h.campaigns.GetCampaign(ctx, req)
+}
+
+// UpdateCampaign replaces a draft's fields.
+func (h *handlers) UpdateCampaign(ctx context.Context, req api.UpdateCampaignRequestObject) (api.UpdateCampaignResponseObject, error) {
+	return h.campaigns.UpdateCampaign(ctx, req)
+}
+
+// PreviewCampaign counts who a send would reach.
+func (h *handlers) PreviewCampaign(ctx context.Context, req api.PreviewCampaignRequestObject) (api.PreviewCampaignResponseObject, error) {
+	return h.campaigns.PreviewCampaign(ctx, req)
+}
+
+// SendCampaign sends a draft.
+func (h *handlers) SendCampaign(ctx context.Context, req api.SendCampaignRequestObject) (api.SendCampaignResponseObject, error) {
+	return h.campaigns.SendCampaign(ctx, req)
+}
+
+// GetCampaignQueue lists a campaign's queued WhatsApp messages.
+func (h *handlers) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueueRequestObject) (api.GetCampaignQueueResponseObject, error) {
+	return h.campaigns.GetCampaignQueue(ctx, req)
+}
+
+// MarkCampaignMessage marks a queued WhatsApp message sent or skipped.
+func (h *handlers) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignMessageRequestObject) (api.MarkCampaignMessageResponseObject, error) {
+	return h.campaigns.MarkCampaignMessage(ctx, req)
+}
+
 // maxBodyBytes is the global request body limit.
 const maxBodyBytes = 64 << 10
 
@@ -268,12 +318,13 @@ func NewServer(deps Deps) *echo.Echo {
 	}
 
 	h := &handlers{
-		tenancy:  tenancy.NewHandler(deps.Tenancy),
-		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
-		clients:  deps.Clients,
-		guests:   deps.Guests,
-		vip:      deps.VIP,
-		consent:  deps.Consent,
+		tenancy:   tenancy.NewHandler(deps.Tenancy),
+		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev"),
+		clients:   deps.Clients,
+		guests:    deps.Guests,
+		vip:       deps.VIP,
+		consent:   deps.Consent,
+		campaigns: deps.Campaigns,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

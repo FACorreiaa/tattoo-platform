@@ -196,7 +196,43 @@ var fixtures = []fixture{
 			return c.ID, err
 		},
 	},
+	{
+		table:  "campaigns",
+		stance: denied, // campaigns reach the studio's whole client list; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return fixtureCampaign(ctx, q, tenantID)
+		},
+	},
+	{
+		table:  "campaign_messages",
+		stance: denied, // one per client of a campaign; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// A fresh campaign and client per row: (campaign, client) is unique.
+			campaign, err := fixtureCampaign(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return q.InsertCampaignMessage(ctx, sqlc.InsertCampaignMessageParams{
+				TenantID: tenantID, CampaignID: campaign, ClientID: c.ID, Channel: "email", Subject: ptr("Fixture"), Body: "Fixture",
+			})
+		},
+	},
 }
+
+// fixtureCampaign creates a draft email campaign for tenantID with an untiered audience.
+func fixtureCampaign(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+	c, err := q.InsertCampaign(ctx, sqlc.InsertCampaignParams{
+		TenantID: tenantID, Kind: "promo", Channel: "email", Name: "Fixture",
+		Audience: []byte(`{"tierIds":[],"includeUntiered":true}`), Subject: ptr("Fixture"), Body: "Fixture",
+	})
+	return c.ID, err
+}
+
+func ptr(s string) *string { return &s }
 
 // fixtureClient creates a client for tenantID, assigned to assignee unless it is uuid.Nil,
 // in the order clients.Service.Create uses, and returns its id.

@@ -75,6 +75,16 @@ var operationAccess = map[string]access{
 	// Public: the link's token names the studio and the client. Not in staleTabOps.
 	"GetUnsubscribe": accessOpen,
 	"Unsubscribe":    accessOpen,
+	// Campaigns reach the studio's whole client list: staff only.
+	"GetCampaignDefaults": accessStaff,
+	"ListCampaigns":       accessStaff,
+	"CreateCampaign":      accessStaff,
+	"GetCampaign":         accessStaff,
+	"UpdateCampaign":      accessStaff,
+	"PreviewCampaign":     accessStaff,
+	"SendCampaign":        accessStaff,
+	"GetCampaignQueue":    accessStaff,
+	"MarkCampaignMessage": accessStaff,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

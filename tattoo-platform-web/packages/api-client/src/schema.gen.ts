@@ -464,6 +464,155 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/campaigns/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The default template of a campaign kind and channel, in the studio's language (staff only)
+         * @description Starting text for the composer, from the studio's default locale. kind and channel are plain strings so that a bad one is a 422 with its own code, not a 400.
+         */
+        get: operations["getCampaignDefaults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The studio's campaigns, newest first (staff only) */
+        get: operations["listCampaigns"];
+        put?: never;
+        /**
+         * Create a draft campaign (staff only)
+         * @description Send X-Tp-Tenant.
+         */
+        post: operations["createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaignId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        /** One campaign with its message counts (staff only) */
+        get: operations["getCampaign"];
+        /**
+         * Replace a draft's fields (staff only)
+         * @description Drafts only. Send X-Tp-Tenant.
+         */
+        put: operations["updateCampaign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaignId}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Who a send would reach now, and a sample message (staff only)
+         * @description Counts the clients in the audience as a send would: eligible (current consent granted for the channel and an email or phone for it), or excluded for no consent (whatever their contact) or no contact. Tiers the draft names that no longer exist are ignored and listed in missingTierIds. The sample is the first eligible client by name.
+         */
+        get: operations["previewCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaignId}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a draft (staff only)
+         * @description Once only. Writes one rendered message per eligible client (none is allowed). Email messages are sent in the background; WhatsApp messages wait in the queue. Send X-Tp-Tenant.
+         */
+        post: operations["sendCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaigns/{campaignId}/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        /** A campaign's WhatsApp messages still to send (staff only) */
+        get: operations["getCampaignQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/campaign-messages/{messageId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a queued WhatsApp message sent or skipped (staff only)
+         * @description Send X-Tp-Tenant.
+         */
+        post: operations["markCampaignMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -884,6 +1033,121 @@ export interface components {
             /** @description True when the client's current consent for the channel is withdrawn. */
             done: boolean;
         };
+        /** @enum {string} */
+        CampaignKind: "promo" | "promo_reminder" | "new_post" | "guest_spot";
+        /** @enum {string} */
+        CampaignChannel: "email" | "whatsapp";
+        /** @enum {string} */
+        CampaignStatus: "draft" | "sent";
+        /** @description Clients holding one of the tiers, plus, with includeUntiered, the clients with no tier. A tier id that no longer exists matches nobody. */
+        CampaignAudience: {
+            tierIds: string[];
+            includeUntiered: boolean;
+        };
+        /** @description A campaign as a member composes it. kind and channel are plain strings so that a bad one is a 422 with its own code, not a 400. subject, body, linkUrl and name are trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates} and {link}, in the subject and the body. */
+        CampaignInput: {
+            /** @description One of CampaignKind. */
+            kind: string;
+            /** @description One of CampaignChannel. */
+            channel: string;
+            /** @description For the studio only; 1 to 80 characters. */
+            name: string;
+            audience: components["schemas"]["CampaignAudience"];
+            /** @description Email only, and required for it; 1 to 200 characters. Ignored for WhatsApp. */
+            subject?: string;
+            /** @description 1 to 2000 characters. */
+            body: string;
+            /**
+             * Format: uuid
+             * @description Required for guest_spot, a confirmed and announced spot; ignored for other kinds.
+             */
+            guestSpotId?: string;
+            /** @description An https URL; required for new_post and wherever {link} is used. */
+            linkUrl?: string;
+        };
+        /** @description How many of the campaign's messages are in each status. */
+        CampaignCounts: {
+            queued: number;
+            sent: number;
+            skipped: number;
+            failed: number;
+        };
+        Campaign: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["CampaignKind"];
+            channel: components["schemas"]["CampaignChannel"];
+            name: string;
+            audience: components["schemas"]["CampaignAudience"];
+            /** @description Absent for WhatsApp. */
+            subject?: string;
+            body: string;
+            /** Format: uuid */
+            guestSpotId?: string;
+            linkUrl?: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            sentAt?: string;
+            counts: components["schemas"]["CampaignCounts"];
+        };
+        CampaignList: {
+            /** @description Newest first. */
+            items: components["schemas"]["Campaign"][];
+            total: number;
+        };
+        CampaignTemplate: {
+            /** @description Absent for WhatsApp. */
+            subject?: string;
+            body: string;
+        };
+        CampaignExcluded: {
+            /** @description In the audience with no current granted consent for the channel, whatever their contact. */
+            noConsent: number;
+            /** @description Consent granted, but no email (email) or phone (WhatsApp). */
+            noContact: number;
+        };
+        /** @description The message as the first eligible client by name would get it. */
+        CampaignSample: {
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            /** @description Absent for WhatsApp. */
+            subject?: string;
+            body: string;
+            /** @description WhatsApp only. */
+            waLink?: string;
+        };
+        CampaignPreview: {
+            eligible: number;
+            excluded: components["schemas"]["CampaignExcluded"];
+            sample?: components["schemas"]["CampaignSample"];
+            /** @description Tiers the audience names that no longer exist; usually empty. */
+            missingTierIds: string[];
+        };
+        /** @description A WhatsApp message waiting in the queue. */
+        CampaignMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            clientId: string;
+            clientName: string;
+            /** @enum {string} */
+            status: "queued" | "sent" | "skipped" | "failed";
+            body: string;
+            /** @description https://wa.me/<number>?text=<the body>, to open on the member's phone. */
+            waLink: string;
+        };
+        CampaignMessageList: {
+            /** @description By client name, then id. */
+            items: components["schemas"]["CampaignMessage"][];
+            total: number;
+        };
+        CampaignMessageStatusInput: {
+            /** @description sent or skipped. A plain string, so that a bad one is a 422. */
+            status: string;
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -896,6 +1160,7 @@ export interface components {
         UserId: string;
         SpotId: string;
         EventId: string;
+        CampaignId: string;
         /** @description The raw token from the unsubscribe link. */
         UnsubscribeToken: string;
     };
@@ -2630,6 +2895,600 @@ export interface operations {
                 };
             };
             /** @description The tiers are not valid (code invalid_tiers): not 1 to 4 of them, ranks not exactly 1 to n, minScore not above 0 or not strictly increasing with rank, a name not 1 to 30 characters, discountPct outside 0 to 50, perks over 200 characters, or control characters in a name or perks. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCampaignDefaults: {
+        parameters: {
+            query: {
+                /** @description One of CampaignKind. */
+                kind: string;
+                /** @description One of CampaignChannel. */
+                channel: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The template. subject is absent for WhatsApp. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignTemplate"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A kind (code invalid_campaign_kind) or channel (invalid_campaign_channel) that does not exist. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCampaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaigns, each with its message counts, and their total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignInput"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignInput"];
+            };
+        };
+        responses: {
+            /** @description The draft as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The campaign is sent already (code campaign_already_sent), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The campaign is not valid, one code per reason: invalid_campaign_kind, invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming), invalid_subject (an email without one, or over 200 characters), invalid_body (blank or over 2000 characters), invalid_link (not an https URL with a host), invalid_audience (no tier and not includeUntiered, or a tier that is not one of the studio's), unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier} or {discount} with includeUntiered), guest_placeholder_needs_spot ({guest} or {dates} outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and spot_not_announceable (guest_spot without a confirmed, announced spot of the studio). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The counts and the sample. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPreview"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    sendCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sent campaign with its message counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Campaign"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The campaign is sent already (code campaign_already_sent), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The guest spot of a guest_spot campaign is no longer confirmed and announced (code spot_not_announceable). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCampaignQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The queued WhatsApp messages by client name, and their total. Empty for an email campaign. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignMessageList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    markCampaignMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignMessageStatusInput"];
+            };
+        };
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such message in this studio (code message_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message is not a queued WhatsApp message (code message_not_queued), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A status that is not sent or skipped (code invalid_message_status). */
             422: {
                 headers: {
                     [name: string]: unknown;

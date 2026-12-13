@@ -11,6 +11,23 @@ import (
 	"github.com/google/uuid"
 )
 
+type Campaign struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Channel     string
+	Name        string
+	Audience    json.RawMessage
+	Subject     *string
+	Body        string
+	GuestSpotID *uuid.UUID
+	LinkUrl     *string
+	Status      string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	SentAt      *time.Time
+}
+
 type Client struct {
 	TenantID           uuid.UUID
 	ID                 uuid.UUID
