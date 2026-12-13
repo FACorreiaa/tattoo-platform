@@ -516,8 +516,10 @@ func isStaff(p tenancy.Principal) bool {
 
 // EnsureDefaultTiers gives a studio the default tiers, with perks in locale, if it has
 // no tiers at all. A studio that has tiers, its own or the defaults, is left alone, so
-// calling it again changes nothing. It runs as the system scope: the seed and studio
-// creation call it, not a member.
+// calling it again changes nothing. It runs as the system scope, not as a member. Only
+// cmd/seed calls it: the API has no studio-creation path yet, and the VIP page's tier
+// editor starts a studio with no tiers from one blank row, not from these defaults. A
+// future onboarding path that creates studios must call it.
 func (s *Service) EnsureDefaultTiers(ctx context.Context, tenantID uuid.UUID, locale string) error {
 	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
 		existing, err := q.ListVipTiers(ctx)
