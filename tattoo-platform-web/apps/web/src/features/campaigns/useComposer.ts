@@ -95,9 +95,16 @@ function draftOf(campaign: Campaign): Draft {
   };
 }
 
-/** A link is asked for on a new post, and wherever the message uses `{link}`. */
-function linkApplies(kind: CampaignKind, body: string): boolean {
-  return kind === "new_post" || body.includes("{link}");
+/**
+ * A link is asked for on a new post, and wherever the message uses `{link}`: in the body, or in an
+ * email's subject, as the API counts it. A WhatsApp message has no subject.
+ */
+function linkApplies(draft: Pick<Draft, "kind" | "channel">, shown: Shown): boolean {
+  return (
+    draft.kind === "new_post" ||
+    shown.body.includes("{link}") ||
+    (draft.channel === "email" && shown.subject.includes("{link}"))
+  );
 }
 
 /** What is plainly missing, said as the API would refuse it; the API checks the rest. */
@@ -135,7 +142,7 @@ function toInput(draft: Draft, shown: Shown): CampaignInput {
     body: shown.body,
     ...(draft.channel === "email" ? { subject: shown.subject } : {}),
     ...(draft.kind === "guest_spot" && draft.guestSpotId !== "" ? { guestSpotId: draft.guestSpotId } : {}),
-    ...(linkApplies(draft.kind, shown.body) && link !== "" ? { linkUrl: link } : {}),
+    ...(linkApplies(draft, shown) && link !== "" ? { linkUrl: link } : {}),
   };
 }
 

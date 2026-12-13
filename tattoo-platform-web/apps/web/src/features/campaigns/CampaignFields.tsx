@@ -90,7 +90,7 @@ function CampaignFields({ composer, studioSlug }: { composer: Composer; studioSl
         />
       ) : undefined}
       <BodyField value={shown.body} onChange={onBody} kind={draft.kind} error={errors.body} />
-      {linkApplies(draft.kind, shown.body) ? (
+      {linkApplies(draft, shown) ? (
         <TextField
           label={m.campaign_link_label()}
           description={m.campaign_link_description()}

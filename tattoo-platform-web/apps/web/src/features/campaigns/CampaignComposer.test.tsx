@@ -136,6 +136,40 @@ describe(CampaignComposer, () => {
     await expect(screen.findByText(m.campaign_error_discount_placeholder())).resolves.toBeDefined();
   });
 
+  it("asks for a link when only the subject uses {link}, and sends it", async () => {
+    expect.hasAssertions();
+
+    const stored: Campaign = {
+      ...DRAFT,
+      channel: "email",
+      subject: "Vê {link}",
+      body: "Olá {name}.",
+      linkUrl: "https://example.test/p",
+    };
+    const seen = show({ "POST /campaigns": json(201, stored) });
+    await screen.findByRole("checkbox", { name: "Bronze" });
+
+    expect(screen.queryByLabelText(m.campaign_link_label())).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(m.campaign_name_label()), { target: { value: "Novo trabalho" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Bronze" }));
+    fireEvent.change(screen.getByLabelText(m.campaign_subject_label()), { target: { value: "Vê {link}" } });
+    fireEvent.change(await screen.findByLabelText(m.campaign_link_label()), {
+      target: { value: "https://example.test/p" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: m.campaign_save() }));
+
+    await waitFor(() => {
+      expect(seen.find(({ key }) => key === "POST /campaigns")?.body).toMatchObject({
+        subject: "Vê {link}",
+        body: "Olá {name}.",
+        linkUrl: "https://example.test/p",
+      });
+    });
+
+    expect(screen.getByLabelText<HTMLInputElement>(m.campaign_link_label()).value).toBe("https://example.test/p");
+  });
+
   it("asks nothing of the API while the name is blank or no audience is chosen", async () => {
     expect.assertions(3);
 
