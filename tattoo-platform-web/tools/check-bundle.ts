@@ -11,9 +11,11 @@ import { gzipSync } from "node:zlib";
 /**
  * Public pages (`/` root + `/$slug`). The spec's target is 90 KiB, but React and TanStack Router alone
  * measure 91.5 KiB, so the gate is the measured first load rounded up to the next 5 KiB (Phase 0
- * plan, Task 10 and 13 rulings). Lower it as the stack allows; never raise it without a decision.
+ * plan, Task 10 and 13 rulings). Raised from 100 to 102 KiB in Phase 1b (standing ruling C25): every
+ * route adds its stub to the shared entry, and the campaign and unsubscribe routes crossed 100. Lower
+ * it as the stack allows; never raise it again without a decision.
  */
-const PUBLIC_BUDGET_KIB = 100;
+const PUBLIC_BUDGET_KIB = 102;
 /** The console's first load: the `/app` layout and its index page. */
 const CONSOLE_BUDGET_KIB = 200;
 const BYTES_PER_KIB = 1024;
