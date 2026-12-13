@@ -320,14 +320,11 @@ func TestSeedKeepsGuestSpotCurrent(t *testing.T) {
 	if !active {
 		t.Error("GuestAccessActive at D+10 = false, want true")
 	}
-	// The guest-spot draft follows the spot that covers the new day, and the seed events,
-	// dated from the run, keep the spread from decaying.
+	// The guest-spot draft follows the spot that covers the new day. (Re-dating the events
+	// is TestSeedRedatesEvents: ten days is still inside the full recency band.)
 	if n := demoCount(t, d, `SELECT count(*) FROM campaigns c JOIN guest_spots g ON g.tenant_id = c.tenant_id AND g.id = c.guest_spot_id
 		WHERE c.status = 'draft' AND g.starts_on > '`+day0.Format(time.DateOnly)+`'`); n != 1 {
 		t.Errorf("guest-spot drafts on the D+10 spot = %d, want 1", n)
-	}
-	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
-		t.Errorf("at D+10: spread = %v, untiered %d", tiers, untiered)
 	}
 }
 
@@ -579,5 +576,38 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 	}
 	if n := tenantCountWhere(t, d, "demo", "campaigns", "name = 'Campanha de um teste'"); n != 0 {
 		t.Error("the test's campaign survived the reseed")
+	}
+}
+
+// Seed events are dated from each run, so a reseed months later gives the same spread. 200
+// days on, events left at their first dates would put every client's latest activity past
+// 180 days (recency 0.5): Marta Costa's 819 would fall to Gold and most tiers would empty.
+func TestSeedRedatesEvents(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	real := now
+	t.Cleanup(func() { now = real })
+	day0 := time.Now()
+
+	now = func() time.Time { return day0 }
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	events := tenantCount(t, d, "demo", "client_events")
+
+	later := day0.AddDate(0, 0, 200)
+	now = func() time.Time { return later }
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+		t.Errorf("at D+200: spread = %v, untiered %d; want %v, untiered 14", tiers, untiered, wantSpread)
+	}
+	if n := tenantCount(t, d, "demo", "client_events"); n != events {
+		t.Errorf("events %d -> %d at D+200, want unchanged", events, n)
+	}
+	if n := tenantCountWhere(t, d, "demo", "client_events",
+		"occurred_at < '"+later.AddDate(0, 0, -90).Format(time.RFC3339)+"' AND note IN ('seed:0', 'seed:14')"); n != 0 {
+		t.Errorf("%d of the latest Black and Gold events were not re-dated from D+200", n)
 	}
 }

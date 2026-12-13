@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { reseed } from "./global-setup.ts";
 import {
+  campaignCounts,
+  clientIdByName,
   contextOptions,
   copy,
   emailWithSubject,
@@ -37,25 +39,11 @@ test.beforeEach(reseed);
 // The specs after this one start from the seed too, with the hour's sign-in links back.
 test.afterAll(reseed);
 
+const CAMPAIGN_PAGE = /\/app\/campaigns\/(?<id>[\da-f-]{36})$/u;
+
 /** A tag that makes this run's campaign, and its mail, tell apart from any earlier run's. */
 function runTag(): string {
   return randomUUID().slice(0, 8);
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-async function clientId(request: APIRequestContext, name: string): Promise<string> {
-  const response = await request.get(`/api/clients?q=${encodeURIComponent(name)}`);
-  const body: unknown = await response.json();
-  const items = isRecord(body) && Array.isArray(body["items"]) ? body["items"] : [];
-  const found: unknown = items.find((item: unknown) => isRecord(item) && item["name"] === name);
-  const id = isRecord(found) ? found["id"] : undefined;
-  if (typeof id !== "string") {
-    throw new TypeError(`the seed has no client named ${name}`);
-  }
-  return id;
 }
 
 interface Draft {
@@ -89,7 +77,7 @@ async function composeDraft(page: Page, draft: Draft): Promise<void> {
   await page.getByLabel(say("campaign_body_label")).fill(draft.body);
   expect(await seriousViolations(page), "axe on the composer").toStrictEqual([]);
   await page.getByRole("button", { name: say("campaign_save") }).click();
-  await page.waitForURL(/\/app\/campaigns\/[\da-f-]{36}$/u);
+  await page.waitForURL(CAMPAIGN_PAGE);
   await expect(page.getByRole("heading", { level: 2, name: say("campaign_preview_title") })).toBeVisible();
 }
 
@@ -161,7 +149,12 @@ test.describe("Phase 1 exit journeys", () => {
     expect(gold.text).toContain("10%");
     expect(gold.headers["List-Unsubscribe"]).toMatch(/^<https?:\/\/\S+\/api\/public\/unsubscribe\/[\w-]+>$/u);
     await emailWithSubject(page.request, BLACK_EMAIL, `Black: 15% de desconto (${tag})`);
-    // Sent in the same transaction as the Gold and Black jobs: by now a Silver message would be here too.
+    // Each message is its own send job, so two mails in say nothing of the rest. Wait until the campaign
+    // has settled: exactly three messages, all sent and none queued. Only then is a Silver mail ruled out.
+    const campaignId = CAMPAIGN_PAGE.exec(page.url())?.groups?.["id"] ?? "";
+    await expect
+      .poll(() => campaignCounts(page.request, campaignId), { timeout: 10_000, intervals: [250, 500, 1000] })
+      .toStrictEqual({ queued: 0, sent: 3, skipped: 0, failed: 0 });
     const silver = await latestEmail(page.request, SILVER_EMAIL);
     expect(silver?.subject ?? "", "the Silver client's latest mail").not.toContain(tag);
   });
@@ -251,7 +244,7 @@ test.describe("Phase 1 exit journeys", () => {
       await expect(question).toBeVisible();
 
       // Opening and reloading only read: the console still shows the consent granted.
-      await page.goto(`/app/clients/${await clientId(page.request, GOLD.name)}`);
+      await page.goto(`/app/clients/${await clientIdByName(page.request, GOLD.name)}`);
       await expect(emailConsentOf(page)).toContainText(say("consent_status_granted"));
       expect(await seriousViolations(page), "axe on the client's consent").toStrictEqual([]);
 

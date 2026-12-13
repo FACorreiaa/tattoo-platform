@@ -196,6 +196,30 @@ async function typeDate(page: Page, label: string, iso: string): Promise<void> {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/** The id of the signed-in studio's client named exactly `name`, found through `GET /clients?q=`. */
+async function clientIdByName(request: APIRequestContext, name: string): Promise<string> {
+  const response = await request.get(`/api/clients?q=${encodeURIComponent(name)}`);
+  const body: unknown = await response.json();
+  const items: unknown[] = isRecord(body) && Array.isArray(body["items"]) ? body["items"] : [];
+  const found = items.find((item) => isRecord(item) && item["name"] === name);
+  const id = isRecord(found) ? found["id"] : undefined;
+  if (typeof id !== "string") {
+    throw new TypeError(`the studio has no client named ${name}`);
+  }
+  return id;
+}
+
+/** A campaign's message counts by status (`{queued, sent, skipped, failed}`), from `GET /campaigns/{id}`. */
+async function campaignCounts(request: APIRequestContext, id: string): Promise<unknown> {
+  const response = await request.get(`/api/campaigns/${id}`);
+  const body: unknown = await response.json();
+  return isRecord(body) ? body["counts"] : undefined;
+}
+
 /** The studio switcher's button while `studio` is the active one. */
 function switcher(page: Page, say: Copy, studio: string): ReturnType<Page["getByRole"]> {
   return page.getByRole("button", { name: say("switcher_trigger", { studio }) });
@@ -237,6 +261,8 @@ function contextOptions(options: MaybeOptions): BrowserContextOptions {
 
 export type { Copy, Locale, Outbox };
 export {
+  campaignCounts,
+  clientIdByName,
   contextOptions,
   copy,
   DEMO_OWNER,
