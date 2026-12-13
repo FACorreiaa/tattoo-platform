@@ -12,6 +12,25 @@ INSERT INTO client_events (tenant_id, client_id, kind, value_cents, occurred_at,
 VALUES (@tenant_id, @client_id, @kind, @value_cents, @occurred_at, @voids_event_id, @note, @created_by)
 RETURNING *;
 
+-- name: DeleteUnseededClientEvents :execrows
+-- For the demo seed only: deletes every event the seed did not write, that is every row
+-- with an author or without a note of the form seed:<n>. Void rows have no note, so they
+-- go too, in the same statement as any event they name (the self-referencing foreign key
+-- is checked at the end of the statement). app_runtime may not delete events; the seed
+-- runs as app_owner.
+DELETE FROM client_events
+WHERE created_by IS NOT NULL OR note IS NULL OR note NOT LIKE 'seed:%';
+
+-- name: UpdateSeedClientEvent :execrows
+-- For the demo seed only: puts the seed's event @note back on its client, kind, value and
+-- date. No row: the seed has not written it yet, and inserts it.
+UPDATE client_events
+SET client_id = @client_id,
+    kind = @kind,
+    value_cents = @value_cents,
+    occurred_at = @occurred_at
+WHERE note = @note AND created_by IS NULL AND kind <> 'void';
+
 -- name: GetClientEvent :one
 -- One event of one client, its author, and whether a void names it. client_id is matched
 -- too: the foreign keys only keep an event and its void in the same studio.

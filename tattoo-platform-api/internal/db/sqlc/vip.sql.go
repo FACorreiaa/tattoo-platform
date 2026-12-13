@@ -118,6 +118,24 @@ func (q *Queries) CreateVipTier(ctx context.Context, arg CreateVipTierParams) (V
 	return i, err
 }
 
+const deleteUnseededClientEvents = `-- name: DeleteUnseededClientEvents :execrows
+DELETE FROM client_events
+WHERE created_by IS NOT NULL OR note IS NULL OR note NOT LIKE 'seed:%'
+`
+
+// For the demo seed only: deletes every event the seed did not write, that is every row
+// with an author or without a note of the form seed:<n>. Void rows have no note, so they
+// go too, in the same statement as any event they name (the self-referencing foreign key
+// is checked at the end of the statement). app_runtime may not delete events; the seed
+// runs as app_owner.
+func (q *Queries) DeleteUnseededClientEvents(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUnseededClientEvents)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteVipTiersAbove = `-- name: DeleteVipTiersAbove :exec
 DELETE FROM vip_tiers WHERE rank > $1
 `
@@ -471,6 +489,39 @@ func (q *Queries) ReferralSessionDates(ctx context.Context, referrerID *uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateSeedClientEvent = `-- name: UpdateSeedClientEvent :execrows
+UPDATE client_events
+SET client_id = $1,
+    kind = $2,
+    value_cents = $3,
+    occurred_at = $4
+WHERE note = $5 AND created_by IS NULL AND kind <> 'void'
+`
+
+type UpdateSeedClientEventParams struct {
+	ClientID   uuid.UUID
+	Kind       string
+	ValueCents int64
+	OccurredAt time.Time
+	Note       *string
+}
+
+// For the demo seed only: puts the seed's event @note back on its client, kind, value and
+// date. No row: the seed has not written it yet, and inserts it.
+func (q *Queries) UpdateSeedClientEvent(ctx context.Context, arg UpdateSeedClientEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateSeedClientEvent,
+		arg.ClientID,
+		arg.Kind,
+		arg.ValueCents,
+		arg.OccurredAt,
+		arg.Note,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const upsertClientScore = `-- name: UpsertClientScore :exec

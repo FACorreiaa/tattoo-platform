@@ -110,7 +110,7 @@ func (*recomputeTenantScoresWorker) Timeout(*river.Job[RecomputeTenantScoresArgs
 }
 
 func (w *recomputeTenantScoresWorker) Work(ctx context.Context, job *river.Job[RecomputeTenantScoresArgs]) error {
-	return w.svc.recomputeTenant(ctx, job.Args.TenantID)
+	return w.svc.RecomputeTenant(ctx, job.Args.TenantID)
 }
 
 type scoreAllTenantsWorker struct {
@@ -183,11 +183,12 @@ func (s *Service) recomputeClient(ctx context.Context, tenantID, clientID uuid.U
 	return nil
 }
 
-// recomputeTenant recomputes every client of a studio, one transaction each, so no
+// RecomputeTenant recomputes every client of a studio, one transaction each, so no
 // transaction holds many locks or runs long. A client that fails does not stop the
 // others; the job then fails and River retries it whole, which is safe because each
-// recompute is a full read.
-func (s *Service) recomputeTenant(ctx context.Context, tenantID uuid.UUID) error {
+// recompute is a full read. The recompute_tenant_scores worker and the demo seed call
+// it; it enqueues nothing, so the runner needs no job inserter.
+func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error {
 	var ids []uuid.UUID
 	if err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
 		var err error

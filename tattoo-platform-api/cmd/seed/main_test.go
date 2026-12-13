@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -193,8 +194,11 @@ func snapshot(t *testing.T, d testdb.DB) map[string]int {
 	} {
 		out[table] = count(t, d, sql)
 	}
-	// guest_spots and client_artists are tenant tables: counted per studio, as system.
-	for _, table := range []string{"guest_spots", "client_artists"} {
+	// The rest are tenant tables: counted per studio, as system.
+	for _, table := range []string{
+		"guest_spots", "client_artists", "vip_tiers", "client_events", "client_scores",
+		"consents", "campaigns", "campaign_messages",
+	} {
 		for _, s := range []string{"demo", "outro", "guest-studio"} {
 			out[table+":"+s] = tenantCount(t, d, s, table)
 		}
@@ -315,5 +319,226 @@ func TestSeedKeepsGuestSpotCurrent(t *testing.T) {
 	}
 	if !active {
 		t.Error("GuestAccessActive at D+10 = false, want true")
+	}
+	// The guest-spot draft follows the spot that covers the new day, and the seed events,
+	// dated from the run, keep the spread from decaying.
+	if n := demoCount(t, d, `SELECT count(*) FROM campaigns c JOIN guest_spots g ON g.tenant_id = c.tenant_id AND g.id = c.guest_spot_id
+		WHERE c.status = 'draft' AND g.starts_on > '`+day0.Format(time.DateOnly)+`'`); n != 1 {
+		t.Errorf("guest-spot drafts on the D+10 spot = %d, want 1", n)
+	}
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+		t.Errorf("at D+10: spread = %v, untiered %d", tiers, untiered)
+	}
+}
+
+// demoSpread is how many demo clients hold each tier, by name, and how many hold none, as
+// GET /vip/distribution counts them.
+func demoSpread(t *testing.T, d testdb.DB) (tiers map[string]int, untiered int) {
+	t.Helper()
+	ctx := context.Background()
+	tiers = map[string]int{}
+	err := rls.New(d.Owner).WithTenant(ctx, rls.System(tenantID(t, d, "demo")), func(q *sqlc.Queries) error {
+		rows, err := q.VipTierCounts(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range rows {
+			tiers[r.Name] = int(r.Clients)
+		}
+		n, err := q.CountUntieredClients(ctx)
+		untiered = int(n)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tiers, untiered
+}
+
+// demoCount runs a count query in the demo studio, as the system role. The settings are
+// made first, in their own statement: a join may scan its tables before a set_config in
+// the same statement has run, and row security would then hide every row.
+func demoCount(t *testing.T, d testdb.DB, query string) int {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`,
+		tenantID(t, d, "demo").String()); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := tx.QueryRow(ctx, query).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// currentConsents counts the demo clients whose current consent for channel is granted,
+// and those of them holding one of the tiers named.
+func currentConsents(t *testing.T, d testdb.DB, channel string, tierNames ...string) (granted, tiered int) {
+	t.Helper()
+	query := `SELECT count(*) FROM (SELECT DISTINCT ON (client_id, channel) * FROM consents
+		ORDER BY client_id, channel, created_at DESC, id DESC) c
+		LEFT JOIN client_scores cs ON cs.tenant_id = c.tenant_id AND cs.client_id = c.client_id
+		LEFT JOIN vip_tiers vt ON vt.tenant_id = cs.tenant_id AND vt.id = cs.tier_id
+		WHERE c.channel = '` + channel + `' AND c.status = 'granted'`
+	granted = demoCount(t, d, query)
+	if len(tierNames) > 0 {
+		tiered = demoCount(t, d, query+" AND vt.name IN ('"+strings.Join(tierNames, "','")+"')")
+	}
+	return granted, tiered
+}
+
+var wantSpread = map[string]int{"Bronze": 4, "Silver": 3, "Gold": 2, "Black": 1}
+
+// The demo studio opens on a believable VIP picture: the default tiers, a spread of
+// Black 1, Gold 2, Silver 3, Bronze 4 and 14 untiered from events dated relative to the
+// seed, email consent for all but one Silver client (so a Gold and Black email reaches 3),
+// WhatsApp consent for four tiered clients, one sent email campaign and one guest-spot
+// draft. A second run adds no events and leaves the spread alone.
+func TestSeedTierSpread(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	tiers, untiered := demoSpread(t, d)
+	if !maps.Equal(tiers, wantSpread) || untiered != 14 {
+		t.Fatalf("spread = %v, untiered %d; want %v, untiered 14", tiers, untiered, wantSpread)
+	}
+	if n := tenantCount(t, d, "demo", "vip_tiers"); n != 4 {
+		t.Errorf("demo has %d tiers, want the 4 defaults", n)
+	}
+	if n := demoCount(t, d, `SELECT count(*) FROM client_scores s JOIN clients c ON c.tenant_id = s.tenant_id AND c.id = s.client_id
+		WHERE c.name = 'Tiago Carvalho' AND s.tier_id IS NOT NULL`); n != 0 {
+		t.Error("Tiago Carvalho has a tier; vip.spec.ts needs him untiered")
+	}
+	if n := tenantCountWhere(t, d, "demo", "client_events", "note IS NULL OR note NOT LIKE 'seed:%' OR created_by IS NOT NULL"); n != 0 {
+		t.Errorf("%d seed events without a seed:<n> note", n)
+	}
+
+	if email, goldBlack := currentConsents(t, d, "email", "Gold", "Black"); email != 23 || goldBlack != 3 {
+		t.Errorf("email consent: %d clients, %d Gold or Black; want 23 and 3", email, goldBlack)
+	}
+	if _, silver := currentConsents(t, d, "email", "Silver"); silver != 2 {
+		t.Errorf("%d Silver clients with email consent, want 2 (one Silver client has none)", silver)
+	}
+	if wa, tiered := currentConsents(t, d, "whatsapp", "Bronze", "Silver", "Gold", "Black"); wa != 4 || tiered != 4 {
+		t.Errorf("WhatsApp consent: %d clients, %d tiered; want 4 and 4", wa, tiered)
+	}
+
+	if n := tenantCountWhere(t, d, "demo", "campaigns", "status = 'sent' AND channel = 'email'"); n != 1 {
+		t.Errorf("%d sent email campaigns, want 1", n)
+	}
+	if n := tenantCountWhere(t, d, "demo", "campaign_messages", "status = 'sent'"); n != 3 {
+		t.Errorf("the sent campaign has %d sent messages, want 3 (Gold and Black with email consent)", n)
+	}
+	if n := demoCount(t, d, `SELECT count(*) FROM campaigns c JOIN guest_spots g ON g.tenant_id = c.tenant_id AND g.id = c.guest_spot_id
+		WHERE c.status = 'draft' AND c.kind = 'guest_spot' AND g.status = 'confirmed' AND g.announce`); n != 1 {
+		t.Errorf("%d guest-spot drafts on a confirmed, announced spot, want 1", n)
+	}
+
+	events := tenantCount(t, d, "demo", "client_events")
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	if n := tenantCount(t, d, "demo", "client_events"); n != events {
+		t.Errorf("events %d -> %d on the second run, want unchanged", events, n)
+	}
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+		t.Errorf("second run: spread = %v, untiered %d", tiers, untiered)
+	}
+}
+
+// Each run puts the demo studio's VIP and campaign state back where the seed left it, so
+// the end-to-end journeys start from the same place: events the seed did not write go
+// (voids included, which also resets Tiago Carvalho), campaigns it did not create go with
+// their messages, and a seeded consent withdrawn since is granted again.
+func TestSeedResetsDemoActivity(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	first := snapshot(t, d)
+	demo := tenantID(t, d, "demo")
+	var owner uuid.UUID
+	if err := d.Owner.QueryRow(ctx, `SELECT id FROM users WHERE email = 'demo@estudio.test'`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	err := rls.New(d.Owner).WithTenant(ctx, rls.System(demo), func(q *sqlc.Queries) error {
+		cs, err := q.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		ids := map[string]uuid.UUID{}
+		for _, c := range cs {
+			ids[c.Name] = c.ID
+		}
+		if _, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+			TenantID: demo, ClientID: ids["Tiago Carvalho"], Kind: "session", ValueCents: 400_00,
+			OccurredAt: time.Now(), CreatedBy: &owner,
+		}); err != nil {
+			return err
+		}
+		rows, err := q.ListClientEvents(ctx, ids["Marta Costa"])
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return fmt.Errorf("Marta Costa has no seed events")
+		}
+		seeded := rows[0].ID
+		if _, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+			TenantID: demo, ClientID: ids["Marta Costa"], Kind: "void", OccurredAt: time.Now(),
+			VoidsEventID: &seeded, CreatedBy: &owner,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.InsertConsent(ctx, sqlc.InsertConsentParams{
+			TenantID: demo, ClientID: ids["Inês Rodrigues"], Channel: "email", Status: "withdrawn",
+			Proof: "unsubscribe_link", WordingVersion: "consent-v1",
+		}); err != nil {
+			return err
+		}
+		subject := "Teste"
+		_, err = q.InsertCampaign(ctx, sqlc.InsertCampaignParams{
+			TenantID: demo, Kind: "promo", Channel: "email", Name: "Campanha de um teste",
+			Audience: []byte(`{"tierIds":[],"includeUntiered":true}`), Subject: &subject, Body: "Olá {name}", CreatedBy: &owner,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	second := snapshot(t, d)
+	for k, v := range first {
+		// The withdrawal and the grant that undoes it stay: consents are append-only history.
+		if k == "consents:demo" {
+			if second[k] != v+2 {
+				t.Errorf("consents:demo %d -> %d, want +2 (the withdrawal and the new grant)", v, second[k])
+			}
+			continue
+		}
+		if second[k] != v {
+			t.Errorf("%s changed: %d -> %d", k, v, second[k])
+		}
+	}
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+		t.Errorf("after the reset: spread = %v, untiered %d", tiers, untiered)
+	}
+	if email, goldBlack := currentConsents(t, d, "email", "Gold", "Black"); email != 23 || goldBlack != 3 {
+		t.Errorf("after the reset: email consent %d, Gold or Black %d; want 23 and 3", email, goldBlack)
+	}
+	if n := tenantCountWhere(t, d, "demo", "campaigns", "name = 'Campanha de um teste'"); n != 0 {
+		t.Error("the test's campaign survived the reseed")
 	}
 }

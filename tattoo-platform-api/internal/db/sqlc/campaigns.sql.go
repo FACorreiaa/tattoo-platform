@@ -79,6 +79,16 @@ func (q *Queries) CampaignAudience(ctx context.Context, arg CampaignAudiencePara
 	return items, nil
 }
 
+const deleteCampaign = `-- name: DeleteCampaign :exec
+DELETE FROM campaigns WHERE id = $1
+`
+
+// For the demo seed only: deletes a campaign and, by cascade, its messages.
+func (q *Queries) DeleteCampaign(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCampaign, id)
+	return err
+}
+
 const finishCampaignEmail = `-- name: FinishCampaignEmail :execrows
 UPDATE campaign_messages
 SET status = $1::text,

@@ -14,6 +14,10 @@ INSERT INTO campaigns (tenant_id, kind, channel, name, audience, subject, body, 
 VALUES (@tenant_id, @kind, @channel, @name, @audience, @subject, @body, @guest_spot_id, @link_url, @created_by)
 RETURNING *;
 
+-- name: DeleteCampaign :exec
+-- For the demo seed only: deletes a campaign and, by cascade, its messages.
+DELETE FROM campaigns WHERE id = @id;
+
 -- name: UpdateCampaignDraft :one
 -- Replaces a draft's fields. No row: no such campaign, or it is sent already.
 UPDATE campaigns

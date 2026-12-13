@@ -17,6 +17,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/rls"
 )
@@ -59,18 +60,34 @@ var studios = []studio{
 	}},
 }
 
-// Run upserts both studios, their owners and their clients, then deletes the owners'
-// magic links. It is safe to run any number of times: tenants upsert on slug, users on
-// email, memberships do nothing on conflict and clients upsert on (tenant_id, email).
-// Deleting the links resets the owners' five-an-hour sign-in limit, so the web
-// end-to-end suite can sign in repeatedly; their sessions are kept. ownerPool must be
-// the app_owner pool.
+// Run upserts both studios, their owners and their clients, the guest, every studio's
+// default tiers and the demo studio's VIP and campaign state (seedDemoActivity), then
+// deletes the seeded users' magic links. It is safe to run any number of times: tenants
+// upsert on slug, users on email, memberships do nothing on conflict, clients upsert on
+// (tenant_id, email), tiers are added only to a studio with none, and seed events are
+// keyed on their note. Each run also resets the demo studio's activity, so the web
+// end-to-end journeys start from the same place. Deleting the links resets the users'
+// five-an-hour sign-in limit, so the suite can sign in repeatedly; their sessions are
+// kept. ownerPool must be the app_owner pool.
 func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
 	if err := seedStudios(ctx, runner); err != nil {
 		return err
 	}
 	if err := seedGuest(ctx, runner); err != nil {
+		return err
+	}
+	ids, err := studioIDs(ctx, runner)
+	if err != nil {
+		return err
+	}
+	tiers := vip.NewService(runner, now)
+	for slug, id := range ids {
+		if err := tiers.EnsureDefaultTiers(ctx, id, demoLocale); err != nil {
+			return fmt.Errorf("default tiers of %s: %w", slug, err)
+		}
+	}
+	if err := seedDemoActivity(ctx, runner, ids["demo"]); err != nil {
 		return err
 	}
 	owners := make([]string, 0, len(studios)+1)
@@ -145,8 +162,38 @@ func seedStudios(ctx context.Context, runner *rls.Runner) error {
 	return nil
 }
 
-// now is the clock the spot dates come from; tests move it.
+// now is the clock the spot and event dates and the scores come from; tests move it.
 var now = time.Now
+
+// studioToday is the seed day in the demo studio's time zone, as a calendar date (midnight
+// UTC), the way guest spot days are stored.
+func studioToday() (time.Time, error) {
+	loc, err := time.LoadLocation(demoTimeZone)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("load %s: %w", demoTimeZone, err)
+	}
+	y, mo, d := now().In(loc).Date()
+	return time.Date(y, mo, d, 0, 0, 0, 0, time.UTC), nil
+}
+
+// studioIDs are the seeded studios' ids, by slug.
+func studioIDs(ctx context.Context, runner *rls.Runner) (map[string]uuid.UUID, error) {
+	ids := map[string]uuid.UUID{}
+	err := runner.Global(ctx, func(q *sqlc.Queries) error {
+		for _, slug := range []string{studios[0].slug, studios[1].slug, guestStudioSlug} {
+			t, err := q.GetTenantBySlug(ctx, slug)
+			if err != nil {
+				return fmt.Errorf("%s: %w", slug, err)
+			}
+			ids[slug] = t.ID
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("seeded studios: %w", err)
+	}
+	return ids, nil
+}
 
 // seedGuest makes guest@estudio.test a guest artist at the demo studio, with three of its
 // clients assigned and two spots, and the owner of their own studio, guest-studio, with
@@ -185,12 +232,10 @@ func seedGuest(ctx context.Context, runner *rls.Runner) error {
 		return fmt.Errorf("seed guest: %w", err)
 	}
 
-	loc, err := time.LoadLocation(demoTimeZone)
+	today, err := studioToday()
 	if err != nil {
-		return fmt.Errorf("load %s: %w", demoTimeZone, err)
+		return err
 	}
-	y, mo, d := now().In(loc).Date()
-	today := time.Date(y, mo, d, 0, 0, 0, 0, time.UTC)
 	day := func(offset int) time.Time { return today.AddDate(0, 0, offset) }
 
 	err = runner.WithTenant(ctx, rls.System(demoID), func(q *sqlc.Queries) error {
