@@ -77,7 +77,10 @@ interface CampaignPreviewProps {
   onSent: (campaign: Campaign) => void;
 }
 
-/** Who the saved draft would reach now, the message as the first of them gets it, and the send. */
+/**
+ * Who the saved draft would reach now, the message as the first of them gets it, and the send. "Enviar"
+ * waits while the preview is read again, so the count it confirms is always the latest one.
+ */
 function CampaignPreview({ studioSlug, campaignId, onSent }: CampaignPreviewProps): ReactElement {
   const preview = useQuery(previewQuery(studioSlug, campaignId));
   return (
@@ -102,6 +105,7 @@ function CampaignPreview({ studioSlug, campaignId, onSent }: CampaignPreviewProp
               studioSlug={studioSlug}
               campaignId={campaignId}
               eligible={preview.data.eligible}
+              isDisabled={preview.isFetching}
               onSent={onSent}
             />
           </div>

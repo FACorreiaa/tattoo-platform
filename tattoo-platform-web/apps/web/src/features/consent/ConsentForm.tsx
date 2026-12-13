@@ -1,8 +1,6 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement, SubmitEvent } from "react";
 import { useCallback, useMemo, useState } from "react";
 
-import { clientsKey } from "@/features/clients/clientQueries.ts";
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -15,10 +13,10 @@ import {
   CONSENT_STATUSES,
   CONSENT_WORDING_VERSION,
   consentFailureMessage,
-  recordConsent,
   STATUS_LABELS,
   WORDING,
 } from "./consentQueries.ts";
+import { useRecordConsent } from "./useRecordConsent.ts";
 
 const MIN_PROOF = 3;
 const MAX_PROOF = 500;
@@ -44,19 +42,12 @@ interface ConsentFormProps {
 
 /** The dialog's form: the wording and its version, the status, the proof, and the save. */
 function ConsentForm({ studioSlug, clientId, channel, close }: ConsentFormProps): ReactElement {
-  const queryClient = useQueryClient();
   const [status, setStatus] = useState<ConsentStatus>("granted");
   const [proof, setProof] = useState("");
   const [checked, setChecked] = useState(false);
-  const record = useMutation({
-    mutationFn: () => recordConsent(clientId, { channel, status, proof: proof.trim() }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: clientsKey(studioSlug) });
-      close();
-    },
-  });
+  const { record, send } = useRecordConsent(studioSlug, clientId, close);
   const statuses = useMemo(() => CONSENT_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value]() })), []);
-  const { mutate, reset } = record;
+  const { reset } = record;
   const onStatus = useCallback(
     (value: string) => {
       setStatus(CONSENT_STATUSES.find((option) => option === value) ?? "granted");
@@ -75,11 +66,12 @@ function ConsentForm({ studioSlug, clientId, channel, close }: ConsentFormProps)
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
       setChecked(true);
+      // `send` records once: the proof is the only text field, so Enter can submit again meanwhile.
       if (proofProblem(proof) === undefined) {
-        mutate();
+        send({ channel, status, proof: proof.trim() });
       }
     },
-    [mutate, proof],
+    [channel, proof, send, status],
   );
   const field = FIELD_OF_CODE[codeOf(record.error) ?? ""];
   const proofError =

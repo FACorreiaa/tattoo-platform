@@ -6,7 +6,7 @@ import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { gated, json, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { CONSENT_WORDING_VERSION } from "./consentQueries.ts";
 import { RecordConsentDialog } from "./RecordConsentDialog.tsx";
@@ -27,6 +27,14 @@ async function open(): Promise<HTMLElement> {
   const name = m.consent_record({ channel: m.consent_channel_email() });
   fireEvent.click(await screen.findByRole("button", { name }));
   return screen.findByRole("dialog");
+}
+
+function formOf(field: HTMLElement): HTMLFormElement {
+  const form = field.closest("form");
+  if (form === null) {
+    throw new TypeError("the field is outside a form");
+  }
+  return form;
 }
 
 describe(RecordConsentDialog, () => {
@@ -102,5 +110,33 @@ describe(RecordConsentDialog, () => {
     fireEvent.click(within(dialog).getByRole("button", { name: m.consent_save() }));
 
     await expect(within(dialog).findByText(m.consent_proof_invalid())).resolves.toBeDefined();
+  });
+
+  it("records once when the form is submitted twice before the answer", async () => {
+    expect.hasAssertions();
+
+    const answer = gated(
+      json(201, {
+        id: "60000000-0000-4000-8000-000000000001",
+        channel: "email",
+        status: "granted",
+        proof: "Formulário",
+        wordingVersion: CONSENT_WORDING_VERSION,
+        createdAt: "2026-12-12T10:00:00Z",
+      }),
+    );
+    const seen = show({ [RECORD]: answer.handler });
+    const dialog = await open();
+    const proof = within(dialog).getByLabelText(m.consent_proof_label());
+    fireEvent.change(proof, { target: { value: "Formulário" } });
+    fireEvent.submit(formOf(proof));
+    fireEvent.submit(formOf(proof));
+    await pause(50);
+    answer.open();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    expect(seen.filter(({ key }) => key === RECORD)).toHaveLength(1);
   });
 });

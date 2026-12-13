@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { failureMessage } from "@/features/clients/clientQueries.ts";
 import { apiClient } from "@/lib/api.ts";
-import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
+import { ApiFailureError, codeOf, isStudioSwitch, retryOnlyFailures } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 type Campaign = components["schemas"]["Campaign"];
@@ -46,6 +46,22 @@ function campaignFailureMessage(error: unknown, fallback: () => string): string 
   const code = codeOf(error);
   const say = code === undefined ? undefined : CAMPAIGN_REFUSALS[code];
   return say === undefined ? failureMessage(error, fallback) : say();
+}
+
+/** Refusals that mean a queued message is no longer the card's to handle: someone else did, or it is gone. */
+const MOVED_ON: ReadonlySet<string> = new Set(["message_not_queued", "message_not_found"]);
+
+/** True when a mark failed because the message was already handled or no longer exists: move on. */
+function movedOn(error: Error): boolean {
+  return MOVED_ON.has(codeOf(error) ?? "");
+}
+
+/** What a failed mark says on its card; undefined when the queue moves on or the studio was switched. */
+function markRefusal(error: Error | null): string | undefined {
+  if (error === null || movedOn(error) || isStudioSwitch(error)) {
+    return undefined;
+  }
+  return campaignFailureMessage(error, () => m.queue_mark_failed());
 }
 
 /** Every campaign key starts with these two, so a write refreshes one studio's campaigns at once. */
@@ -256,6 +272,8 @@ export {
   KIND_LABELS,
   KINDS,
   markMessage,
+  markRefusal,
+  movedOn,
   phoneOf,
   previewQuery,
   queueQuery,

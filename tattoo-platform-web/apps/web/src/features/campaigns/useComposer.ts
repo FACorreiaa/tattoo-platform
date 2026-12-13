@@ -4,10 +4,18 @@ import type { SubmitEvent } from "react";
 import { useCallback, useState } from "react";
 
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
+import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Campaign, CampaignChannel, CampaignInput, CampaignKind } from "./campaignQueries.ts";
-import { campaignFailureMessage, campaignQuery, campaignsKey, defaultsQuery, saveCampaign } from "./campaignQueries.ts";
+import {
+  campaignFailureMessage,
+  campaignQuery,
+  campaignsKey,
+  defaultsQuery,
+  previewQuery,
+  saveCampaign,
+} from "./campaignQueries.ts";
 
 type Field = "name" | "subject" | "body" | "link" | "spot" | "audience";
 type FieldErrors = Partial<Record<Field, string>>;
@@ -147,13 +155,18 @@ function failureOf(error: Error | null): string | undefined {
 
 type SaveMutation = UseMutationResult<Campaign, Error, CampaignInput>;
 
-/** The first save creates the draft (POST); every later one replaces it (PUT). */
+/**
+ * The first save creates the draft (POST); every later one replaces it (PUT). The preview of what was
+ * saved before is dropped, not only marked stale, so the panel shows "loading" until the new counts
+ * arrive and never offers a send against the old audience.
+ */
 function useSave(studioSlug: string, savedId: string | undefined, saved: (campaign: Campaign) => void): SaveMutation {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input) => saveCampaign(input, savedId),
     onSuccess: (campaign) => {
       queryClient.setQueryData(campaignQuery(studioSlug, campaign.id).queryKey, campaign);
+      void queryClient.resetQueries({ queryKey: previewQuery(studioSlug, campaign.id).queryKey });
       void queryClient.invalidateQueries({ queryKey: campaignsKey(studioSlug) });
       saved(campaign);
     },
@@ -201,6 +214,7 @@ function useComposer({ studioSlug, campaign, onSaved }: ComposerOptions): Compos
     onSaved(stored);
   });
   const { mutate, reset } = save;
+  const flight = useSingleFlight();
   const change = useCallback(
     (patch: Partial<Draft>) => {
       setDraft((current) => ({ ...current, ...patch }));
@@ -212,8 +226,9 @@ function useComposer({ studioSlug, campaign, onSaved }: ComposerOptions): Compos
   const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
     setChecked(true);
-    if (Object.keys(problems(draft, shown)).length === 0) {
-      mutate(toInput(draft, shown));
+    // Once: Enter in the only text field submits again while the first save is on its way.
+    if (Object.keys(problems(draft, shown)).length === 0 && flight.begin()) {
+      mutate(toInput(draft, shown), { onSettled: flight.end });
     }
   };
   const errors = { ...apiErrors(save.error), ...(checked ? problems(draft, shown) : {}) };

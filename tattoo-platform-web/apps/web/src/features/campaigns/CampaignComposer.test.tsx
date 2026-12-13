@@ -6,7 +6,7 @@ import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { gated, json, onceThen, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { CampaignComposer } from "./CampaignComposer.tsx";
 import { DRAFT, PREVIEW, TIERS } from "./campaignFixtures.ts";
@@ -37,6 +37,14 @@ function bodyField(): HTMLTextAreaElement {
     throw new TypeError("the body is not a textarea");
   }
   return field;
+}
+
+function formOf(field: HTMLElement): HTMLFormElement {
+  const form = field.closest("form");
+  if (form === null) {
+    throw new TypeError("the field is outside a form");
+  }
+  return form;
 }
 
 describe(CampaignComposer, () => {
@@ -143,6 +151,54 @@ describe(CampaignComposer, () => {
 
     expect(screen.queryByRole("button", { name: m.campaign_send() })).toBeNull();
     expect(screen.getByText(m.campaign_preview_stale())).toBeDefined();
+  });
+
+  it("never shows the old count after an edit is saved, and confirms the new one", async () => {
+    expect.hasAssertions();
+
+    const fresh = gated(json(200, { ...PREVIEW, eligible: 3 }));
+    show(
+      {
+        [PREVIEW_KEY]: onceThen(json(200, PREVIEW), fresh.handler),
+        [`PUT /campaigns/${DRAFT.id}`]: json(200, { ...DRAFT, name: "Outro nome" }),
+      },
+      DRAFT,
+    );
+    const before = m.campaign_preview_eligible_other({ count: "12" });
+    await screen.findByText(before);
+    fireEvent.change(screen.getByLabelText(m.campaign_name_label()), { target: { value: "Outro nome" } });
+    fireEvent.click(screen.getByRole("button", { name: m.campaign_save() }));
+    await waitFor(() => {
+      expect(saved).toHaveBeenCalledTimes(1);
+    });
+
+    expect(screen.queryByText(before)).toBeNull();
+    expect(screen.queryByRole("button", { name: m.campaign_send() })).toBeNull();
+
+    fresh.open();
+    fireEvent.click(await screen.findByRole("button", { name: m.campaign_send() }));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(within(dialog).getByRole("heading", { name: m.campaign_send_confirm_other({ count: "3" }) })).toBeDefined();
+  });
+
+  it("saves once when the form is submitted twice before the answer", async () => {
+    expect.hasAssertions();
+
+    const answer = gated(json(200, { ...DRAFT, name: "Outro nome" }));
+    const seen = show({ [PREVIEW_KEY]: json(200, PREVIEW), [`PUT /campaigns/${DRAFT.id}`]: answer.handler }, DRAFT);
+    await screen.findByRole("button", { name: m.campaign_send() });
+    const name = screen.getByLabelText(m.campaign_name_label());
+    fireEvent.change(name, { target: { value: "Outro nome" } });
+    fireEvent.submit(formOf(name));
+    fireEvent.submit(formOf(name));
+    await pause(50);
+    answer.open();
+    await waitFor(() => {
+      expect(saved).toHaveBeenCalledTimes(1);
+    });
+
+    expect(seen.filter(({ key }) => key === `PUT /campaigns/${DRAFT.id}`)).toHaveLength(1);
   });
 
   it("warns that a chosen tier no longer exists", async () => {

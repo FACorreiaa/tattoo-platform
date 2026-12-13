@@ -57,6 +57,29 @@ function held(): { handler: Handler; release: (response: Response) => void } {
   };
 }
 
+/**
+ * A handler that waits until the test calls `open`, then answers every call, those already waiting
+ * included, with a fresh response from `answer`: unlike `held`, several requests can each read a body.
+ */
+function gated(answer: Handler): { handler: Handler; open: () => void } {
+  const waiting: (() => void)[] = [];
+  // oxlint-disable-next-line promise/avoid-new -- the one way to hold responses until the test lets them go
+  const opened = new Promise<void>((resolve) => {
+    waiting.push(resolve);
+  });
+  return {
+    handler: async (request) => {
+      await opened;
+      return answer(request);
+    },
+    open: () => {
+      for (const resolve of waiting) {
+        resolve();
+      }
+    },
+  };
+}
+
 /** Resolves after `ms` of real time: for proving that nothing more happens meanwhile, such as a loop. */
 async function pause(ms: number): Promise<void> {
   // oxlint-disable-next-line promise/avoid-new -- the one way to let real time pass in a test
@@ -84,4 +107,4 @@ function stubApi(routes: Routes): SeenRequest[] {
 }
 
 export type { Handler, Routes, SeenRequest };
-export { empty, held, json, onceThen, pause, stubApi };
+export { empty, gated, held, json, onceThen, pause, stubApi };

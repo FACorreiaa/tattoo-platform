@@ -6,7 +6,7 @@ import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { empty, json, stubApi } from "@/testing/stubApi.ts";
+import { empty, gated, json, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { ANA_MESSAGE, BEA_MESSAGE, CAMPAIGN_ID } from "./campaignFixtures.ts";
 import { WhatsAppQueue } from "./WhatsAppQueue.tsx";
@@ -100,6 +100,37 @@ describe(WhatsAppQueue, () => {
 
     show({ [MARK_ANA]: json(409, { code: "message_not_queued", message: "not queued" }) });
     fireEvent.click(await screen.findByRole("button", { name: m.queue_mark_sent() }));
+
+    await expect(screen.findByRole("heading", { level: 2, name: "Beatriz Lima" })).resolves.toBeDefined();
+  });
+
+  it("moves on when the message no longer exists", async () => {
+    expect.assertions(1);
+
+    show({ [MARK_ANA]: json(404, { code: "message_not_found", message: "gone" }) });
+    fireEvent.click(await screen.findByRole("button", { name: m.queue_mark_sent() }));
+
+    await expect(screen.findByRole("heading", { level: 2, name: "Beatriz Lima" })).resolves.toBeDefined();
+  });
+
+  it("holds both actions while one mark is on its way", async () => {
+    expect.hasAssertions();
+
+    const answer = gated(empty(204));
+    const seen = show({ [MARK_ANA]: answer.handler });
+    fireEvent.click(await screen.findByRole("button", { name: m.queue_mark_sent() }));
+    fireEvent.click(screen.getByRole("button", { name: m.queue_skip() }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: m.queue_skip() }).hasAttribute("disabled")).toBe(true);
+    });
+    fireEvent.click(screen.getByRole("button", { name: m.queue_skip() }));
+    await pause(50);
+
+    expect(seen.filter(({ key }) => key === MARK_ANA)).toStrictEqual([
+      expect.objectContaining({ body: { status: "sent" } }),
+    ]);
+
+    answer.open();
 
     await expect(screen.findByRole("heading", { level: 2, name: "Beatriz Lima" })).resolves.toBeDefined();
   });

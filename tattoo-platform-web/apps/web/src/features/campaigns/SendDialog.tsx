@@ -18,10 +18,12 @@ interface SendDialogProps {
   campaignId: string;
   /** How many clients the send reaches, from the preview. */
   eligible: number;
+  /** The preview is being read again: its count may be about to change, so the send waits. */
+  isDisabled?: boolean | undefined;
   onSent: (campaign: Campaign) => void;
 }
 
-interface ConfirmSendProps extends Omit<SendDialogProps, "eligible"> {
+interface ConfirmSendProps extends Omit<SendDialogProps, "eligible" | "isDisabled"> {
   close: () => void;
 }
 
@@ -58,7 +60,7 @@ function ConfirmSend({ studioSlug, campaignId, onSent, close }: ConfirmSendProps
 }
 
 /** "Enviar", then a confirm dialog naming how many clients it reaches. A send cannot be undone. */
-function SendDialog({ studioSlug, campaignId, eligible, onSent }: SendDialogProps): ReactElement {
+function SendDialog({ studioSlug, campaignId, eligible, isDisabled = false, onSent }: SendDialogProps): ReactElement {
   const count = formatNumber(eligible);
   const title = plural(
     eligible,
@@ -73,7 +75,9 @@ function SendDialog({ studioSlug, campaignId, eligible, onSent }: SendDialogProp
   );
   return (
     <DialogTrigger>
-      <Button variant="primary">{m.campaign_send()}</Button>
+      <Button variant="primary" isDisabled={isDisabled}>
+        {m.campaign_send()}
+      </Button>
       <ModalDialog title={title}>{content}</ModalDialog>
     </DialogTrigger>
   );

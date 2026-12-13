@@ -3,14 +3,14 @@ import type { ReactElement, RefObject } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { formatNumber } from "@/features/vip/vipFormat.ts";
-import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
+import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import type { CampaignMessage, MessageStatus } from "./campaignQueries.ts";
-import { campaignFailureMessage, campaignsKey, markMessage, phoneOf, queueQuery } from "./campaignQueries.ts";
+import { campaignsKey, markMessage, markRefusal, movedOn, phoneOf, queueQuery } from "./campaignQueries.ts";
 import { LoadState } from "./LoadState.tsx";
 
 const HEADING = "text-xl font-semibold break-words";
@@ -25,30 +25,35 @@ interface CardProps {
 
 /**
  * One message: who it is for, their number and the text, then "Abrir no WhatsApp" (the one primary
- * action), "Marcar como enviada" and "Saltar", in that order. A 409 `message_not_queued` means someone
- * else handled it, so the queue moves on; a 409 `consent_withdrawn` keeps the card, says why, and leaves
- * "Saltar".
+ * action), "Marcar como enviada" and "Saltar", in that order. A 409 `message_not_queued` (someone else
+ * handled it) or a 404 `message_not_found` (it is gone) moves the queue on; a 409 `consent_withdrawn`
+ * keeps the card, says why, and leaves "Saltar". While one mark is on its way the other action waits.
  */
 function MessageCard({ message, studioSlug, headingRef, onHandled }: CardProps): ReactElement {
   const queryClient = useQueryClient();
   const mark = useMutation({
     mutationFn: (status: MessageStatus) => markMessage(message.id, status),
     onSettled: (_data, error) => {
-      if (error === null || codeOf(error) === "message_not_queued") {
+      if (error === null || movedOn(error)) {
         void queryClient.invalidateQueries({ queryKey: campaignsKey(studioSlug) });
         onHandled(message.id);
       }
     },
   });
   const { mutate } = mark;
+  const flight = useSingleFlight();
   const sent = useCallback(() => {
-    mutate("sent");
-  }, [mutate]);
+    if (flight.begin()) {
+      mutate("sent", { onSettled: flight.end });
+    }
+  }, [flight, mutate]);
   const skip = useCallback(() => {
-    mutate("skipped");
-  }, [mutate]);
+    if (flight.begin()) {
+      mutate("skipped", { onSettled: flight.end });
+    }
+  }, [flight, mutate]);
   const phone = phoneOf(message.waLink);
-  const refused = mark.isError && codeOf(mark.error) !== "message_not_queued" && !isStudioSwitch(mark.error);
+  const refused = markRefusal(mark.error);
   return (
     <article aria-labelledby={`message-${message.id}`} className="flex flex-col gap-4 border-y border-line py-6">
       <div className="flex flex-col gap-1">
@@ -58,15 +63,25 @@ function MessageCard({ message, studioSlug, headingRef, onHandled }: CardProps):
         {phone === undefined ? undefined : <p className="text-base text-fg-muted tabular-nums">{phone}</p>}
       </div>
       <p className="text-base break-words whitespace-pre-wrap">{message.body}</p>
-      {refused ? <ErrorNote>{campaignFailureMessage(mark.error, () => m.queue_mark_failed())}</ErrorNote> : undefined}
+      {refused === undefined ? undefined : <ErrorNote>{refused}</ErrorNote>}
       <div className="flex flex-wrap gap-3">
         <a href={message.waLink} target="_blank" rel="noopener noreferrer" className={linkButtonStyles("primary")}>
           {m.queue_open_whatsapp()}
         </a>
-        <Button variant="ghost" isPending={mark.isPending && mark.variables === "sent"} onPress={sent}>
+        <Button
+          variant="ghost"
+          isPending={mark.isPending && mark.variables === "sent"}
+          isDisabled={mark.isPending && mark.variables !== "sent"}
+          onPress={sent}
+        >
           {m.queue_mark_sent()}
         </Button>
-        <Button variant="ghost" isPending={mark.isPending && mark.variables === "skipped"} onPress={skip}>
+        <Button
+          variant="ghost"
+          isPending={mark.isPending && mark.variables === "skipped"}
+          isDisabled={mark.isPending && mark.variables !== "skipped"}
+          onPress={skip}
+        >
           {m.queue_skip()}
         </Button>
       </div>
