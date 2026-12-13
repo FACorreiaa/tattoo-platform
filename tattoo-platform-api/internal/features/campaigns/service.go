@@ -93,6 +93,9 @@ var (
 	ErrAlreadySent = errors.New("campaigns: campaign already sent")
 	// ErrMessageNotQueued means marking a message that is not a queued WhatsApp message.
 	ErrMessageNotQueued = errors.New("campaigns: message not queued")
+	// ErrConsentWithdrawn means marking sent a queued WhatsApp message whose client no
+	// longer has current granted WhatsApp consent.
+	ErrConsentWithdrawn = errors.New("campaigns: consent withdrawn")
 	// ErrBadKind means a kind that is not one of the four.
 	ErrBadKind = errors.New("campaigns: bad kind")
 	// ErrBadChannel means a channel that is not email or whatsapp.
@@ -495,8 +498,10 @@ func (s *Service) Send(ctx context.Context, p tenancy.Principal, id uuid.UUID) (
 	return out, nil
 }
 
-// Queue returns a campaign's queued WhatsApp messages by client name, then id. An email
-// campaign's queue is empty.
+// Queue returns a campaign's queued WhatsApp messages by client name, then id, leaving out
+// clients who no longer have current granted WhatsApp consent: the queue is worked by
+// hand, maybe days after the send. Their messages stay queued and come back if consent is
+// granted again. An email campaign's queue is empty.
 func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) ([]Message, error) {
 	var out []Message
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
@@ -509,6 +514,13 @@ func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 		}
 		out = make([]Message, 0, len(rows))
 		for _, r := range rows {
+			ok, err := whatsAppConsented(ctx, q, r.ClientID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
 			m := Message{ID: r.ID, ClientID: r.ClientID, ClientName: r.ClientName, Status: r.Status, Body: r.Body}
 			if r.WaLink != nil {
 				m.WaLink = *r.WaLink
@@ -525,27 +537,47 @@ func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 
 // MarkMessage marks a queued WhatsApp message sent or skipped. Any other status is
 // ErrBadMessageStatus; a message the studio does not have is ErrMessageNotFound, and one
-// that is not a queued WhatsApp message ErrMessageNotQueued.
+// that is not a queued WhatsApp message ErrMessageNotQueued. Marking sent a message whose
+// client no longer has current granted WhatsApp consent is ErrConsentWithdrawn, and
+// writes nothing; skipping it is allowed.
 func (s *Service) MarkMessage(ctx context.Context, p tenancy.Principal, messageID uuid.UUID, status string) error {
 	if status != MessageSent && status != MessageSkipped {
 		return ErrBadMessageStatus
 	}
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		_, err := q.MarkWhatsAppMessage(ctx, sqlc.MarkWhatsAppMessageParams{ID: messageID, Status: status})
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
+		m, err := q.LockCampaignMessage(ctx, messageID)
+		if err != nil {
+			return notFound(err, ErrMessageNotFound)
 		}
-		found, err := q.CampaignMessageExists(ctx, messageID)
-		switch {
-		case err != nil:
-			return err
-		case !found:
-			return ErrMessageNotFound
-		default:
+		if Channel(m.Channel) != ChannelWhatsApp || m.Status != "queued" {
 			return ErrMessageNotQueued
 		}
+		if status == MessageSent {
+			ok, err := whatsAppConsented(ctx, q, m.ClientID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return ErrConsentWithdrawn
+			}
+		}
+		_, err = q.MarkWhatsAppMessage(ctx, sqlc.MarkWhatsAppMessageParams{ID: messageID, Status: status})
+		return notFound(err, ErrMessageNotQueued)
 	})
 	return wrap("mark message", err)
+}
+
+// whatsAppConsented reports whether a client's current WhatsApp consent is granted, by the
+// shared CurrentClientConsent read (consent.sql). No record is no consent.
+func whatsAppConsented(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID) (bool, error) {
+	c, err := q.CurrentClientConsent(ctx, sqlc.CurrentClientConsentParams{ClientID: clientID, Channel: string(ChannelWhatsApp)})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return c.Status == "granted", nil
 }
 
 // campaign checks the fields of in that need no database and returns the campaign they

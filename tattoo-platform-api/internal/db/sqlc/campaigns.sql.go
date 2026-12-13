@@ -79,17 +79,6 @@ func (q *Queries) CampaignAudience(ctx context.Context, arg CampaignAudiencePara
 	return items, nil
 }
 
-const campaignMessageExists = `-- name: CampaignMessageExists :one
-SELECT EXISTS (SELECT 1 FROM campaign_messages WHERE id = $1)::bool AS found
-`
-
-func (q *Queries) CampaignMessageExists(ctx context.Context, id uuid.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, campaignMessageExists, id)
-	var found bool
-	err := row.Scan(&found)
-	return found, err
-}
-
 const getCampaign = `-- name: GetCampaign :one
 SELECT tenant_id, id, kind, channel, name, audience, subject, body, guest_spot_id, link_url, status, created_by, created_at, sent_at FROM campaigns WHERE id = $1
 `
@@ -347,7 +336,8 @@ type ListQueuedWhatsAppMessagesRow struct {
 	WaLink     *string
 }
 
-// A campaign's WhatsApp messages still to send, by client name, then id.
+// A campaign's WhatsApp messages still to send, by client name, then id. The caller drops
+// those whose client no longer has current granted consent (CurrentClientConsent).
 func (q *Queries) ListQueuedWhatsAppMessages(ctx context.Context, campaignID uuid.UUID) ([]ListQueuedWhatsAppMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listQueuedWhatsAppMessages, campaignID)
 	if err != nil {
@@ -373,6 +363,28 @@ func (q *Queries) ListQueuedWhatsAppMessages(ctx context.Context, campaignID uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCampaignMessage = `-- name: LockCampaignMessage :one
+SELECT client_id, channel, status
+FROM campaign_messages
+WHERE id = $1
+FOR UPDATE
+`
+
+type LockCampaignMessageRow struct {
+	ClientID uuid.UUID
+	Channel  string
+	Status   string
+}
+
+// A message's client, channel and status, locked until the transaction ends, so a member
+// marking it decides on a status nobody else changes meanwhile.
+func (q *Queries) LockCampaignMessage(ctx context.Context, id uuid.UUID) (LockCampaignMessageRow, error) {
+	row := q.db.QueryRow(ctx, lockCampaignMessage, id)
+	var i LockCampaignMessageRow
+	err := row.Scan(&i.ClientID, &i.Channel, &i.Status)
+	return i, err
 }
 
 const markCampaignSent = `-- name: MarkCampaignSent :one

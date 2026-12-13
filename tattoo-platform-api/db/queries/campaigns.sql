@@ -91,12 +91,21 @@ VALUES (@tenant_id, @campaign_id, @client_id, @channel, @subject, @body, @wa_lin
 RETURNING id;
 
 -- name: ListQueuedWhatsAppMessages :many
--- A campaign's WhatsApp messages still to send, by client name, then id.
+-- A campaign's WhatsApp messages still to send, by client name, then id. The caller drops
+-- those whose client no longer has current granted consent (CurrentClientConsent).
 SELECT m.id, m.client_id, c.name AS client_name, m.status, m.body, m.wa_link
 FROM campaign_messages m
 JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
 WHERE m.campaign_id = @campaign_id AND m.channel = 'whatsapp' AND m.status = 'queued'
 ORDER BY c.name, m.id;
+
+-- name: LockCampaignMessage :one
+-- A message's client, channel and status, locked until the transaction ends, so a member
+-- marking it decides on a status nobody else changes meanwhile.
+SELECT client_id, channel, status
+FROM campaign_messages
+WHERE id = @id
+FOR UPDATE;
 
 -- name: MarkWhatsAppMessage :one
 -- A member marks a queued WhatsApp message sent or skipped. No row: no such message, or it
@@ -106,6 +115,3 @@ SET status = @status::text,
     sent_at = CASE WHEN @status::text = 'sent' THEN now() END
 WHERE id = @id AND channel = 'whatsapp' AND status = 'queued'
 RETURNING id;
-
--- name: CampaignMessageExists :one
-SELECT EXISTS (SELECT 1 FROM campaign_messages WHERE id = @id)::bool AS found;

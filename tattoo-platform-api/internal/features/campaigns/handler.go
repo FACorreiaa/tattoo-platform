@@ -28,6 +28,7 @@ var (
 	errMessageNotFound  = api.Error{Code: "message_not_found", Message: "no such message"}
 	errAlreadySent      = api.Error{Code: "campaign_already_sent", Message: "the campaign is sent already"}
 	errMessageNotQueued = api.Error{Code: "message_not_queued", Message: "the message is not a queued WhatsApp message"}
+	errConsentWithdrawn = api.Error{Code: "consent_withdrawn", Message: "the client withdrew WhatsApp consent; skip the message instead"}
 	errBadMessageStatus = api.Error{Code: "invalid_message_status", Message: "status must be sent or skipped"}
 	errBadKind          = api.Error{Code: "invalid_campaign_kind", Message: "kind must be promo, promo_reminder, new_post or guest_spot"}
 	errBadChannel       = api.Error{Code: "invalid_campaign_channel", Message: "channel must be email or whatsapp"}
@@ -291,6 +292,8 @@ func (h *Handler) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignM
 		return api.MarkCampaignMessage404JSONResponse(errMessageNotFound), nil
 	case errors.Is(err, ErrMessageNotQueued):
 		return api.MarkCampaignMessage409JSONResponse(errMessageNotQueued), nil
+	case errors.Is(err, ErrConsentWithdrawn):
+		return api.MarkCampaignMessage409JSONResponse(errConsentWithdrawn), nil
 	default:
 		return nil, err
 	}

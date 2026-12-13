@@ -198,7 +198,7 @@ func TestGuestForbidden(t *testing.T) {
 func TestCampaignOverHTTP(t *testing.T) {
 	s := newStudio(t)
 	gold := s.tier(t, s.a, 3, "Gold", 10)
-	s.client(t, s.a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	ana := s.client(t, s.a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
 	s.client(t, s.a, person{name: "Bruno", tier: gold})
 
 	// Defaults, in the studio's language.
@@ -278,6 +278,13 @@ func TestCampaignOverHTTP(t *testing.T) {
 		t.Fatalf("queue = %s", rec.Body)
 	}
 	msg := "/campaign-messages/" + q.Items[0].ID.String() + "/status"
+	// Ana withdraws WhatsApp consent: she leaves the queue and cannot be marked sent.
+	s.consent(t, s.a, ana, "whatsapp", "withdrawn")
+	if q := decodeJSON[queueBody](t, s.call(t, http.MethodGet, path+"/queue", s.owner, uuid.Nil, nil)); q.Total != 0 {
+		t.Fatalf("queue after a withdrawal = %+v", q)
+	}
+	wantError(t, s.call(t, http.MethodPost, msg, s.owner, s.a, map[string]string{"status": "sent"}), http.StatusConflict, "consent_withdrawn")
+	s.consent(t, s.a, ana, "whatsapp", "granted")
 	wantError(t, s.call(t, http.MethodPost, msg, s.owner, s.a, map[string]string{"status": "failed"}), http.StatusUnprocessableEntity, "invalid_message_status")
 	wantError(t, s.call(t, http.MethodPost, msg, s.ownerB, s.b, map[string]string{"status": "sent"}), http.StatusNotFound, "message_not_found")
 	wantStatus(t, s.call(t, http.MethodPost, msg, s.owner, s.a, map[string]string{"status": "sent"}), http.StatusNoContent)

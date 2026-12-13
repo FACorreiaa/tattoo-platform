@@ -525,6 +525,56 @@ func TestSendWhatsAppQueue(t *testing.T) {
 	}
 }
 
+// TestQueueDropsWithdrawnConsent: the queue is worked by hand, maybe days after the send.
+// A client who withdrew WhatsApp consent in between is not shown, cannot be marked sent,
+// can still be marked skipped, and is back after granting consent again.
+func TestQueueDropsWithdrawnConsent(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	bruno := f.client(t, a, person{name: "Bruno", phone: "+351912345678", tier: gold, consents: []string{"whatsapp"}})
+	c, err := f.svc.Create(ctx, owner, campaigns.Input{Kind: "promo", Channel: "whatsapp", Name: "WhatsApp", Audience: audience(gold), Body: "Olá {name}"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Send(ctx, owner, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := f.svc.Queue(ctx, owner, c.ID)
+	if err != nil || len(queue) != 2 {
+		t.Fatalf("queue = %+v, %v; want Ana and Bruno", queue, err)
+	}
+	anaMsg, brunoMsg := queue[0].ID, queue[1].ID
+
+	f.consent(t, a, ana, "whatsapp", "withdrawn")
+	f.consent(t, a, bruno, "whatsapp", "withdrawn")
+	f.consent(t, a, bruno, "email", "granted") // another channel's consent changes nothing
+	if queue, err = f.svc.Queue(ctx, owner, c.ID); err != nil || len(queue) != 0 {
+		t.Fatalf("queue after withdrawals = %+v, %v; want empty", queue, err)
+	}
+	if err := f.svc.MarkMessage(ctx, owner, anaMsg, "sent"); !errors.Is(err, campaigns.ErrConsentWithdrawn) {
+		t.Fatalf("mark sent after a withdrawal: %v, want ErrConsentWithdrawn", err)
+	}
+	if g, err := f.svc.Get(ctx, owner, c.ID); err != nil || g.Counts != (campaigns.Counts{Queued: 2}) {
+		t.Fatalf("a refused mark wrote: counts %+v, %v", g.Counts, err)
+	}
+	if err := f.svc.MarkMessage(ctx, owner, brunoMsg, "skipped"); err != nil {
+		t.Fatalf("mark skipped after a withdrawal: %v", err)
+	}
+
+	f.consent(t, a, ana, "whatsapp", "granted")
+	queue, err = f.svc.Queue(ctx, owner, c.ID)
+	if err != nil || len(queue) != 1 || queue[0].ID != anaMsg {
+		t.Fatalf("queue after Ana granted again = %+v, %v; want Ana", queue, err)
+	}
+	if err := f.svc.MarkMessage(ctx, owner, anaMsg, "sent"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGuestSpotCampaign(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

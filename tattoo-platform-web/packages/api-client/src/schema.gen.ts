@@ -3374,7 +3374,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The queued WhatsApp messages by client name, and their total. Empty for an email campaign. */
+            /** @description The queued WhatsApp messages by client name, and their total, without those whose client no longer has current granted WhatsApp consent (they come back if it is granted again). Empty for an email campaign. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3479,7 +3479,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The message is not a queued WhatsApp message (code message_not_queued), or the active studio changed in another tab (studio_changed). */
+            /** @description The message is not a queued WhatsApp message (code message_not_queued), its client no longer has current granted WhatsApp consent and the status is sent (consent_withdrawn; skipped is still allowed), or the active studio changed in another tab (studio_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
