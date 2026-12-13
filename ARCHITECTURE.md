@@ -435,12 +435,21 @@ is configuration plus a `main`.
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
 - **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail, and
   `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up. The
-  numbers are concurrency, not a rate: one worker sends as fast as Resend answers.
-  Both mail queues share one Resend account and its per-second limit, which Resend
-  enforces with a 429. The adapter turns that into `mailer.RateLimited` carrying
-  `Retry-After` (5 s when absent or unusable, at most a minute), and both mail jobs
-  snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is an
+  numbers are concurrency, not a rate. The rate is `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two
+  campaign emails a second), waited before each campaign email's first transaction, so a
+  waiting job holds no connection; the dev outbox is not paced. Both mail queues share one
+  Resend account, whose limit is 10 requests a second per team by default (checked
+  2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It is
+  kept per process: Resend's 429 stays the backstop. The adapter turns that into
+  `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a
+  minute), and both mail jobs snooze for it, which spends no attempt. A 429 for a spent
+  daily or monthly quota is an
   ordinary failure instead.
+- **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
+  every queue busy the workers hold 13, so 7 are left for requests; raise it with the
+  queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
+  for a moment, so Postgres `max_connections` must cover twice the pool, the listeners, the
+  migration and the backup.
 - **Retention.** River deletes completed jobs after 24 hours (its default) and, set in
   `jobs.Start`, discarded ones after 24 hours too (its default is a week), because job
   arguments hold email addresses.
@@ -504,6 +513,10 @@ is configuration plus a `main`.
 - Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
   every migration must be backward compatible with the running image.
 - Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
+- The ingress sends `/api/` to the API with `/api` stripped, and everything else to the web
+  app. The path is `/api/`, with its slash: Traefik matches `/api` as a plain prefix, which
+  would also take the page of a studio called `api-tattoo`. Traefik's access log is off for
+  this app: it writes whole URLs, and sign-in and unsubscribe tokens are in them.
 - TLS is Traefik with letsencrypt-prod over HTTP-01. No wildcard certificates, hence
   path routing.
 - CI builds an image; a promote PR pins its SHA in the infra values files. Production

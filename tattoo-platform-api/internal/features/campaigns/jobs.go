@@ -53,7 +53,9 @@ func (w *sendCampaignEmailWorker) Work(ctx context.Context, job *river.Job[SendC
 	return w.svc.sendCampaignEmail(ctx, job.Args, job.Attempt >= job.MaxAttempts)
 }
 
-// sendCampaignEmail sends one queued campaign email, in two transactions around the send.
+// sendCampaignEmail sends one queued campaign email, in two transactions around the send,
+// after waiting for its turn (Config.EmailInterval). It waits before the first transaction,
+// so a waiting job holds no connection or lock and consent is read right before the send.
 // The first locks the message, skips it if the client's email consent is no longer granted,
 // and otherwise stores an unsubscribe token and renders the email; the second marks it sent.
 //
@@ -65,6 +67,10 @@ func (w *sendCampaignEmailWorker) Work(ctx context.Context, job *river.Job[SendC
 // (its token stays behind too). Logs carry ids only: never the subject, the
 // body, the token or the address.
 func (s *Service) sendCampaignEmail(ctx context.Context, a SendCampaignEmailArgs, final bool) error {
+	if err := s.pace.Wait(ctx); err != nil {
+		// The job was cut short (a shutdown) with nothing done: try again, spending no attempt.
+		return river.JobSnooze(s.cfg.EmailInterval)
+	}
 	msg, ok, err := s.prepareEmail(ctx, a)
 	if err != nil {
 		return fmt.Errorf("campaigns: send campaign email: %w", err)

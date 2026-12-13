@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/riverqueue/river"
+	"golang.org/x/time/rate"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
@@ -249,6 +250,9 @@ func (SendCampaignEmailArgs) InsertOpts() river.InsertOpts {
 type Config struct {
 	// PublicBaseURL is the web app's origin (PUBLIC_BASE_URL), for the unsubscribe links.
 	PublicBaseURL string
+	// EmailInterval is the least time between two campaign emails of this Service; 0 does
+	// not pace them.
+	EmailInterval time.Duration
 }
 
 // Service manages campaigns through an rls.Runner, never a pool. The runner must have a
@@ -258,12 +262,14 @@ type Service struct {
 	db   *rls.Runner
 	mail mailer.Mailer
 	cfg  Config
+	pace *rate.Limiter // one campaign email per cfg.EmailInterval
 }
 
 // NewService returns a Service on db that sends campaign emails through mail.
 func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
 	cfg.PublicBaseURL = strings.TrimRight(cfg.PublicBaseURL, "/")
-	return &Service{db: db, mail: mail, cfg: cfg}
+	// rate.Every(0) is no limit.
+	return &Service{db: db, mail: mail, cfg: cfg, pace: rate.NewLimiter(rate.Every(cfg.EmailInterval), 1)}
 }
 
 // Defaults returns the starting text of a kind and channel in the studio's default locale.

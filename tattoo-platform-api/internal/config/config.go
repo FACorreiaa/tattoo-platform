@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/caarlos0/env/v11"
 
@@ -22,7 +23,13 @@ type Config struct {
 	HTTPAddr           string `env:"HTTP_ADDR" envDefault:":8080"`
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
-	PublicBaseURL      string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
+	// DBMaxConns is the size of the pool HTTP requests and River's workers share. With
+	// every queue busy the workers hold one connection each (jobs.Queues: 13), so the
+	// default leaves seven for requests. pgx's own default, the larger of 4 and the CPU
+	// count, would let a busy queue starve them. River's listener takes one connection
+	// more, outside the pool.
+	DBMaxConns    int32  `env:"DB_MAX_CONNS" envDefault:"20"`
+	PublicBaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
 	// RunJobs starts the River worker inside the server process. Every process enqueues
 	// jobs; only those with RunJobs work them, so the worker can later move to its own
 	// deployment by configuration.
@@ -34,15 +41,25 @@ type Config struct {
 	// directly and uses the connection's own address.
 	// Comma-separated; read by Load, not the env library.
 	TrustedProxies []netip.Prefix `env:"-"`
+	// CampaignEmailInterval is the least time between two campaign emails of this process:
+	// 500ms is two a second. Resend allows 10 requests a second per team (its default,
+	// checked 2026-12-13), shared by every API key of the team, so sign-in links and
+	// whatever else sends through that account need the rest. 0 does not pace.
+	CampaignEmailInterval time.Duration `env:"CAMPAIGN_EMAIL_INTERVAL" envDefault:"500ms"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
 }
+
+// maxCampaignEmailInterval keeps the wait for a turn well inside River's one-minute job
+// timeout.
+const maxCampaignEmailInterval = 30 * time.Second
 
 // Envs are the valid values of ENV.
 var Envs = []string{"dev", "staging", "prod"}
 
 // Load parses the environment into a Config. It fails when a required variable is
-// missing, ENV is not one of Envs, or TRUSTED_PROXIES is missing outside dev.
+// missing, ENV is not one of Envs, TRUSTED_PROXIES is missing outside dev, or a number is
+// out of range.
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -58,6 +75,12 @@ func Load() (Config, error) {
 	}
 	if cfg.Env != "dev" && len(cfg.TrustedProxies) == 0 {
 		return Config{}, errors.New("config: TRUSTED_PROXIES is required when ENV is not dev")
+	}
+	if cfg.DBMaxConns < 1 {
+		return Config{}, fmt.Errorf("config: DB_MAX_CONNS=%d, want 1 or more", cfg.DBMaxConns)
+	}
+	if cfg.CampaignEmailInterval < 0 || cfg.CampaignEmailInterval > maxCampaignEmailInterval {
+		return Config{}, fmt.Errorf("config: CAMPAIGN_EMAIL_INTERVAL=%s, want 0 to %s", cfg.CampaignEmailInterval, maxCampaignEmailInterval)
 	}
 	return cfg, nil
 }

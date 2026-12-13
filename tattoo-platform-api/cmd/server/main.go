@@ -59,7 +59,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	pool, err := db.Open(ctx, cfg.DatabaseURL, cfg.DBMaxConns)
 	if err != nil {
 		return err
 	}
@@ -73,7 +73,11 @@ func run() error {
 	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
 	vipSvc := vip.NewService(runner, time.Now)
-	campaignSvc := campaigns.NewService(runner, mail, campaigns.Config{PublicBaseURL: cfg.PublicBaseURL})
+	campaignCfg := campaigns.Config{PublicBaseURL: cfg.PublicBaseURL}
+	if outbox == nil {
+		campaignCfg.EmailInterval = cfg.CampaignEmailInterval // the dev outbox has no rate limit
+	}
+	campaignSvc := campaigns.NewService(runner, mail, campaignCfg)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -114,7 +118,7 @@ func run() error {
 	// gomaxprocs is what the runtime took from the container's CPU limit. The two
 	// variables are logged because either can override it.
 	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
-	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs,
+	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs, "db_max_conns", cfg.DBMaxConns,
 		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.

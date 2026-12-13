@@ -504,3 +504,85 @@ func TestUnsubscribeFromSentEmail(t *testing.T) {
 		t.Fatalf("preview after unsubscribing = %+v, want Ana in NoConsent", p)
 	}
 }
+
+// With an interval, campaign emails leave at least that far apart; the first goes at once.
+func TestCampaignEmailsArePaced(t *testing.T) {
+	f := newFixture(t)
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	for _, n := range []string{"ana", "rui", "eva"} {
+		f.client(t, a, person{name: n, email: n + "@x.test", tier: gold, consents: []string{"email"}})
+	}
+	f.sendPromo(t, owner, gold, campaigns.Input{})
+
+	const interval = 200 * time.Millisecond
+	cfg := testConfig
+	cfg.EmailInterval = interval
+	rec := &timingMailer{}
+	svc := campaigns.NewService(jobstest.Runner(t, f.d.Runtime), rec, cfg)
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(svc)); n != 3 {
+		t.Fatalf("worked %d jobs, want 3", n)
+	}
+	if len(rec.at) != 3 {
+		t.Fatalf("%d emails sent, want 3", len(rec.at))
+	}
+	// The limiter spaces the turns, taken just before each send, so one gap can be a
+	// little short. The whole run cannot: the third turn is two intervals after the first.
+	if got := rec.at[2].Sub(rec.at[0]); got < 2*interval-interval/2 {
+		t.Errorf("3 emails in %s, want about %s", got, 2*interval)
+	}
+}
+
+// timingMailer records when each message was sent. The email queue has one worker, so it
+// needs no lock.
+type timingMailer struct{ at []time.Time }
+
+func (m *timingMailer) Send(context.Context, mailer.Message) error {
+	m.at = append(m.at, time.Now())
+	return nil
+}
+
+// A job cut short while it waits for its turn has done nothing: no email, no token, and
+// the message is still queued, even on the final attempt. It snoozes, spending no attempt.
+func TestWaitCutShortLeavesMessageQueued(t *testing.T) {
+	f := newFixture(t)
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	f.client(t, a, person{name: "Rui", email: "rui@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	msgs := f.messages(t, a, id)
+
+	cfg := testConfig
+	cfg.EmailInterval = time.Hour
+	w := campaigns.EmailWorker(campaigns.NewService(jobstest.Runner(t, f.d.Runtime), f.outbox, cfg))
+	job := func(msgID uuid.UUID) *river.Job[campaigns.SendCampaignEmailArgs] {
+		return &river.Job[campaigns.SendCampaignEmailArgs]{
+			JobRow: &rivertype.JobRow{Attempt: 5, MaxAttempts: 5},
+			Args:   campaigns.SendCampaignEmailArgs{TenantID: a, MessageID: msgID},
+		}
+	}
+	if err := w.Work(context.Background(), job(msgs[0].id)); err != nil {
+		t.Fatalf("the first email waits for nothing: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	err := w.Work(ctx, job(msgs[1].id))
+	var snooze *river.JobSnoozeError
+	if !errors.As(err, &snooze) {
+		t.Fatalf("the second email: %v, want a snooze", err)
+	}
+	for _, m := range f.messages(t, a, id) {
+		if m.id != msgs[1].id {
+			continue
+		}
+		if m.status != "queued" || m.reason != nil {
+			t.Errorf("status %s, reason %v; want still queued", m.status, m.reason)
+		}
+		if n := f.unsubscribeTokens(t, m.client); n != 0 {
+			t.Errorf("%d unsubscribe tokens, want none", n)
+		}
+	}
+}
