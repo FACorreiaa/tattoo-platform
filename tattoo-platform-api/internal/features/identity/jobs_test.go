@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strings"
 	"testing"
+	"time"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/identity"
@@ -111,5 +113,51 @@ func TestPurgeExpiredAuth(t *testing.T) {
 		if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = sha256(convert_to($1, 'UTF8'))`, name); n != want {
 			t.Errorf("session %s: %d rows, want %d", name, n, want)
 		}
+	}
+}
+
+// A rate limit snoozes the job instead of failing it: no attempt is spent, the link it
+// minted is deleted (so no live token was never sent), and nothing is logged at Error.
+// Worked again once the limit has passed, the job mints one fresh link and sends it, and
+// that link signs in.
+func TestSendLoginLinkSnoozesOnRateLimit(t *testing.T) {
+	logs := captureLogs(t)
+	f := newFixture(t)
+	f.user(t, "ana@example.com", nil)
+	f.outbox.RateLimitNext(1, time.Minute)
+	if err := f.svc.RequestLink(context.Background(), "ana@example.com", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	f.requireWorked(t, 1)
+
+	if n := f.count(t, `SELECT count(*) FROM river_job WHERE kind = 'send_login_link'
+		AND state = 'scheduled' AND attempt = 0 AND max_attempts = 3 AND scheduled_at > now() + interval '30 seconds'`); n != 1 {
+		t.Fatal("the rate-limited job is not snoozed about a minute with no attempt spent")
+	}
+	if n := f.count(t, `SELECT count(*) FROM magic_links`); n != 0 || len(f.outbox.All()) != 0 {
+		t.Fatalf("after the rate limit: %d links, %d messages; want none", n, len(f.outbox.All()))
+	}
+	for line := range strings.Lines(logs.String()) {
+		var rec map[string]any
+		if json.Unmarshal([]byte(line), &rec) == nil && rec["level"] == "ERROR" {
+			t.Errorf("a rate limit logged at Error: %s", line)
+		}
+	}
+
+	f.exec(t, `UPDATE river_job SET state = 'available', scheduled_at = now() WHERE kind = 'send_login_link'`)
+	f.requireWorked(t, 1)
+	if n := f.count(t, `SELECT count(*) FROM magic_links`); n != 1 || len(f.outbox.All()) != 1 {
+		t.Fatalf("after the retry: %d links, %d messages; want 1, 1", n, len(f.outbox.All()))
+	}
+	if n := f.count(t, `SELECT count(*) FROM river_job WHERE kind = 'send_login_link' AND state = 'completed' AND attempt = 1`); n != 1 {
+		t.Fatal("the retried job did not complete on its first counted attempt")
+	}
+	m, _ := f.outbox.Latest("ana@example.com")
+	match := tokenInLink.FindStringSubmatch(m.Text)
+	if match == nil {
+		t.Fatalf("no link in message text: %q", m.Text)
+	}
+	if _, err := f.svc.VerifyLink(context.Background(), match[1]); err != nil {
+		t.Fatalf("the link sent after the snooze does not sign in: %v", err)
 	}
 }

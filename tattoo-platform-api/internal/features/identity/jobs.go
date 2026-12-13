@@ -90,7 +90,9 @@ func (w *sendLoginLinkWorker) Work(ctx context.Context, job *river.Job[SendLogin
 // sendLoginLink mints, stores and sends one link. An unknown address or a request over
 // a limit sends nothing and succeeds. If the send fails, or panics, the link is deleted
 // before the error goes back to River, which retries: an outage therefore neither
-// spends the hourly allowance nor leaves an unsent live token.
+// spends the hourly allowance nor leaves an unsent live token. A rate limit deletes the
+// link the same way but snoozes the job for the mailer's Retry-After instead, which
+// spends no attempt; the snoozed run mints and sends a fresh link.
 func (s *Service) sendLoginLink(ctx context.Context, a SendLoginLinkArgs) error {
 	rid := requestid.From(ctx)
 	msg, hash, ok, err := s.prepareLink(ctx, a.Requester, a.Email, a.Locale, a.AcceptLanguage)
@@ -112,6 +114,12 @@ func (s *Service) sendLoginLink(ctx context.Context, a SendLoginLinkArgs) error 
 		}
 	}()
 	if err := s.mail.Send(ctx, msg); err != nil {
+		if wait, limited := mailer.RetryAfter(err); limited {
+			// The deferred forgetLink deletes this link; the snoozed run mints a new one.
+			slog.WarnContext(ctx, "login link rate limited", "request_id", rid,
+				"recipient", mailer.RedactEmail(a.Email), "retry_after", wait)
+			return river.JobSnooze(wait)
+		}
 		slog.ErrorContext(ctx, "login link send failed", "request_id", rid,
 			"recipient", mailer.RedactEmail(a.Email), "err", err)
 		return fmt.Errorf("identity: send login link: %w", err)

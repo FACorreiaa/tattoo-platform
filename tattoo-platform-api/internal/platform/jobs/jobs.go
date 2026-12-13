@@ -20,7 +20,13 @@ import (
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 )
 
-// Queues. Each mail queue works two jobs at a time, Resend's default rate of 2 per second.
+// Queues. A queue's MaxWorkers (in Queues) is how many of its jobs run at once, not a
+// rate: one worker sends one mail after another as fast as Resend answers, several a
+// second. Both mail queues share one Resend account and its per-second limit (2 a second
+// by default), which Resend enforces: its 429 makes a mail job snooze for Retry-After,
+// spending no attempt (mailer.RetryAfter). Campaign mail runs one at a time, so a large
+// campaign queues behind itself rather than crowding the account; sign-in links keep
+// two workers of their own, so they never wait behind a campaign.
 const (
 	QueueDefault = river.QueueDefault
 	// QueueEmail is for studio mail: campaigns and other bulk sends.
@@ -39,7 +45,7 @@ const discardedJobRetention = 24 * time.Hour
 func Queues() map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
 		QueueDefault:   {MaxWorkers: 10},
-		QueueEmail:     {MaxWorkers: 2},
+		QueueEmail:     {MaxWorkers: 1},
 		QueueAuthEmail: {MaxWorkers: 2},
 	}
 }

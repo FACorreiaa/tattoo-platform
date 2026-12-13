@@ -17,3 +17,15 @@ func TestClientConfigTurnsOffTheReindexer(t *testing.T) {
 		t.Fatalf("DiscardedJobRetentionPeriod = %v, want 24h", c.DiscardedJobRetentionPeriod)
 	}
 }
+
+// Campaign mail is worked one at a time; sign-in links keep more than one worker of
+// their own, so they are never paced behind a campaign.
+func TestMailQueuePacing(t *testing.T) {
+	q := Queues()
+	if n := q[QueueEmail].MaxWorkers; n != 1 {
+		t.Errorf("%s works %d at a time, want 1", QueueEmail, n)
+	}
+	if n := q[QueueAuthEmail].MaxWorkers; n < 2 {
+		t.Errorf("%s works %d at a time, want at least 2", QueueAuthEmail, n)
+	}
+}

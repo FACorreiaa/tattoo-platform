@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Message is one email. Purpose labels it in logs ("login_link").
@@ -62,6 +63,43 @@ func formatFrom(name, addr string) string {
 		name = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) + `"`
 	}
 	return name + " <" + addr + ">"
+}
+
+// The bounds of a rate limit's wait. DefaultRetryAfter stands in for a Retry-After that
+// is absent, unparsable or not in the future; MaxRetryAfter caps a longer one, so a job
+// waiting on it is tried again within a minute.
+const (
+	DefaultRetryAfter = 5 * time.Second
+	MaxRetryAfter     = time.Minute
+)
+
+// RateLimitedError means the provider refused the message for now, not for good: send it
+// again after RetryAfter. Nothing was sent.
+type RateLimitedError struct {
+	RetryAfter time.Duration
+}
+
+func (e *RateLimitedError) Error() string {
+	return fmt.Sprintf("mailer: rate limited, retry after %v", e.RetryAfter)
+}
+
+// RateLimited is the error an adapter, or a fake, returns for a rate limit: d clamped to
+// DefaultRetryAfter when it is not positive and to MaxRetryAfter when it is longer.
+func RateLimited(d time.Duration) error {
+	if d <= 0 {
+		d = DefaultRetryAfter
+	}
+	return &RateLimitedError{RetryAfter: min(d, MaxRetryAfter)}
+}
+
+// RetryAfter reports whether err, or an error it wraps, is a rate limit, and how long to
+// wait before sending again.
+func RetryAfter(err error) (time.Duration, bool) {
+	var rl *RateLimitedError
+	if errors.As(err, &rl) {
+		return rl.RetryAfter, true
+	}
+	return 0, false
 }
 
 // Mailer delivers a message.

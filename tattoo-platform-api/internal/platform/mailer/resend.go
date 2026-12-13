@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,7 +36,10 @@ type resendPayload struct {
 }
 
 // Send delivers m. A non-2xx answer is an error naming the status only: the response
-// body may echo the recipient, so it is neither logged nor returned.
+// body may echo the recipient, so it is neither logged nor returned. A 429 is a rate
+// limit (RateLimited, carrying Retry-After), logged at Warn, unless its body names a
+// spent daily or monthly quota: that is an ordinary failure, as waiting seconds will not
+// help.
 func (r Resend) Send(ctx context.Context, m Message) error {
 	if err := validate(m); err != nil {
 		return err
@@ -70,6 +74,11 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	defer resp.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 
+	if resp.StatusCode == http.StatusTooManyRequests && !quotaSpent(raw) {
+		wait := retryAfter(resp.Header.Get("Retry-After"), time.Now())
+		slog.WarnContext(ctx, "resend mail rate limited", "retry_after", wait, "request_id", requestid.From(ctx), "recipient", RedactEmail(m.To), "purpose", purpose(m))
+		return RateLimited(wait)
+	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		slog.ErrorContext(ctx, "resend mail failed", "status", resp.StatusCode, "request_id", requestid.From(ctx), "recipient", RedactEmail(m.To), "purpose", purpose(m))
 		return fmt.Errorf("mailer: resend answered %d", resp.StatusCode)
@@ -83,4 +92,30 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	}
 	slog.InfoContext(ctx, "resend mail sent", "id", id, "request_id", requestid.From(ctx), "recipient", RedactEmail(m.To), "purpose", purpose(m))
 	return nil
+}
+
+// retryAfter reads a Retry-After value, delay-seconds or an HTTP date, as a wait from
+// now. Anything else, or a time not in the future, is 0, which RateLimited turns into
+// DefaultRetryAfter.
+func retryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if secs, err := strconv.ParseInt(v, 10, 64); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(min(secs, int64(MaxRetryAfter/time.Second))) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		return max(at.Sub(now), 0)
+	}
+	return 0
+}
+
+// quotaSpent reports whether a 429's body names a spent daily or monthly quota rather
+// than the per-second rate. Only the name field is read.
+func quotaSpent(body []byte) bool {
+	var e struct {
+		Name string `json:"name"`
+	}
+	return json.Unmarshal(body, &e) == nil && strings.HasSuffix(e.Name, "_quota_exceeded")
 }

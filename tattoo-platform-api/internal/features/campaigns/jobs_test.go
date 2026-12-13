@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -288,6 +289,77 @@ func TestFinalAttemptMarksFailed(t *testing.T) {
 	// held by no one, because app_runtime cannot delete tokens.
 	if n := f.unsubscribeTokens(t, m.client); n != 2 {
 		t.Errorf("%d unsubscribe tokens after two attempts, want 2", n)
+	}
+}
+
+// rateLimitedMailer refuses every message as rate limited, for d.
+type rateLimitedMailer struct{ d time.Duration }
+
+func (r rateLimitedMailer) Send(context.Context, mailer.Message) error {
+	return mailer.RateLimited(r.d)
+}
+
+// A rate limit snoozes, even on the final attempt: the message stays queued, with no
+// reason, and is never marked failed for it.
+func TestRateLimitSnoozesFinalAttempt(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	msgID := f.messages(t, a, id)[0].id
+
+	w := campaigns.EmailWorker(campaigns.NewService(jobstest.Runner(t, f.d.Runtime), rateLimitedMailer{d: 7 * time.Second}, testConfig))
+	err := w.Work(ctx, &river.Job[campaigns.SendCampaignEmailArgs]{
+		JobRow: &rivertype.JobRow{Attempt: 5, MaxAttempts: 5},
+		Args:   campaigns.SendCampaignEmailArgs{TenantID: a, MessageID: msgID},
+	})
+	var snooze *river.JobSnoozeError
+	if !errors.As(err, &snooze) || snooze.Duration != 7*time.Second {
+		t.Fatalf("final attempt: %v, want a 7s snooze", err)
+	}
+	if m := f.messages(t, a, id)[0]; m.status != "queued" || m.reason != nil || m.sentAt != nil {
+		t.Fatalf("after a rate limit: %+v, want still queued", m)
+	}
+}
+
+// Through River: a rate-limited campaign email is snoozed (scheduled, no attempt spent)
+// and its message stays queued; worked again after the wait, it is sent.
+func TestRateLimitSnoozesCampaignEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	f.outbox.RateLimitNext(1, time.Minute)
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	var n int
+	if err := f.d.Owner.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'send_campaign_email'
+		AND state = 'scheduled' AND attempt = 0 AND scheduled_at > now() + interval '30 seconds'`).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 {
+		t.Fatal("the rate-limited job is not snoozed about a minute with no attempt spent")
+	}
+	if m := f.messages(t, a, id)[0]; m.status != "queued" || m.reason != nil || len(f.outbox.All()) != 0 {
+		t.Fatalf("after a rate limit: %+v and %d sent, want queued and none", m, len(f.outbox.All()))
+	}
+
+	if _, err := f.d.Owner.Exec(ctx, `UPDATE river_job SET state = 'available', scheduled_at = now() WHERE kind = 'send_campaign_email'`); err != nil {
+		t.Fatal(err)
+	}
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs after the wait, want 1", n)
+	}
+	if m := f.messages(t, a, id)[0]; m.status != "sent" || len(f.outbox.All()) != 1 {
+		t.Fatalf("after the wait: %+v and %d sent, want sent and 1", m, len(f.outbox.All()))
 	}
 }
 

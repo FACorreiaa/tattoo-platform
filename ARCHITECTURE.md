@@ -433,9 +433,14 @@ is configuration plus a `main`.
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
-- **Queues.** `default` (10 at a time), `email` (2, Resend's default rate of 2 per
-  second) for studio mail, and `auth_email` (2) for sign-in links alone, so a campaign
-  never holds a sign-in up.
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail, and
+  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up. The
+  numbers are concurrency, not a rate: one worker sends as fast as Resend answers.
+  Both mail queues share one Resend account and its per-second limit, which Resend
+  enforces with a 429. The adapter turns that into `mailer.RateLimited` carrying
+  `Retry-After` (5 s when absent or unusable, at most a minute), and both mail jobs
+  snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is an
+  ordinary failure instead.
 - **Retention.** River deletes completed jobs after 24 hours (its default) and, set in
   `jobs.Start`, discarded ones after 24 hours too (its default is a week), because job
   arguments hold email addresses.
@@ -452,7 +457,8 @@ is configuration plus a `main`.
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
   it inserted before River retries (3 attempts in all), so a mail outage neither spends
-  the hourly allowance nor leaves an unsent live token.
+  the hourly allowance nor leaves an unsent live token. A rate limit deletes the link too
+  and snoozes; the next run mints a fresh one.
 - **VIP scores** (`vip/jobs.go`, queue `default`). Recording or voiding an event enqueues
   `recompute_client_score` for the client, and for its referrer when the event is a
   session; replacing the tiers enqueues `recompute_tenant_scores`. Each recompute is a full
@@ -467,7 +473,8 @@ is configuration plus a `main`.
   unsubscribe token before the send, so the link works on arrival; a failed send leaves
   that token row behind, held by no one (`app_runtime` cannot delete tokens). A second
   transaction marks the message `sent`; the final failed attempt marks it `failed`
-  (`send_failed`). Delivery is at least once: the message stays `queued` until after the
+  (`send_failed`). A rate limit snoozes the job and leaves the message `queued` (and
+  another orphan token). Delivery is at least once: the message stays `queued` until after the
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.

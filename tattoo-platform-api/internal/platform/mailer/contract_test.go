@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"tt-platform-api/internal/platform/mailer"
 )
@@ -94,6 +95,39 @@ func TestMailerContract(t *testing.T) {
 			}
 			if n := len(sent()); n != 2 {
 				t.Errorf("%d delivered after refusals, want 2", n)
+			}
+		})
+	}
+}
+
+// TestMailerRateLimitContract: both adapters can refuse a message for now, and say so
+// the same way: RetryAfter reports how long to wait, and nothing is delivered.
+func TestMailerRateLimitContract(t *testing.T) {
+	msg := mailer.Message{To: "ana@example.com", Subject: "S", Text: "T"}
+	adapters := map[string]func(t *testing.T) (mailer.Mailer, func() int){
+		"outbox": func(t *testing.T) (mailer.Mailer, func() int) {
+			o := mailer.NewOutbox()
+			o.RateLimitNext(1, 7*time.Second)
+			return o, func() int { return len(o.All()) }
+		},
+		"resend": func(t *testing.T) (mailer.Mailer, func() int) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Retry-After", "7")
+				w.WriteHeader(http.StatusTooManyRequests)
+			}))
+			t.Cleanup(srv.Close)
+			return mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL, Client: srv.Client()}, func() int { return 0 }
+		},
+	}
+	for name, newAdapter := range adapters {
+		t.Run(name, func(t *testing.T) {
+			m, delivered := newAdapter(t)
+			err := m.Send(t.Context(), msg)
+			if d, ok := mailer.RetryAfter(err); !ok || d != 7*time.Second {
+				t.Fatalf("RetryAfter(%v) = %v, %v; want 7s", err, d, ok)
+			}
+			if n := delivered(); n != 0 {
+				t.Fatalf("%d delivered while rate limited, want 0", n)
 			}
 		})
 	}

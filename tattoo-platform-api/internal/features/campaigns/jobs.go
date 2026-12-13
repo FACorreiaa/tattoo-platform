@@ -60,7 +60,9 @@ func (w *sendCampaignEmailWorker) Work(ctx context.Context, job *river.Job[SendC
 // A message that is gone or no longer queued sends nothing, so a repeated job is harmless.
 // A send error goes back to River, which retries with a fresh token; the token of a failed
 // attempt stays stored, held by no one, because app_runtime cannot delete tokens. On the
-// final attempt the message is marked failed. Logs carry ids only: never the subject, the
+// final attempt the message is marked failed. A rate limit is not a failure: the job
+// snoozes for the mailer's Retry-After, spending no attempt, and the message stays queued
+// (its token stays behind too). Logs carry ids only: never the subject, the
 // body, the token or the address.
 func (s *Service) sendCampaignEmail(ctx context.Context, a SendCampaignEmailArgs, final bool) error {
 	msg, ok, err := s.prepareEmail(ctx, a)
@@ -71,6 +73,12 @@ func (s *Service) sendCampaignEmail(ctx context.Context, a SendCampaignEmailArgs
 		return nil
 	}
 	if err := s.mail.Send(ctx, msg); err != nil {
+		if wait, limited := mailer.RetryAfter(err); limited {
+			// Nothing was sent and the message stays queued; a snooze spends no attempt.
+			slog.WarnContext(ctx, "campaign email rate limited",
+				"tenant_id", a.TenantID, "message_id", a.MessageID, "retry_after", wait)
+			return river.JobSnooze(wait)
+		}
 		slog.ErrorContext(ctx, "campaign email send failed",
 			"tenant_id", a.TenantID, "message_id", a.MessageID, "final", final, "err", err)
 		if final {
