@@ -16,11 +16,11 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/guests"
-	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
 )
 
 // server is the full HTTP server over f, plus a /probe route that reports the
@@ -405,7 +405,7 @@ func TestLogoutDeletesSession(t *testing.T) {
 			t.Errorf("Set-Cookie %q lacks %q", sc, want)
 		}
 	}
-	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, identity.HashToken(raw)); n != 0 {
+	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, token.Hash(raw)); n != 0 {
 		t.Fatal("session row survives logout")
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)}), http.StatusUnauthorized, "unauthenticated")

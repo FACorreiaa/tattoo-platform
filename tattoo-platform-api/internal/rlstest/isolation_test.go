@@ -146,6 +146,25 @@ var fixtures = []fixture{
 		},
 	},
 	{
+		table:      "consents",
+		stance:     scoped, // a guest sees the consents of the clients assigned to them
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// As client_events: the client comes first, so a refused write of this fixture
+			// is refused by clients' policy. The consents policy itself is proved by
+			// TestConsentsGuestWrites and by the cross-tenant INSERT in assertAppendOnly.
+			client, err := fixtureClient(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			c, err := q.InsertConsent(ctx, sqlc.InsertConsentParams{
+				TenantID: tenantID, ClientID: client, Channel: "email", Status: "granted",
+				Proof: "Fixture form", WordingVersion: "consent-v1",
+			})
+			return c.ID, err
+		},
+	},
+	{
 		table:  "vip_tiers",
 		stance: denied, // tiers are the studio's pricing; guests see none
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
@@ -204,6 +223,11 @@ func userOrStranger(ctx context.Context, q *sqlc.Queries, assignee uuid.UUID) (u
 // globalTables lists the tables that have a tenant_id column but are global by design,
 // so they have no RLS policy and no fixture. memberships links users to studios and is
 // read before a tenant is known.
+//
+// Other global tables that name a studio call the column something else, so this list
+// never grows: sessions.active_tenant_id, and unsubscribe_tokens.studio_id (an id-only
+// table read before the tenant is known; TestUnsubscribeTokensPrivileges pins what
+// app_runtime may do to it).
 //
 // Adding a tenant-owned table to this list is forbidden. It is not a way to make the
 // meta-test pass: it would switch off the only check that the table is isolated. A new

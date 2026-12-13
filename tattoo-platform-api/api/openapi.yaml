@@ -37,6 +37,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/unsubscribe/{token}:
+    get:
+      operationId: getUnsubscribe
+      summary: What an unsubscribe link would do (read-only)
+      description: >-
+        Public: no session needed, and the studio comes from the token, not the session,
+        so X-Tp-Tenant is ignored. Never writes, so a mail scanner that follows the link
+        unsubscribes no one. done is true when the client's current consent for the channel
+        is already withdrawn. The answer names the studio and the channel, never the client.
+      parameters:
+        - $ref: "#/components/parameters/UnsubscribeToken"
+      responses:
+        "200":
+          description: The studio, the channel, and whether the client is unsubscribed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnsubscribeState"
+        "404":
+          description: No such link (code unsubscribe_not_found), also for a malformed token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: unsubscribe
+      summary: Unsubscribe through a link (RFC 8058 one-click)
+      description: >-
+        Public: no session needed, and the studio comes from the token, not the session,
+        so X-Tp-Tenant is ignored. Records a withdrawal of the client's consent for the
+        link's channel, unless it is already withdrawn; repeating it writes nothing. The
+        body is ignored: a mail client's one-click POST sends List-Unsubscribe=One-Click
+        (urlencoded or multipart), and a browser may send none.
+      parameters:
+        - $ref: "#/components/parameters/UnsubscribeToken"
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/OneClickUnsubscribe"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/OneClickUnsubscribe"
+      responses:
+        "200":
+          description: Unsubscribed; done is true.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnsubscribeState"
+        "400":
+          description: >-
+            A form body that does not parse (code invalid_request): multipart without a
+            boundary, or a urlencoded body with a bad escape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such link (code unsubscribe_not_found), also for a malformed token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/magic-link:
     post:
       operationId: requestMagicLink
@@ -671,6 +736,114 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /clients/{clientId}/consents:
+    get:
+      operationId: getClientConsents
+      summary: A client's current consent per channel and its consent history
+      description: >-
+        current holds the latest record for each channel that has one; a channel absent
+        from it has no consent. A guest sees the consents of the clients assigned to them.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The current consent per channel and the history, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientConsents"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: recordClientConsent
+      summary: Record a client's consent decision for a channel
+      description: >-
+        Appends a record; the latest record of a channel is its current consent. The
+        wording version is the server's current one (consent-v1). A guest records for the
+        clients assigned to them. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentInput"
+      responses:
+        "201":
+          description: The record as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentRecord"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_consent_channel (not one of
+            ConsentChannel), invalid_consent_status (not one of ConsentStatus) or
+            invalid_proof (not 3 to 500 characters after trimming).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /guest-spots:
     get:
       operationId: listGuestSpots
@@ -1181,6 +1354,13 @@ components:
       schema:
         type: string
         format: uuid
+    UnsubscribeToken:
+      name: token
+      in: path
+      required: true
+      description: The raw token from the unsubscribe link.
+      schema:
+        type: string
   schemas:
     Client:
       type: object
@@ -1820,6 +2000,100 @@ components:
           description: One to four tiers.
           items:
             $ref: "#/components/schemas/VipTierInput"
+    ConsentChannel:
+      type: string
+      enum: [email, whatsapp]
+    ConsentStatus:
+      type: string
+      enum: [granted, withdrawn]
+    ConsentInput:
+      type: object
+      description: >-
+        A consent decision as a member records it. channel and status are plain strings so
+        that a bad one is a 422 with its own code, not a 400.
+      required: [channel, status, proof]
+      properties:
+        channel:
+          type: string
+          description: One of ConsentChannel.
+        status:
+          type: string
+          description: One of ConsentStatus.
+        proof:
+          type: string
+          description: >-
+            How the decision was given, for example "Formulário em papel, 10/12". Trimmed;
+            3 to 500 characters.
+    ConsentRecord:
+      type: object
+      required: [id, channel, status, proof, wordingVersion, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: "#/components/schemas/ConsentChannel"
+        status:
+          $ref: "#/components/schemas/ConsentStatus"
+        proof:
+          type: string
+          description: unsubscribe_link for a withdrawal through an unsubscribe link.
+        wordingVersion:
+          type: string
+          description: The version of the consent wording shown when it was recorded.
+        recordedBy:
+          type: string
+          format: uuid
+          description: The member who recorded it; absent for a withdrawal through an unsubscribe link.
+        createdAt:
+          type: string
+          format: date-time
+    ConsentRecordList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/ConsentRecord"
+        total:
+          type: integer
+    CurrentConsents:
+      type: object
+      description: The latest record of each channel; a channel absent here has no consent.
+      properties:
+        email:
+          $ref: "#/components/schemas/ConsentRecord"
+        whatsapp:
+          $ref: "#/components/schemas/ConsentRecord"
+    ClientConsents:
+      type: object
+      required: [current, history]
+      properties:
+        current:
+          $ref: "#/components/schemas/CurrentConsents"
+        history:
+          $ref: "#/components/schemas/ConsentRecordList"
+    OneClickUnsubscribe:
+      type: object
+      description: The RFC 8058 one-click body. Accepted and ignored.
+      properties:
+        List-Unsubscribe:
+          type: string
+          description: One-Click.
+    UnsubscribeState:
+      type: object
+      description: What an unsubscribe link is for. It never names the client.
+      required: [studioName, channel, done]
+      properties:
+        studioName:
+          type: string
+        channel:
+          $ref: "#/components/schemas/ConsentChannel"
+        done:
+          type: boolean
+          description: True when the client's current consent for the channel is withdrawn.
     Error:
       type: object
       required: [code, message]

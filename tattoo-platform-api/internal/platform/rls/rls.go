@@ -71,10 +71,11 @@ func (r *Runner) WithTenant(ctx context.Context, s Scope, fn func(q *sqlc.Querie
 
 // Global runs fn in a transaction with no tenant set, and commits if fn returns nil.
 //
-// It is for the global tables only: users, tenants, memberships, magic_links and
-// sessions. On a tenant table it sees zero rows and every write fails, because the
-// policy fails closed; that is not a bug to work around. Rollback and panic behaviour
-// are the same as WithTenant.
+// It is for the global tables only: users, tenants, memberships, magic_links, sessions,
+// unsubscribe_tokens (ids only, read before the tenant is known) and River's tables
+// (river_job and the rest; enqueue through GlobalJobs). On a tenant table it sees zero
+// rows and every write fails, because the policy fails closed; that is not a bug to work
+// around. Rollback and panic behaviour are the same as WithTenant.
 func (r *Runner) Global(ctx context.Context, fn func(q *sqlc.Queries) error) error {
 	return r.inTx(ctx, func(tx pgx.Tx) error {
 		return fn(sqlc.New(tx))

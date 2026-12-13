@@ -38,6 +38,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What an unsubscribe link would do (read-only)
+         * @description Public: no session needed, and the studio comes from the token, not the session, so X-Tp-Tenant is ignored. Never writes, so a mail scanner that follows the link unsubscribes no one. done is true when the client's current consent for the channel is already withdrawn. The answer names the studio and the channel, never the client.
+         */
+        get: operations["getUnsubscribe"];
+        put?: never;
+        /**
+         * Unsubscribe through a link (RFC 8058 one-click)
+         * @description Public: no session needed, and the studio comes from the token, not the session, so X-Tp-Tenant is ignored. Records a withdrawal of the client's consent for the link's channel, unless it is already withdrawn; repeating it writes nothing. The body is ignored: a mail client's one-click POST sends List-Unsubscribe=One-Click (urlencoded or multipart), and a browser may send none.
+         */
+        post: operations["unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/magic-link": {
         parameters: {
             query?: never;
@@ -250,6 +274,30 @@ export interface paths {
         get: operations["getClientScore"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A client's current consent per channel and its consent history
+         * @description current holds the latest record for each channel that has one; a channel absent from it has no consent. A guest sees the consents of the clients assigned to them.
+         */
+        get: operations["getClientConsents"];
+        put?: never;
+        /**
+         * Record a client's consent decision for a channel
+         * @description Appends a record; the latest record of a channel is its current consent. The wording version is the server's current one (consent-v1). A guest records for the clients assigned to them. Send X-Tp-Tenant.
+         */
+        post: operations["recordClientConsent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -780,6 +828,62 @@ export interface components {
             /** @description One to four tiers. */
             tiers: components["schemas"]["VipTierInput"][];
         };
+        /** @enum {string} */
+        ConsentChannel: "email" | "whatsapp";
+        /** @enum {string} */
+        ConsentStatus: "granted" | "withdrawn";
+        /** @description A consent decision as a member records it. channel and status are plain strings so that a bad one is a 422 with its own code, not a 400. */
+        ConsentInput: {
+            /** @description One of ConsentChannel. */
+            channel: string;
+            /** @description One of ConsentStatus. */
+            status: string;
+            /** @description How the decision was given, for example "Formulário em papel, 10/12". Trimmed; 3 to 500 characters. */
+            proof: string;
+        };
+        ConsentRecord: {
+            /** Format: uuid */
+            id: string;
+            channel: components["schemas"]["ConsentChannel"];
+            status: components["schemas"]["ConsentStatus"];
+            /** @description unsubscribe_link for a withdrawal through an unsubscribe link. */
+            proof: string;
+            /** @description The version of the consent wording shown when it was recorded. */
+            wordingVersion: string;
+            /**
+             * Format: uuid
+             * @description The member who recorded it; absent for a withdrawal through an unsubscribe link.
+             */
+            recordedBy?: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        ConsentRecordList: {
+            /** @description Newest first. */
+            items: components["schemas"]["ConsentRecord"][];
+            total: number;
+        };
+        /** @description The latest record of each channel; a channel absent here has no consent. */
+        CurrentConsents: {
+            email?: components["schemas"]["ConsentRecord"];
+            whatsapp?: components["schemas"]["ConsentRecord"];
+        };
+        ClientConsents: {
+            current: components["schemas"]["CurrentConsents"];
+            history: components["schemas"]["ConsentRecordList"];
+        };
+        /** @description The RFC 8058 one-click body. Accepted and ignored. */
+        OneClickUnsubscribe: {
+            /** @description One-Click. */
+            "List-Unsubscribe"?: string;
+        };
+        /** @description What an unsubscribe link is for. It never names the client. */
+        UnsubscribeState: {
+            studioName: string;
+            channel: components["schemas"]["ConsentChannel"];
+            /** @description True when the client's current consent for the channel is withdrawn. */
+            done: boolean;
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -792,6 +896,8 @@ export interface components {
         UserId: string;
         SpotId: string;
         EventId: string;
+        /** @description The raw token from the unsubscribe link. */
+        UnsubscribeToken: string;
     };
     requestBodies: never;
     headers: never;
@@ -840,6 +946,84 @@ export interface operations {
                 };
             };
             /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getUnsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The raw token from the unsubscribe link. */
+                token: components["parameters"]["UnsubscribeToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The studio, the channel, and whether the client is unsubscribed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeState"];
+                };
+            };
+            /** @description No such link (code unsubscribe_not_found), also for a malformed token. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The raw token from the unsubscribe link. */
+                token: components["parameters"]["UnsubscribeToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["OneClickUnsubscribe"];
+                "multipart/form-data": components["schemas"]["OneClickUnsubscribe"];
+            };
+        };
+        responses: {
+            /** @description Unsubscribed; done is true. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeState"];
+                };
+            };
+            /** @description A form body that does not parse (code invalid_request): multipart without a boundary, or a urlencoded body with a bad escape. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such link (code unsubscribe_not_found), also for a malformed token. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1674,6 +1858,144 @@ export interface operations {
             };
             /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getClientConsents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current consent per channel and the history, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientConsents"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordClientConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentInput"];
+            };
+        };
+        responses: {
+            /** @description The record as stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentRecord"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is not valid, each with its own code: invalid_consent_channel (not one of ConsentChannel), invalid_consent_status (not one of ConsentStatus) or invalid_proof (not 3 to 500 characters after trimming). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

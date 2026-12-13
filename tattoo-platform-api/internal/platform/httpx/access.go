@@ -68,12 +68,21 @@ var operationAccess = map[string]access{
 	"GetVipDistribution": accessStaff,
 	"ListVipTiers":       accessStaff,
 	"ReplaceVipTiers":    accessOwner,
+	// A guest reads and records the consents of the clients assigned to them (the
+	// consents policy).
+	"GetClientConsents":   accessMember,
+	"RecordClientConsent": accessMember,
+	// Public: the link's token names the studio and the client. Not in staleTabOps.
+	"GetUnsubscribe": accessOpen,
+	"Unsubscribe":    accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they
 // get the X-Tp-Tenant check too. Every non-open operation has it already. GetMe, Logout and
 // SetActiveTenant are never checked: they are how a stale tab finds its way back, and a 409
-// on GetMe would loop the web's recheck.
+// on GetMe would loop the web's recheck. Nor are operations whose studio comes from a
+// token, not the session (GetUnsubscribe, Unsubscribe): the session's studio has nothing
+// to do with them, and a signed-in member must still be able to follow a link.
 var staleTabOps = map[string]bool{
 	"AcceptGuestSpot": true,
 	"ListGuestSpots":  true,

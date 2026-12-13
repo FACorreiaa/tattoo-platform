@@ -1,3 +1,5 @@
+// Package identity is passwordless sign-in: magic links, sessions, the middleware that
+// turns a session into the request principal, and /me.
 package identity
 
 import (
@@ -22,6 +24,7 @@ import (
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
 )
 
 const (
@@ -105,7 +108,7 @@ func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage
 // user or rate limited. If rendering fails after the link was stored, err comes with
 // that link's hash, for the caller to delete.
 func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, hash []byte, ok bool, err error) {
-	raw, hash := NewToken()
+	raw, hash := token.New()
 	var userLocale, tenantDefault string
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		// The row lock serialises concurrent requests for one user, so the count below
@@ -163,9 +166,9 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 // The link is consumed by one atomic UPDATE, so of two concurrent verifies only one
 // succeeds. The session's active tenant is the user's earliest membership, if any.
 func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
-	sessionRaw, sessionHash := NewToken()
+	sessionRaw, sessionHash := token.New()
 	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
-		userID, err := q.ConsumeMagicLink(ctx, HashToken(raw))
+		userID, err := q.ConsumeMagicLink(ctx, token.Hash(raw))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidLink
 		}

@@ -16,6 +16,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
@@ -43,6 +44,9 @@ type Deps struct {
 	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
 	// do not reach it.
 	VIP *vip.Handler
+	// Consent serves consent records and the public unsubscribe link. Nil only in tests
+	// that do not reach it.
+	Consent *consent.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -55,6 +59,7 @@ type handlers struct {
 	clients  *clients.Handler
 	guests   *guests.Handler
 	vip      *vip.Handler
+	consent  *consent.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -199,6 +204,26 @@ func (h *handlers) ReplaceVipTiers(ctx context.Context, req api.ReplaceVipTiersR
 	return h.vip.ReplaceVipTiers(ctx, req)
 }
 
+// GetClientConsents returns a client's current consent per channel and its history.
+func (h *handlers) GetClientConsents(ctx context.Context, req api.GetClientConsentsRequestObject) (api.GetClientConsentsResponseObject, error) {
+	return h.consent.GetClientConsents(ctx, req)
+}
+
+// RecordClientConsent records a client's consent decision for a channel.
+func (h *handlers) RecordClientConsent(ctx context.Context, req api.RecordClientConsentRequestObject) (api.RecordClientConsentResponseObject, error) {
+	return h.consent.RecordClientConsent(ctx, req)
+}
+
+// GetUnsubscribe says what an unsubscribe link is for.
+func (h *handlers) GetUnsubscribe(ctx context.Context, req api.GetUnsubscribeRequestObject) (api.GetUnsubscribeResponseObject, error) {
+	return h.consent.GetUnsubscribe(ctx, req)
+}
+
+// Unsubscribe withdraws consent through an unsubscribe link.
+func (h *handlers) Unsubscribe(ctx context.Context, req api.UnsubscribeRequestObject) (api.UnsubscribeResponseObject, error) {
+	return h.consent.Unsubscribe(ctx, req)
+}
+
 // maxBodyBytes is the global request body limit.
 const maxBodyBytes = 64 << 10
 
@@ -248,6 +273,7 @@ func NewServer(deps Deps) *echo.Echo {
 		clients:  deps.Clients,
 		guests:   deps.Guests,
 		vip:      deps.VIP,
+		consent:  deps.Consent,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

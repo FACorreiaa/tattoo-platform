@@ -47,6 +47,18 @@ type ClientScore struct {
 	ComputedAt time.Time
 }
 
+type Consent struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	ClientID       uuid.UUID
+	Channel        string
+	Status         string
+	Proof          string
+	WordingVersion string
+	RecordedBy     *uuid.UUID
+	CreatedAt      time.Time
+}
+
 type GuestSpot struct {
 	TenantID    uuid.UUID
 	ID          uuid.UUID

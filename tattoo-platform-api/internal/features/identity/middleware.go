@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/token"
 )
 
 // CookieName is the session cookie.
@@ -42,7 +43,7 @@ func Middleware(svc *Service, secureCookie bool) echo.MiddlewareFunc {
 				return next(c)
 			}
 			ctx := c.Request().Context()
-			hash := HashToken(raw)
+			hash := token.Hash(raw)
 			p, ok, slid, err := svc.authenticate(ctx, hash)
 			if err != nil {
 				return err

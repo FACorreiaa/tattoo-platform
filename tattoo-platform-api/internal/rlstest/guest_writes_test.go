@@ -387,3 +387,92 @@ func TestClientEventsGuestWrites(t *testing.T) {
 		t.Fatalf("%d events, want the guest's 1", n)
 	}
 }
+
+// TestConsentsGuestWrites: consents is scoped through client_artists, exactly as
+// client_events. A guest records consent only for a client assigned to them, an inactive
+// guest and another studio record none, and nobody on app_runtime edits or deletes one:
+// the table is append-only.
+func TestConsentsGuestWrites(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	mine := uuid.New()
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: w.tenant, ClientID: mine, UserID: w.guest.UserID}); err != nil {
+			return err
+		}
+		_, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: w.tenant, ID: mine, Name: "Mine"})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	const insert = `INSERT INTO consents (tenant_id, client_id, channel, status, proof, wording_version)
+		VALUES ($1, $2, 'email', 'granted', 'Paper form', 'consent-v1')`
+
+	if err := w.exec(t, w.guest, insert, w.tenant, w.client); !isRLSViolation(err) {
+		t.Errorf("guest recording consent for an unassigned client: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.inactive, insert, w.tenant, mine); !isRLSViolation(err) {
+		t.Errorf("inactive guest recording consent: err = %v, want a row-level security violation", err)
+	}
+	other := seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8])
+	if err := w.exec(t, rls.System(other), insert, w.tenant, w.client); !isRLSViolation(err) {
+		t.Errorf("another studio recording consent with this studio's id: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.guest, insert, w.tenant, mine); err != nil {
+		t.Fatalf("guest recording consent for their own client: %v", err)
+	}
+	for _, s := range []rls.Scope{w.guest, rls.System(w.tenant)} {
+		for _, sql := range []string{`UPDATE consents SET status = 'withdrawn'`, `DELETE FROM consents`} {
+			if err := w.exec(t, s, sql); !isPermissionDenied(err) {
+				t.Errorf("%s: %s: err = %v, want permission denied", s.Role, sql, err)
+			}
+		}
+	}
+	if n := countIn(t, w.d.Runtime, rls.System(w.tenant), "consents"); n != 1 {
+		t.Fatalf("%d consents, want the guest's 1", n)
+	}
+}
+
+// TestUnsubscribeTokensPrivileges: unsubscribe_tokens is global (no RLS) and holds ids
+// only. app_runtime may read and insert tokens and stamp used_at, nothing else: a token
+// never moves to another client, studio or channel, and is never deleted by the API (it
+// goes with its client, by the cascade).
+func TestUnsubscribeTokensPrivileges(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	hash := make([]byte, 32)
+	hash[0] = 1
+	if _, err := w.d.Runtime.Exec(ctx,
+		`INSERT INTO unsubscribe_tokens (token_hash, studio_id, client_id, channel) VALUES ($1, $2, $3, 'email')`,
+		hash, w.tenant, w.client); err != nil {
+		t.Fatalf("app_runtime inserting a token: %v", err)
+	}
+	if _, err := w.d.Runtime.Exec(ctx, `UPDATE unsubscribe_tokens SET used_at = now() WHERE token_hash = $1`, hash); err != nil {
+		t.Fatalf("app_runtime stamping used_at: %v", err)
+	}
+	other := seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8])
+	for _, tc := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE unsubscribe_tokens SET client_id = $1`, []any{uuid.New()}},
+		{`UPDATE unsubscribe_tokens SET studio_id = $1`, []any{other}},
+		{`UPDATE unsubscribe_tokens SET channel = 'whatsapp'`, nil},
+		{`UPDATE unsubscribe_tokens SET token_hash = $1`, []any{make([]byte, 32)}},
+		{`DELETE FROM unsubscribe_tokens`, nil},
+	} {
+		if _, err := w.d.Runtime.Exec(ctx, tc.sql, tc.args...); !isPermissionDenied(err) {
+			t.Errorf("%s: err = %v, want permission denied", tc.sql, err)
+		}
+	}
+	// The token must name a client of its studio.
+	if _, err := w.d.Runtime.Exec(ctx,
+		`INSERT INTO unsubscribe_tokens (token_hash, studio_id, client_id, channel) VALUES ($1, $2, $3, 'email')`,
+		append(make([]byte, 31), 2), other, w.client); err == nil {
+		t.Error("a token naming another studio's client was inserted, want a foreign key error")
+	}
+	var n int
+	if err := w.d.Runtime.QueryRow(ctx, `SELECT count(*) FROM unsubscribe_tokens WHERE used_at IS NOT NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d used tokens (err %v), want 1", n, err)
+	}
+}

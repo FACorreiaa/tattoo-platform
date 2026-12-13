@@ -3,8 +3,6 @@ package identity_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,6 +26,7 @@ import (
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
+	"tt-platform-api/internal/platform/token"
 )
 
 const baseURL = "http://app.test"
@@ -211,21 +210,6 @@ func (f fixture) session(t *testing.T, email string) string {
 
 func ptr(s string) *string { return &s }
 
-func TestNewToken(t *testing.T) {
-	raw, hash := identity.NewToken()
-	b, err := base64.RawURLEncoding.DecodeString(raw)
-	if err != nil || len(b) != 32 {
-		t.Fatalf("raw %q: %d bytes, err %v; want 32 bytes of base64url", raw, len(b), err)
-	}
-	want := sha256.Sum256([]byte(raw))
-	if !bytes.Equal(hash, want[:]) || !bytes.Equal(identity.HashToken(raw), want[:]) {
-		t.Fatal("hash is not SHA-256 of the raw token")
-	}
-	if other, _ := identity.NewToken(); other == raw {
-		t.Fatal("two tokens are equal")
-	}
-}
-
 func TestRequestMagicLinkNormalisesEmail(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
@@ -258,7 +242,7 @@ func TestRequestLinkStoresOnlyHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	raw := f.linkToken(t, "ana@example.com")
-	if n := f.count(t, `SELECT count(*) FROM magic_links WHERE token_hash = $1 AND expires_at BETWEEN now() + interval '14 minutes' AND now() + interval '15 minutes'`, identity.HashToken(raw)); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM magic_links WHERE token_hash = $1 AND expires_at BETWEEN now() + interval '14 minutes' AND now() + interval '15 minutes'`, token.Hash(raw)); n != 1 {
 		t.Fatalf("%d magic links stored under the hash with a 15-minute TTL, want 1", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM magic_links WHERE token_hash = convert_to($1, 'UTF8')`, raw); n != 0 {
@@ -437,16 +421,16 @@ func TestVerifyLinkSingleUse(t *testing.T) {
 	if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	token := f.linkToken(t, "ana@example.com")
+	link := f.linkToken(t, "ana@example.com")
 
-	raw, err := f.svc.VerifyLink(ctx, token)
+	raw, err := f.svc.VerifyLink(ctx, link)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1 AND expires_at > now() + interval '29 days'`, identity.HashToken(raw)); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1 AND expires_at > now() + interval '29 days'`, token.Hash(raw)); n != 1 {
 		t.Fatalf("%d sessions under the hash with a 30-day TTL, want 1", n)
 	}
-	if _, err := f.svc.VerifyLink(ctx, token); !errors.Is(err, identity.ErrInvalidLink) {
+	if _, err := f.svc.VerifyLink(ctx, link); !errors.Is(err, identity.ErrInvalidLink) {
 		t.Fatalf("second verify: err = %v, want ErrInvalidLink", err)
 	}
 	for _, bad := range []string{"", "garbage", raw} {
@@ -463,10 +447,10 @@ func TestVerifyLinkExpired(t *testing.T) {
 	if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	token := f.linkToken(t, "ana@example.com")
+	link := f.linkToken(t, "ana@example.com")
 	f.exec(t, `UPDATE magic_links SET expires_at = now() - interval '1 second'`)
 
-	if _, err := f.svc.VerifyLink(ctx, token); !errors.Is(err, identity.ErrInvalidLink) {
+	if _, err := f.svc.VerifyLink(ctx, link); !errors.Is(err, identity.ErrInvalidLink) {
 		t.Fatalf("err = %v, want ErrInvalidLink", err)
 	}
 	if n := f.count(t, `SELECT count(*) FROM sessions`); n != 0 {
@@ -483,7 +467,7 @@ func TestVerifyLinkActivatesEarliestMembership(t *testing.T) {
 
 	raw := f.session(t, "ana@example.com")
 	var active *uuid.UUID
-	if err := f.d.Owner.QueryRow(context.Background(), `SELECT active_tenant_id FROM sessions WHERE token_hash = $1`, identity.HashToken(raw)).Scan(&active); err != nil {
+	if err := f.d.Owner.QueryRow(context.Background(), `SELECT active_tenant_id FROM sessions WHERE token_hash = $1`, token.Hash(raw)).Scan(&active); err != nil {
 		t.Fatal(err)
 	}
 	if active == nil || *active != first.ID {
@@ -495,7 +479,7 @@ func TestVerifyLinkWithoutMembershipHasNoActiveTenant(t *testing.T) {
 	f := newFixture(t)
 	f.user(t, "ana@example.com", ptr("en"))
 	raw := f.session(t, "ana@example.com")
-	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1 AND active_tenant_id IS NULL`, identity.HashToken(raw)); n != 1 {
+	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1 AND active_tenant_id IS NULL`, token.Hash(raw)); n != 1 {
 		t.Fatal("session without memberships has an active tenant")
 	}
 }
@@ -624,14 +608,14 @@ func TestVerifyLinkConcurrentSingleUse(t *testing.T) {
 	if err := f.svc.RequestLink(ctx, "ana@example.com", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	token := f.linkToken(t, "ana@example.com")
+	link := f.linkToken(t, "ana@example.com")
 
 	const n = 8
 	errs := make(chan error, n)
 	var wg sync.WaitGroup
 	for range n {
 		wg.Go(func() {
-			_, err := f.svc.VerifyLink(ctx, token)
+			_, err := f.svc.VerifyLink(ctx, link)
 			errs <- err
 		})
 	}

@@ -17,6 +17,7 @@ import (
 
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
@@ -102,6 +103,7 @@ func run() error {
 		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		VIP:            vip.NewHandler(vipSvc),
+		Consent:        consent.NewHandler(consent.NewService(runner)),
 		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)
