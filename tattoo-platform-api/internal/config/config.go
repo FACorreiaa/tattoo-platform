@@ -30,6 +30,10 @@ type Config struct {
 	// more, outside the pool.
 	DBMaxConns    int32  `env:"DB_MAX_CONNS" envDefault:"20"`
 	PublicBaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
+	// WebDir holds the built web app. With it, this process serves the pages too and takes
+	// the API's routes under /api/ (package webapp); the image sets it. Empty, as in
+	// development, serves the API alone: Vite serves the pages and proxies /api.
+	WebDir string `env:"WEB_DIR"`
 	// RunJobs starts the River worker inside the server process. Every process enqueues
 	// jobs; only those with RunJobs work them, so the worker can later move to its own
 	// deployment by configuration.

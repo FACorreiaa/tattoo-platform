@@ -1,0 +1,12 @@
+*
+!tattoo-platform-api
+!tattoo-platform-web
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+tattoo-platform-api/bin
+tattoo-platform-web/apps/web/src/paraglide

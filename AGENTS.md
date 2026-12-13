@@ -207,7 +207,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
-                                     token (raw token and its SHA-256)
+                                     token (raw token and its SHA-256),
+                                     webapp (the web build and /api/ on one origin; WEB_DIR)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns
                                      (one package per feature); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the

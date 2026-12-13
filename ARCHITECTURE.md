@@ -41,8 +41,8 @@ flowchart LR
     PUB["Public pages /{slug}"]
     CON["Console /app"]
   end
-  subgraph Cluster["maat cluster, namespace horus (Phase 4)"]
-    WEB["web: React build"]
+  subgraph Cluster["maat cluster, namespace horus: one pod and its database"]
+    WEB["web: React build, served by cmd/server (WEB_DIR)"]
     API["api: cmd/server"]
     WRK["worker: River, inside cmd/server (RUN_JOBS)"]
     PG[("Postgres 18, RLS")]
@@ -73,8 +73,9 @@ flowchart LR
 
 Solid lines exist in Phase 0; dotted lines are planned. Browser and API share one
 origin: the web app calls `/api/...`, and the prefix is stripped before the request
-reaches the API. The Vite dev server does this locally; how the web build is served and
-the prefix stripped in production is a Phase 4 decision.
+reaches the API's routes. The Vite dev server does this locally. In production `cmd/server`
+does it itself: with `WEB_DIR` set, `internal/platform/webapp` sends `/api/...` and
+`/healthz` to the API and answers everything else from the web build.
 
 ## Tenancy and RLS
 
@@ -502,26 +503,34 @@ is configuration plus a `main`.
 
 ## Infra
 
-**Planned (Phase 4).** Nothing deploys from this repo. Manifests live in
+Nothing deploys from this repo by itself. Manifests live in
 `~/Work/production/platform/infra`, where ArgoCD auto-syncs `main`. Never add a local
 `*-infra/` copy.
 
 - Cluster `maat`, node `lumina-green`, namespace `horus`. The app runs on the
   `charts/norviq-app` chart; Postgres is a StatefulSet with a backup cronjob.
+- The test address is `https://www.betastudio.facorreia.com`. Studios must not print it: the
+  real domain is still to be chosen, and links to this one break when it comes.
+- The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
+  build. One pod serves everything, because the node has few pod slots. The seed is not in it.
+- Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
+  `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
+  as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only
+  `app_runtime`'s password; the migrate hook has a secret of its own.
 - `horus` is default-deny ingress: the app needs its own `allow-web-ingress-<app>` and
   `allow-<app>-postgres` entries in `cluster/network-policies/horus.yaml`.
 - Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
   every migration must be backward compatible with the running image.
 - Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
-- The ingress sends `/api/` to the API with `/api` stripped, and everything else to the web
-  app. The path is `/api/`, with its slash: Traefik matches `/api` as a plain prefix, which
-  would also take the page of a studio called `api-tattoo`. Traefik's access log is off on
-  both routes: it writes whole URLs, and sign-in and unsubscribe tokens are in them. A link
-  opened over plain http would still be logged by the redirect to https, so links are https.
+- The ingress sends every path of the host to the app. The API is under `/api/`, with its
+  slash: `/api-tattoo` is the page of a studio. Traefik's access log is off on the route: it
+  writes whole URLs, and sign-in and unsubscribe tokens are in them. A link opened over plain
+  http would still be logged by the redirect to https, so links are https.
 - TLS is Traefik with letsencrypt-prod over HTTP-01. No wildcard certificates, hence
   path routing.
-- CI builds an image; a promote PR pins its SHA in the infra values files. Production
-  runs whatever SHA is pinned there.
+- The Image workflow builds an image on every push to `main` and opens a promote PR that pins
+  its SHA in the infra values files. Production runs whatever SHA is pinned there, so merging
+  that PR is the deploy.
 
 The full checklist is in the spec under "Phase 4 deploy checklist".
 
@@ -551,3 +560,4 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 | 20 | Referrals are derived when a score is computed, never written as events (ruling 4) | Referrals converted are counted when the score is computed, so a guest's session never writes to another client's ledger. The ledger is append-only, corrected by `void` rows; score = `round(raw × recency)` over a rolling 24 months, recency from the latest counted activity. | Counters on `clients`; a referral event on the referrer's ledger. |
 | 21 | Unsubscribe through a global id-only table (ruling 6) | The link is read before the studio is known; `unsubscribe_tokens` holds only the hash and ids, and only `POST` withdraws, so a mail scanner following the link changes nothing. | A `SECURITY DEFINER` lookup (decision 11). |
 | 22 | One template per campaign, in the artist's language (ruling 7) | Defaults come from the studio's `default_locale`; the client's `locale` picks only the email chrome (footer, unsubscribe text). | A translated body per client locale. |
+| 23 | `cmd/server` serves the web build too, from `WEB_DIR` | One pod instead of two on a node with 60 pod slots, nearly all taken; one release, so pages and API never differ in version. | A web server pod of its own, with the ingress splitting the paths. |
