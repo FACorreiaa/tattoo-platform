@@ -15,20 +15,26 @@ import (
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/jobs/jobstest"
+	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
 
 type fixture struct {
-	d   testdb.DB
-	sys *rls.Runner // the owner pool, for setup as the system scope
-	svc *campaigns.Service
+	d      testdb.DB
+	sys    *rls.Runner // the owner pool, for setup as the system scope
+	svc    *campaigns.Service
+	outbox *mailer.Outbox // where svc's campaign emails go
 }
+
+// testConfig is the service configuration of the tests: the default public base URL.
+var testConfig = campaigns.Config{PublicBaseURL: "http://localhost:5173"}
 
 func newFixture(t *testing.T) fixture {
 	t.Helper()
 	d := testdb.New(t)
-	return fixture{d: d, sys: rls.New(d.Owner), svc: campaigns.NewService(jobstest.Runner(t, d.Runtime))}
+	outbox := mailer.NewOutbox()
+	return fixture{d: d, sys: rls.New(d.Owner), svc: campaigns.NewService(jobstest.Runner(t, d.Runtime), outbox, testConfig), outbox: outbox}
 }
 
 func (f fixture) tenant(t *testing.T, slug, locale string) uuid.UUID {
@@ -178,9 +184,10 @@ func (f fixture) emailJobs(t *testing.T) []campaigns.SendCampaignEmailArgs {
 
 // message is a campaign_messages row as the tests read it.
 type message struct {
-	id, client            uuid.UUID
-	status                string
-	subject, body, waLink *string
+	id, client                    uuid.UUID
+	status                        string
+	subject, body, waLink, reason *string
+	sentAt                        *time.Time
 }
 
 // messages reads a campaign's messages as the system scope, by client name.
@@ -195,7 +202,7 @@ func (f fixture) messages(t *testing.T, tenantID, campaignID uuid.UUID) []messag
 	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, tenantID.String()); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := tx.Query(ctx, `SELECT m.id, m.client_id, m.status, m.subject, m.body, m.wa_link
+	rows, err := tx.Query(ctx, `SELECT m.id, m.client_id, m.status, m.subject, m.body, m.wa_link, m.reason, m.sent_at
 		FROM campaign_messages m JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
 		WHERE m.campaign_id = $1 ORDER BY c.name`, campaignID)
 	if err != nil {
@@ -205,7 +212,7 @@ func (f fixture) messages(t *testing.T, tenantID, campaignID uuid.UUID) []messag
 	var out []message
 	for rows.Next() {
 		var m message
-		if err := rows.Scan(&m.id, &m.client, &m.status, &m.subject, &m.body, &m.waLink); err != nil {
+		if err := rows.Scan(&m.id, &m.client, &m.status, &m.subject, &m.body, &m.waLink, &m.reason, &m.sentAt); err != nil {
 			t.Fatal(err)
 		}
 		out = append(out, m)

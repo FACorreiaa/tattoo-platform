@@ -115,3 +115,23 @@ SET status = @status::text,
     sent_at = CASE WHEN @status::text = 'sent' THEN now() END
 WHERE id = @id AND channel = 'whatsapp' AND status = 'queued'
 RETURNING id;
+
+-- name: GetCampaignEmail :one
+-- An email message as its send job needs it: its status, the rendered subject and body,
+-- and the client's address and locale. The row is locked until the transaction ends, so
+-- the status read here and a skip written in the same transaction agree. The message stays
+-- queued until after the send, so delivery is at least once, not exactly once.
+SELECT m.client_id, m.status, m.subject, m.body, c.email, c.locale
+FROM campaign_messages m
+JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
+WHERE m.id = @id AND m.channel = 'email'
+FOR UPDATE OF m;
+
+-- name: FinishCampaignEmail :execrows
+-- Settles a queued email message: sent (stamping sent_at), skipped or failed, with an
+-- optional reason. A message that is no longer queued is left alone (0 rows).
+UPDATE campaign_messages
+SET status = @status::text,
+    reason = sqlc.narg('reason')::text,
+    sent_at = CASE WHEN @status::text = 'sent' THEN now() END
+WHERE id = @id AND channel = 'email' AND status = 'queued';

@@ -79,6 +79,30 @@ func (q *Queries) CampaignAudience(ctx context.Context, arg CampaignAudiencePara
 	return items, nil
 }
 
+const finishCampaignEmail = `-- name: FinishCampaignEmail :execrows
+UPDATE campaign_messages
+SET status = $1::text,
+    reason = $2::text,
+    sent_at = CASE WHEN $1::text = 'sent' THEN now() END
+WHERE id = $3 AND channel = 'email' AND status = 'queued'
+`
+
+type FinishCampaignEmailParams struct {
+	Status string
+	Reason *string
+	ID     uuid.UUID
+}
+
+// Settles a queued email message: sent (stamping sent_at), skipped or failed, with an
+// optional reason. A message that is no longer queued is left alone (0 rows).
+func (q *Queries) FinishCampaignEmail(ctx context.Context, arg FinishCampaignEmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishCampaignEmail, arg.Status, arg.Reason, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getCampaign = `-- name: GetCampaign :one
 SELECT tenant_id, id, kind, channel, name, audience, subject, body, guest_spot_id, link_url, status, created_by, created_at, sent_at FROM campaigns WHERE id = $1
 `
@@ -101,6 +125,41 @@ func (q *Queries) GetCampaign(ctx context.Context, id uuid.UUID) (Campaign, erro
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.SentAt,
+	)
+	return i, err
+}
+
+const getCampaignEmail = `-- name: GetCampaignEmail :one
+SELECT m.client_id, m.status, m.subject, m.body, c.email, c.locale
+FROM campaign_messages m
+JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
+WHERE m.id = $1 AND m.channel = 'email'
+FOR UPDATE OF m
+`
+
+type GetCampaignEmailRow struct {
+	ClientID uuid.UUID
+	Status   string
+	Subject  *string
+	Body     string
+	Email    *string
+	Locale   *string
+}
+
+// An email message as its send job needs it: its status, the rendered subject and body,
+// and the client's address and locale. The row is locked until the transaction ends, so
+// the status read here and a skip written in the same transaction agree. The message stays
+// queued until after the send, so delivery is at least once, not exactly once.
+func (q *Queries) GetCampaignEmail(ctx context.Context, id uuid.UUID) (GetCampaignEmailRow, error) {
+	row := q.db.QueryRow(ctx, getCampaignEmail, id)
+	var i GetCampaignEmailRow
+	err := row.Scan(
+		&i.ClientID,
+		&i.Status,
+		&i.Subject,
+		&i.Body,
+		&i.Email,
+		&i.Locale,
 	)
 	return i, err
 }

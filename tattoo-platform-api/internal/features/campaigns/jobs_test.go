@@ -1,0 +1,434 @@
+package campaigns_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/campaigns"
+	"tt-platform-api/internal/features/consent"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs/jobstest"
+	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
+)
+
+var listUnsubscribe = regexp.MustCompile(`^<http://localhost:5173/api/public/unsubscribe/([A-Za-z0-9_-]{43})>$`)
+
+// workers are the campaign workers of svc.
+func workers(svc *campaigns.Service) *river.Workers {
+	w := river.NewWorkers()
+	svc.AddWorkers(w)
+	return w
+}
+
+// sendPromo creates and sends a promo email campaign to tier as owner.
+func (f fixture) sendPromo(t *testing.T, owner tenancy.Principal, tier uuid.UUID, in campaigns.Input) uuid.UUID {
+	t.Helper()
+	if in.Kind == "" {
+		in = promoEmail(audience(tier))
+	}
+	c, err := f.svc.Create(context.Background(), owner, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Send(context.Background(), owner, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+// setLocale sets a client's locale, as the system scope on the owner pool.
+func (f fixture) setLocale(t *testing.T, tenantID, clientID uuid.UUID, locale string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := f.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, tenantID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE clients SET locale = $1 WHERE id = $2`, locale, clientID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// unsubscribeTokens counts the unsubscribe tokens of a client (a global table).
+func (f fixture) unsubscribeTokens(t *testing.T, clientID uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := f.d.Owner.QueryRow(context.Background(), `SELECT count(*) FROM unsubscribe_tokens WHERE client_id = $1`, clientID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// tokenOf returns the raw unsubscribe token in a campaign email's List-Unsubscribe.
+func tokenOf(t *testing.T, m *mailer.Message) string {
+	t.Helper()
+	g := listUnsubscribe.FindStringSubmatch(m.Headers["List-Unsubscribe"])
+	if g == nil {
+		t.Fatalf("List-Unsubscribe = %q, want <http://localhost:5173/api/public/unsubscribe/{token}>", m.Headers["List-Unsubscribe"])
+	}
+	return g[1]
+}
+
+func TestSendCampaignEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	ben := f.client(t, a, person{name: "Ben", email: "ben@x.test", tier: gold, consents: []string{"email"}})
+	f.setLocale(t, a, ben, "en")
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+
+	var maxAttempts int
+	if err := f.d.Owner.QueryRow(ctx, `SELECT max_attempts FROM river_job WHERE kind = 'send_campaign_email' LIMIT 1`).Scan(&maxAttempts); err != nil {
+		t.Fatal(err)
+	}
+	if maxAttempts != 5 {
+		t.Errorf("max_attempts = %d, want 5", maxAttempts)
+	}
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 2 {
+		t.Fatalf("worked %d jobs, want 2", n)
+	}
+	if n := len(f.outbox.All()); n != 2 {
+		t.Fatalf("outbox has %d messages, want 2", n)
+	}
+	m, ok := f.outbox.Latest("ana@x.test")
+	if !ok {
+		t.Fatal("no email to Ana")
+	}
+	if m.FromName != "Studio alpha" || m.Subject != "Para ti, Ana" || m.Purpose != "campaign_email" {
+		t.Fatalf("Ana's email: from %q, subject %q, purpose %q", m.FromName, m.Subject, m.Purpose)
+	}
+	raw := tokenOf(t, &m)
+	if got := m.Headers["List-Unsubscribe-Post"]; got != "List-Unsubscribe=One-Click" {
+		t.Errorf("List-Unsubscribe-Post = %q", got)
+	}
+	link := "http://localhost:5173/u/" + raw
+	if !strings.Contains(m.Text, "/u/") || !strings.Contains(m.Text, link) || !strings.Contains(m.HTML, `href="`+link+`"`) {
+		t.Errorf("the unsubscribe link %s is missing:\ntext:\n%s\nhtml:\n%s", link, m.Text, m.HTML)
+	}
+	if !strings.Contains(m.Text, "Olá Ana, como cliente Gold tens 10% de desconto. Studio alpha") {
+		t.Errorf("text lacks the stored body:\n%s", m.Text)
+	}
+	for _, part := range []string{m.Text, m.HTML} {
+		if !strings.Contains(part, "Cancelar subscrição") {
+			t.Errorf("Ana (no locale, pt-PT studio) lacks the pt-PT footer:\n%s", part)
+		}
+	}
+	mb, _ := f.outbox.Latest("ben@x.test")
+	if !strings.Contains(mb.Text, "Unsubscribe") || strings.Contains(mb.Text, "Cancelar subscrição") {
+		t.Errorf("Ben (locale en) lacks the English footer:\n%s", mb.Text)
+	}
+	if tokenOf(t, &mb) == raw {
+		t.Error("two clients share an unsubscribe token")
+	}
+
+	// Only the hash is stored, for Ana's email channel.
+	var client uuid.UUID
+	var channel string
+	if err := f.d.Owner.QueryRow(ctx, `SELECT client_id, channel FROM unsubscribe_tokens WHERE token_hash = $1`, token.Hash(raw)).Scan(&client, &channel); err != nil {
+		t.Fatalf("token row: %v", err)
+	}
+	if client != ana || channel != "email" {
+		t.Errorf("token names client %s channel %s, want Ana's email", client, channel)
+	}
+
+	for _, msg := range f.messages(t, a, id) {
+		if msg.status != "sent" || msg.sentAt == nil || msg.reason != nil {
+			t.Errorf("message %s: status %s, sent_at %v, reason %v; want sent", msg.id, msg.status, msg.sentAt, msg.reason)
+		}
+	}
+}
+
+func TestSendSkipsWithdrawnConsent(t *testing.T) {
+	f := newFixture(t)
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	f.consent(t, a, ana, "email", "withdrawn")
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	if n := len(f.outbox.All()); n != 0 {
+		t.Fatalf("outbox has %d messages, want none", n)
+	}
+	msgs := f.messages(t, a, id)
+	if len(msgs) != 1 || msgs[0].status != "skipped" || msgs[0].reason == nil || *msgs[0].reason != "consent_withdrawn" || msgs[0].sentAt != nil {
+		t.Fatalf("messages = %+v, want one skipped for consent_withdrawn", msgs)
+	}
+	if n := f.unsubscribeTokens(t, ana); n != 0 {
+		t.Errorf("%d unsubscribe tokens minted for a skipped message", n)
+	}
+}
+
+func TestSendIsIdempotent(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	w := workers(f.svc)
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, w); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+
+	// The same message's job again, as a retry after a lost acknowledgement would be.
+	msgs := f.messages(t, a, id)
+	err := jobstest.Runner(t, f.d.Runtime).WithTenantJobs(ctx, rls.System(a), func(_ *sqlc.Queries, enq rls.Enqueuer) error {
+		return enq.Enqueue(ctx, campaigns.SendCampaignEmailArgs{TenantID: a, MessageID: msgs[0].id}, nil)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, w); n != 1 {
+		t.Fatalf("worked %d jobs the second time, want 1", n)
+	}
+	if n := len(f.outbox.All()); n != 1 {
+		t.Fatalf("outbox has %d messages, want 1", n)
+	}
+	if m := f.messages(t, a, id)[0]; m.status != "sent" {
+		t.Fatalf("message status %s, want sent", m.status)
+	}
+}
+
+func TestHTMLEscaped(t *testing.T) {
+	f := newFixture(t)
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	in := promoEmail(audience(gold))
+	in.Body = "Linha um\r\nLinha dois\n\n<script>x</script>"
+	f.sendPromo(t, owner, gold, in)
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	m, ok := f.outbox.Latest("ana@x.test")
+	if !ok {
+		t.Fatal("no email")
+	}
+	if !strings.Contains(m.HTML, "&lt;script&gt;x&lt;/script&gt;") || strings.Contains(m.HTML, "<script>") {
+		t.Errorf("HTML not escaped:\n%s", m.HTML)
+	}
+	if !strings.Contains(m.HTML, "Linha um<br>Linha dois</p>") {
+		t.Errorf("HTML lacks a <br> between the lines of a paragraph:\n%s", m.HTML)
+	}
+	if !strings.Contains(m.Text, "<script>x</script>") {
+		t.Errorf("text should carry the body as it is:\n%s", m.Text)
+	}
+}
+
+// failingMailer refuses every message.
+type failingMailer struct{}
+
+var errMailDown = errors.New("mail down")
+
+func (failingMailer) Send(context.Context, mailer.Message) error { return errMailDown }
+
+func TestFinalAttemptMarksFailed(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	msgID := f.messages(t, a, id)[0].id
+
+	w := campaigns.EmailWorker(campaigns.NewService(jobstest.Runner(t, f.d.Runtime), failingMailer{}, testConfig))
+	job := func(attempt int) *river.Job[campaigns.SendCampaignEmailArgs] {
+		return &river.Job[campaigns.SendCampaignEmailArgs]{
+			JobRow: &rivertype.JobRow{Attempt: attempt, MaxAttempts: 5},
+			Args:   campaigns.SendCampaignEmailArgs{TenantID: a, MessageID: msgID},
+		}
+	}
+
+	if err := w.Work(ctx, job(1)); !errors.Is(err, errMailDown) {
+		t.Fatalf("attempt 1: %v, want the send error", err)
+	}
+	if m := f.messages(t, a, id)[0]; m.status != "queued" || m.reason != nil {
+		t.Fatalf("after attempt 1: status %s, reason %v; want queued for a retry", m.status, m.reason)
+	}
+	if err := w.Work(ctx, job(5)); !errors.Is(err, errMailDown) {
+		t.Fatalf("attempt 5: %v, want the send error", err)
+	}
+	m := f.messages(t, a, id)[0]
+	if m.status != "failed" || m.reason == nil || *m.reason != "send_failed" || m.sentAt != nil {
+		t.Fatalf("after the final attempt: %+v, want failed for send_failed", m)
+	}
+	// Each attempt minted its own token before sending; a failed send's token stays,
+	// held by no one, because app_runtime cannot delete tokens.
+	if n := f.unsubscribeTokens(t, m.client); n != 2 {
+		t.Errorf("%d unsubscribe tokens after two attempts, want 2", n)
+	}
+}
+
+// TestSendSkipsRemovedEmail: a client whose email was removed after the send is skipped,
+// with no token minted.
+func TestSendSkipsRemovedEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	id := f.sendPromo(t, owner, gold, campaigns.Input{})
+	tx, err := f.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, a.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE clients SET email = NULL WHERE id = $1`, ana); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	if n := len(f.outbox.All()); n != 0 {
+		t.Fatalf("outbox has %d messages, want none", n)
+	}
+	msgs := f.messages(t, a, id)
+	if len(msgs) != 1 || msgs[0].status != "skipped" || msgs[0].reason == nil || *msgs[0].reason != "no_email" {
+		t.Fatalf("messages = %+v, want one skipped for no_email", msgs)
+	}
+	if n := f.unsubscribeTokens(t, ana); n != 0 {
+		t.Errorf("%d unsubscribe tokens minted for a skipped message", n)
+	}
+}
+
+// TestStudioNameCannotInjectHeaders: a studio name is user input that reaches the From
+// name and, through {studio}, the subject. Line breaks in it are spaces by then.
+func TestStudioNameCannotInjectHeaders(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	q := sqlc.New(f.d.Owner)
+	evil, err := q.CreateTenant(ctx, sqlc.CreateTenantParams{Slug: "evil", Name: "Tinta\r\nBcc: x@evil.test", DefaultLocale: "pt-PT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	blank, err := q.CreateTenant(ctx, sqlc.CreateTenantParams{Slug: "blank", Name: "\r\n\t", DefaultLocale: "pt-PT"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tn := range []uuid.UUID{evil.ID, blank.ID} {
+		owner := f.member(t, tn, "owner")
+		gold := f.tier(t, tn, 3, "Gold", 10)
+		f.client(t, tn, person{name: "Ana", email: "ana-" + tn.String() + "@x.test", tier: gold, consents: []string{"email"}})
+		in := promoEmail(audience(gold))
+		in.Subject = "Novidades de {studio}"
+		f.sendPromo(t, owner, gold, in)
+	}
+
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 2 {
+		t.Fatalf("worked %d jobs, want 2", n)
+	}
+	m, ok := f.outbox.Latest("ana-" + evil.ID.String() + "@x.test")
+	if !ok {
+		t.Fatal("no email from the studio with line breaks in its name")
+	}
+	if m.FromName != "Tinta Bcc: x@evil.test" {
+		t.Errorf("From name = %q, want the name on one line", m.FromName)
+	}
+	if m.Subject != "Novidades de Tinta  Bcc: x@evil.test" {
+		t.Errorf("subject = %q, want the line breaks as spaces", m.Subject)
+	}
+	b, ok := f.outbox.Latest("ana-" + blank.ID.String() + "@x.test")
+	if !ok {
+		t.Fatal("no email from the studio whose name is only control characters")
+	}
+	if b.FromName != "" || strings.ContainsAny(b.Subject, "\r\n\t") {
+		t.Errorf("blank studio: From name %q (want empty, the default sender), subject %q", b.FromName, b.Subject)
+	}
+}
+
+// TestUnsubscribeFromSentEmail: the one-click POST to the link in the header withdraws
+// the client's email consent, and the next campaign leaves them out.
+func TestUnsubscribeFromSentEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	f.sendPromo(t, owner, gold, campaigns.Input{})
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	m, ok := f.outbox.Latest("ana@x.test")
+	if !ok {
+		t.Fatal("no email")
+	}
+	raw := tokenOf(t, &m)
+
+	runtime := jobstest.Runner(t, f.d.Runtime)
+	server := httpx.NewServer(httpx.Deps{
+		Env:     "dev",
+		Tenancy: tenancy.NewService(runtime),
+		Consent: consent.NewHandler(consent.NewService(runtime)),
+		Outbox:  f.outbox,
+	})
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/public/unsubscribe/"+raw, strings.NewReader("List-Unsubscribe=One-Click"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	server.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("one-click POST = %d %s", rec.Code, rec.Body)
+	}
+
+	f.as(t, a, func(q *sqlc.Queries) error {
+		c, err := q.CurrentClientConsent(ctx, sqlc.CurrentClientConsentParams{ClientID: ana, Channel: "email"})
+		if err != nil {
+			return err
+		}
+		if c.Status != "withdrawn" {
+			t.Errorf("current email consent = %s, want withdrawn", c.Status)
+		}
+		return nil
+	})
+	next, err := f.svc.Create(ctx, owner, promoEmail(audience(gold)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := f.svc.Preview(ctx, owner, next.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Eligible != 0 || p.Excluded.NoConsent != 1 {
+		t.Fatalf("preview after unsubscribing = %+v, want Ana in NoConsent", p)
+	}
+}

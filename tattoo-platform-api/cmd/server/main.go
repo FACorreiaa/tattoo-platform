@@ -72,11 +72,13 @@ func run() error {
 	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
 	vipSvc := vip.NewService(runner, time.Now)
+	campaignSvc := campaigns.NewService(runner, mail, campaigns.Config{PublicBaseURL: cfg.PublicBaseURL})
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
 		idSvc.AddWorkers(workers)
 		vipSvc.AddWorkers(workers)
+		campaignSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -105,7 +107,7 @@ func run() error {
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		VIP:            vip.NewHandler(vipSvc),
 		Consent:        consent.NewHandler(consent.NewService(runner)),
-		Campaigns:      campaigns.NewHandler(campaigns.NewService(runner)),
+		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Outbox:         outbox,
 	})
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)

@@ -35,6 +35,17 @@ type GuestInviteData struct {
 	URL        string
 }
 
+// CampaignEmailData is the data for the "campaign_email" template, which has no subject
+// in the catalogs: the subject is the campaign message's, rendered already. Body is the
+// message as the text part shows it; Paragraphs is the same body split into paragraphs of
+// lines, for the HTML part, which escapes every line.
+type CampaignEmailData struct {
+	Body           string
+	Paragraphs     [][]string
+	StudioName     string
+	UnsubscribeURL string
+}
+
 var catalogs = mustLoadCatalogs()
 
 func mustLoadCatalogs() map[string]map[string]string {
@@ -65,26 +76,30 @@ func lookup(cat map[string]string, key string) (string, error) {
 // outside an email template (the default tiers' perks, for one). An unknown locale falls
 // back to pt-PT, as in Render; a missing key is an error.
 func Message(locale, key string) (string, error) {
-	cat, ok := catalogs[locale]
-	if !ok {
-		cat = catalogs[Default]
-	}
-	return lookup(cat, key)
+	return lookup(catalog(locale), key)
 }
 
-// Render renders the named email template for a locale and returns the subject,
-// plain-text body and HTML body. An unknown locale falls back to pt-PT; an
-// unknown template name or a missing message key is an error.
+// Render renders the named email template for a locale and returns the subject, from
+// the catalog's "<name>.subject", and the bodies of RenderBody. An unknown locale falls
+// back to pt-PT; an unknown template name or a missing message key is an error.
 func Render(locale, name string, data any) (subject, text, html string, err error) {
-	cat, ok := catalogs[locale]
-	if !ok {
-		cat = catalogs[Default]
-	}
-
-	subject, err = lookup(cat, name+".subject")
+	subject, err = lookup(catalog(locale), name+".subject")
 	if err != nil {
 		return "", "", "", err
 	}
+	text, html, err = RenderBody(locale, name, data)
+	if err != nil {
+		return "", "", "", err
+	}
+	return subject, text, html, nil
+}
+
+// RenderBody renders the named email template for a locale and returns the plain-text
+// and HTML bodies, for an email whose subject does not come from the catalog. An unknown
+// locale falls back to pt-PT; an unknown template name or a missing message key is an
+// error.
+func RenderBody(locale, name string, data any) (text, html string, err error) {
+	cat := catalog(locale)
 
 	// t looks up a message; tf also formats it with fmt.Sprintf arguments.
 	t := func(key string) (string, error) { return lookup(cat, key) }
@@ -100,32 +115,40 @@ func Render(locale, name string, data any) (subject, text, html string, err erro
 
 	txtSrc, err := templatesFS.ReadFile("templates/" + name + ".txt.tmpl")
 	if err != nil {
-		return "", "", "", fmt.Errorf("i18n: unknown template %q", name)
+		return "", "", fmt.Errorf("i18n: unknown template %q", name)
 	}
 	htmlSrc, err := templatesFS.ReadFile("templates/" + name + ".html.tmpl")
 	if err != nil {
-		return "", "", "", fmt.Errorf("i18n: unknown template %q", name)
+		return "", "", fmt.Errorf("i18n: unknown template %q", name)
 	}
 
 	tt, err := texttemplate.New(name + ".txt").Funcs(texttemplate.FuncMap{"t": t, "tf": tf, "date": date}).Parse(string(txtSrc))
 	if err != nil {
-		return "", "", "", fmt.Errorf("i18n: parse %s text: %w", name, err)
+		return "", "", fmt.Errorf("i18n: parse %s text: %w", name, err)
 	}
 	var tb bytes.Buffer
 	if err := tt.Execute(&tb, data); err != nil {
-		return "", "", "", fmt.Errorf("i18n: render %s text: %w", name, err)
+		return "", "", fmt.Errorf("i18n: render %s text: %w", name, err)
 	}
 
 	ht, err := htmltemplate.New(name + ".html").Funcs(htmltemplate.FuncMap{"t": t, "tf": tf, "date": date}).Parse(string(htmlSrc))
 	if err != nil {
-		return "", "", "", fmt.Errorf("i18n: parse %s html: %w", name, err)
+		return "", "", fmt.Errorf("i18n: parse %s html: %w", name, err)
 	}
 	var hb bytes.Buffer
 	if err := ht.Execute(&hb, data); err != nil {
-		return "", "", "", fmt.Errorf("i18n: render %s html: %w", name, err)
+		return "", "", fmt.Errorf("i18n: render %s html: %w", name, err)
 	}
 
-	return subject, strings.TrimSpace(tb.String()) + "\n", hb.String(), nil
+	return strings.TrimSpace(tb.String()) + "\n", hb.String(), nil
+}
+
+// catalog is locale's catalog, or pt-PT's for an unknown locale.
+func catalog(locale string) map[string]string {
+	if cat, ok := catalogs[locale]; ok {
+		return cat
+	}
+	return catalogs[Default]
 }
 
 // formatDate writes d's calendar date with the catalog's date.long layout and month

@@ -364,7 +364,7 @@ func httpxServer(runtime *rls.Runner, idSvc *identity.Service, outbox *mailer.Ou
 		Env:       "dev",
 		Tenancy:   tenancy.NewService(runtime),
 		Identity:  idSvc,
-		Campaigns: campaigns.NewHandler(campaigns.NewService(runtime)),
+		Campaigns: campaigns.NewHandler(campaigns.NewService(runtime, outbox, testConfig)),
 		Outbox:    outbox,
 	})
 }

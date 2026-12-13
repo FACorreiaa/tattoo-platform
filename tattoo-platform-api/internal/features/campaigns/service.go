@@ -32,6 +32,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/jobs"
+	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -226,7 +227,7 @@ type Message struct {
 }
 
 // SendCampaignEmailArgs sends one campaign email message. Send enqueues one per email
-// message, in the transaction that writes it.
+// message, in the transaction that writes it; the worker is in jobs.go.
 type SendCampaignEmailArgs struct {
 	TenantID  uuid.UUID
 	MessageID uuid.UUID
@@ -235,20 +236,31 @@ type SendCampaignEmailArgs struct {
 // Kind implements river.JobArgs.
 func (SendCampaignEmailArgs) Kind() string { return "send_campaign_email" }
 
-// InsertOpts implements river.JobArgsWithInsertOpts.
+// InsertOpts puts campaign emails on the studio mail queue. The last of the five attempts
+// marks the message failed.
 func (SendCampaignEmailArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueEmail}
+	return river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: sendCampaignEmailAttempts}
+}
+
+// Config is what the campaign email job needs from the environment.
+type Config struct {
+	// PublicBaseURL is the web app's origin (PUBLIC_BASE_URL), for the unsubscribe links.
+	PublicBaseURL string
 }
 
 // Service manages campaigns through an rls.Runner, never a pool. The runner must have a
-// job inserter (rls.Runner.WithJobs).
+// job inserter (rls.Runner.WithJobs). mail sends the campaign emails, from the workers of
+// AddWorkers.
 type Service struct {
-	db *rls.Runner
+	db   *rls.Runner
+	mail mailer.Mailer
+	cfg  Config
 }
 
-// NewService returns a Service on db.
-func NewService(db *rls.Runner) *Service {
-	return &Service{db: db}
+// NewService returns a Service on db that sends campaign emails through mail.
+func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
+	cfg.PublicBaseURL = strings.TrimRight(cfg.PublicBaseURL, "/")
+	return &Service{db: db, mail: mail, cfg: cfg}
 }
 
 // Defaults returns the starting text of a kind and channel in the studio's default locale.
@@ -514,7 +526,7 @@ func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 		}
 		out = make([]Message, 0, len(rows))
 		for _, r := range rows {
-			ok, err := whatsAppConsented(ctx, q, r.ClientID)
+			ok, err := consented(ctx, q, r.ClientID, ChannelWhatsApp)
 			if err != nil {
 				return err
 			}
@@ -553,7 +565,7 @@ func (s *Service) MarkMessage(ctx context.Context, p tenancy.Principal, messageI
 			return ErrMessageNotQueued
 		}
 		if status == MessageSent {
-			ok, err := whatsAppConsented(ctx, q, m.ClientID)
+			ok, err := consented(ctx, q, m.ClientID, ChannelWhatsApp)
 			if err != nil {
 				return err
 			}
@@ -567,10 +579,10 @@ func (s *Service) MarkMessage(ctx context.Context, p tenancy.Principal, messageI
 	return wrap("mark message", err)
 }
 
-// whatsAppConsented reports whether a client's current WhatsApp consent is granted, by the
-// shared CurrentClientConsent read (consent.sql). No record is no consent.
-func whatsAppConsented(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID) (bool, error) {
-	c, err := q.CurrentClientConsent(ctx, sqlc.CurrentClientConsentParams{ClientID: clientID, Channel: string(ChannelWhatsApp)})
+// consented reports whether a client's current consent for ch is granted, by the shared
+// CurrentClientConsent read (consent.sql). No record is no consent.
+func consented(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID, ch Channel) (bool, error) {
+	c, err := q.CurrentClientConsent(ctx, sqlc.CurrentClientConsentParams{ClientID: clientID, Channel: string(ch)})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return false, nil

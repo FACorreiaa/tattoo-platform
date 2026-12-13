@@ -430,6 +430,16 @@ is configuration plus a `main`.
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
   it inserted before River retries (3 attempts in all), so a mail outage neither spends
   the hourly allowance nor leaves an unsent live token.
+- **Campaign emails** are a `send_campaign_email` job per message on `email`
+  (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
+  (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh
+  unsubscribe token before the send, so the link works on arrival; a failed send leaves
+  that token row behind, held by no one (`app_runtime` cannot delete tokens). A second
+  transaction marks the message `sent`; the final failed attempt marks it `failed`
+  (`send_failed`). Delivery is at least once: the message stays `queued` until after the
+  send, so two overlapping jobs for one message, or a crash between the send and the
+  second transaction, can send it twice. The studio name reaches `From` and the subject
+  with control characters turned into spaces.
 - **Tests** work jobs inline with `jobstest.WorkAvailable(t, pool, workers)`, a real
   River client on the runtime pool. Handler tests sign in with `identitytest.SignIn`.
 - Work that spans studios (nightly scoring, token refresh) is a periodic job that only

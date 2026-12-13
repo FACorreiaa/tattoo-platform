@@ -146,3 +146,48 @@ func TestFormatDateIgnoresTheClockAndZone(t *testing.T) {
 		t.Fatalf("formatDate = %q, %v", got, err)
 	}
 }
+
+// TestRenderBody: RenderBody renders a template with no subject key in the catalog, which
+// Render refuses; for a template with one, Render's bodies are RenderBody's.
+func TestRenderBody(t *testing.T) {
+	data := CampaignEmailData{
+		Body:           "Olá Ana,\n\n<b>x</b>\ny",
+		Paragraphs:     [][]string{{"Olá Ana,"}, {"<b>x</b>", "y"}},
+		StudioName:     "Tinta & Co",
+		UnsubscribeURL: "http://x.test/u/abc",
+	}
+	wantLink := map[string]string{"pt-PT": "Cancelar subscrição", "en": "Unsubscribe", "es": "Cancelar suscripción"}
+	for _, loc := range Locales {
+		t.Run(loc, func(t *testing.T) {
+			text, html, err := RenderBody(loc, "campaign_email", data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range []string{data.Body, "Tinta & Co", data.UnsubscribeURL, wantLink[loc]} {
+				if !strings.Contains(text, want) {
+					t.Errorf("text lacks %q:\n%s", want, text)
+				}
+			}
+			for _, want := range []string{"&lt;b&gt;x&lt;/b&gt;<br>y</p>", "Tinta &amp; Co", `href="http://x.test/u/abc"`, wantLink[loc]} {
+				if !strings.Contains(html, want) {
+					t.Errorf("html lacks %q:\n%s", want, html)
+				}
+			}
+			if strings.Contains(html, "<b>") {
+				t.Errorf("html not escaped:\n%s", html)
+			}
+		})
+	}
+	if _, _, _, err := Render("en", "campaign_email", data); err == nil {
+		t.Error("Render of campaign_email: want an error, it has no subject key")
+	}
+	ld := LoginLinkData{URL: "https://x.test/v", ExpiresMinutes: 15}
+	_, text, html, err := Render("en", "login_link", ld)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bt, bh, err := RenderBody("en", "login_link", ld)
+	if err != nil || bt != text || bh != html {
+		t.Errorf("RenderBody(login_link) differs from Render's bodies (err %v)", err)
+	}
+}

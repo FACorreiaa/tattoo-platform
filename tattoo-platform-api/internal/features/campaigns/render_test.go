@@ -2,6 +2,7 @@ package campaigns
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -140,6 +141,10 @@ func TestDefaultsRender(t *testing.T) {
 				}
 				if tpl.Body == "" {
 					t.Errorf("%s %s %s: empty body", loc, kind, ch)
+				}
+				// The campaign email's footer names the studio; its body need not sign off.
+				if ch == ChannelEmail && strings.Contains(tpl.Body, "{studio}") {
+					t.Errorf("%s %s email: the body repeats the footer's {studio}", loc, kind)
 				}
 				for _, s := range []string{tpl.Subject, tpl.Body} {
 					if _, err := Render(s, v); err != nil {
