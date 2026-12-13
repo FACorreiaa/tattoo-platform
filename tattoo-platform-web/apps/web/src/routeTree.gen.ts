@@ -17,8 +17,13 @@ import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
 import { Route as AppVipRouteImport } from './routes/app.vip'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
+import { Route as UTokenRouteImport } from './routes/u.$token'
+import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
+import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
 import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
+import { Route as AppCampaignsCampaignIdIndexRouteImport } from './routes/app.campaigns.$campaignId.index'
+import { Route as AppCampaignsCampaignIdQueueRouteImport } from './routes/app.campaigns.$campaignId.queue'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -60,6 +65,21 @@ const AuthVerifyRoute = AuthVerifyRouteImport.update({
   path: '/auth/verify',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UTokenRoute = UTokenRouteImport.update({
+  id: '/u/$token',
+  path: '/u/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppCampaignsIndexRoute = AppCampaignsIndexRouteImport.update({
+  id: '/campaigns/',
+  path: '/campaigns/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCampaignsNewRoute = AppCampaignsNewRouteImport.update({
+  id: '/campaigns/new',
+  path: '/campaigns/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
   id: '/clients/$clientId',
   path: '/clients/$clientId',
@@ -70,6 +90,18 @@ const AppClientsNewRoute = AppClientsNewRouteImport.update({
   path: '/clients/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCampaignsCampaignIdIndexRoute =
+  AppCampaignsCampaignIdIndexRouteImport.update({
+    id: '/campaigns/$campaignId/',
+    path: '/campaigns/$campaignId/',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppCampaignsCampaignIdQueueRoute =
+  AppCampaignsCampaignIdQueueRouteImport.update({
+    id: '/campaigns/$campaignId/queue',
+    path: '/campaigns/$campaignId/queue',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -78,10 +110,15 @@ export interface FileRoutesByFullPath {
   '/app/guests': typeof AppGuestsRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/campaigns/': typeof AppCampaignsIndexRoute
+  '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -89,10 +126,15 @@ export interface FileRoutesByTo {
   '/app/guests': typeof AppGuestsRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/u/$token': typeof UTokenRoute
   '/$slug': typeof SlugIndexRoute
   '/app': typeof AppIndexRoute
+  '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/campaigns': typeof AppCampaignsIndexRoute
+  '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/app/campaigns/$campaignId': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -102,10 +144,15 @@ export interface FileRoutesById {
   '/app/guests': typeof AppGuestsRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
+  '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/campaigns/': typeof AppCampaignsIndexRoute
+  '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -116,10 +163,15 @@ export interface FileRouteTypes {
     | '/app/guests'
     | '/app/vip'
     | '/auth/verify'
+    | '/u/$token'
     | '/$slug/'
     | '/app/'
+    | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/campaigns/'
+    | '/app/campaigns/$campaignId/queue'
+    | '/app/campaigns/$campaignId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -127,10 +179,15 @@ export interface FileRouteTypes {
     | '/app/guests'
     | '/app/vip'
     | '/auth/verify'
+    | '/u/$token'
     | '/$slug'
     | '/app'
+    | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/campaigns'
+    | '/app/campaigns/$campaignId/queue'
+    | '/app/campaigns/$campaignId'
   id:
     | '__root__'
     | '/'
@@ -139,10 +196,15 @@ export interface FileRouteTypes {
     | '/app/guests'
     | '/app/vip'
     | '/auth/verify'
+    | '/u/$token'
     | '/$slug/'
     | '/app/'
+    | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/campaigns/'
+    | '/app/campaigns/$campaignId/queue'
+    | '/app/campaigns/$campaignId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -150,6 +212,7 @@ export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
+  UTokenRoute: typeof UTokenRoute
   SlugIndexRoute: typeof SlugIndexRoute
 }
 
@@ -211,6 +274,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthVerifyRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$token': {
+      id: '/u/$token'
+      path: '/u/$token'
+      fullPath: '/u/$token'
+      preLoaderRoute: typeof UTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/campaigns/': {
+      id: '/app/campaigns/'
+      path: '/campaigns'
+      fullPath: '/app/campaigns/'
+      preLoaderRoute: typeof AppCampaignsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/campaigns/new': {
+      id: '/app/campaigns/new'
+      path: '/campaigns/new'
+      fullPath: '/app/campaigns/new'
+      preLoaderRoute: typeof AppCampaignsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/clients/$clientId': {
       id: '/app/clients/$clientId'
       path: '/clients/$clientId'
@@ -225,6 +309,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClientsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/campaigns/$campaignId/': {
+      id: '/app/campaigns/$campaignId/'
+      path: '/campaigns/$campaignId'
+      fullPath: '/app/campaigns/$campaignId/'
+      preLoaderRoute: typeof AppCampaignsCampaignIdIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/campaigns/$campaignId/queue': {
+      id: '/app/campaigns/$campaignId/queue'
+      path: '/campaigns/$campaignId/queue'
+      fullPath: '/app/campaigns/$campaignId/queue'
+      preLoaderRoute: typeof AppCampaignsCampaignIdQueueRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -232,16 +330,24 @@ interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
   AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
+  AppCampaignsIndexRoute: typeof AppCampaignsIndexRoute
+  AppCampaignsCampaignIdQueueRoute: typeof AppCampaignsCampaignIdQueueRoute
+  AppCampaignsCampaignIdIndexRoute: typeof AppCampaignsCampaignIdIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
   AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
+  AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,
+  AppCampaignsIndexRoute: AppCampaignsIndexRoute,
+  AppCampaignsCampaignIdQueueRoute: AppCampaignsCampaignIdQueueRoute,
+  AppCampaignsCampaignIdIndexRoute: AppCampaignsCampaignIdIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -251,6 +357,7 @@ const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
   AuthVerifyRoute: AuthVerifyRoute,
+  UTokenRoute: UTokenRoute,
   SlugIndexRoute: SlugIndexRoute,
 }
 export const routeTree = rootRouteImport

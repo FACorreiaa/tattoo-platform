@@ -51,7 +51,12 @@ async function navLinks(page: Page): Promise<string[]> {
 test("the owner sees the demo studio's guest spots grouped by where they stand", async ({ page }) => {
   await signIn(page, say);
   await page.waitForURL("**/app");
-  expect(await navLinks(page)).toStrictEqual([say("nav_clients"), say("nav_vip"), say("nav_guests")]);
+  expect(await navLinks(page)).toStrictEqual([
+    say("nav_clients"),
+    say("nav_vip"),
+    say("nav_campaigns"),
+    say("nav_guests"),
+  ]);
 
   await page.goto("/app/guests");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("guests_title"));
@@ -94,7 +99,12 @@ test("the guest sees only their own clients, and switches to their studio and ba
   await expect(page.getByText(ASSIGNED[0] ?? "")).toHaveCount(0);
   // A switch made here is not a switch from another tab.
   await expect(page.getByText(say("studio_changed"))).toHaveCount(0);
-  expect(await navLinks(page)).toStrictEqual([say("nav_clients"), say("nav_vip"), say("nav_guests")]);
+  expect(await navLinks(page)).toStrictEqual([
+    say("nav_clients"),
+    say("nav_vip"),
+    say("nav_campaigns"),
+    say("nav_guests"),
+  ]);
   expect(await seriousViolations(page), "axe in the guest's own studio").toStrictEqual([]);
 
   await switchStudio(page, GUEST_STUDIO, DEMO_STUDIO);

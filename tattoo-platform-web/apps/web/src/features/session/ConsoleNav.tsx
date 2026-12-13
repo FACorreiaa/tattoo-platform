@@ -15,7 +15,7 @@ const INACTIVE = "font-medium text-fg-muted hover:text-fg";
 const EXACT = { exact: true, includeSearch: false };
 const NO_ROUTER_STYLES = {};
 
-type Destination = "/app" | "/app/guests" | "/app/vip";
+type Destination = "/app" | "/app/guests" | "/app/vip" | "/app/campaigns";
 
 interface Item {
   to: Destination;
@@ -37,23 +37,28 @@ function inVip(pathname: string): boolean {
   return pathname === "/app/vip" || pathname.startsWith("/app/vip/");
 }
 
+function inCampaigns(pathname: string): boolean {
+  return pathname === "/app/campaigns" || pathname.startsWith("/app/campaigns/");
+}
+
 const CLIENTS: Item = { to: "/app", label: () => m.nav_clients(), current: inClients };
 const MY_CLIENTS: Item = { to: "/app", label: () => m.nav_my_clients(), current: inClients };
 const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: inGuests };
 const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: inVip };
+const CAMPAIGNS: Item = { to: "/app/campaigns", label: () => m.nav_campaigns(), current: inCampaigns };
 
 /**
- * Owners run the studio's guest spots; all staff see the clients and the VIP ranking; a guest sees
- * their own clients and nothing of the ranking.
+ * Owners run the studio's guest spots; all staff see the clients, the VIP ranking and the campaigns; a
+ * guest sees their own clients and nothing of the ranking or the campaigns.
  */
 function itemsFor(role: MemberRole | undefined, gated: boolean): readonly Item[] {
   if (gated || role === undefined) {
     return [];
   }
   if (role === "owner") {
-    return [CLIENTS, VIP, GUESTS];
+    return [CLIENTS, VIP, CAMPAIGNS, GUESTS];
   }
-  return role === "guest" ? [MY_CLIENTS] : [CLIENTS, VIP];
+  return role === "guest" ? [MY_CLIENTS] : [CLIENTS, VIP, CAMPAIGNS];
 }
 
 interface ConsoleNavProps {

@@ -16,7 +16,16 @@ function navAt(path: string, role: MemberRole | undefined = "owner", gated = fal
     return <ConsoleNav role={role} gated={gated} />;
   }
   renderRoutes(
-    { "/app": Nav, "/app/clients/new": Nav, "/app/clients/$clientId": Nav, "/app/guests": Nav, "/app/vip": Nav },
+    {
+      "/app": Nav,
+      "/app/clients/new": Nav,
+      "/app/clients/$clientId": Nav,
+      "/app/guests": Nav,
+      "/app/vip": Nav,
+      "/app/campaigns": Nav,
+      "/app/campaigns/new": Nav,
+      "/app/campaigns/$campaignId/queue": Nav,
+    },
     path,
   );
 }
@@ -29,9 +38,9 @@ describe(ConsoleNav, () => {
   afterEach(cleanup);
 
   it.each<[MemberRole, boolean, () => string[]]>([
-    ["owner", false, () => [m.nav_clients(), m.nav_vip(), m.nav_guests()]],
-    ["artist", false, () => [m.nav_clients(), m.nav_vip()]],
-    ["assistant", false, () => [m.nav_clients(), m.nav_vip()]],
+    ["owner", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns(), m.nav_guests()]],
+    ["artist", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    ["assistant", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
     ["guest", false, () => [m.nav_my_clients()]],
     ["guest", true, () => []],
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
@@ -85,6 +94,29 @@ describe(ConsoleNav, () => {
     expect(vip.getAttribute("href")).toBe("/app/vip");
     expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
   });
+
+  it("gives a guest no Campaigns item", async () => {
+    expect.assertions(1);
+
+    navAt("/app", "guest");
+    await screen.findByRole("link", { name: m.nav_my_clients() });
+
+    expect(screen.queryByRole("link", { name: m.nav_campaigns() })).toBeNull();
+  });
+
+  it.each(["/app/campaigns", "/app/campaigns/new", "/app/campaigns/30000000-0000-4000-8000-000000000001/queue"])(
+    "marks Campanhas, and only Campanhas, as the current page at %s",
+    async (path) => {
+      expect.assertions(3);
+
+      navAt(path, "artist");
+      const campaigns = await screen.findByRole("link", { name: m.nav_campaigns() });
+
+      expect(campaigns.getAttribute("aria-current")).toBe("page");
+      expect(campaigns.getAttribute("href")).toBe("/app/campaigns");
+      expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
+    },
+  );
 
   it("marks a guest's own clients as current on a client page", async () => {
     expect.assertions(1);

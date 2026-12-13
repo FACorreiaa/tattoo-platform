@@ -1,0 +1,43 @@
+// `locale` is `null` in the API's own answers.
+/* oxlint-disable unicorn/no-null */
+import type { RouteComponent } from "@tanstack/react-router";
+import type { ReactElement } from "react";
+import { useMemo } from "react";
+
+import { ActiveSessionContext } from "@/features/session/activeSession.ts";
+import type { ActiveSession } from "@/features/session/RequireSession.tsx";
+import type { MemberRole } from "@/lib/members.ts";
+
+import { renderRoutes } from "./renderRoutes.tsx";
+
+const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
+
+/** Signed in to the demo studio as `role`, with no guest spot. */
+function sessionAs(role: MemberRole): ActiveSession {
+  return {
+    me: {
+      email: "a@b.test",
+      locale: null,
+      activeTenant: DEMO,
+      activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
+      memberships: [{ tenant: DEMO, role }],
+    },
+    studio: DEMO,
+  };
+}
+
+/** Mounts `page` at `path` inside the console's session context, signed in as `role`. Stub fetch first. */
+function renderAsMember(role: MemberRole, page: RouteComponent, path: string): void {
+  const Page = page;
+  function WithSession(): ReactElement {
+    const session = useMemo(() => sessionAs(role), []);
+    return (
+      <ActiveSessionContext value={session}>
+        <Page />
+      </ActiveSessionContext>
+    );
+  }
+  renderRoutes({ [path]: WithSession }, path);
+}
+
+export { renderAsMember, sessionAs };

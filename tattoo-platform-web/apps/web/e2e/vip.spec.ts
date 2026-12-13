@@ -125,7 +125,8 @@ test("the owner records a €400 session and the client's badge follows; the ran
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(CLIENT);
   await page.getByLabel(say("record_kind_label")).selectOption("session");
   await page.getByLabel(say("record_value_label")).fill("400,00");
-  await page.getByRole("button", { name: say("record_submit") }).click();
+  // Exact: the consent section has "Registar consentimento de …" buttons too.
+  await page.getByRole("button", { name: say("record_submit"), exact: true }).click();
   await expect(page.getByText(say("record_saved"))).toBeVisible();
 
   // 40 for the session and 40 for €400 spent: 80 points, Bronze with the default tiers.

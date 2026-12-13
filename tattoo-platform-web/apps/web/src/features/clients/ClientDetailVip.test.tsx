@@ -4,6 +4,7 @@ import { cleanup, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { NO_CONSENTS } from "@/features/consent/consentFixtures.ts";
 import { NO_EVENTS, UNSCORED } from "@/features/vip/scoreFixtures.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
@@ -23,6 +24,7 @@ function show(routes: Routes, role: MemberRole): ReturnType<typeof stubApi> {
     "GET /studio/members": json(200, { items: [] }),
     [`GET /clients/${ANA_ID}/events`]: json(200, NO_EVENTS),
     [SCORE]: json(200, UNSCORED),
+    [`GET /clients/${ANA_ID}/consents`]: json(200, NO_CONSENTS),
     ...routes,
   });
   function Page(): ReactElement {

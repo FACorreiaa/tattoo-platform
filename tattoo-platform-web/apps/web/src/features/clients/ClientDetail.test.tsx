@@ -4,6 +4,7 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { NO_CONSENTS } from "@/features/consent/consentFixtures.ts";
 import { NO_EVENTS, UNSCORED } from "@/features/vip/scoreFixtures.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
@@ -49,12 +50,18 @@ const DETAIL = `GET /clients/${ANA_ID}`;
 const MEMBERS = "GET /studio/members";
 const EVENTS = `GET /clients/${ANA_ID}/events`;
 const SCORE = `GET /clients/${ANA_ID}/score`;
+const CONSENTS = `GET /clients/${ANA_ID}/consents`;
 
 const sessionLost = vi.fn<() => void>();
 
-/** Every test's page also has the VIP sections; they answer empty unless a test says otherwise. */
+/** Every test's page also has the consent and VIP sections; they answer empty unless a test says otherwise. */
 function show(routes: Routes, role: MemberRole = "owner"): ReturnType<typeof stubApi> {
-  const seen = stubApi({ [EVENTS]: json(200, NO_EVENTS), [SCORE]: json(200, UNSCORED), ...routes });
+  const seen = stubApi({
+    [EVENTS]: json(200, NO_EVENTS),
+    [SCORE]: json(200, UNSCORED),
+    [CONSENTS]: json(200, NO_CONSENTS),
+    ...routes,
+  });
   function Page(): ReactElement {
     return <ClientDetail studioSlug="demo" clientId={ANA_ID} role={role} onSessionLost={sessionLost} />;
   }

@@ -43,9 +43,11 @@ const ROUTES: Route[] = [
     sources: ["src/routes/app.tsx", "src/routes/app.index.tsx"],
     budgetKiB: CONSOLE_BUDGET_KIB,
   },
-  // Reported, not gated: the plan gates the public studio page and the console.
+  // Reported, not gated: the plan gates the public studio page and the console. `/u/$token` (the
+  // unsubscribe page) carries a React Aria button, as `/auth/verify` does (Task 9 ruling).
   { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
+  { name: "/u/$token (public)", sources: ["src/routes/u.$token.tsx"], budgetKiB: undefined },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);
