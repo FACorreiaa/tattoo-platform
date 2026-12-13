@@ -103,7 +103,7 @@ Read by `tattoo-platform-api/internal/config`.
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
 | `RUN_JOBS` | `true` | Whether this process works River jobs (sign-in links, campaign emails, score recomputes, the nightly scoring). Every process enqueues them; the worker runs inside `cmd/server` |
 | `TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is believed (the ingress; on the cluster `10.42.0.0/16`). Required outside `dev` |
-| `DB_MAX_CONNS` | `20` | Size of the pool that requests and job workers share. Postgres must allow twice this and a few more |
+| `DB_MAX_CONNS` | `20` | Size of the pool that requests and job workers share; it replaces any `pool_max_conns` in `DATABASE_URL`. Keep it well above 13, the connections the workers can hold. Postgres must allow twice this and a few more |
 | `CAMPAIGN_EMAIL_INTERVAL` | `500ms` | Least time between two campaign emails, `0` to `10s`. Not applied in `dev` |
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
@@ -122,7 +122,7 @@ From the repo root:
 | `task db:up` | Start Postgres 18 and run `tattoo-platform-api/db/bootstrap/roles.sql` |
 | `task migrate` | Apply goose migrations as `app_owner` |
 | `task seed` | Create or refresh the demo studio |
-| `task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com` | Create a real studio with its owner and the default VIP tiers (`-locale`, `-time-zone` optional). Sends no email: the owner signs in with that address. Safe to run again |
+| `task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com` | Create a real studio with its owner and the default VIP tiers (`-locale`, `-time-zone` optional). Check the address first: whoever reads that mailbox owns the studio, and the command cannot change the owner. It sends no email, so tell the owner to ask for a sign-in link. Running it again with the same slug and owner is safe |
 | `task gen` | Regenerate sqlc code, the Go server from OpenAPI, and the TypeScript API client |
 | `task dev` | Run API and web together |
 | `task dev:api` | Run the API only |

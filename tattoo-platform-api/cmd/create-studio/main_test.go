@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -58,10 +59,21 @@ func TestCreate(t *testing.T) {
 		t.Errorf("stored %q, %s, %s, %s", name, locale, zone, role)
 	}
 
-	want := vip.DefaultTiers("es")
-	have := tiers(t, r, got.ID)
+	wantDefaultTiers(t, tiers(t, r, got.ID), "es")
+}
+
+// wantDefaultTiers fails unless have is the default tiers with perks in locale.
+func wantDefaultTiers(t *testing.T, have []sqlc.VipTier, locale string) {
+	t.Helper()
+	want := vip.DefaultTiers(locale)
 	if len(have) != len(want) {
 		t.Fatalf("%d tiers, want the %d defaults", len(have), len(want))
+	}
+	slices.SortFunc(have, func(a, b sqlc.VipTier) int { return int(a.Rank) - int(b.Rank) })
+	for i, w := range want {
+		if h := have[i]; h.Name != w.Name || int(h.MinScore) != w.MinScore || h.Perks != w.Perks {
+			t.Errorf("tier %d = %+v, want %+v", i+1, h, w)
+		}
 	}
 }
 
@@ -85,6 +97,7 @@ func TestCreateAgainFinishesTheTiers(t *testing.T) {
 
 	again := input()
 	again.Name = "Another Name"
+	again.Locale = "en" // the studio keeps its own, es, and its tiers follow it
 	got, err := create(ctx, r, again)
 	if err != nil {
 		t.Fatal(err)
@@ -92,9 +105,7 @@ func TestCreateAgainFinishesTheTiers(t *testing.T) {
 	if got.Created || got.ID != first.ID {
 		t.Fatalf("second run = %+v, want the existing studio %s", got, first.ID)
 	}
-	if n := len(tiers(t, r, first.ID)); n != len(vip.DefaultTiers("es")) {
-		t.Errorf("%d tiers after the second run, want the defaults", n)
-	}
+	wantDefaultTiers(t, tiers(t, r, first.ID), "es")
 	var name string
 	if err := d.Owner.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, first.ID).Scan(&name); err != nil {
 		t.Fatal(err)

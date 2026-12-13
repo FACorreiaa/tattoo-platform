@@ -4,6 +4,9 @@
 //
 //	create-studio -slug casa-negra -name "Casa Negra" -owner owner@example.com
 //
+// Check the owner's address before running it: whoever reads that mailbox owns the studio,
+// and this command cannot change the owner afterwards.
+//
 // It sends no email: the owner signs in by asking for a link with that address. A run that
 // failed half way is finished by running it again with the same slug and owner. It never
 // changes a studio that already exists, beyond giving it the default tiers if it has none.
@@ -66,7 +69,7 @@ func main() {
 	var in studio
 	flag.StringVar(&in.Slug, "slug", "", "address of the studio's page, /{slug} (required)")
 	flag.StringVar(&in.Name, "name", "", "the studio's name (required)")
-	flag.StringVar(&in.Owner, "owner", "", "the owner's email address, which they sign in with (required)")
+	flag.StringVar(&in.Owner, "owner", "", "the owner's email address; whoever reads that mailbox owns the studio, so check it (required)")
 	flag.StringVar(&in.Locale, "locale", "pt-PT", "default language: "+strings.Join(i18n.Locales, ", "))
 	flag.StringVar(&in.TimeZone, "time-zone", "Europe/Lisbon", "the studio's IANA time zone")
 	flag.Parse()
@@ -100,6 +103,7 @@ func run(ctx context.Context, in studio) error {
 		msg = "studio already existed; only missing default tiers were added"
 	}
 	slog.Info(msg, "id", got.ID, "slug", got.Slug, "owner", got.Owner)
+	slog.Info("no email was sent: tell the owner to ask for a sign-in link with that address")
 	return nil
 }
 

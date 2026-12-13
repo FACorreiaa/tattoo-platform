@@ -50,9 +50,10 @@ type Config struct {
 	Mailer mailer.Settings
 }
 
-// maxCampaignEmailInterval keeps the wait for a turn inside the 15 s that cmd/server gives
-// running jobs at shutdown. A job still waiting then would stay "running" until River
-// rescues it, an hour later by default, and its email with it.
+// maxCampaignEmailInterval keeps the wait for a turn from using up, by itself, the 15 s that
+// cmd/server gives running jobs at shutdown. A job that outlives them stays "running" until
+// River rescues it, an hour later by default, and its email with it. A slow send can still
+// outlive them.
 const maxCampaignEmailInterval = 10 * time.Second
 
 // Envs are the valid values of ENV.

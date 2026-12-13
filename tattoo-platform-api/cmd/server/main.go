@@ -73,11 +73,7 @@ func run() error {
 	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
 	vipSvc := vip.NewService(runner, time.Now)
-	campaignCfg := campaigns.Config{PublicBaseURL: cfg.PublicBaseURL}
-	if outbox == nil {
-		campaignCfg.EmailInterval = cfg.CampaignEmailInterval // the dev outbox has no rate limit
-	}
-	campaignSvc := campaigns.NewService(runner, mail, campaignCfg)
+	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -129,4 +125,14 @@ func run() error {
 		HidePort:        true,
 	}
 	return sc.Start(ctx, e)
+}
+
+// campaignConfig is the campaign settings of cfg. Emails are paced unless they go to the dev
+// outbox, which has no rate limit.
+func campaignConfig(cfg config.Config, toOutbox bool) campaigns.Config {
+	c := campaigns.Config{PublicBaseURL: cfg.PublicBaseURL, EmailInterval: cfg.CampaignEmailInterval}
+	if toOutbox {
+		c.EmailInterval = 0
+	}
+	return c
 }

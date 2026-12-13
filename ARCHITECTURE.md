@@ -515,8 +515,9 @@ is configuration plus a `main`.
 - Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
 - The ingress sends `/api/` to the API with `/api` stripped, and everything else to the web
   app. The path is `/api/`, with its slash: Traefik matches `/api` as a plain prefix, which
-  would also take the page of a studio called `api-tattoo`. Traefik's access log is off for
-  this app: it writes whole URLs, and sign-in and unsubscribe tokens are in them.
+  would also take the page of a studio called `api-tattoo`. Traefik's access log is off on
+  both routes: it writes whole URLs, and sign-in and unsubscribe tokens are in them. A link
+  opened over plain http would still be logged by the redirect to https, so links are https.
 - TLS is Traefik with letsencrypt-prod over HTTP-01. No wildcard certificates, hence
   path routing.
 - CI builds an image; a promote PR pins its SHA in the infra values files. Production
