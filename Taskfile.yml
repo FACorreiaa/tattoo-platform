@@ -30,6 +30,12 @@ tasks:
     cmds:
       - go run ./cmd/seed
 
+  studio:
+    desc: 'Create a studio: task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com'
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/create-studio {{.CLI_ARGS}}
+
   gen:
     desc: oapi-codegen, sqlc and the web api-client
     cmds:

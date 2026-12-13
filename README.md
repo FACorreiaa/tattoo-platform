@@ -103,6 +103,8 @@ Read by `tattoo-platform-api/internal/config`.
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
 | `RUN_JOBS` | `true` | Whether this process works River jobs (sign-in links, campaign emails, score recomputes, the nightly scoring). Every process enqueues them; the worker runs inside `cmd/server` |
 | `TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is believed (the ingress; on the cluster `10.42.0.0/16`). Required outside `dev` |
+| `DB_MAX_CONNS` | `20` | Size of the pool that requests and job workers share. Postgres must allow twice this and a few more |
+| `CAMPAIGN_EMAIL_INTERVAL` | `500ms` | Least time between two campaign emails, `0` to `30s`. Not applied in `dev` |
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
 | `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |
@@ -120,6 +122,7 @@ From the repo root:
 | `task db:up` | Start Postgres 18 and run `tattoo-platform-api/db/bootstrap/roles.sql` |
 | `task migrate` | Apply goose migrations as `app_owner` |
 | `task seed` | Create or refresh the demo studio |
+| `task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com` | Create a real studio with its owner and the default VIP tiers (`-locale`, `-time-zone` optional). Sends no email: the owner signs in with that address. Safe to run again |
 | `task gen` | Regenerate sqlc code, the Go server from OpenAPI, and the TypeScript API client |
 | `task dev` | Run API and web together |
 | `task dev:api` | Run the API only |
@@ -154,7 +157,7 @@ tattoo-platform/
   docs/superpowers/          spec and phase plans
   tattoo-platform-api/       Go module tt-platform-api
     api/openapi.yaml         the API contract; server and client are generated from it
-    cmd/server, cmd/migrate, cmd/seed
+    cmd/server, cmd/migrate, cmd/seed, cmd/create-studio
     db/bootstrap, db/migrations, db/queries
     internal/features/       tenancy, identity, clients, guests, vip, consent, campaigns
     internal/platform/       db, rls, testdb, i18n, mailer, httpx, jobs (River), token, ...

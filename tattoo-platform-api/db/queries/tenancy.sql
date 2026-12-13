@@ -18,6 +18,13 @@ SELECT id, slug, name, default_locale
 FROM tenants
 WHERE slug = lower(@slug::text);
 
+-- name: CreateStudio :one
+-- A new studio, or no row when the slug is taken: an existing studio is never changed.
+INSERT INTO tenants (slug, name, default_locale, time_zone)
+VALUES (@slug, @name, @default_locale, @time_zone)
+ON CONFLICT (slug) DO NOTHING
+RETURNING id;
+
 -- name: UpsertTenantBySlug :one
 INSERT INTO tenants (slug, name, default_locale)
 VALUES ($1, $2, $3)
