@@ -9,52 +9,45 @@ const DAYS_IN_YEAR = 365.25;
 const MONTH_FROM_DAYS = 30;
 const YEAR_FROM_DAYS = 365;
 const FACTOR_DIGITS = 2;
-const GROUP_LENGTH = 3;
 
-const DIGITS_AND_SEPARATORS = /^\d[\d.,]*$/u;
-const SEPARATOR = /[.,]/gu;
-const ALL_SPACE_AND_EURO = /[\s€]/gu;
+const EURO_SIGN = /€/gu;
+const ANY_SPACE = /\s/gu;
 
-/** True when `text` is digits in groups of three after a lead of one to three, all split by `separator`. */
-function isGrouped(text: string, separator: string | undefined): boolean {
-  const groups = separator === undefined ? [text] : text.split(separator);
-  const [lead = "", ...rest] = groups;
-  if (separator === undefined) {
-    return /^\d+$/u.test(lead);
-  }
-  return /^\d{1,3}$/u.test(lead) && rest.every((group) => group.length === GROUP_LENGTH && /^\d+$/u.test(group));
+/** The decimal mark in each app locale; the other mark (or a space) groups thousands. */
+function decimalMark(locale: string): "," | "." {
+  return locale === "en" ? "." : ",";
 }
 
-/** The one separator `text` uses, undefined for none, or "mixed" when it uses both. */
-function separatorOf(text: string): string | undefined {
-  const found = new Set(text.match(SEPARATOR));
-  if (found.size > 1) {
-    return "mixed";
-  }
-  return [...found][0];
+function escaped(mark: string): string {
+  return mark === "." ? String.raw`\.` : mark;
 }
 
 /**
- * Euros as typed, in cents, or undefined when it is not an amount from 0 to ten million. Locale-free:
- * the last `,` or `.` is the decimal mark when one or two digits follow it ("12,50", "12.50"); any other
- * is a thousands mark ("1.250,00", "1,250.00", "1 250"). Read as text, so no float rounding creeps in.
+ * An amount: the integer part either plain (`0`, or digits not starting with 0) or grouped in threes
+ * after a lead of 1 to 3 digits not starting with 0; then, optionally, the decimal mark and 1 or 2 digits.
  */
-function parseEuros(input: string): number | undefined {
-  const text = input.replaceAll(ALL_SPACE_AND_EURO, "");
-  if (!DIGITS_AND_SEPARATORS.test(text)) {
+function amountPattern(decimal: string, group: string): RegExp {
+  const [dec, grp] = [escaped(decimal), escaped(group)];
+  return new RegExp(String.raw`^(?<whole>0|[1-9]\d*|[1-9]\d{0,2}(?:${grp}\d{3})+)(?:${dec}(?<cents>\d{1,2}))?$`, "u");
+}
+
+/**
+ * Euros as typed, in cents, or undefined when it is not an amount from 0 to ten million. The decimal
+ * mark is the locale's (`,` in pt-PT and es, `.` in en) and takes at most two digits, so "12,555" is
+ * refused rather than read as twelve thousand. The other mark, or a space, groups thousands only in
+ * well-formed groups of three ("1.250,50", "1 250,50", "1,250.50"). Read as text: no float rounding.
+ */
+function parseEuros(input: string, locale: string = getLocale()): number | undefined {
+  const decimal = decimalMark(locale);
+  const group = decimal === "," ? "." : ",";
+  const text = input.replaceAll(EURO_SIGN, "").trim().replaceAll(ANY_SPACE, group);
+  const match = amountPattern(decimal, group).exec(text);
+  if (match?.groups === undefined) {
     return undefined;
   }
-  const last = Math.max(text.lastIndexOf(","), text.lastIndexOf("."));
-  const tail = last === -1 ? "" : text.slice(last + 1);
-  const decimal = tail.length > 0 && tail.length < GROUP_LENGTH;
-  const whole = decimal ? text.slice(0, last) : text;
-  const grouping = separatorOf(whole);
-  if (grouping === "mixed" || (decimal && grouping === text[last]) || !isGrouped(whole, grouping)) {
-    return undefined;
-  }
-  const euros = Number(whole.replaceAll(SEPARATOR, ""));
-  const cents = euros * CENTS_PER_EURO + (decimal ? Number(tail.padEnd(FACTOR_DIGITS, "0")) : 0);
-  return cents <= MAX_CENTS ? cents : undefined;
+  const { whole = "", cents = "" } = match.groups;
+  const total = Number(whole.replaceAll(group, "")) * CENTS_PER_EURO + Number(cents.padEnd(FACTOR_DIGITS, "0"));
+  return total <= MAX_CENTS ? total : undefined;
 }
 
 /** Cents as euros in the active locale: `1 250,00 €`, `€1,250.00`. */
