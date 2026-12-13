@@ -113,7 +113,10 @@ JOIN memberships m ON m.tenant_id = t.id
 WHERE t.id = @tenant_id AND m.user_id = @user_id;
 
 -- name: ListMembershipsWithTenant :many
-SELECT t.slug, t.name, t.default_locale, m.role
+-- The user's studios, with each studio's guest access window: /me reads a guest
+-- membership's spots under that studio's scope and applies the window in Go.
+SELECT t.id AS tenant_id, t.slug, t.name, t.default_locale, m.role,
+       t.guest_access_days_before, t.guest_access_days_after, t.time_zone
 FROM memberships m
 JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = $1
@@ -126,3 +129,21 @@ DELETE FROM magic_links ml
 USING users u
 WHERE ml.user_id = u.id
   AND u.email = ANY (@emails::text[]);
+
+-- name: DeleteMagicLink :exec
+-- Forgets a link whose email could not be sent, so the failed attempt does not count
+-- against the hourly limits and no unsent live token is left behind.
+DELETE FROM magic_links
+WHERE token_hash = $1;
+
+-- name: PurgeMagicLinks :execrows
+-- Retention (PurgeExpiredAuth): an unused link a day past its expiry, and a used link
+-- over a year old. Used links are kept for a year because known_requester in
+-- CountRecentMagicLinks reads them.
+DELETE FROM magic_links
+WHERE (used_at IS NULL AND expires_at < now() - interval '1 day')
+   OR used_at < now() - interval '1 year';
+
+-- name: PurgeExpiredSessions :execrows
+DELETE FROM sessions
+WHERE expires_at < now();

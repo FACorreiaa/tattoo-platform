@@ -61,7 +61,7 @@ jobs:
 
       # Includes internal/rlstest, the tenant isolation suite.
       - name: Test
-        run: go test ./... -count=1 -race
+        run: go test ./... -count=1 -race -timeout 30m
 
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath ./cmd/...

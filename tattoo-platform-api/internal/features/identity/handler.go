@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/mailer"
@@ -114,11 +116,32 @@ func (h *Handler) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetM
 	if me.ActiveTenant != nil {
 		st := publicStudio(*me.ActiveTenant)
 		out.ActiveTenant = &st
+		id := me.ActiveTenantID
+		out.ActiveTenantId = &id
 	}
 	for _, m := range me.Memberships {
-		out.Memberships = append(out.Memberships, api.Membership{Tenant: publicStudio(m.Studio), Role: api.MembershipRole(m.Role)})
+		out.Memberships = append(out.Memberships, api.Membership{
+			Tenant: publicStudio(m.Studio), Role: api.MembershipRole(m.Role), GuestSpot: guestSpotSummary(m.GuestSpot),
+		})
 	}
 	return out, nil
+}
+
+// guestSpotSummary is s as /me shows it; nil stays nil, so the field is omitted.
+func guestSpotSummary(s *GuestSpot) *api.GuestSpotSummary {
+	if s == nil {
+		return nil
+	}
+	return &api.GuestSpotSummary{
+		Id:             s.ID,
+		StartsOn:       openapi_types.Date{Time: s.StartsOn},
+		EndsOn:         openapi_types.Date{Time: s.EndsOn},
+		Status:         api.GuestSpotSummaryStatus(s.Status),
+		Access:         api.GuestSpotSummaryAccess(s.Access),
+		AccessOpensAt:  s.OpensAt,
+		AccessClosesAt: s.ClosesAt,
+		TimeZone:       s.TimeZone,
+	}
 }
 
 // SetActiveTenant switches the session's active studio.

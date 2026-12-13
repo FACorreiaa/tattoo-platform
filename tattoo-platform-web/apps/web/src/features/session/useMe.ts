@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { components } from "@tp/api-client";
 import { useCallback } from "react";
 
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 
 type Me = components["schemas"]["Me"];
 type Studio = components["schemas"]["PublicStudio"];
@@ -15,7 +15,7 @@ const ME_QUERY_KEY = ["me"] as const;
 const UNAUTHORIZED = 401;
 
 async function fetchMe(): Promise<SessionState> {
-  const { data, response } = await api.GET("/me");
+  const { data, response } = await apiClient.GET("/me");
   if (response.status === UNAUTHORIZED) {
     return { status: "signed-out" };
   }

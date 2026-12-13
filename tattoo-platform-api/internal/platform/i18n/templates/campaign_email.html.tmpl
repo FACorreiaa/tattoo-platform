@@ -1,0 +1,11 @@
+<!doctype html>
+<html>
+<body style="margin:0;padding:24px;background:#f6f6f6;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1a1a1a;">
+<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:32px;border-radius:8px;">
+{{range .Paragraphs}}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{range $i, $line := .}}{{if $i}}<br>{{end}}{{$line}}{{end}}</p>
+{{end}}<hr style="border:none;border-top:1px solid #e5e5e5;margin:24px 0 16px;">
+<p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#555555;">{{tf "campaign_email.footer" .StudioName}}</p>
+<p style="margin:0;font-size:13px;line-height:1.5;"><a href="{{.UnsubscribeURL}}" style="color:#555555;">{{t "campaign_email.unsubscribe"}}</a></p>
+</div>
+</body>
+</html>

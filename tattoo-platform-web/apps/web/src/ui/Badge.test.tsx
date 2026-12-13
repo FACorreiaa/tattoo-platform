@@ -17,6 +17,12 @@ describe(Badge, () => {
     expect(container.textContent).toBe(name);
   });
 
+  it("prints a tier's own label, in the tier's colours, when it has one", () => {
+    render(<Badge tier="silver" label="Prata" />);
+
+    expect(screen.getByText("Prata").classList.contains("bg-tier-silver")).toBe(true);
+  });
+
   it("prints its children when it has no tier", () => {
     const { container } = render(<Badge>Demo</Badge>);
 

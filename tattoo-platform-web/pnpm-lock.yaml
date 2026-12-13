@@ -186,6 +186,9 @@ catalogs:
     '@inlang/paraglide-js':
       specifier: 2.29.3
       version: 2.29.3
+    '@internationalized/date':
+      specifier: 3.12.4
+      version: 3.12.4
     '@types/node':
       specifier: 26.6.6
       version: 26.6.6
@@ -224,6 +227,9 @@ importers:
       '@inlang/paraglide-js':
         specifier: 'catalog:'
         version: 2.29.3(@voidzero-dev/vite-plus-core@8.4.0(@types/node@26.6.6)(jiti@2.7.0)(tsrs@7.1.0-beta.tsrs7)(typescript@7.0.2))(typescript@7.0.2)
+      '@internationalized/date':
+        specifier: 'catalog:'
+        version: 3.12.4
       '@tanstack/react-query':
         specifier: 5.107.1
         version: 5.107.1(@types/react@19.3.0)(react@19.3.1)

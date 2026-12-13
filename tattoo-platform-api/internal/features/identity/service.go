@@ -1,3 +1,5 @@
+// Package identity is passwordless sign-in: magic links, sessions, the middleware that
+// turns a session into the request principal, and /me.
 package identity
 
 import (
@@ -11,14 +13,18 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/clientip"
+	"tt-platform-api/internal/platform/contact"
+	"tt-platform-api/internal/platform/guestwindow"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
 )
 
 const (
@@ -31,9 +37,7 @@ const (
 	// so a few addresses together cannot shut the owner out of a place they sign in from.
 	maxLinksPerRequester = 5
 	maxLinksPerUser      = 20
-	maxEmailLength       = 254
-	linkWorkTimeout      = 10 * time.Second // bound on one dispatched link request
-	maxPendingLinks      = 32               // dispatched link requests allowed at once
+	linkWorkTimeout      = 10 * time.Second // bound on one attempt of the send_login_link job
 )
 
 var (
@@ -47,111 +51,64 @@ var (
 // Config is what the service needs from process configuration.
 type Config struct {
 	PublicBaseURL string // origin of the web app; links point at {PublicBaseURL}/auth/verify
-	// Dispatch runs the body of a link request after RequestLink has returned. Nil
-	// means a new goroutine; tests pass a synchronous function so they need no waiting.
-	Dispatch func(func())
 }
 
-// Service signs users in and resolves sessions. All its tables are global, so it uses
-// rls.Global only.
+// Service signs users in and resolves sessions. Its own tables are global and it reads
+// them through rls.Global. The one tenant table it reads is guest_spots, for a guest's
+// access window, always under that guest's own guest_inactive scope.
 type Service struct {
-	db      *rls.Runner
-	mail    mailer.Mailer
-	cfg     Config
-	pending chan struct{} // semaphore over dispatched link requests
+	db   *rls.Runner
+	mail mailer.Mailer
+	cfg  Config
+	now  func() time.Time
 }
 
-// NewService returns a Service.
-func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config) *Service {
-	if cfg.Dispatch == nil {
-		cfg.Dispatch = func(f func()) { go f() }
-	}
-	return &Service{db: db, mail: mail, cfg: cfg, pending: make(chan struct{}, maxPendingLinks)}
-}
-
-// NormalizeEmail trims and lowercases s, the form users.email stores. ok is false for
-// an address that fails basic validation: no "@" with text on both sides, or longer
-// than 254 characters.
-func NormalizeEmail(s string) (email string, ok bool) {
-	email = strings.ToLower(strings.TrimSpace(s))
-	local, domain, found := strings.Cut(email, "@")
-	if !found || local == "" || domain == "" || len(email) > maxEmailLength {
-		return "", false
-	}
-	return email, true
+// NewService returns a Service. db must have a job inserter (rls.Runner.WithJobs) for
+// RequestLink, and the workers from AddWorkers must run somewhere for links to be sent.
+// now is the clock the guest access window is read at; production passes time.Now.
+func NewService(db *rls.Runner, mail mailer.Mailer, cfg Config, now func() time.Time) *Service {
+	return &Service{db: db, mail: mail, cfg: cfg, now: now}
 }
 
 // RequestLink emails a sign-in link to email if it belongs to a user.
 //
-// The caller's path does no database or network work at all: it normalises the
-// address and dispatches the rest (lookup, rate limit, insert, render, send) to run
-// afterwards, on a context detached from the request. So an unknown address, a known
-// one and a rate-limited one all return in the same time, with no transaction, row
-// lock or commit on the request path to tell them apart. Phase 1: River job.
+// It only enqueues a send_login_link job (jobs.go) carrying the normalised address, the
+// locale inputs and the caller's clientip.Bucket. The job does the rest: lookup, rate
+// limits, insert, render and send. So the request path runs the same single insert for
+// an unknown address, a known one and a rate-limited one, and never waits on the user
+// row lock or the mail provider. An invalid address enqueues nothing.
 //
-// An invalid address dispatches nothing. An unknown address, and a user over a rate
-// limit (maxLinksPerRequester from the caller's clientip.Bucket, maxLinksPerUser in
-// all), send nothing: there is no account auto-creation in Phase 0. At most
-// maxPendingLinks dispatches run at once; beyond that the request is dropped and
-// logged, and the caller still answers 202.
-//
-// The error is always nil today. It is kept so callers do not change when Phase 1
-// enqueues a job, which can fail.
+// The job sends nothing to an unknown address, or to a user over a rate limit
+// (maxLinksPerRequester from the caller's bucket, maxLinksPerUser in all): there is no
+// account auto-creation. The error is the enqueue's; the handler logs it and still
+// answers 202.
 //
 // The email locale is i18n.Negotiate(locale, the user's locale, acceptLanguage, the
 // default locale of the user's earliest studio).
 func (s *Service) RequestLink(ctx context.Context, email, locale, acceptLanguage string) error {
-	addr, ok := NormalizeEmail(email)
+	addr, ok := contact.NormalizeEmail(email)
 	if !ok {
 		return nil
 	}
-	rid := requestid.From(ctx)
-	requester := clientip.Bucket(clientip.From(ctx))
-	select {
-	case s.pending <- struct{}{}:
-	default:
-		slog.WarnContext(ctx, "magic link request dropped: too many pending", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr))
-		return nil
+	args := SendLoginLinkArgs{
+		Email: addr, Locale: locale, AcceptLanguage: acceptLanguage,
+		Requester: clientip.Bucket(clientip.From(ctx)),
 	}
-	s.cfg.Dispatch(func() {
-		defer func() { <-s.pending }()
-		s.processLink(rid, requester, addr, locale, acceptLanguage)
+	err := s.db.GlobalJobs(ctx, func(_ *sqlc.Queries, enq rls.Enqueuer) error {
+		return enq.Enqueue(ctx, args, &river.InsertOpts{Metadata: requestMetadata(ctx)})
 	})
+	if err != nil {
+		return fmt.Errorf("identity: request link: %w", err)
+	}
 	return nil
 }
 
-// processLink is the dispatched part of RequestLink. It gets everything by value and
-// builds its own context carrying only the request id, bounded by linkWorkTimeout.
-// Errors and panics are logged with a redacted address, never returned.
-func (s *Service) processLink(rid, requester, addr, locale, acceptLanguage string) {
-	ctx, cancel := context.WithTimeout(requestid.With(context.Background(), rid), linkWorkTimeout)
-	defer cancel()
-	defer func() {
-		if r := recover(); r != nil {
-			slog.ErrorContext(ctx, "magic link request panicked", "request_id", rid,
-				"recipient", mailer.RedactEmail(addr), "panic", fmt.Sprint(r))
-		}
-	}()
-	msg, ok, err := s.prepareLink(ctx, requester, addr, locale, acceptLanguage)
-	if err != nil {
-		slog.ErrorContext(ctx, "magic link request failed", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr), "err", err)
-		return
-	}
-	if !ok {
-		return
-	}
-	if err := s.mail.Send(ctx, msg); err != nil {
-		slog.ErrorContext(ctx, "login link send failed", "request_id", rid,
-			"recipient", mailer.RedactEmail(addr), "err", err)
-	}
-}
-
 // prepareLink looks the user up, applies the rate limits, stores a new link and renders
-// the email. ok is false when nothing is to be sent: unknown user or rate limited.
-func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, ok bool, err error) {
-	raw, hash := NewToken()
+// the email; hash is the stored link's. ok is false when nothing is to be sent: unknown
+// user or rate limited. If rendering fails after the link was stored, err comes with
+// that link's hash, for the caller to delete.
+func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acceptLanguage string) (msg mailer.Message, hash []byte, ok bool, err error) {
+	raw, hash := token.New()
 	var userLocale, tenantDefault string
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		// The row lock serialises concurrent requests for one user, so the count below
@@ -188,10 +145,10 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 		return nil
 	})
 	if err != nil {
-		return mailer.Message{}, false, fmt.Errorf("identity: request link: %w", err)
+		return mailer.Message{}, nil, false, fmt.Errorf("identity: request link: %w", err)
 	}
 	if !ok {
-		return mailer.Message{}, false, nil
+		return mailer.Message{}, nil, false, nil
 	}
 
 	// Rendered and sent after the commit, so no transaction is held open across the
@@ -200,18 +157,18 @@ func (s *Service) prepareLink(ctx context.Context, requester, addr, locale, acce
 	lang := i18n.Negotiate(locale, userLocale, acceptLanguage, tenantDefault)
 	subject, text, html, err := i18n.Render(lang, "login_link", i18n.LoginLinkData{URL: link, ExpiresMinutes: linkTTLMinutes})
 	if err != nil {
-		return mailer.Message{}, false, fmt.Errorf("identity: render login link: %w", err)
+		return mailer.Message{}, hash, false, fmt.Errorf("identity: render login link: %w", err)
 	}
-	return mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}, true, nil
+	return mailer.Message{To: addr, Subject: subject, Text: text, HTML: html, Purpose: "login_link"}, hash, true, nil
 }
 
 // VerifyLink spends a magic link and opens a session, returning the raw session token.
 // The link is consumed by one atomic UPDATE, so of two concurrent verifies only one
 // succeeds. The session's active tenant is the user's earliest membership, if any.
 func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
-	sessionRaw, sessionHash := NewToken()
+	sessionRaw, sessionHash := token.New()
 	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
-		userID, err := q.ConsumeMagicLink(ctx, HashToken(raw))
+		userID, err := q.ConsumeMagicLink(ctx, token.Hash(raw))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrInvalidLink
 		}
@@ -242,6 +199,11 @@ func (s *Service) VerifyLink(ctx context.Context, raw string) (string, error) {
 // every call: if the membership is gone the principal has no tenant (uuid.Nil) and no
 // role. A session last seen over an hour ago slides to expire 30 days from now, and
 // slid reports that it did.
+//
+// When the role in the active tenant is guest, GuestActive says whether one of the
+// guest's spots there grants access now, checked on every request, so a spot that is
+// cancelled or whose window closes stops granting access from the next one. Other roles
+// run no extra query.
 func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Principal, ok, slid bool, err error) {
 	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		row, err := q.GetSessionPrincipal(ctx, hash)
@@ -268,7 +230,34 @@ func (s *Service) authenticate(ctx context.Context, hash []byte) (p tenancy.Prin
 	if err != nil {
 		return tenancy.Principal{}, false, false, fmt.Errorf("identity: authenticate: %w", err)
 	}
+	if ok && p.Role == "guest" {
+		// After the Global transaction, not inside it: one connection per request.
+		if p.GuestActive, err = s.guestActive(ctx, p); err != nil {
+			return tenancy.Principal{}, false, false, fmt.Errorf("identity: authenticate: %w", err)
+		}
+	}
 	return p, ok, slid, nil
+}
+
+// guestScope is the guest's scope at tenantID before anything is known about their
+// window: guest_inactive, which sees the guest's own spots and nothing else.
+func guestScope(tenantID, userID uuid.UUID) rls.Scope {
+	return rls.Scope{TenantID: tenantID, UserID: userID, Role: rls.RoleGuestInactive}
+}
+
+// guestActive is whether one of guest p's confirmed spots at p's tenant grants access now.
+func (s *Service) guestActive(ctx context.Context, p tenancy.Principal) (bool, error) {
+	now := s.now()
+	var active bool
+	err := s.db.WithTenant(ctx, guestScope(p.TenantID, p.UserID), func(q *sqlc.Queries) error {
+		var err error
+		active, err = q.GuestAccessActive(ctx, now)
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("guest access: %w", err)
+	}
+	return active, nil
 }
 
 // logout deletes the session.
@@ -311,6 +300,21 @@ type Studio struct {
 type Membership struct {
 	Studio Studio
 	Role   string
+	// GuestSpot is the spot /me shows on a guest membership; nil for staff, and for a
+	// guest with no spot at the studio.
+	GuestSpot *GuestSpot
+}
+
+// GuestSpot is one of a guest's spots at a studio, as /me summarises it.
+type GuestSpot struct {
+	ID       uuid.UUID
+	StartsOn time.Time // a date: 00:00 UTC
+	EndsOn   time.Time // a date: 00:00 UTC
+	Status   string    // invited, confirmed or cancelled
+	Access   guestwindow.Access
+	OpensAt  time.Time // the studio's window for the spot opens
+	ClosesAt time.Time // and closes
+	TimeZone string    // the studio's IANA zone; OpensAt and ClosesAt are midnights in it
 }
 
 // Me is the signed-in user.
@@ -318,13 +322,18 @@ type Me struct {
 	Email        string
 	Locale       *string
 	ActiveTenant *Studio
-	Memberships  []Membership // ordered by membership created_at
+	// ActiveTenantID is the active studio's id; uuid.Nil when ActiveTenant is nil.
+	ActiveTenantID uuid.UUID
+	Memberships    []Membership // ordered by membership created_at
 }
 
 // Me loads the principal's user, active studio and memberships in one transaction,
-// with a fixed number of queries.
+// with a fixed number of queries. Then, for each guest membership, it reads the guest's
+// own spots at that studio under their guest_inactive scope, one transaction per studio,
+// and summarises one of them (see summarise).
 func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 	var me Me
+	var guestMemberships []guestMembership
 	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
 		u, err := q.GetUserByID(ctx, p.UserID)
 		if err != nil {
@@ -337,6 +346,7 @@ func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 			switch {
 			case err == nil:
 				me.ActiveTenant = &Studio{Slug: t.Slug, Name: t.Name, DefaultLocale: t.DefaultLocale}
+				me.ActiveTenantID = p.TenantID
 			case !errors.Is(err, pgx.ErrNoRows): // removed since the middleware ran: no active studio
 				return err
 			}
@@ -347,16 +357,102 @@ func (s *Service) Me(ctx context.Context, p tenancy.Principal) (Me, error) {
 			return err
 		}
 		me.Memberships = make([]Membership, 0, len(rows))
-		for _, r := range rows {
+		for i := range rows {
+			r := &rows[i]
 			me.Memberships = append(me.Memberships, Membership{
 				Studio: Studio{Slug: r.Slug, Name: r.Name, DefaultLocale: r.DefaultLocale},
 				Role:   r.Role,
 			})
+			if r.Role == "guest" {
+				guestMemberships = append(guestMemberships, guestMembership{
+					index: i, tenantID: r.TenantID,
+					daysBefore: int(r.GuestAccessDaysBefore), daysAfter: int(r.GuestAccessDaysAfter), timeZone: r.TimeZone,
+				})
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return Me{}, fmt.Errorf("identity: me: %w", err)
 	}
+	if len(guestMemberships) == 0 {
+		return me, nil
+	}
+	now := s.now()
+	for _, src := range guestMemberships {
+		spot, err := s.guestSpot(ctx, p.UserID, src, now)
+		if err != nil {
+			return Me{}, fmt.Errorf("identity: me: %w", err)
+		}
+		me.Memberships[src.index].GuestSpot = spot
+	}
 	return me, nil
+}
+
+// guestMembership is what Me keeps of a guest membership to read its spots afterwards:
+// where it sits in Me.Memberships, and the studio and its access window.
+type guestMembership struct {
+	index                 int
+	tenantID              uuid.UUID
+	daysBefore, daysAfter int
+	timeZone              string
+}
+
+// guestSpot reads userID's own spots at src's studio and summarises them at now; nil if
+// they have none.
+func (s *Service) guestSpot(ctx context.Context, userID uuid.UUID, src guestMembership, now time.Time) (*GuestSpot, error) {
+	w, err := guestwindow.New(src.daysBefore, src.daysAfter, src.timeZone)
+	if err != nil {
+		return nil, err
+	}
+	var rows []sqlc.ListOwnGuestSpotsRow
+	err = s.db.WithTenant(ctx, guestScope(src.tenantID, userID), func(q *sqlc.Queries) error {
+		rows, err = q.ListOwnGuestSpots(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("guest spots: %w", err)
+	}
+	spots := make([]GuestSpot, 0, len(rows))
+	for _, r := range rows {
+		spots = append(spots, GuestSpot{
+			ID: r.ID, StartsOn: dateOf(r.StartsOn), EndsOn: dateOf(r.EndsOn), Status: r.Status,
+			Access:  w.AccessAt(r.Status, r.StartsOn, r.EndsOn, now),
+			OpensAt: w.Opens(r.StartsOn), ClosesAt: w.Closes(r.EndsOn), TimeZone: src.timeZone,
+		})
+	}
+	return summarise(spots), nil
+}
+
+// summarise picks the spot /me shows from a guest's spots at one studio, which are in
+// startsOn order: the first active one; else the upcoming one that starts soonest;
+// else, of the ended and cancelled ones, the one that ends latest (the later startsOn,
+// then the later id, on a tie). Nil if there are none.
+func summarise(spots []GuestSpot) *GuestSpot {
+	var upcoming, past *GuestSpot
+	for i := range spots {
+		sp := &spots[i]
+		switch sp.Access {
+		case guestwindow.Active:
+			return sp
+		case guestwindow.Upcoming:
+			if upcoming == nil {
+				upcoming = sp
+			}
+		default: // ended or cancelled
+			if past == nil || !sp.EndsOn.Before(past.EndsOn) {
+				past = sp
+			}
+		}
+	}
+	if upcoming != nil {
+		return upcoming
+	}
+	return past
+}
+
+// dateOf is d's calendar date at 00:00 UTC, the form the API writes a date in.
+func dateOf(d time.Time) time.Time {
+	y, m, dd := d.Date()
+	return time.Date(y, m, dd, 0, 0, 0, 0, time.UTC)
 }

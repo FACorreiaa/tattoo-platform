@@ -110,6 +110,18 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
+const deleteMagicLink = `-- name: DeleteMagicLink :exec
+DELETE FROM magic_links
+WHERE token_hash = $1
+`
+
+// Forgets a link whose email could not be sent, so the failed attempt does not count
+// against the hourly limits and no unsent live token is left behind.
+func (q *Queries) DeleteMagicLink(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteMagicLink, tokenHash)
+	return err
+}
+
 const deleteMagicLinksOfEmails = `-- name: DeleteMagicLinksOfEmails :execrows
 DELETE FROM magic_links ml
 USING users u
@@ -273,7 +285,8 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow
 }
 
 const listMembershipsWithTenant = `-- name: ListMembershipsWithTenant :many
-SELECT t.slug, t.name, t.default_locale, m.role
+SELECT t.id AS tenant_id, t.slug, t.name, t.default_locale, m.role,
+       t.guest_access_days_before, t.guest_access_days_after, t.time_zone
 FROM memberships m
 JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = $1
@@ -281,12 +294,18 @@ ORDER BY m.created_at, m.tenant_id
 `
 
 type ListMembershipsWithTenantRow struct {
-	Slug          string
-	Name          string
-	DefaultLocale string
-	Role          string
+	TenantID              uuid.UUID
+	Slug                  string
+	Name                  string
+	DefaultLocale         string
+	Role                  string
+	GuestAccessDaysBefore int32
+	GuestAccessDaysAfter  int32
+	TimeZone              string
 }
 
+// The user's studios, with each studio's guest access window: /me reads a guest
+// membership's spots under that studio's scope and applies the window in Go.
 func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUID) ([]ListMembershipsWithTenantRow, error) {
 	rows, err := q.db.Query(ctx, listMembershipsWithTenant, userID)
 	if err != nil {
@@ -297,10 +316,14 @@ func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUI
 	for rows.Next() {
 		var i ListMembershipsWithTenantRow
 		if err := rows.Scan(
+			&i.TenantID,
 			&i.Slug,
 			&i.Name,
 			&i.DefaultLocale,
 			&i.Role,
+			&i.GuestAccessDaysBefore,
+			&i.GuestAccessDaysAfter,
+			&i.TimeZone,
 		); err != nil {
 			return nil, err
 		}
@@ -310,6 +333,36 @@ func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeExpiredSessions = `-- name: PurgeExpiredSessions :execrows
+DELETE FROM sessions
+WHERE expires_at < now()
+`
+
+func (q *Queries) PurgeExpiredSessions(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeExpiredSessions)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeMagicLinks = `-- name: PurgeMagicLinks :execrows
+DELETE FROM magic_links
+WHERE (used_at IS NULL AND expires_at < now() - interval '1 day')
+   OR used_at < now() - interval '1 year'
+`
+
+// Retention (PurgeExpiredAuth): an unused link a day past its expiry, and a used link
+// over a year old. Used links are kept for a year because known_requester in
+// CountRecentMagicLinks reads them.
+func (q *Queries) PurgeMagicLinks(ctx context.Context) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeMagicLinks)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setActiveTenantBySlug = `-- name: SetActiveTenantBySlug :one

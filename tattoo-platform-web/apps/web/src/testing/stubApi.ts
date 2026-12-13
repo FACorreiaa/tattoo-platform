@@ -9,6 +9,8 @@ type Routes = Readonly<Record<string, Handler>>;
 interface SeenRequest {
   key: string;
   body: unknown;
+  /** The request's own query string, such as `?q=ana`; empty when there is none. */
+  query: string;
   /** `location.search` at the moment the request was sent. */
   search: string;
 }
@@ -56,14 +58,46 @@ function held(): { handler: Handler; release: (response: Response) => void } {
 }
 
 /**
+ * A handler that waits until the test calls `open`, then answers every call, those already waiting
+ * included, with a fresh response from `answer`: unlike `held`, several requests can each read a body.
+ */
+function gated(answer: Handler): { handler: Handler; open: () => void } {
+  const waiting: (() => void)[] = [];
+  // oxlint-disable-next-line promise/avoid-new -- the one way to hold responses until the test lets them go
+  const opened = new Promise<void>((resolve) => {
+    waiting.push(resolve);
+  });
+  return {
+    handler: async (request) => {
+      await opened;
+      return answer(request);
+    },
+    open: () => {
+      for (const resolve of waiting) {
+        resolve();
+      }
+    },
+  };
+}
+
+/** Resolves after `ms` of real time: for proving that nothing more happens meanwhile, such as a loop. */
+async function pause(ms: number): Promise<void> {
+  // oxlint-disable-next-line promise/avoid-new -- the one way to let real time pass in a test
+  await new Promise<void>((resolve) => {
+    setTimeout(resolve, ms);
+  });
+}
+
+/**
  * Replaces the global fetch with a table of handlers. No network: an unlisted route answers 404 so a
  * test fails loudly instead of hanging. Undo with `vi.unstubAllGlobals()`.
  */
 function stubApi(routes: Routes): SeenRequest[] {
   const seen: SeenRequest[] = [];
   vi.stubGlobal("fetch", async (request: Request) => {
-    const key = `${request.method} ${new URL(request.url).pathname.replace(/^\/api/u, "")}`;
-    seen.push({ key, body: await readBody(request), search: globalThis.location.search });
+    const url = new URL(request.url);
+    const key = `${request.method} ${url.pathname.replace(/^\/api/u, "")}`;
+    seen.push({ key, body: await readBody(request), query: url.search, search: globalThis.location.search });
     const handler = routes[key];
     return handler === undefined
       ? Response.json({ code: "not_stubbed", message: key }, { status: NOT_FOUND })
@@ -73,4 +107,4 @@ function stubApi(routes: Routes): SeenRequest[] {
 }
 
 export type { Handler, Routes, SeenRequest };
-export { empty, held, json, onceThen, stubApi };
+export { empty, gated, held, json, onceThen, pause, stubApi };

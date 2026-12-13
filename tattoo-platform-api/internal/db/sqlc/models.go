@@ -5,19 +5,88 @@
 package sqlc
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
 )
 
+type Campaign struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	Kind        string
+	Channel     string
+	Name        string
+	Audience    json.RawMessage
+	Subject     *string
+	Body        string
+	GuestSpotID *uuid.UUID
+	LinkUrl     *string
+	Status      string
+	CreatedBy   *uuid.UUID
+	CreatedAt   time.Time
+	SentAt      *time.Time
+}
+
 type Client struct {
-	TenantID        uuid.UUID
-	ID              uuid.UUID
-	Name            string
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-	CreatedAt       time.Time
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	Name               string
+	Email              *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	CreatedAt          time.Time
+	Locale             *string
+	Source             *string
+	ReferredByClientID *uuid.UUID
+	UpdatedAt          time.Time
+}
+
+type ClientEvent struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	ClientID     uuid.UUID
+	Kind         string
+	ValueCents   int64
+	OccurredAt   time.Time
+	VoidsEventID *uuid.UUID
+	Note         *string
+	CreatedBy    *uuid.UUID
+	CreatedAt    time.Time
+}
+
+type ClientScore struct {
+	TenantID   uuid.UUID
+	ClientID   uuid.UUID
+	Score      int32
+	TierID     *uuid.UUID
+	Components json.RawMessage
+	ComputedAt time.Time
+}
+
+type Consent struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	ClientID       uuid.UUID
+	Channel        string
+	Status         string
+	Proof          string
+	WordingVersion string
+	RecordedBy     *uuid.UUID
+	CreatedAt      time.Time
+}
+
+type GuestSpot struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	GuestName   string
+	StartsOn    time.Time
+	EndsOn      time.Time
+	Status      string
+	Announce    bool
+	CreatedAt   time.Time
+	CancelledAt *time.Time
 }
 
 type Membership struct {
@@ -28,11 +97,14 @@ type Membership struct {
 }
 
 type Tenant struct {
-	ID            uuid.UUID
-	Slug          string
-	Name          string
-	DefaultLocale string
-	CreatedAt     time.Time
+	ID                    uuid.UUID
+	Slug                  string
+	Name                  string
+	DefaultLocale         string
+	CreatedAt             time.Time
+	GuestAccessDaysBefore int32
+	GuestAccessDaysAfter  int32
+	TimeZone              string
 }
 
 type User struct {
@@ -40,4 +112,14 @@ type User struct {
 	Email     string
 	Locale    *string
 	CreatedAt time.Time
+}
+
+type VipTier struct {
+	TenantID    uuid.UUID
+	ID          uuid.UUID
+	Rank        int16
+	Name        string
+	MinScore    int32
+	DiscountPct int16
+	Perks       string
 }

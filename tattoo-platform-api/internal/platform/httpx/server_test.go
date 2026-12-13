@@ -12,13 +12,16 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/testdb"
 )
 
 func TestHealthz(t *testing.T) {
@@ -190,16 +193,18 @@ func askForLink(t *testing.T, e *echo.Echo, remote string) *httptest.ResponseRec
 	return rec
 }
 
-// identityWithoutWork is an identity service whose link requests are accepted and then
-// dropped, so these tests need no database.
-func identityWithoutWork() *identity.Service {
-	return identity.NewService(nil, mailer.NewOutbox(), identity.Config{Dispatch: func(func()) {}})
+// identityWithoutWork is an identity service whose link requests are enqueued and never
+// worked: these tests are about the limiter in front of it.
+func identityWithoutWork(t *testing.T) *identity.Service {
+	t.Helper()
+	d := testdb.New(t)
+	return identity.NewService(jobstest.Runner(t, d.Runtime), mailer.NewOutbox(), identity.Config{}, time.Now)
 }
 
 // One address may ask for 10 links in a burst, whatever the emails; the 11th is a 429
 // that says when to try again. Another address is unaffected.
 func TestMagicLinkRequestsAreLimitedPerAddress(t *testing.T) {
-	e := httpx.NewServer(httpx.Deps{Env: "staging", Identity: identityWithoutWork()})
+	e := httpx.NewServer(httpx.Deps{Env: "staging", Identity: identityWithoutWork(t)})
 	for i := range 10 {
 		if rec := askForLink(t, e, "203.0.113.9:4321"); rec.Code != http.StatusAccepted {
 			t.Fatalf("request %d: status %d, want 202", i+1, rec.Code)
@@ -232,7 +237,7 @@ func TestMagicLinkRequestsAreLimitedPerAddress(t *testing.T) {
 // would make every caller share one allowance, so the per-address limit stands aside.
 func TestMagicLinkLimiterSkipsAProxyAddress(t *testing.T) {
 	e := httpx.NewServer(httpx.Deps{
-		Env: "staging", Identity: identityWithoutWork(),
+		Env: "staging", Identity: identityWithoutWork(t),
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")},
 	})
 	for i := range 15 {
@@ -248,7 +253,7 @@ func TestMagicLinkLimiterSkipsAProxyAddress(t *testing.T) {
 func TestProxyAddressWarnsOnlyOnLinkRequests(t *testing.T) {
 	logs := captureLogs(t)
 	e := httpx.NewServer(httpx.Deps{
-		Env: "staging", Identity: identityWithoutWork(),
+		Env: "staging", Identity: identityWithoutWork(t),
 		TrustedProxies: []netip.Prefix{netip.MustParsePrefix("10.42.0.0/16")},
 	})
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/healthz", nil)
@@ -266,7 +271,7 @@ func TestProxyAddressWarnsOnlyOnLinkRequests(t *testing.T) {
 // Dev is reached only from the developer's machine, and the e2e suite signs in many
 // times from one address against a server it reuses between runs.
 func TestMagicLinkRequestsAreNotLimitedPerAddressInDev(t *testing.T) {
-	e := httpx.NewServer(httpx.Deps{Env: "dev", Identity: identityWithoutWork()})
+	e := httpx.NewServer(httpx.Deps{Env: "dev", Identity: identityWithoutWork(t)})
 	for i := range 15 {
 		if rec := askForLink(t, e, "127.0.0.1:4321"); rec.Code != http.StatusAccepted {
 			t.Fatalf("request %d in dev: status %d, want 202", i+1, rec.Code)

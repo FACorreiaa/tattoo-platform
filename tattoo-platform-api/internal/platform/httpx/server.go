@@ -15,9 +15,13 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/consent"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
@@ -33,8 +37,20 @@ type Deps struct {
 	TrustedProxies []netip.Prefix
 	Tenancy        *tenancy.Service
 	Identity       *identity.Service
-	// Clients serves GET /clients. Nil only in tests that do not reach it.
+	// Clients serves the client operations and GET /studio/members. Nil only in tests
+	// that do not reach it.
 	Clients *clients.Handler
+	// Guests serves guest spots and studio settings. Nil only in tests that do not reach it.
+	Guests *guests.Handler
+	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
+	// do not reach it.
+	VIP *vip.Handler
+	// Consent serves consent records and the public unsubscribe link. Nil only in tests
+	// that do not reach it.
+	Consent *consent.Handler
+	// Campaigns serves campaigns, their preview and send, and the WhatsApp queue. Nil only
+	// in tests that do not reach it.
+	Campaigns *campaigns.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -42,9 +58,13 @@ type Deps struct {
 // handlers implements the generated strict server interface. Feature operations
 // are delegated to the feature's handler.
 type handlers struct {
-	tenancy  *tenancy.Handler
-	identity *identity.Handler
-	clients  *clients.Handler
+	tenancy   *tenancy.Handler
+	identity  *identity.Handler
+	clients   *clients.Handler
+	guests    *guests.Handler
+	vip       *vip.Handler
+	consent   *consent.Handler
+	campaigns *campaigns.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -84,9 +104,174 @@ func (h *handlers) SetActiveTenant(ctx context.Context, req api.SetActiveTenantR
 	return h.identity.SetActiveTenant(ctx, req)
 }
 
-// ListClients lists the active studio's clients.
+// ListClients lists the clients the caller may see.
 func (h *handlers) ListClients(ctx context.Context, req api.ListClientsRequestObject) (api.ListClientsResponseObject, error) {
 	return h.clients.ListClients(ctx, req)
+}
+
+// CreateClient creates a client.
+func (h *handlers) CreateClient(ctx context.Context, req api.CreateClientRequestObject) (api.CreateClientResponseObject, error) {
+	return h.clients.CreateClient(ctx, req)
+}
+
+// GetClient returns one client with its referrer and artists.
+func (h *handlers) GetClient(ctx context.Context, req api.GetClientRequestObject) (api.GetClientResponseObject, error) {
+	return h.clients.GetClient(ctx, req)
+}
+
+// UpdateClient replaces a client's editable fields.
+func (h *handlers) UpdateClient(ctx context.Context, req api.UpdateClientRequestObject) (api.UpdateClientResponseObject, error) {
+	return h.clients.UpdateClient(ctx, req)
+}
+
+// AssignClientArtist assigns a member to a client.
+func (h *handlers) AssignClientArtist(ctx context.Context, req api.AssignClientArtistRequestObject) (api.AssignClientArtistResponseObject, error) {
+	return h.clients.AssignClientArtist(ctx, req)
+}
+
+// UnassignClientArtist removes an artist from a client.
+func (h *handlers) UnassignClientArtist(ctx context.Context, req api.UnassignClientArtistRequestObject) (api.UnassignClientArtistResponseObject, error) {
+	return h.clients.UnassignClientArtist(ctx, req)
+}
+
+// ListStudioMembers lists the studio's members.
+func (h *handlers) ListStudioMembers(ctx context.Context, req api.ListStudioMembersRequestObject) (api.ListStudioMembersResponseObject, error) {
+	return h.clients.ListStudioMembers(ctx, req)
+}
+
+// ListGuestSpots lists the guest spots the caller may see.
+func (h *handlers) ListGuestSpots(ctx context.Context, req api.ListGuestSpotsRequestObject) (api.ListGuestSpotsResponseObject, error) {
+	return h.guests.ListGuestSpots(ctx, req)
+}
+
+// InviteGuest invites a guest artist for a spot.
+func (h *handlers) InviteGuest(ctx context.Context, req api.InviteGuestRequestObject) (api.InviteGuestResponseObject, error) {
+	return h.guests.InviteGuest(ctx, req)
+}
+
+// AcceptGuestSpot confirms the caller's own invitation.
+func (h *handlers) AcceptGuestSpot(ctx context.Context, req api.AcceptGuestSpotRequestObject) (api.AcceptGuestSpotResponseObject, error) {
+	return h.guests.AcceptGuestSpot(ctx, req)
+}
+
+// CancelGuestSpot cancels a spot.
+func (h *handlers) CancelGuestSpot(ctx context.Context, req api.CancelGuestSpotRequestObject) (api.CancelGuestSpotResponseObject, error) {
+	return h.guests.CancelGuestSpot(ctx, req)
+}
+
+// GetStudioSettings returns the studio's settings.
+func (h *handlers) GetStudioSettings(ctx context.Context, req api.GetStudioSettingsRequestObject) (api.GetStudioSettingsResponseObject, error) {
+	return h.guests.GetStudioSettings(ctx, req)
+}
+
+// UpdateStudioSettings changes the studio's settings.
+func (h *handlers) UpdateStudioSettings(ctx context.Context, req api.UpdateStudioSettingsRequestObject) (api.UpdateStudioSettingsResponseObject, error) {
+	return h.guests.UpdateStudioSettings(ctx, req)
+}
+
+// ListClientEvents lists a client's activity ledger.
+func (h *handlers) ListClientEvents(ctx context.Context, req api.ListClientEventsRequestObject) (api.ListClientEventsResponseObject, error) {
+	return h.vip.ListClientEvents(ctx, req)
+}
+
+// RecordClientEvent records an activity of a client.
+func (h *handlers) RecordClientEvent(ctx context.Context, req api.RecordClientEventRequestObject) (api.RecordClientEventResponseObject, error) {
+	return h.vip.RecordClientEvent(ctx, req)
+}
+
+// VoidClientEvent voids an event of a client's ledger.
+func (h *handlers) VoidClientEvent(ctx context.Context, req api.VoidClientEventRequestObject) (api.VoidClientEventResponseObject, error) {
+	return h.vip.VoidClientEvent(ctx, req)
+}
+
+// GetClientScore returns a client's score, its components and tier.
+func (h *handlers) GetClientScore(ctx context.Context, req api.GetClientScoreRequestObject) (api.GetClientScoreResponseObject, error) {
+	return h.vip.GetClientScore(ctx, req)
+}
+
+// GetVipRanking returns the studio's top clients by score.
+func (h *handlers) GetVipRanking(ctx context.Context, req api.GetVipRankingRequestObject) (api.GetVipRankingResponseObject, error) {
+	return h.vip.GetVipRanking(ctx, req)
+}
+
+// GetVipDistribution counts the clients per tier.
+func (h *handlers) GetVipDistribution(ctx context.Context, req api.GetVipDistributionRequestObject) (api.GetVipDistributionResponseObject, error) {
+	return h.vip.GetVipDistribution(ctx, req)
+}
+
+// ListVipTiers lists the studio's tiers.
+func (h *handlers) ListVipTiers(ctx context.Context, req api.ListVipTiersRequestObject) (api.ListVipTiersResponseObject, error) {
+	return h.vip.ListVipTiers(ctx, req)
+}
+
+// ReplaceVipTiers replaces the studio's tiers.
+func (h *handlers) ReplaceVipTiers(ctx context.Context, req api.ReplaceVipTiersRequestObject) (api.ReplaceVipTiersResponseObject, error) {
+	return h.vip.ReplaceVipTiers(ctx, req)
+}
+
+// GetClientConsents returns a client's current consent per channel and its history.
+func (h *handlers) GetClientConsents(ctx context.Context, req api.GetClientConsentsRequestObject) (api.GetClientConsentsResponseObject, error) {
+	return h.consent.GetClientConsents(ctx, req)
+}
+
+// RecordClientConsent records a client's consent decision for a channel.
+func (h *handlers) RecordClientConsent(ctx context.Context, req api.RecordClientConsentRequestObject) (api.RecordClientConsentResponseObject, error) {
+	return h.consent.RecordClientConsent(ctx, req)
+}
+
+// GetUnsubscribe says what an unsubscribe link is for.
+func (h *handlers) GetUnsubscribe(ctx context.Context, req api.GetUnsubscribeRequestObject) (api.GetUnsubscribeResponseObject, error) {
+	return h.consent.GetUnsubscribe(ctx, req)
+}
+
+// Unsubscribe withdraws consent through an unsubscribe link.
+func (h *handlers) Unsubscribe(ctx context.Context, req api.UnsubscribeRequestObject) (api.UnsubscribeResponseObject, error) {
+	return h.consent.Unsubscribe(ctx, req)
+}
+
+// GetCampaignDefaults returns a campaign kind and channel's starting text.
+func (h *handlers) GetCampaignDefaults(ctx context.Context, req api.GetCampaignDefaultsRequestObject) (api.GetCampaignDefaultsResponseObject, error) {
+	return h.campaigns.GetCampaignDefaults(ctx, req)
+}
+
+// ListCampaigns lists the studio's campaigns.
+func (h *handlers) ListCampaigns(ctx context.Context, req api.ListCampaignsRequestObject) (api.ListCampaignsResponseObject, error) {
+	return h.campaigns.ListCampaigns(ctx, req)
+}
+
+// CreateCampaign saves a draft campaign.
+func (h *handlers) CreateCampaign(ctx context.Context, req api.CreateCampaignRequestObject) (api.CreateCampaignResponseObject, error) {
+	return h.campaigns.CreateCampaign(ctx, req)
+}
+
+// GetCampaign returns one campaign.
+func (h *handlers) GetCampaign(ctx context.Context, req api.GetCampaignRequestObject) (api.GetCampaignResponseObject, error) {
+	return h.campaigns.GetCampaign(ctx, req)
+}
+
+// UpdateCampaign replaces a draft's fields.
+func (h *handlers) UpdateCampaign(ctx context.Context, req api.UpdateCampaignRequestObject) (api.UpdateCampaignResponseObject, error) {
+	return h.campaigns.UpdateCampaign(ctx, req)
+}
+
+// PreviewCampaign counts who a send would reach.
+func (h *handlers) PreviewCampaign(ctx context.Context, req api.PreviewCampaignRequestObject) (api.PreviewCampaignResponseObject, error) {
+	return h.campaigns.PreviewCampaign(ctx, req)
+}
+
+// SendCampaign sends a draft.
+func (h *handlers) SendCampaign(ctx context.Context, req api.SendCampaignRequestObject) (api.SendCampaignResponseObject, error) {
+	return h.campaigns.SendCampaign(ctx, req)
+}
+
+// GetCampaignQueue lists a campaign's queued WhatsApp messages.
+func (h *handlers) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueueRequestObject) (api.GetCampaignQueueResponseObject, error) {
+	return h.campaigns.GetCampaignQueue(ctx, req)
+}
+
+// MarkCampaignMessage marks a queued WhatsApp message sent or skipped.
+func (h *handlers) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignMessageRequestObject) (api.MarkCampaignMessageResponseObject, error) {
+	return h.campaigns.MarkCampaignMessage(ctx, req)
 }
 
 // maxBodyBytes is the global request body limit.
@@ -133,11 +318,15 @@ func NewServer(deps Deps) *echo.Echo {
 	}
 
 	h := &handlers{
-		tenancy:  tenancy.NewHandler(deps.Tenancy),
-		identity: identity.NewHandler(deps.Identity, deps.Env != "dev"),
-		clients:  deps.Clients,
+		tenancy:   tenancy.NewHandler(deps.Tenancy),
+		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev"),
+		clients:   deps.Clients,
+		guests:    deps.Guests,
+		vip:       deps.VIP,
+		consent:   deps.Consent,
+		campaigns: deps.Campaigns,
 	}
-	api.RegisterHandlers(e, api.NewStrictHandler(h, nil))
+	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {
@@ -247,13 +436,24 @@ func magicLinkLimiter() echo.MiddlewareFunc {
 
 // devOutboxLatest returns the subject and text of the latest message to ?email=, so a
 // developer or an e2e test can follow a sign-in link without a real inbox.
+// devOutboxMessage is what GET /dev/outbox/latest returns; headers is {} when none.
+type devOutboxMessage struct {
+	Subject string            `json:"subject"`
+	Text    string            `json:"text"`
+	Headers map[string]string `json:"headers"`
+}
+
 func devOutboxLatest(o *mailer.Outbox) echo.HandlerFunc {
 	return func(c *echo.Context) error {
 		m, ok := o.Latest(strings.ToLower(strings.TrimSpace(c.QueryParam("email"))))
 		if !ok {
 			return echo.ErrNotFound
 		}
-		return c.JSON(http.StatusOK, map[string]string{"subject": m.Subject, "text": m.Text})
+		headers := m.Headers
+		if headers == nil {
+			headers = map[string]string{}
+		}
+		return c.JSON(http.StatusOK, devOutboxMessage{Subject: m.Subject, Text: m.Text, Headers: headers})
 	}
 }
 
@@ -261,7 +461,7 @@ func logRequest(_ *echo.Context, v middleware.RequestLoggerValues) error {
 	attrs := []any{
 		"request_id", v.RequestID,
 		"method", v.Method,
-		"path", v.URIPath,
+		"path", redactPath(v.RoutePath, v.URIPath),
 		"route", v.RoutePath,
 		"status", v.Status,
 		"latency", v.Latency,
@@ -271,4 +471,41 @@ func logRequest(_ *echo.Context, v middleware.RequestLoggerValues) error {
 	}
 	slog.Info("request", attrs...)
 	return nil
+}
+
+// secretParams are the path parameters that carry a capability: whoever holds the value
+// can act with it (an unsubscribe token withdraws a client's consent). Raw tokens are never
+// logged, so a logged path shows them as redacted; the route template is logged as is.
+var secretParams = map[string]bool{"token": true}
+
+// redacted replaces a secret path segment in a logged path.
+const redacted = "[redacted]"
+
+// redactPath returns path with every segment that route binds to a secret parameter
+// replaced by [redacted]. If route has a secret parameter but the two do not line up
+// segment for segment (a wildcard, an encoded slash), the whole path is redacted rather
+// than risk logging the secret.
+func redactPath(route, path string) string {
+	if !strings.Contains(route, ":") {
+		return path
+	}
+	routeSegs, pathSegs := strings.Split(route, "/"), strings.Split(path, "/")
+	secret := false
+	for _, seg := range routeSegs {
+		if strings.HasPrefix(seg, ":") && secretParams[seg[1:]] {
+			secret = true
+		}
+	}
+	if !secret {
+		return path
+	}
+	if len(routeSegs) != len(pathSegs) {
+		return redacted
+	}
+	for i, seg := range routeSegs {
+		if strings.HasPrefix(seg, ":") && secretParams[seg[1:]] {
+			pathSegs[i] = redacted
+		}
+	}
+	return strings.Join(pathSegs, "/")
 }

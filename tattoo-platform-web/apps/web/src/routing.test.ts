@@ -16,6 +16,14 @@ describe("route precedence", () => {
     ["/login", "/login"],
     ["/app", "/app/"],
     ["/auth/verify", "/auth/verify"],
+    ["/app/clients/new", "/app/clients/new"],
+    ["/app/guests", "/app/guests"],
+    ["/app/clients/00000000-0000-4000-8000-000000000001", "/app/clients/$clientId"],
+    ["/app/campaigns", "/app/campaigns/"],
+    ["/app/campaigns/new", "/app/campaigns/new"],
+    ["/app/campaigns/30000000-0000-4000-8000-000000000001", "/app/campaigns/$campaignId/"],
+    ["/app/campaigns/30000000-0000-4000-8000-000000000001/queue", "/app/campaigns/$campaignId/queue"],
+    ["/u/tok-1", "/u/$token"],
   ])("%s is its own route, never the studio page", (pathname, id) => {
     expect(routeIdFor(pathname)).toBe(id);
   });

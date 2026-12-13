@@ -1,31 +1,30 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Outlet } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
 import { isLocaleChangePending } from "@/features/i18n/refocus.ts";
 import { Shell } from "@/ui/Shell.tsx";
 
-import { ActiveSessionContext } from "./activeSession.ts";
+import { ActiveSessionContext, standing } from "./activeSession.ts";
 import { ConsoleNav, ConsoleUtilities } from "./ConsoleNav.tsx";
+import { ConsolePage } from "./ConsolePage.tsx";
 import { queryClient } from "./queryClient.ts";
 import type { ActiveSession } from "./RequireSession.tsx";
 import { RequireSession } from "./RequireSession.tsx";
+import { StudioBrand } from "./StudioSwitcher.tsx";
 
-const NAV = <ConsoleNav />;
 const UTILITIES = <ConsoleUtilities />;
 
 function Console({ session }: { session: ActiveSession }): ReactElement {
-  const brand = useMemo(
-    () => <p className="text-base font-semibold break-words text-fg lg:text-lg">{session.studio.name}</p>,
-    [session.studio.name],
-  );
+  const { role, gated } = standing(session);
+  const brand = useMemo(() => <StudioBrand session={session} />, [session]);
+  const nav = useMemo(() => <ConsoleNav role={role} gated={gated} />, [role, gated]);
   return (
     <ActiveSessionContext value={session}>
       {/* A locale change remounts the tree; on a phone the switcher lives in the menu sheet, which
           reopens so the new switcher can take focus back. */}
-      <Shell brand={brand} nav={NAV} utilities={UTILITIES} menuOpenOnMount={isLocaleChangePending()}>
-        <Outlet />
+      <Shell brand={brand} nav={nav} utilities={UTILITIES} menuOpenOnMount={isLocaleChangePending()}>
+        <ConsolePage session={session} />
       </Shell>
     </ActiveSessionContext>
   );

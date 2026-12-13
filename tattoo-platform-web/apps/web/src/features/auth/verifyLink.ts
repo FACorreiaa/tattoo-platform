@@ -1,4 +1,4 @@
-import { api } from "@/lib/api.ts";
+import { apiClient } from "@/lib/api.ts";
 
 type VerifyOutcome = "signed-in" | "invalid" | "failed";
 
@@ -35,7 +35,7 @@ function removeTokenFromAddress(): void {
 
 async function send(token: string): Promise<VerifyOutcome> {
   try {
-    const { response } = await api.POST("/auth/magic-link/verify", { body: { token } });
+    const { response } = await apiClient.POST("/auth/magic-link/verify", { body: { token } });
     if (response.status === NO_CONTENT) {
       return "signed-in";
     }

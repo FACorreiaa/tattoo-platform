@@ -23,6 +23,10 @@ type Config struct {
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
 	PublicBaseURL      string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
+	// RunJobs starts the River worker inside the server process. Every process enqueues
+	// jobs; only those with RunJobs work them, so the worker can later move to its own
+	// deployment by configuration.
+	RunJobs bool `env:"RUN_JOBS" envDefault:"true"`
 	// TrustedProxies are the CIDRs whose X-Forwarded-For the server believes: the
 	// ingress, which overwrites the header (on the cluster, the pod network). The
 	// sign-in limits count callers by address, so a deployment behind a proxy without

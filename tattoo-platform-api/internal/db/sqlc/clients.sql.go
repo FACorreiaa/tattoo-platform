@@ -7,9 +7,41 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const addClientArtist = `-- name: AddClientArtist :exec
+INSERT INTO client_artists (tenant_id, client_id, user_id)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type AddClientArtistParams struct {
+	TenantID uuid.UUID
+	ClientID uuid.UUID
+	UserID   uuid.UUID
+}
+
+// Assigning someone already assigned changes nothing.
+func (q *Queries) AddClientArtist(ctx context.Context, arg AddClientArtistParams) error {
+	_, err := q.db.Exec(ctx, addClientArtist, arg.TenantID, arg.ClientID, arg.UserID)
+	return err
+}
+
+const clientVisible = `-- name: ClientVisible :one
+SELECT EXISTS (SELECT 1 FROM clients WHERE id = $1)::bool AS visible
+`
+
+// Whether the scope sees this client. The referred_by foreign key is an RI check, which
+// RLS does not cover, so a referrer is checked with this first.
+func (q *Queries) ClientVisible(ctx context.Context, id uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, clientVisible, id)
+	var visible bool
+	err := row.Scan(&visible)
+	return visible, err
+}
 
 const countClients = `-- name: CountClients :one
 SELECT count(*) FROM clients
@@ -23,9 +55,10 @@ func (q *Queries) CountClients(ctx context.Context) (int64, error) {
 }
 
 const createClient = `-- name: CreateClient :one
+
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
 `
 
 type CreateClientParams struct {
@@ -36,6 +69,10 @@ type CreateClientParams struct {
 	InstagramHandle *string
 }
 
+// Queries for clients and their assigned artists. clients and client_artists are tenant
+// tables: call these inside rls.WithTenant, whose scope decides which rows exist (a guest
+// sees only the clients assigned to them). users and memberships are global, so the
+// queries that read them alone name the tenant explicitly.
 // tenant_id is passed explicitly; the policy's WITH CHECK rejects any other tenant's id.
 func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) (Client, error) {
 	row := q.db.QueryRow(ctx, createClient,
@@ -54,12 +91,175 @@ func (q *Queries) CreateClient(ctx context.Context, arg CreateClientParams) (Cli
 		&i.PhoneE164,
 		&i.InstagramHandle,
 		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
+const createClientWithID = `-- name: CreateClientWithID :one
+INSERT INTO clients (tenant_id, id, name, email, phone_e164, instagram_handle, locale, source, referred_by_client_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
+`
+
+type CreateClientWithIDParams struct {
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	Name               string
+	Email              *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	Locale             *string
+	Source             *string
+	ReferredByClientID *uuid.UUID
+}
+
+// The id is generated in Go so the client's client_artists row can be inserted first
+// (planning ruling 6); the deferred foreign key is checked at commit. created_at is
+// never set here: the 00007 guard refuses it from anyone but staff.
+func (q *Queries) CreateClientWithID(ctx context.Context, arg CreateClientWithIDParams) (Client, error) {
+	row := q.db.QueryRow(ctx, createClientWithID,
+		arg.TenantID,
+		arg.ID,
+		arg.Name,
+		arg.Email,
+		arg.PhoneE164,
+		arg.InstagramHandle,
+		arg.Locale,
+		arg.Source,
+		arg.ReferredByClientID,
+	)
+	var i Client
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getClient = `-- name: GetClient :one
+SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at, r.name AS referrer_name, t.rank AS tier_rank, t.name AS tier_name
+FROM clients c
+LEFT JOIN clients r ON r.tenant_id = c.tenant_id AND r.id = c.referred_by_client_id
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE c.id = $1
+`
+
+type GetClientRow struct {
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	Name               string
+	Email              *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	CreatedAt          time.Time
+	Locale             *string
+	Source             *string
+	ReferredByClientID *uuid.UUID
+	UpdatedAt          time.Time
+	ReferrerName       *string
+	TierRank           *int16
+	TierName           *string
+}
+
+// One client, with its referrer's name and its VIP tier. Both are read under the same
+// policies, so referrer_name is null both when there is no referrer and when the scope
+// cannot see it, and tier_rank and tier_name are null with no tier and for a guest.
+func (q *Queries) GetClient(ctx context.Context, id uuid.UUID) (GetClientRow, error) {
+	row := q.db.QueryRow(ctx, getClient, id)
+	var i GetClientRow
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
+		&i.ReferrerName,
+		&i.TierRank,
+		&i.TierName,
+	)
+	return i, err
+}
+
+const getClientTier = `-- name: GetClientTier :one
+SELECT t.rank, t.name
+FROM client_scores s
+JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE s.client_id = $1
+`
+
+type GetClientTierRow struct {
+	Rank int16
+	Name string
+}
+
+// A client's VIP tier. No row: no score yet, no tier, or a scope (a guest) that sees no
+// scores.
+func (q *Queries) GetClientTier(ctx context.Context, clientID uuid.UUID) (GetClientTierRow, error) {
+	row := q.db.QueryRow(ctx, getClientTier, clientID)
+	var i GetClientTierRow
+	err := row.Scan(&i.Rank, &i.Name)
+	return i, err
+}
+
+const listClientArtists = `-- name: ListClientArtists :many
+SELECT ca.user_id, u.email, m.role
+FROM client_artists ca
+JOIN users u ON u.id = ca.user_id
+JOIN memberships m ON m.user_id = ca.user_id AND m.tenant_id = ca.tenant_id
+WHERE ca.client_id = $1
+ORDER BY u.email, ca.user_id
+`
+
+type ListClientArtistsRow struct {
+	UserID uuid.UUID
+	Email  string
+	Role   string
+}
+
+// The members of the studio assigned to a client. An assignee who is no longer a member
+// is left out.
+func (q *Queries) ListClientArtists(ctx context.Context, clientID uuid.UUID) ([]ListClientArtistsRow, error) {
+	rows, err := q.db.Query(ctx, listClientArtists, clientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListClientArtistsRow{}
+	for rows.Next() {
+		var i ListClientArtistsRow
+		if err := rows.Scan(&i.UserID, &i.Email, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClients = `-- name: ListClients :many
-SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at FROM clients
+SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at FROM clients
 ORDER BY name, id
 `
 
@@ -80,6 +280,10 @@ func (q *Queries) ListClients(ctx context.Context) ([]Client, error) {
 			&i.PhoneE164,
 			&i.InstagramHandle,
 			&i.CreatedAt,
+			&i.Locale,
+			&i.Source,
+			&i.ReferredByClientID,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -91,6 +295,175 @@ func (q *Queries) ListClients(ctx context.Context) ([]Client, error) {
 	return items, nil
 }
 
+const listStudioMembers = `-- name: ListStudioMembers :many
+SELECT m.user_id, u.email, m.role
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.tenant_id = $1
+ORDER BY u.email, m.user_id
+`
+
+type ListStudioMembersRow struct {
+	UserID uuid.UUID
+	Email  string
+	Role   string
+}
+
+// Every member of the studio, guests included. memberships is global: the tenant is explicit.
+func (q *Queries) ListStudioMembers(ctx context.Context, tenantID uuid.UUID) ([]ListStudioMembersRow, error) {
+	rows, err := q.db.Query(ctx, listStudioMembers, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStudioMembersRow{}
+	for rows.Next() {
+		var i ListStudioMembersRow
+		if err := rows.Scan(&i.UserID, &i.Email, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const removeClientArtist = `-- name: RemoveClientArtist :exec
+DELETE FROM client_artists
+WHERE client_id = $1 AND user_id = $2
+`
+
+type RemoveClientArtistParams struct {
+	ClientID uuid.UUID
+	UserID   uuid.UUID
+}
+
+func (q *Queries) RemoveClientArtist(ctx context.Context, arg RemoveClientArtistParams) error {
+	_, err := q.db.Exec(ctx, removeClientArtist, arg.ClientID, arg.UserID)
+	return err
+}
+
+const searchClients = `-- name: SearchClients :many
+SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at, t.rank AS tier_rank, t.name AS tier_name
+FROM clients c
+LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+WHERE $1::text = ''
+   OR strpos(lower(c.name), $1::text) > 0
+   OR strpos(coalesce(c.email, ''), $1::text) > 0
+   OR ($2::text <> '' AND strpos(coalesce(c.phone_e164, ''), $2::text) > 0)
+   OR ($3::text <> '' AND strpos(coalesce(c.instagram_handle, ''), $3::text) > 0)
+ORDER BY c.name, c.id
+`
+
+type SearchClientsParams struct {
+	Q       string
+	PhoneQ  string
+	HandleQ string
+}
+
+type SearchClientsRow struct {
+	Client   Client
+	TierRank *int16
+	TierName *string
+}
+
+// The clients the scope sees that match: @q (lowercase) in the name or email, @phone_q in
+// the phone number, @handle_q in the Instagram handle. An empty @q matches every client;
+// an empty @phone_q or @handle_q matches none. strpos, not LIKE, so % and _ in a search
+// are plain characters. Each carries its VIP tier, read under the same policies: a guest
+// sees no client_scores or vip_tiers row, so tier_rank and tier_name are null for them.
+func (q *Queries) SearchClients(ctx context.Context, arg SearchClientsParams) ([]SearchClientsRow, error) {
+	rows, err := q.db.Query(ctx, searchClients, arg.Q, arg.PhoneQ, arg.HandleQ)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SearchClientsRow{}
+	for rows.Next() {
+		var i SearchClientsRow
+		if err := rows.Scan(
+			&i.Client.TenantID,
+			&i.Client.ID,
+			&i.Client.Name,
+			&i.Client.Email,
+			&i.Client.PhoneE164,
+			&i.Client.InstagramHandle,
+			&i.Client.CreatedAt,
+			&i.Client.Locale,
+			&i.Client.Source,
+			&i.Client.ReferredByClientID,
+			&i.Client.UpdatedAt,
+			&i.TierRank,
+			&i.TierName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const updateClient = `-- name: UpdateClient :one
+UPDATE clients
+SET name                  = $1,
+    email                 = $2,
+    phone_e164            = $3,
+    instagram_handle      = $4,
+    locale                = $5,
+    source                = $6,
+    referred_by_client_id = $7,
+    updated_at            = now()
+WHERE id = $8
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
+`
+
+type UpdateClientParams struct {
+	Name               string
+	Email              *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	Locale             *string
+	Source             *string
+	ReferredByClientID *uuid.UUID
+	ID                 uuid.UUID
+}
+
+// Replaces every editable field. No row: the scope cannot see the client (another
+// studio's, or not assigned to a guest). created_at is left alone (00007 guard).
+func (q *Queries) UpdateClient(ctx context.Context, arg UpdateClientParams) (Client, error) {
+	row := q.db.QueryRow(ctx, updateClient,
+		arg.Name,
+		arg.Email,
+		arg.PhoneE164,
+		arg.InstagramHandle,
+		arg.Locale,
+		arg.Source,
+		arg.ReferredByClientID,
+		arg.ID,
+	)
+	var i Client
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const upsertClientByEmail = `-- name: UpsertClientByEmail :one
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle)
 VALUES ($1, $2, $3, $4, $5)
@@ -98,7 +471,7 @@ ON CONFLICT (tenant_id, email) DO UPDATE
 SET name = EXCLUDED.name,
     phone_e164 = EXCLUDED.phone_e164,
     instagram_handle = EXCLUDED.instagram_handle
-RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at
+RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
 `
 
 type UpsertClientByEmailParams struct {
@@ -127,6 +500,10 @@ func (q *Queries) UpsertClientByEmail(ctx context.Context, arg UpsertClientByEma
 		&i.PhoneE164,
 		&i.InstagramHandle,
 		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
 	)
 	return i, err
 }

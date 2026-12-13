@@ -28,7 +28,7 @@ Fixed by the owner:
 | Layer | Choice |
 |---|---|
 | API | Go 1.27.5, Echo v5, oapi-codegen strict server, pgx/v5 + sqlc, goose, caarlos0/env |
-| Jobs | River (planned, Phase 1) |
+| Jobs | River v0.51, in the API process (Phase 1) |
 | Database | Postgres 18 |
 | Web | React 19 on Vite+, TanStack Router and Query, Tailwind v4, React Aria Components, Paraglide JS |
 | Client | openapi-typescript + openapi-fetch, generated from the contract |
@@ -44,7 +44,7 @@ flowchart LR
   subgraph Cluster["maat cluster, namespace horus (Phase 4)"]
     WEB["web: React build"]
     API["api: cmd/server"]
-    WRK["worker: cmd/worker, River (planned)"]
+    WRK["worker: River, inside cmd/server (RUN_JOBS)"]
     PG[("Postgres 18, RLS")]
   end
   subgraph External["External, each behind a port with a fake"]
@@ -62,6 +62,7 @@ flowchart LR
   API -- "app_runtime" --> PG
   WRK -- "app_runtime" --> PG
   API --> MAIL
+  WRK --> MAIL
   API -.-> LLM
   API -.-> PAY
   WRK -.-> GCAL
@@ -81,8 +82,9 @@ No sibling app has RLS, so this is built from scratch and is the part to get rig
 
 ### Model
 
-- Tenant = studio. `memberships(user_id, tenant_id, role)` with role `owner`, `artist`
-  or `assistant`. A user can belong to zero, one or several studios.
+- Tenant = studio. `memberships(user_id, tenant_id, role)` with role `owner`, `artist`,
+  `assistant` or `guest` (a guest artist on a spot). A user can belong to zero, one or
+  several studios, with a different role in each.
 - Clients belong to exactly one tenant. The same person at two studios is two unrelated
   rows. There is no client-to-client contact anywhere.
 - A session carries an `active_tenant_id`. `PUT /me/active-tenant` switches it and
@@ -100,7 +102,8 @@ No sibling app has RLS, so this is built from scratch and is the part to get rig
 ### Policy
 
 Every tenant table has `tenant_id uuid not null`, `ENABLE` and `FORCE ROW LEVEL SECURITY`
-and one policy, `FOR ALL`, with this expression as both `USING` and `WITH CHECK`:
+and exactly two policies, both `FOR ALL` with the same expression as `USING` and `WITH
+CHECK`. The permissive `<table>_tenant` isolates studios:
 
 ```sql
 tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
@@ -108,6 +111,20 @@ tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
 
 An unset setting yields NULL, the comparison is never true, and the query sees zero rows.
 It fails closed. `FORCE` makes the policy apply to the table owner too.
+
+The restrictive `<table>_guest` sets the table's guest stance. Postgres ANDs it with the
+tenant policy, so it can only narrow it:
+
+- **denied**: `app_is_staff()`. Guests see and write nothing.
+- **scoped**: `app_is_staff() OR (app_current_role() = 'guest' AND <row assigned to
+  app_current_user_id()>)`. A guest sees and writes only their own rows. `guest_spots`
+  also admits `guest_inactive`, so a guest can always see their own spots.
+
+`app_current_role()`, `app_current_user_id()` and `app_is_staff()` (migration 00005) read
+`app.role` and `app.user_id` the same way. Staff are `owner`, `artist`, `assistant` and
+`system`. An unset or unknown role is not staff and not `guest`, so it too fails closed. A
+guest outside every access window runs as `guest_inactive`, so a missed window check in
+Go still reads nothing.
 
 Tenant tables use composite keys `(tenant_id, id)`, composite foreign keys, and
 tenant-scoped uniqueness (for example `unique (tenant_id, email)`).
@@ -118,31 +135,92 @@ tenant-scoped uniqueness (for example `unique (tenant_id, email)`).
 
 ```go
 rls.New(pool *pgxpool.Pool) *rls.Runner
-(*rls.Runner).WithTenant(ctx, tenantID uuid.UUID, fn func(q *sqlc.Queries) error) error
+(*rls.Runner).WithTenant(ctx, s rls.Scope, fn func(q *sqlc.Queries) error) error
 (*rls.Runner).Global(ctx, fn func(q *sqlc.Queries) error) error
+
+rls.Scope{TenantID, UserID uuid.UUID; Role rls.Role}
+rls.System(tenantID uuid.UUID) rls.Scope     // seed, jobs, tests: role system, no user
+(tenancy.Principal).Scope() rls.Scope        // a signed-in user
 ```
 
-- `WithTenant` begins a transaction, runs `select set_config('app.tenant_id', $1, true)`,
-  calls `fn` with queries bound to that transaction, and commits. It rolls back on error
-  or panic. `uuid.Nil` returns `rls.ErrNoTenant` without touching the database.
-- The third argument `true` makes the setting transaction-local. The pool reuses
-  connections, so a session-level `SET` would leak one studio's id into another request.
+- `WithTenant` begins a transaction, sets `app.tenant_id`, `app.user_id` (`''` for no
+  user) and `app.role` in one `select set_config(…, true), …`, calls `fn` with queries
+  bound to that transaction, and commits. It rolls back on error or panic. A nil tenant
+  (`rls.ErrNoTenant`), an unknown role (`rls.ErrBadRole`) or a guest without a user
+  (`rls.ErrNoUser`) returns without touching the database.
+- The third argument `true` makes the settings transaction-local. The pool reuses
+  connections, so a session-level `SET` would leak one studio's id, or one user's role,
+  into another request.
+- The scope comes from `Principal.Scope()` or `rls.System`, never from request input.
+  `Principal.Scope()` maps a guest to `guest` only while one of their spots grants
+  access (`GuestActive`), and to `guest_inactive` otherwise.
 - `Global` is the same wrapper without the setting, for the global tables only.
 - Feature packages hold an `*rls.Runner` and never import pgxpool. A depguard rule allows
   that import only in `internal/platform/{db,rls,testdb}`, `internal/rlstest`,
   `internal/platform/httpx` and `cmd/**`.
 
+### Guest access
+
+A guest artist is a member with role `guest` and one `guest_spots` row per visit.
+
+- **Window.** A `confirmed` spot opens access at 00:00 on `starts_on` −
+  `tenants.guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
+  `guest_access_days_after` (default 7), both in `tenants.time_zone` (default
+  `Europe/Lisbon`). So access runs through the day `ends_on` + `guest_access_days_after`,
+  inclusive. Both settings are per studio, 0 to 60. Each boundary is a local midnight, so
+  its UTC instant moves with daylight saving. Example: a spot from 2026-10-12 to 2026-10-20
+  in Lisbon with 14/7 opens at 2026-09-28T00:00+01:00 (2026-09-27T23:00Z) and closes at
+  2026-10-28T00:00+00:00, after the 25 October change. The guest has access through 27
+  October.
+  An `invited` spot grants nothing yet, and a `cancelled` one nothing from the next request.
+- **Where it is decided.** The middleware runs `GuestAccessActive(now)` under the guest's
+  own `guest_inactive` scope, which can read their spots and nothing else, and sets
+  `Principal.GuestActive`. `internal/platform/guestwindow` holds the same rule in Go for
+  `/me`, the spot lists and the member list (`AccessAt`: `active`, `upcoming`, `ended`, `cancelled`); the
+  query and the package must agree. A guest outside every window runs as
+  `guest_inactive`, so a missed check still reads nothing.
+- **Per operation.** `operationAccess` in `internal/platform/httpx/access.go` gives every
+  `operationId` a level: open, member (staff or an active guest), staff (an active guest
+  gets 403 `forbidden_for_guest`) or owner (403 `owner_only`). On member, staff and owner
+  operations an inactive guest gets 403 `guest_spot_inactive`. An operation missing from
+  the table is treated as staff and logged, and a test fails on it. That holds for a caller
+  with an active studio; a request with no principal, or none active, reaches the handler,
+  which answers 401 or 403 `no_active_studio` itself.
+- **Writes RLS cannot judge.** A policy cannot tell a new client from an existing one, or
+  limit which columns an UPDATE changes. Triggers in `00007_guest_write_guards.sql`
+  refuse, with SQLSTATE 42501, every guest write except two: linking themselves to a client
+  created in the same transaction (a deferred constraint trigger on `client_artists`, since
+  the link is inserted before the client), and moving their own spot from `invited` to
+  `confirmed` with nothing else changed. "Same transaction" is `clients.created_at =
+  now()`, and only staff may set `created_at`. The `client_artists` check is deferred to
+  COMMIT, so inside the transaction a guest's new link is visible before it is checked: no
+  API path may read an existing client after a guest-scope insert in the same transaction
+  (the migration's header says so too).
+- **A failed window check locks the guest out.** If `GuestAccessActive` errors (the
+  database is down or slow), authentication fails and the request is a 500, on every
+  operation, `GET /me` and `POST /auth/logout` included. This is intended: the check
+  fails closed rather than guess, and staff requests never run it. A guest who cannot sign
+  out while the database is down loses nothing, since nothing else works either.
+
 ### Global tables and pre-tenant lookups
 
-`users`, `tenants`, `memberships`, `magic_links` and `sessions` have no RLS policy. They
-are read through `Global`. (`memberships` has a `tenant_id` column because it links users
-to studios, but it is not a tenant table.) Resolving a slug to a studio is a plain query on
-`tenants`.
+`users`, `tenants`, `memberships`, `magic_links`, `sessions` and `unsubscribe_tokens`
+have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
+too; River reaches them itself. (`memberships` has a `tenant_id` column because it links
+users to studios, but it is not a tenant table; `unsubscribe_tokens` names its studio
+`studio_id`, so the RLS meta-test does not take it for one.) Resolving a slug to a studio is
+a plain query on `tenants`.
 
-Some later lookups must reach *into* an RLS table before a tenant is known: an unsubscribe
-token, a Stripe webhook keyed by connected account, an OAuth callback. Those use narrow
-`SECURITY DEFINER` functions that return only ids, after which the caller enters
-`WithTenant`. **Planned; none in Phase 0.**
+Some later lookups must reach *into* tenant data before a tenant is known: an unsubscribe
+token, a Stripe webhook keyed by connected account, an OAuth callback. **They do not use
+`SECURITY DEFINER` functions.** A spike on Postgres 18 (2026-12-10) showed that a definer
+owned by `app_owner` reads zero rows of a FORCE RLS table, because FORCE binds the owner,
+and that a `set_config(…, true)` inside one to get round that leaks into the caller's
+transaction. Such lookups go through a global table that holds only ids, after which the
+caller enters `WithTenant`. The first is `unsubscribe_tokens` (Phase 1b ruling 6): the
+public `/public/unsubscribe/{token}` hashes the raw token, resolves the hash with `Global`
+to studio, client and channel, then reads and writes consent in
+`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws.
 
 ### Request flow
 
@@ -155,10 +233,11 @@ sequenceDiagram
   participant P as Postgres
   B->>M: GET /clients (cookie tp_session or Bearer)
   M->>P: Global: session by token hash, membership
-  M->>H: ctx with tenancy.Principal{UserID, TenantID, Role}
-  H->>R: WithTenant(ctx, principal.TenantID, fn)
-  R->>P: BEGIN, set_config('app.tenant_id', id, true)
-  R->>P: ListClients (policy filters rows)
+  M->>P: guests only: WithTenant(guest_inactive): GuestAccessActive(now)
+  M->>H: ctx with tenancy.Principal{UserID, TenantID, Role, GuestActive}
+  H->>R: WithTenant(ctx, principal.Scope(), fn)
+  R->>P: BEGIN, set_config tenant_id, user_id, role (all local)
+  R->>P: ListClients (policies filter rows)
   R->>P: COMMIT (setting is gone)
   H->>B: 200 {items, total}
 ```
@@ -186,8 +265,14 @@ so there are no studio subdomains. Everything is one origin:
 - A reads zero rows of B.
 - An unset setting reads zero rows.
 - A write with another tenant's id fails with a row-level security error.
+- `TestGuestStance`, per fixture: a guest sees no unassigned row and cannot write one; a
+  scoped table shows the guest exactly their assigned row, a denied one shows nothing;
+  `guest_inactive` and a transaction with only `app.tenant_id` see nothing; every staff
+  role sees every row.
 - A meta-test (`TestEveryTenantTableHasForcedRLS`) fails if any table with a `tenant_id`
-  column lacks FORCE RLS, a policy, or a fixture in the suite. Its explicit allowlist
+  column lacks FORCE RLS, has other than one permissive `<table>_tenant` and one
+  restrictive `<table>_guest` policy, or lacks a fixture with a stance. A denied table's
+  guest policy must read exactly `app_is_staff()`. Its explicit allowlist
   `globalTables = []string{"memberships"}` holds the only exception.
 
 `TestWithTenantDoesNotLeakToNextUse` pins the pooled-connection case with a pool of one.
@@ -205,16 +290,39 @@ so there are no studio subdomains. Everything is one origin:
 | `sessions` | global | pk `token_hash`, `active_tenant_id`, sliding `expires_at` |
 | `clients` | tenant | pk `(tenant_id, id)`, `name`, `email`, `phone_e164`, `instagram_handle` |
 
+**Phase 1a:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `tenants` | global | adds `guest_access_days_before` (default 14), `guest_access_days_after` (default 7), both 0 to 60, and `time_zone` (IANA, default `Europe/Lisbon`) |
+| `memberships` | global | `role` also allows `guest` |
+| `guest_spots` | tenant, scoped (also `guest_inactive`) | `user_id`, `guest_name`, `starts_on`, `ends_on` (dates, inclusive), `status` `invited`/`confirmed`/`cancelled`, `announce`, `cancelled_at`. One row per visit |
+| `client_artists` | tenant, scoped | `(tenant_id, client_id, user_id)`: the artists who work with a client. A guest sees a client only through a row here |
+| `clients` | tenant, scoped | adds `locale`, `source`, `referred_by_client_id`, `updated_at`; checks that `email` is trimmed lowercase, `phone_e164` is E.164 and `instagram_handle` has no `@`. Normalisers in `internal/platform/contact` |
+
+**Phase 1b:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `client_events` | tenant, scoped | Append-only ledger (`app_runtime` has no `UPDATE` or `DELETE`): `kind` `session`/`booking_kept`/`shop_purchase`/`reply`/`void`, `value_cents`, `occurred_at`, `note`, `created_by`. A mistake is cancelled by a `void` row naming the event (`voids_event_id`), one per event |
+| `vip_tiers` | tenant, denied | `rank` 1 to 4, `name`, `min_score`, `discount_pct` 0 to 50, `perks`. Rank and minimum unique per studio. A tier's colour comes from its rank (1 Bronze to 4 Black: the `tier-*` tokens of DESIGN.md, `TierBadge`), not a stored badge |
+| `client_scores` | tenant, denied | `score`, `tier_id`, `components` (jsonb, what the score is made of), `computed_at`. Written only by the recompute jobs, as `system` |
+| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel |
+| `unsubscribe_tokens` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `channel`, `used_at`. Ids only; `app_runtime` may insert and stamp `used_at`, never delete |
+| `campaigns` | tenant, denied | `kind` `promo`/`promo_reminder`/`new_post`/`guest_spot`, `channel`, `name`, `audience` (`{"tierIds", "includeUntiered"}`), `subject`, `body`, `guest_spot_id`, `link_url`, `status` `draft`/`sent` |
+| `campaign_messages` | tenant, denied | One per client a send reached, rendered at send time: `status` `queued`/`sent`/`skipped`/`failed`, `reason`, `wa_link` for WhatsApp |
+| `river_*` | global | River's job tables, migrated by `rivermigrate` |
+
+A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
+(by source, last visit and so on), which the spec names, are deferred past Phase 1.
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
-- CRM: `client_events` (append-only ledger), `consents`
-- VIP: `vip_tiers`, `client_scores`
-- Campaigns: `campaigns`, `campaign_messages`
 - Intake: `intakes`, `intake_assets`, `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
 - Portfolio: `posts`, `media`, `social_connections`, `crossposts`
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
-- Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4), River's own tables
+- Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4)
 
 Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
 
@@ -242,6 +350,9 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   of a place they already sign in from; a new address stays capped. Per address,
   whatever the email, outside dev: a burst of 10 then one a minute, over which the
   answer is 429 `too_many_requests` with `Retry-After`; it is in memory, per pod.
+- **Sign-in retention.** `purge_expired_auth`, daily at 04:00 UTC, deletes unused magic
+  links a day after they expire, used ones after a year (the cap exemption above reads
+  them), and expired sessions. `requested_from` is personal data and goes with its row.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside
@@ -251,12 +362,29 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   per-requester allowance per account.
 - **Locale.** `i18n.Negotiate(explicit, userLocale, acceptLanguage, tenantDefault)` picks
   the first valid of those four, then `pt-PT`. Any `pt*` maps to `pt-PT`, any `es*` to `es`.
+- **Stale tabs.** Every unsafe request (POST, PUT, PATCH, DELETE) to a studio-scoped
+  operation carries `X-Tp-Tenant: <active tenant id>`. A mismatch is 409 `studio_changed`
+  and writes nothing; a missing header is 400 `studio_header_required`. A read (GET) may
+  leave the header out, but when it carries one that names another studio it is 409
+  `studio_changed` too, so a stale tab never gets another studio's data under its own.
+  `GET /me`, logout and `PUT /me/active-tenant` are never checked: they are how a stale
+  tab finds its way back. The web client sends the id of the session it rendered on every
+  request; on a 409 it rechecks `/me` and shows one notice.
+- **Validation errors** name the field in the code, never only in the message:
+  `invalid_name`, `invalid_email`, `invalid_phone`, `invalid_instagram`, `invalid_locale`,
+  `invalid_source`, `invalid_referrer` for clients; `invalid_dates`, `invalid_email`,
+  `invalid_guest_name` for invitations. Control characters are refused in names and
+  dropped from search text, since Postgres refuses a NUL.
 - **JSON** fields are camelCase. List responses are `{items, total}`.
 - **Every request** gets an `X-Request-Id` and one structured log line.
 
 Phase 0 endpoints: `GET /healthz`, `GET /public/studios/{slug}`, `POST /auth/magic-link`,
 `POST /auth/magic-link/verify`, `POST /auth/logout`, `GET /me`, `PUT /me/active-tenant`,
-`GET /clients`, and `GET /dev/outbox/latest` (registered only when `ENV=dev`).
+`GET /clients`, and `GET /dev/outbox/latest` (registered only when `ENV=dev`). Phase 1a
+adds `POST /clients`, `GET|PUT /clients/{clientId}`, `PUT|DELETE
+/clients/{clientId}/artists/{userId}`, `GET|POST /guest-spots`, `POST
+/guest-spots/{spotId}/accept`, `POST /guest-spots/{spotId}/cancel`, `GET /studio/members`
+and `GET|PATCH /studio/settings`.
 
 ## Ports and adapters
 
@@ -274,6 +402,11 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
+Phase 1 has no `Messenger` interface yet: a WhatsApp send stores each message's `wa.me` link
+(`campaigns.whatsAppLink`) and the artist works the queue by hand, marking each card sent or
+skipped. The port is drawn when the Cloud API adapter arrives, so there is no fake to keep in
+step with nothing.
+
 `mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
 returns Resend, and an unconfigured mailer is a startup error, so production never
 drops sign-in links into an in-memory outbox. The LLM adapter is named for the wire format, not the vendor, so changing
@@ -282,11 +415,77 @@ provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: 
 
 ## Jobs
 
-**Planned (Phase 1).** River on the same Postgres, run by `cmd/worker` as `app_runtime`.
+River on the same Postgres, inside `cmd/server`, as `app_runtime` (Phase 1 ruling 1:
+one deployment for the pilot). `RUN_JOBS` (default `true`) decides whether a process
+works jobs; every process enqueues them. Moving the worker to its own deployment later
+is configuration plus a `main`.
 
-- River's tables are outside RLS.
-- Every job's arguments carry `tenant_id`. A worker middleware wraps `Work` in
-  `WithTenant`, so a job sees exactly one studio.
+- **Migrations.** `db.Migrate` runs goose, then `rivermigrate`, both as `app_owner`. It
+  grants nothing: `app_runtime` reaches River's tables through the default privileges of
+  00001 (tables) and 00009 (sequences). A blanket grant after migrating would undo a
+  later `REVOKE`, such as an append-only ledger's.
+- **Enqueue in the write's transaction.** `rls.Runner.WithTenantJobs` and `GlobalJobs`
+  hand `fn` an `Enqueuer` bound to the open transaction, so a job exists exactly when
+  the write that caused it commits. The runner gets its insert-only client from
+  `jobs.NewInserter` through `WithJobs`; without one, `Enqueue` returns `rls.ErrNoJobs`.
+- **Tenancy.** River's tables are global, outside RLS. Every per-tenant job carries
+  `tenant_id` in its arguments, and its worker opens
+  `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
+  it: explicit over magic. Platform jobs that touch only global tables
+  (`send_login_link`, `purge_expired_auth`) carry no tenant.
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail, and
+  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up. The
+  numbers are concurrency, not a rate: one worker sends as fast as Resend answers.
+  Both mail queues share one Resend account and its per-second limit, which Resend
+  enforces with a 429. The adapter turns that into `mailer.RateLimited` carrying
+  `Retry-After` (5 s when absent or unusable, at most a minute), and both mail jobs
+  snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is an
+  ordinary failure instead.
+- **Retention.** River deletes completed jobs after 24 hours (its default) and, set in
+  `jobs.Start`, discarded ones after 24 hours too (its default is a week), because job
+  arguments hold email addresses.
+- **No reindexer.** River's nightly reindexer is off (`ReindexerIndexNames` is an empty
+  list in `jobs.Start`): it runs `REINDEX` on `river_job`'s indexes, which only their
+  owner, `app_owner`, may do, so as `app_runtime` it would fail every night. Nothing
+  else rebuilds them. Retention keeps the table small (finished jobs go after a day)
+  and autovacuum reuses the freed space, but it does not compact the indexes. At pilot
+  volume that bloat is negligible; if it ever matters, reindex as `app_owner`, for
+  example from the migration job.
+- **Schedules.** Periodic jobs are enqueued by the elected leader only.
+  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock.
+- **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
+  Its arguments are the address, the locale inputs and the requester bucket; the job
+  mints the token, so no raw token is stored. A failed or panicking send deletes the link
+  it inserted before River retries (3 attempts in all), so a mail outage neither spends
+  the hourly allowance nor leaves an unsent live token. A rate limit deletes the link too
+  and snoozes; the next run mints a fresh one.
+- **VIP scores** (`vip/jobs.go`, queue `default`). Recording or voiding an event enqueues
+  `recompute_client_score` for the client, and for its referrer when the event is a
+  session; replacing the tiers enqueues `recompute_tenant_scores`. Each recompute is a full
+  read of the ledger under the client's advisory lock, written as `system`, so a guest who
+  records a session never touches scores. The nightly `score_all_tenants` (03:00
+  Europe/Lisbon, `jobs.DailyAt`) only fans out one `recompute_tenant_scores` per studio, so
+  recency decays without new events. `(*vip.Service).RecomputeTenant` is the one code path,
+  shared by that worker and the demo seed.
+- **Campaign emails** are a `send_campaign_email` job per message on `email`
+  (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
+  (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh
+  unsubscribe token before the send, so the link works on arrival; a failed send leaves
+  that token row behind, held by no one (`app_runtime` cannot delete tokens). A second
+  transaction marks the message `sent`; the final failed attempt marks it `failed`
+  (`send_failed`). A rate limit snoozes the job and leaves the message `queued` (and
+  another orphan token). Delivery is at least once: the message stays `queued` until after the
+  send, so two overlapping jobs for one message, or a crash between the send and the
+  second transaction, can send it twice. The studio name reaches `From` and the subject
+  with control characters turned into spaces.
+- **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
+  `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
+  says whether it went.
+- **The demo seed enqueues nothing.** Its runner, `rls.New(ownerPool)`, has no inserter, so
+  it writes events, consents and the sent campaign through sqlc and calls
+  `RecomputeTenant` inline.
+- **Tests** work jobs inline with `jobstest.WorkAvailable(t, pool, workers)`, a real
+  River client on the runtime pool. Handler tests sign in with `identitytest.SignIn`.
 - Work that spans studios (nightly scoring, token refresh) is a periodic job that only
   fans out one job per tenant.
 - Jobs are idempotent; webhooks dedupe through `stripe_events`.
@@ -326,3 +525,15 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 | 8 | OpenAPI-first with committed generated code | One contract for Go, TypeScript and future Swift or Kotlin clients; drift fails CI. | Code-first annotations. |
 | 9 | Fakes for every integration | The demo runs offline and tests never touch a real key. | Sandboxes and recorded cassettes as the default. |
 | 10 | Opaque session tokens, hashed at rest | Revocable, and a database leak exposes no usable token. | JWTs. |
+| 11 | No `SECURITY DEFINER` functions (Phase 1a ruling 1) | A spike on Postgres 18 showed a definer owned by `app_owner` reads zero rows of a FORCE RLS table, and a `set_config(…, true)` inside one leaks into the caller's transaction. The window check is an ordinary query in the guest's own scope; pre-tenant lookups use a global id-only table. | The spec's `guest_access_active` and definer lookups. |
+| 12 | Guest spots are calendar days plus a studio time zone (ruling 2) | Spots are announced as day ranges, and the window counts days. `starts_on`/`ends_on` are inclusive dates; `tenants.time_zone` says where a day starts. | The spec's `starts_at`/`ends_at` timestamps. A later migration can add times. |
+| 13 | The access window lives in the database role (ruling 3) | An inactive guest runs as `guest_inactive`, which matches only their own `guest_spots`, so a missed check in Go still reads nothing. The Go check stays too. | A Go-only check. |
+| 14 | `X-Tp-Tenant` on studio-scoped requests (ruling 7; reads from the final review, I1) | A tab still showing studio A must not write into studio B after a switch in another tab: 409 `studio_changed`, or 400 `studio_header_required`. A read that names another studio is 409 too; a read without the header is allowed. Bearer clients (future mobile) must send it on writes. | Trusting the session's active studio alone. |
+| 15 | Guest write guards are `SECURITY INVOKER` triggers (`00007`) | RLS cannot tell a new client from an existing one, nor limit an UPDATE's columns. "Created in this transaction" is `clients.created_at = now()`, with only staff able to set `created_at`. | Comparing `xmin` with the current transaction id: a client inserted under a savepoint has the subtransaction's xid, and any UPDATE makes an old client's row version look new. Definer functions (decision 11). |
+| 16 | `GuestSpotSummary.timeZone` in `/me` | The web formats `accessOpensAt` in the studio's zone, not the viewer's. Date-only `startsOn`/`endsOn` are formatted without a zone shift. | Formatting in the browser's zone. |
+| 17 | Product input of 2026-12-12: ideas recorded, its stack not | Hard no's, croqui detail, studio profile and certificates are in the spec; the business model is recorded as a proposal. Its subdomains, JWT, Redis, chi, libvips and other-vendor LLMs conflict with decisions above; the spec's "Considered and declined" table gives each reason. | Re-architecting before the product is measured with real users. |
+| 18 | The River worker runs inside `cmd/server`, switched by `RUN_JOBS` (Phase 1b ruling 1) | One deployment for the pilot; splitting later is configuration plus a `main`. | A `cmd/worker` deployment now. |
+| 19 | Sign-in links are a River job that mints its own token (ruling 3) | A job survives a restart and retries, where the Phase 0 goroutine lost work at shutdown. The arguments hold the address and locale inputs, never a raw token, and completed jobs go after 24 h. | The goroutine and its semaphore. A token minted in the request and passed in the arguments. |
+| 20 | Referrals are derived when a score is computed, never written as events (ruling 4) | Referrals converted are counted when the score is computed, so a guest's session never writes to another client's ledger. The ledger is append-only, corrected by `void` rows; score = `round(raw × recency)` over a rolling 24 months, recency from the latest counted activity. | Counters on `clients`; a referral event on the referrer's ledger. |
+| 21 | Unsubscribe through a global id-only table (ruling 6) | The link is read before the studio is known; `unsubscribe_tokens` holds only the hash and ids, and only `POST` withdraws, so a mail scanner following the link changes nothing. | A `SECURITY DEFINER` lookup (decision 11). |
+| 22 | One template per campaign, in the artist's language (ruling 7) | Defaults come from the studio's `default_locale`; the client's `locale` picks only the email chrome (footer, unsubscribe text). | A translated body per client locale. |

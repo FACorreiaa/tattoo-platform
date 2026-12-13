@@ -6,12 +6,13 @@ import { cn } from "@/lib/cn.ts";
 type Tier = "bronze" | "silver" | "gold" | "black";
 
 /**
- * A tier badge prints the tier name and takes no children, so colour is never the only signal. A plain
- * badge has no tier and must say something.
+ * A tier badge prints the tier name and takes no children, so colour is never the only signal. `label`
+ * replaces the fixed name with the studio's own name for the tier (`TierBadge`). A plain badge has no
+ * tier and must say something.
  */
 type BadgeProps =
-  | { tier: Tier; children?: never; className?: string | undefined }
-  | { tier?: never; children: string | number; className?: string | undefined };
+  | { tier: Tier; label?: string | undefined; children?: never; className?: string | undefined }
+  | { tier?: never; label?: never; children: string | number; className?: string | undefined };
 
 /** Tier names are proper nouns and are not translated (DESIGN.md section 2). */
 const TIER_NAME: Record<Tier, string> = { bronze: "Bronze", silver: "Silver", gold: "Gold", black: "Black" };
@@ -32,11 +33,11 @@ const badge = cva(
   },
 );
 
-/** A static, non-interactive label. With a tier it always prints the tier name. */
-function Badge({ tier, children, className }: BadgeProps): ReactElement {
+/** A static, non-interactive label. With a tier it always prints a name: `label`, or the tier's own. */
+function Badge({ tier, label, children, className }: BadgeProps): ReactElement {
   return (
     <span className={cn(badge({ tier: tier ?? "none" }), className)}>
-      {tier === undefined ? children : TIER_NAME[tier]}
+      {tier === undefined ? children : (label ?? TIER_NAME[tier])}
     </span>
   );
 }

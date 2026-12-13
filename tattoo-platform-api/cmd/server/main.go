@@ -9,18 +9,30 @@ import (
 	"runtime"
 	"syscall"
 	"time"
+	// The guest access window counts days in each studio's time zone. Embedding the zone
+	// database means time.LoadLocation works in any image, even one with no zoneinfo.
+	_ "time/tzdata"
 
 	"github.com/labstack/echo/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/consent"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 )
+
+// jobsStopTimeout bounds the wait for running jobs at shutdown, after HTTP has drained.
+const jobsStopTimeout = 15 * time.Second
 
 func main() {
 	if err := run(); err != nil {
@@ -52,20 +64,57 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
-	runner := rls.New(pool)
+	// Every process enqueues, in the transaction of the write that causes the job.
+	inserter, err := jobs.NewInserter(pool)
+	if err != nil {
+		return err
+	}
+	runner := rls.New(pool).WithJobs(inserter)
+	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
+
+	vipSvc := vip.NewService(runner, time.Now)
+	campaignSvc := campaigns.NewService(runner, mail, campaigns.Config{PublicBaseURL: cfg.PublicBaseURL})
+
+	if cfg.RunJobs {
+		workers := river.NewWorkers()
+		idSvc.AddWorkers(workers)
+		vipSvc.AddWorkers(workers)
+		campaignSvc.AddWorkers(workers)
+		vipPeriodic, err := vip.PeriodicJobs()
+		if err != nil {
+			return err
+		}
+		stopJobs, err := jobs.Start(ctx, pool, workers, append(identity.PeriodicJobs(), vipPeriodic...))
+		if err != nil {
+			return err
+		}
+		// Deferred after pool.Close, so it runs first: once the HTTP server has drained,
+		// running jobs get up to jobsStopTimeout to finish before the pool closes.
+		defer func() {
+			c, cancel := context.WithTimeout(context.Background(), jobsStopTimeout)
+			defer cancel()
+			if err := stopJobs(c); err != nil {
+				slog.Error("jobs did not stop cleanly", "err", err)
+			}
+		}()
+	}
 
 	e := httpx.NewServer(httpx.Deps{
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,
 		Tenancy:        tenancy.NewService(runner),
-		Identity:       identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}),
-		Clients:        clients.NewHandler(clients.NewService(runner)),
+		Identity:       idSvc,
+		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
+		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
+		VIP:            vip.NewHandler(vipSvc),
+		Consent:        consent.NewHandler(consent.NewService(runner)),
+		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Outbox:         outbox,
 	})
 	// gomaxprocs is what the runtime took from the container's CPU limit. The two
 	// variables are logged because either can override it.
 	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
-	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env,
+	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs,
 		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.

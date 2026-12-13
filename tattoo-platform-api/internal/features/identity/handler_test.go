@@ -13,27 +13,34 @@ import (
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 
-	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/i18n"
-	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
 )
 
 // server is the full HTTP server over f, plus a /probe route that reports the
 // principal the middleware set, which is what every tenant handler trusts.
 func (f fixture) server(t *testing.T, env string) *echo.Echo {
 	t.Helper()
+	runtime := rls.New(f.d.Runtime)
 	e := httpx.NewServer(httpx.Deps{
 		Env:      env,
-		Tenancy:  tenancy.NewService(rls.New(f.d.Runtime)),
+		Tenancy:  tenancy.NewService(runtime),
 		Identity: f.svc,
+		Clients:  clients.NewHandler(clients.NewService(runtime, time.Now)),
+		Guests:   guests.NewHandler(f.guests),
 		Outbox:   f.outbox,
 	})
 	e.GET("/probe", func(c *echo.Context) error {
 		p, ok := tenancy.PrincipalFrom(c.Request().Context())
-		return c.JSON(http.StatusOK, map[string]any{"ok": ok, "user": p.UserID, "tenant": p.TenantID, "role": p.Role})
+		return c.JSON(http.StatusOK, map[string]any{
+			"ok": ok, "user": p.UserID, "tenant": p.TenantID, "role": p.Role, "guestActive": p.GuestActive,
+		})
 	})
 	return e
 }
@@ -114,6 +121,10 @@ func TestRequestMagicLinkUnknownEmailSameResponse(t *testing.T) {
 			t.Errorf("%s: status %d, body %q; want 202 and an empty body", body, rec.Code, rec.Body)
 		}
 	}
+	// Three jobs: both known requests and the unknown address; the invalid ones enqueue nothing.
+	if n := f.work(t); n != 3 {
+		t.Fatalf("worked %d jobs, want 3", n)
+	}
 	for _, m := range f.outbox.All() {
 		if m.To != "ana@example.com" {
 			t.Errorf("sent to %q", m.To)
@@ -142,6 +153,7 @@ func TestRequestMagicLinkUsesAcceptLanguage(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d", rec.Code)
 	}
+	f.requireWorked(t, 1)
 	want, _, _, _ := i18n.Render("es", "login_link", i18n.LoginLinkData{})
 	if m, _ := f.outbox.Latest("ana@example.com"); m.Subject != want {
 		t.Fatalf("subject %q, want the es subject %q", m.Subject, want)
@@ -157,6 +169,7 @@ func TestRequestMagicLinkRecordsRequester(t *testing.T) {
 	if rec := do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`}); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d", rec.Code)
 	}
+	f.requireWorked(t, 1)
 	if n := f.count(t, `SELECT count(*) FROM magic_links WHERE requested_from = '192.0.2.1'`); n != 1 {
 		t.Fatalf("%d links recorded as asked for from 192.0.2.1, want 1", n)
 	}
@@ -237,7 +250,7 @@ func TestMeWithoutMembership(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
 	}
-	want := `{"activeTenant":null,"email":"ana@example.com","locale":null,"memberships":[]}`
+	want := `{"activeTenant":null,"activeTenantId":null,"email":"ana@example.com","locale":null,"memberships":[]}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("body = %s, want %s", got, want)
 	}
@@ -246,13 +259,14 @@ func TestMeWithoutMembership(t *testing.T) {
 func TestMeWithMemberships(t *testing.T) {
 	f := newFixture(t)
 	u := f.user(t, "ana@example.com", ptr("en"))
-	f.member(t, u, f.tenant(t, "zeta", "es"), "owner")
+	zeta := f.tenant(t, "zeta", "es")
+	f.member(t, u, zeta, "owner")
 	f.member(t, u, f.tenant(t, "alpha", "pt-PT"), "artist")
 	e := f.server(t, "dev")
 	raw := signIn(t, f, e)
 
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)})
-	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"email":"ana@example.com","locale":"en",` +
+	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"activeTenantId":"` + zeta.ID.String() + `","email":"ana@example.com","locale":"en",` +
 		`"memberships":[{"role":"owner","tenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"}},` +
 		`{"role":"artist","tenant":{"defaultLocale":"pt-PT","name":"ALPHA","slug":"alpha"}}]}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
@@ -290,10 +304,11 @@ func TestSwitchActiveTenantRequiresMembership(t *testing.T) {
 }
 
 type probeResult struct {
-	OK     bool      `json:"ok"`
-	User   uuid.UUID `json:"user"`
-	Tenant uuid.UUID `json:"tenant"`
-	Role   string    `json:"role"`
+	OK          bool      `json:"ok"`
+	User        uuid.UUID `json:"user"`
+	Tenant      uuid.UUID `json:"tenant"`
+	Role        string    `json:"role"`
+	GuestActive bool      `json:"guestActive"`
 }
 
 func probe(t *testing.T, e http.Handler, header map[string]string) probeResult {
@@ -390,7 +405,7 @@ func TestLogoutDeletesSession(t *testing.T) {
 			t.Errorf("Set-Cookie %q lacks %q", sc, want)
 		}
 	}
-	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, identity.HashToken(raw)); n != 0 {
+	if n := f.count(t, `SELECT count(*) FROM sessions WHERE token_hash = $1`, token.Hash(raw)); n != 0 {
 		t.Fatal("session row survives logout")
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)}), http.StatusUnauthorized, "unauthenticated")
@@ -431,14 +446,18 @@ func TestDevOutboxLatest(t *testing.T) {
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
 	do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
+	f.requireWorked(t, 1)
 
 	rec := do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=Ana@Example.com"})
-	var b map[string]string
+	var b map[string]json.RawMessage
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &b) != nil {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
-	if b["subject"] == "" || !strings.Contains(b["text"], "/auth/verify?token=") || len(b) != 2 {
-		t.Fatalf("body = %v, want exactly subject and text", b)
+	var subject, text string
+	_ = json.Unmarshal(b["subject"], &subject)
+	_ = json.Unmarshal(b["text"], &text)
+	if subject == "" || !strings.Contains(text, "/auth/verify?token=") || len(b) != 3 || string(b["headers"]) != "{}" {
+		t.Fatalf("body = %s, want exactly subject, text and headers {}", rec.Body)
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=ghost@example.com"}), http.StatusNotFound, "not_found")
 }
@@ -448,63 +467,11 @@ func TestDevOutboxNotRegisteredInProd(t *testing.T) {
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "prod")
 	do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
+	f.requireWorked(t, 1)
 	if n := len(f.outbox.All()); n != 1 {
 		t.Fatalf("setup: outbox has %d messages", n)
 	}
 	assertError(t, do(e, req{method: http.MethodGet, path: "/dev/outbox/latest?email=ana@example.com"}), http.StatusNotFound, "not_found")
-}
-
-// blockingMailer holds every send until release is closed.
-type blockingMailer struct {
-	started chan struct{}
-	release chan struct{}
-	done    chan struct{}
-}
-
-func (b *blockingMailer) Send(ctx context.Context, _ mailer.Message) error {
-	b.started <- struct{}{}
-	<-b.release
-	b.done <- struct{}{}
-	return nil
-}
-
-// The 202 must not wait for the mail provider: a known address would otherwise answer
-// measurably slower than an unknown one.
-func TestRequestMagicLinkReturnsBeforeSendCompletes(t *testing.T) {
-	bm := &blockingMailer{started: make(chan struct{}, 1), release: make(chan struct{}), done: make(chan struct{}, 1)}
-	f := newFixtureWith(t, bm, nil) // nil: the production dispatcher, a goroutine
-	f.user(t, "ana@example.com", nil)
-	e := f.server(t, "dev")
-	released := false
-	t.Cleanup(func() {
-		if !released {
-			close(bm.release)
-		}
-	})
-
-	responded := make(chan *httptest.ResponseRecorder, 1)
-	go func() {
-		responded <- do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
-	}()
-	var rec *httptest.ResponseRecorder
-	select {
-	case rec = <-responded:
-	case <-time.After(5 * time.Second): // a timeout, not a sleep: the response should be immediate
-		t.Fatal("POST /auth/magic-link is still waiting on the blocked mailer")
-	}
-	if rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
-		t.Fatalf("status %d body %q, want 202 and an empty body", rec.Code, rec.Body)
-	}
-
-	<-bm.started // the send was dispatched and is blocked
-	select {
-	case <-bm.done:
-		t.Fatal("send finished before it was released")
-	default:
-	}
-	close(bm.release)
-	released = true
-	<-bm.done
 }
 
 func TestSlidingExpiryReissuesCookie(t *testing.T) {
@@ -568,6 +535,7 @@ func TestBodyOver64KBIs413(t *testing.T) {
 			t.Fatalf("chunked=%v: status %d body %s, want 413 payload_too_large", chunked, rec.Code, got)
 		}
 	}
+	f.requireWorked(t, 0)
 	if n := len(f.outbox.All()); n != 0 {
 		t.Fatalf("an oversized request sent %d messages", n)
 	}
@@ -589,43 +557,30 @@ func TestLogoutOnSlidingSessionOnlyClearsCookie(t *testing.T) {
 	}
 }
 
-// The handler answers before any database work: with the dispatcher holding the work
-// back, a 202 has gone out and no link row or message exists.
-func TestRequestMagicLinkDoesNoDBWorkBeforeResponding(t *testing.T) {
-	var pending []func()
-	f := newFixtureWith(t, nil, func(fn func()) { pending = append(pending, fn) })
+// The handler only enqueues: the 202 goes out with a job waiting and no link row or
+// message yet, so it never waits for the user lookup, the limits or the mail provider.
+func TestRequestMagicLinkRespondsBeforeTheJobRuns(t *testing.T) {
+	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
 
 	rec := do(e, req{method: http.MethodPost, path: "/auth/magic-link", body: `{"email":"ana@example.com"}`})
-	if rec.Code != http.StatusAccepted {
-		t.Fatalf("status %d", rec.Code)
+	if rec.Code != http.StatusAccepted || rec.Body.Len() != 0 {
+		t.Fatalf("status %d body %q, want 202 and an empty body", rec.Code, rec.Body)
 	}
 	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 0 || len(f.outbox.All()) != 0 {
-		t.Fatalf("before dispatch: %d links, %d messages; want none", c, len(f.outbox.All()))
+		t.Fatalf("before the job runs: %d links, %d messages; want none", c, len(f.outbox.All()))
 	}
-	for _, fn := range pending {
-		fn()
-	}
+	f.requireWorked(t, 1)
 	if c := f.count(t, `SELECT count(*) FROM magic_links`); c != 1 || len(f.outbox.All()) != 1 {
-		t.Fatalf("after dispatch: %d links, %d messages; want 1, 1", c, len(f.outbox.All()))
+		t.Fatalf("after the job ran: %d links, %d messages; want 1, 1", c, len(f.outbox.All()))
 	}
 }
 
-// signalMailer reports each completed send.
-type signalMailer struct{ done chan struct{} }
-
-func (m signalMailer) Send(context.Context, mailer.Message) error {
-	m.done <- struct{}{}
-	return nil
-}
-
-// With the production dispatcher and the auth tables locked exclusively, a known
-// address still gets its 202 at once: the request path takes no lock and runs no query.
-// The background work waits for the lock and completes once it is released.
+// With the auth tables locked exclusively, a known address still gets its 202 at once:
+// the request path writes only the job. The job runs once the lock is released.
 func TestRequestMagicLinkRespondsWhileTablesLocked(t *testing.T) {
-	sm := signalMailer{done: make(chan struct{}, 1)}
-	f := newFixtureWith(t, sm, nil)
+	f := newFixture(t)
 	f.user(t, "ana@example.com", nil)
 	e := f.server(t, "dev")
 
@@ -656,14 +611,383 @@ func TestRequestMagicLinkRespondsWhileTablesLocked(t *testing.T) {
 	case <-time.After(5 * time.Second): // a guard, not a sleep
 		t.Fatal("POST /auth/magic-link waited on a locked table")
 	}
+	if n := f.count(t, `SELECT count(*) FROM river_job WHERE kind = 'send_login_link'`); n != 1 {
+		t.Fatalf("%d jobs under the lock, want 1", n)
+	}
 
 	if err := tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	unlocked = true
-	select {
-	case <-sm.done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("background work never completed after the lock was released")
+	f.requireWorked(t, 1)
+	if n := len(f.outbox.All()); n != 1 {
+		t.Fatalf("%d messages after the lock was released, want 1", n)
+	}
+}
+
+// on is a date in 2026, the year of every test spot.
+func on(m time.Month, d int) time.Time { return time.Date(2026, m, d, 0, 0, 0, 0, time.UTC) }
+
+// The default spot's window at the studio defaults (14 before, 7 after, Europe/Lisbon),
+// Review Focus 2: it opens 2026-09-28T00:00+01:00 and closes 2026-10-28T00:00+00:00.
+var (
+	spotStarts, spotEnds = on(10, 12), on(10, 20)
+	windowOpens          = time.Date(2026, 9, 27, 23, 0, 0, 0, time.UTC)
+	windowCloses         = time.Date(2026, 10, 28, 0, 0, 0, 0, time.UTC)
+)
+
+// principal creates a user with role in tn and returns them as the principal the
+// middleware would build. The guests service checks roles on it, nothing else.
+func (f fixture) principal(t *testing.T, email string, tn sqlc.Tenant, role string) tenancy.Principal {
+	t.Helper()
+	u := f.user(t, email, nil)
+	f.member(t, u, tn, role)
+	return tenancy.Principal{UserID: u.ID, TenantID: tn.ID, Role: role}
+}
+
+// spot has owner invite email for a spot, then brings it to status: the guest accepts it
+// for confirmed, the owner cancels it for cancelled. Invite makes the user a guest of
+// the studio, creating the user if new.
+func (f fixture) spot(t *testing.T, owner tenancy.Principal, email string, starts, ends time.Time, status string) guests.Spot {
+	t.Helper()
+	ctx := context.Background()
+	// Invite refuses a spot that has already ended, so a past spot is invited on its first
+	// day; the clock is put back before anything reads it again.
+	f.clock.mu.Lock()
+	now := f.clock.t
+	f.clock.mu.Unlock()
+	f.clock.set(starts)
+	s, _, err := f.guests.Invite(ctx, owner, guests.InviteInput{Email: email, GuestName: "Guest", StartsOn: starts, EndsOn: ends})
+	f.clock.set(now)
+	if err != nil {
+		t.Fatalf("invite %s: %v", email, err)
+	}
+	switch status {
+	case "confirmed":
+		s, err = f.guests.Accept(ctx, tenancy.Principal{UserID: s.UserID, TenantID: owner.TenantID, Role: "guest"}, s.ID)
+	case "cancelled":
+		s, err = f.guests.Cancel(ctx, owner, s.ID)
+	}
+	if err != nil {
+		t.Fatalf("spot to %s: %v", status, err)
+	}
+	return s
+}
+
+// client creates a client of tn as the system scope, assigned to assignee unless it is
+// uuid.Nil, with the queries the client API will use (Task 5): assignment first.
+func (f fixture) client(t *testing.T, tn sqlc.Tenant, name string, assignee uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	err := rls.New(f.d.Owner).WithTenant(ctx, rls.System(tn.ID), func(q *sqlc.Queries) error {
+		id := uuid.New()
+		if assignee != uuid.Nil {
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tn.ID, ClientID: id, UserID: assignee}); err != nil {
+				return err
+			}
+		}
+		_, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tn.ID, ID: id, Name: name})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// clientNames is GET /clients as session, which must answer 200.
+func clientNames(t *testing.T, e http.Handler, session string) []string {
+	t.Helper()
+	rec := do(e, req{method: http.MethodGet, path: "/clients", header: withCookie(session)})
+	var body struct {
+		Items []struct{ Name string } `json:"items"`
+		Total int                     `json:"total"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
+		t.Fatalf("GET /clients: %d %s", rec.Code, rec.Body)
+	}
+	names := make([]string, 0, len(body.Items))
+	for _, c := range body.Items {
+		names = append(names, c.Name)
+	}
+	if body.Total != len(names) {
+		t.Fatalf("total %d, items %v", body.Total, names)
+	}
+	return names
+}
+
+func assertNames(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("clients = %q, want %q", got, want)
+	}
+}
+
+// meMembership is one membership of /me as raw JSON, so a test can tell an omitted
+// guestSpot from an empty one.
+type meMembership map[string]json.RawMessage
+
+type spotSummary struct {
+	ID             uuid.UUID `json:"id"`
+	StartsOn       string    `json:"startsOn"`
+	EndsOn         string    `json:"endsOn"`
+	Status         string    `json:"status"`
+	Access         string    `json:"access"`
+	AccessOpensAt  time.Time `json:"accessOpensAt"`
+	AccessClosesAt time.Time `json:"accessClosesAt"`
+	TimeZone       string    `json:"timeZone"`
+}
+
+// meMemberships is GET /me as session, keyed by studio slug.
+func meMemberships(t *testing.T, e http.Handler, session string) map[string]meMembership {
+	t.Helper()
+	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(session)})
+	var body struct {
+		Memberships []meMembership `json:"memberships"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
+		t.Fatalf("GET /me: %d %s", rec.Code, rec.Body)
+	}
+	out := make(map[string]meMembership, len(body.Memberships))
+	for _, m := range body.Memberships {
+		var tn struct{ Slug string }
+		if err := json.Unmarshal(m["tenant"], &tn); err != nil {
+			t.Fatal(err)
+		}
+		out[tn.Slug] = m
+	}
+	return out
+}
+
+// guestSpot is the membership's guestSpot, which must be present.
+func (m meMembership) guestSpot(t *testing.T) spotSummary {
+	t.Helper()
+	raw, ok := m["guestSpot"]
+	if !ok {
+		t.Fatalf("membership %s has no guestSpot", m["tenant"])
+	}
+	var s spotSummary
+	if err := json.Unmarshal(raw, &s); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func (m meMembership) role(t *testing.T) string {
+	t.Helper()
+	var r string
+	if err := json.Unmarshal(m["role"], &r); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// Review Focus 1: a spot that is cancelled, or whose window closes, stops granting access
+// on the guest's next request in the same session.
+func TestGuestAccessEndsOnNextRequest(t *testing.T) {
+	f := newFixture(t)
+	e := f.server(t, "dev")
+
+	t.Run("cancelled", func(t *testing.T) {
+		tn := f.tenant(t, "ink", "pt-PT")
+		owner := f.principal(t, "owner@ink.test", tn, "owner")
+		spot := f.spot(t, owner, "guest@x.test", spotStarts, spotEnds, "confirmed")
+		f.client(t, tn, "Assigned", spot.UserID)
+		guest, ownerSession := f.session(t, "guest@x.test"), f.session(t, "owner@ink.test")
+
+		assertNames(t, clientNames(t, e, guest), "Assigned")
+		if p := probe(t, e, withCookie(guest)); p.Role != "guest" || !p.GuestActive {
+			t.Fatalf("principal = %+v, want an active guest", p)
+		}
+
+		h := withCookie(ownerSession)
+		h["X-Tp-Tenant"] = tn.ID.String()
+		if rec := do(e, req{method: http.MethodPost, path: "/guest-spots/" + spot.ID.String() + "/cancel", header: h}); rec.Code != http.StatusOK {
+			t.Fatalf("cancel: %d %s", rec.Code, rec.Body)
+		}
+
+		assertError(t, do(e, req{method: http.MethodGet, path: "/clients", header: withCookie(guest)}), http.StatusForbidden, "guest_spot_inactive")
+		s := meMemberships(t, e, guest)["ink"].guestSpot(t)
+		if s.ID != spot.ID || s.Status != "cancelled" || s.Access != "cancelled" {
+			t.Fatalf("guestSpot = %+v, want spot %s cancelled", s, spot.ID)
+		}
+	})
+
+	t.Run("window closes", func(t *testing.T) {
+		defer f.clock.set(testNow)
+		tn := f.tenant(t, "ink-two", "pt-PT")
+		owner := f.principal(t, "owner@ink-two.test", tn, "owner")
+		spot := f.spot(t, owner, "late@x.test", spotStarts, spotEnds, "confirmed")
+		f.client(t, tn, "Assigned", spot.UserID)
+		guest := f.session(t, "late@x.test")
+
+		f.clock.set(windowCloses.Add(-time.Second))
+		assertNames(t, clientNames(t, e, guest), "Assigned")
+		s := meMemberships(t, e, guest)["ink-two"].guestSpot(t)
+		if s.Access != "active" || !s.AccessOpensAt.Equal(windowOpens) || !s.AccessClosesAt.Equal(windowCloses) {
+			t.Fatalf("guestSpot = %+v, want active from %s to %s", s, windowOpens, windowCloses)
+		}
+
+		f.clock.set(windowCloses)
+		assertError(t, do(e, req{method: http.MethodGet, path: "/clients", header: withCookie(guest)}), http.StatusForbidden, "guest_spot_inactive")
+		if s := meMemberships(t, e, guest)["ink-two"].guestSpot(t); s.ID != spot.ID || s.Access != "ended" {
+			t.Fatalf("guestSpot = %+v, want spot %s ended", s, spot.ID)
+		}
+	})
+}
+
+// Review Focus 4: one user owns a studio and guests at another. The active studio
+// decides the scope, and neither leaks into the other.
+func TestGuestWhoOwnsAStudio(t *testing.T) {
+	f := newFixture(t)
+	e := f.server(t, "dev")
+	defer f.clock.set(testNow)
+
+	own := f.tenant(t, "own-studio", "pt-PT")
+	host := f.tenant(t, "host-studio", "pt-PT")
+	u := f.principal(t, "u@x.test", own, "owner") // the earliest membership: active at sign-in
+	hostOwner := f.principal(t, "host@x.test", host, "owner")
+	f.spot(t, hostOwner, "u@x.test", spotStarts, spotEnds, "confirmed")
+	f.client(t, own, "Own client", uuid.Nil)
+	f.client(t, host, "Assigned to U", u.UserID)
+	f.client(t, host, "Host only", uuid.Nil)
+	f.client(t, host, "Host's other", hostOwner.UserID)
+	session := f.session(t, "u@x.test")
+
+	if p := probe(t, e, withCookie(session)); p.Tenant != own.ID || p.Role != "owner" {
+		t.Fatalf("principal = %+v, want owner of %s", p, own.ID)
+	}
+	assertNames(t, clientNames(t, e, session), "Own client")
+
+	switchTo := func(slug string) {
+		t.Helper()
+		rec := do(e, req{method: http.MethodPut, path: "/me/active-tenant", body: `{"slug":"` + slug + `"}`, header: withCookie(session)})
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("switch to %s: %d %s", slug, rec.Code, rec.Body)
+		}
+	}
+
+	switchTo("host-studio")
+	if p := probe(t, e, withCookie(session)); p.Tenant != host.ID || p.Role != "guest" || !p.GuestActive {
+		t.Fatalf("principal = %+v, want an active guest of %s", p, host.ID)
+	}
+	assertNames(t, clientNames(t, e, session), "Assigned to U")
+
+	f.clock.set(windowCloses)
+	if p := probe(t, e, withCookie(session)); p.Role != "guest" || p.GuestActive {
+		t.Fatalf("principal = %+v, want an inactive guest", p)
+	}
+	assertError(t, do(e, req{method: http.MethodGet, path: "/clients", header: withCookie(session)}), http.StatusForbidden, "guest_spot_inactive")
+
+	// Back home, the closed window at the host changes nothing.
+	switchTo("own-studio")
+	if p := probe(t, e, withCookie(session)); p.Tenant != own.ID || p.Role != "owner" {
+		t.Fatalf("principal = %+v, want owner of %s", p, own.ID)
+	}
+	assertNames(t, clientNames(t, e, session), "Own client")
+}
+
+// /me shows, per guest membership, the spot that is active; else the nearest upcoming
+// one; else the latest past one. Staff memberships, and a guest with no spot, have none.
+func TestMeGuestSpotSummary(t *testing.T) {
+	f := newFixture(t)
+	e := f.server(t, "dev")
+	const g = "g@x.test"
+	owner := func(slug string) tenancy.Principal {
+		return f.principal(t, "owner@"+slug+".test", f.tenant(t, slug, "pt-PT"), "owner")
+	}
+
+	a := owner("has-active")
+	f.spot(t, a, g, on(8, 1), on(8, 5), "confirmed") // ended
+	active := f.spot(t, a, g, spotStarts, spotEnds, "confirmed")
+	f.spot(t, a, g, on(12, 1), on(12, 5), "confirmed") // upcoming
+
+	b := owner("has-upcoming")
+	f.spot(t, b, g, on(7, 1), on(7, 3), "confirmed")              // ended
+	f.spot(t, b, g, on(11, 1), on(11, 3), "cancelled")            // cancelled, sooner than the rest
+	f.spot(t, b, g, on(12, 20), on(12, 28), "confirmed")          // upcoming, later
+	nearest := f.spot(t, b, g, on(11, 20), on(11, 25), "invited") // upcoming, nearest
+
+	c := owner("has-past")
+	f.spot(t, c, g, on(5, 1), on(5, 2), "cancelled")
+	latest := f.spot(t, c, g, on(8, 1), on(8, 10), "confirmed") // ends latest
+	f.spot(t, c, g, on(6, 1), on(6, 3), "confirmed")
+
+	// Cancelled and ended rank together, by end date: here the cancelled one ends later, so
+	// /me says cancelled, not ended (the web words the two differently).
+	d := owner("has-cancelled")
+	f.spot(t, d, g, on(8, 1), on(8, 10), "confirmed") // ended
+	cancelled := f.spot(t, d, g, on(11, 1), on(11, 3), "cancelled")
+
+	// The invitations created the user; they are also an artist at one studio, and a
+	// guest with no spot at another.
+	user := sqlc.User{ID: active.UserID}
+	f.member(t, user, f.tenant(t, "staff-studio", "pt-PT"), "artist")
+	f.member(t, user, f.tenant(t, "no-spots", "pt-PT"), "guest")
+
+	// Each summary carries its own studio's zone, not a shared default.
+	f.exec(t, "UPDATE tenants SET time_zone = 'Europe/Madrid' WHERE slug = 'has-upcoming'")
+
+	ms := meMemberships(t, e, f.session(t, g))
+	if len(ms) != 6 {
+		t.Fatalf("memberships: %d, want 6", len(ms))
+	}
+	cases := []struct {
+		slug         string
+		id           uuid.UUID
+		start, end   string
+		status, want string
+		zone         string
+	}{
+		{"has-active", active.ID, "2026-10-12", "2026-10-20", "confirmed", "active", "Europe/Lisbon"},
+		{"has-upcoming", nearest.ID, "2026-11-20", "2026-11-25", "invited", "upcoming", "Europe/Madrid"},
+		{"has-past", latest.ID, "2026-08-01", "2026-08-10", "confirmed", "ended", "Europe/Lisbon"},
+		{"has-cancelled", cancelled.ID, "2026-11-01", "2026-11-03", "cancelled", "cancelled", "Europe/Lisbon"},
+	}
+	for _, c := range cases {
+		m := ms[c.slug]
+		if r := m.role(t); r != "guest" {
+			t.Errorf("%s: role %q, want guest", c.slug, r)
+		}
+		s := m.guestSpot(t)
+		if s.ID != c.id || s.StartsOn != c.start || s.EndsOn != c.end || s.Status != c.status || s.Access != c.want {
+			t.Errorf("%s: guestSpot = %+v, want %s %s..%s %s %s", c.slug, s, c.id, c.start, c.end, c.status, c.want)
+		}
+		if s.TimeZone != c.zone {
+			t.Errorf("%s: timeZone %q, want %q", c.slug, s.TimeZone, c.zone)
+		}
+	}
+	if s := ms["has-active"].guestSpot(t); !s.AccessOpensAt.Equal(windowOpens) || !s.AccessClosesAt.Equal(windowCloses) {
+		t.Errorf("active window %s..%s, want %s..%s", s.AccessOpensAt, s.AccessClosesAt, windowOpens, windowCloses)
+	}
+	for _, slug := range []string{"staff-studio", "no-spots"} {
+		if raw, ok := ms[slug]["guestSpot"]; ok {
+			t.Errorf("%s: guestSpot = %s, want the field omitted", slug, raw)
+		}
+	}
+	if r := ms["staff-studio"].role(t); r != "artist" {
+		t.Errorf("staff-studio: role %q, want artist", r)
+	}
+}
+
+// Authentication reads the guest access window only for a guest's active studio: a staff
+// request runs no extra query. The window check is the only reader of the clock there.
+func TestAuthenticateChecksTheWindowOnlyForGuests(t *testing.T) {
+	f := newFixture(t)
+	e := f.server(t, "dev")
+	tn := f.tenant(t, "ink", "pt-PT")
+	owner := f.principal(t, "owner@ink.test", tn, "owner")
+	f.principal(t, "artist@ink.test", tn, "artist")
+	f.spot(t, owner, "guest@x.test", spotStarts, spotEnds, "confirmed")
+
+	for _, email := range []string{"owner@ink.test", "artist@ink.test"} {
+		session := f.session(t, email)
+		if n := f.clock.readsDuring(func() { probe(t, e, withCookie(session)) }); n != 0 {
+			t.Errorf("%s: authentication read the clock %d times, want 0 (no guest window query)", email, n)
+		}
+	}
+	guest := f.session(t, "guest@x.test")
+	var p probeResult
+	if n := f.clock.readsDuring(func() { p = probe(t, e, withCookie(guest)) }); n != 1 || !p.GuestActive {
+		t.Fatalf("guest: clock read %d times, principal %+v; want 1 read and an active guest", n, p)
 	}
 }

@@ -9,7 +9,9 @@ package mailer
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 )
 
 // Message is one email. Purpose labels it in logs ("login_link").
@@ -19,6 +21,85 @@ type Message struct {
 	Text    string
 	HTML    string
 	Purpose string
+	// FromName, when set, replaces MAIL_FROM_NAME as the sender's display name; the
+	// address is always MAIL_FROM. CR or LF in it is ErrBadHeader.
+	FromName string
+	// Headers are extra mail headers. Only List-Unsubscribe and List-Unsubscribe-Post
+	// are accepted, matched by exact canonical case; anything else, or a value with
+	// CR or LF, is ErrBadHeader. Nil or empty is fine.
+	Headers map[string]string
+}
+
+// ErrBadHeader means a message carries a header or sender name that is not allowed.
+// Both adapters refuse it before doing anything.
+var ErrBadHeader = errors.New("mailer: bad header")
+
+var allowedHeaders = map[string]bool{"List-Unsubscribe": true, "List-Unsubscribe-Post": true}
+
+// validate is the one check both adapters run before sending or recording.
+func validate(m Message) error {
+	if strings.ContainsAny(m.FromName, "\r\n") {
+		return fmt.Errorf("%w: sender name", ErrBadHeader)
+	}
+	for k, v := range m.Headers {
+		if !allowedHeaders[k] {
+			return fmt.Errorf("%w: %q not allowed", ErrBadHeader, k)
+		}
+		if strings.ContainsAny(v, "\r\n") {
+			return fmt.Errorf("%w: %s value", ErrBadHeader, k)
+		}
+	}
+	return nil
+}
+
+// formatFrom renders "Name <address>", quoting the name per RFC 5322 when it holds
+// specials (and escaping " and \ inside). UTF-8 stays as it is. An empty name gives
+// the bare address.
+func formatFrom(name, addr string) string {
+	if name == "" {
+		return addr
+	}
+	if strings.ContainsAny(name, `()<>[]:;@\,."`) {
+		name = `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(name) + `"`
+	}
+	return name + " <" + addr + ">"
+}
+
+// The bounds of a rate limit's wait. DefaultRetryAfter stands in for a Retry-After that
+// is absent, unparsable or not in the future; MaxRetryAfter caps a longer one, so a job
+// waiting on it is tried again within a minute.
+const (
+	DefaultRetryAfter = 5 * time.Second
+	MaxRetryAfter     = time.Minute
+)
+
+// RateLimitedError means the provider refused the message for now, not for good: send it
+// again after RetryAfter. Nothing was sent.
+type RateLimitedError struct {
+	RetryAfter time.Duration
+}
+
+func (e *RateLimitedError) Error() string {
+	return fmt.Sprintf("mailer: rate limited, retry after %v", e.RetryAfter)
+}
+
+// RateLimited is the error an adapter, or a fake, returns for a rate limit: d clamped to
+// DefaultRetryAfter when it is not positive and to MaxRetryAfter when it is longer.
+func RateLimited(d time.Duration) error {
+	if d <= 0 {
+		d = DefaultRetryAfter
+	}
+	return &RateLimitedError{RetryAfter: min(d, MaxRetryAfter)}
+}
+
+// RetryAfter reports whether err, or an error it wraps, is a rate limit, and how long to
+// wait before sending again.
+func RetryAfter(err error) (time.Duration, bool) {
+	var rl *RateLimitedError
+	if errors.As(err, &rl) {
+		return rl.RetryAfter, true
+	}
+	return 0, false
 }
 
 // Mailer delivers a message.
@@ -37,12 +118,7 @@ type Settings struct {
 func (s Settings) Configured() bool { return s.APIKey != "" && s.FromEmail != "" }
 
 // From is the sender as "Name <address>", or the bare address without a name.
-func (s Settings) From() string {
-	if s.FromName == "" {
-		return s.FromEmail
-	}
-	return s.FromName + " <" + s.FromEmail + ">"
-}
+func (s Settings) From() string { return formatFrom(s.FromName, s.FromEmail) }
 
 // ErrNotConfigured means a non-dev environment has no RESEND_API_KEY or MAIL_FROM.
 var ErrNotConfigured = errors.New("mailer: RESEND_API_KEY and MAIL_FROM are required outside dev")
@@ -57,7 +133,7 @@ func New(s Settings, env string) (Mailer, error) {
 	if !s.Configured() {
 		return nil, ErrNotConfigured
 	}
-	return Resend{APIKey: s.APIKey, From: s.From()}, nil
+	return Resend{APIKey: s.APIKey, FromEmail: s.FromEmail, FromName: s.FromName}, nil
 }
 
 // RedactEmail keeps only the top-level domain: "<redacted>@<redacted>.com".

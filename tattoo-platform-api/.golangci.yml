@@ -30,8 +30,8 @@ linters:
     depguard:
       rules:
         # Tenant isolation: feature code reaches the database only through *rls.Runner
-        # (AGENTS.md section 3). The pool may be imported by the db, rls and testdb platform
-        # packages, the isolation suite, the httpx wiring and the binaries; nowhere else.
+        # (AGENTS.md section 3). The pool may be imported by the db, rls, testdb and jobs
+        # platform packages, the isolation suite, the httpx wiring and the binaries; nowhere else.
         pgxpool:
           list-mode: lax
           files:
@@ -40,6 +40,7 @@ linters:
             - '!**/internal/platform/rls/**'
             - '!**/internal/platform/testdb/**'
             - '!**/internal/platform/httpx/**'
+            - '!**/internal/platform/jobs/**'
             - '!**/internal/rlstest/**'
             - '!**/cmd/**'
           deny:

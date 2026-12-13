@@ -2,8 +2,9 @@
 // every studio. It runs as app_runtime, the role the API and worker use.
 //
 // Every tenant table joins the suite by adding one entry to fixtures, in the same change
-// that adds the table. TestEveryTenantTableHasForcedRLS fails if a table with a tenant_id
-// column has no entry, so a table cannot quietly skip the isolation tests.
+// that adds the table, and the entry declares the table's guest stance.
+// TestEveryTenantTableHasForcedRLS fails if a table with a tenant_id column has no entry
+// or no stance, so a table cannot quietly skip the isolation or guest tests.
 package rlstest
 
 import (
@@ -25,28 +26,244 @@ import (
 	"tt-platform-api/internal/platform/testdb"
 )
 
-// fixture inserts one row into a tenant table for tenantID. insert runs inside
-// WithTenant and must write tenantID into tenant_id exactly as given: the suite calls it
-// with another tenant's id to prove the policy rejects the write.
+// stance is what a guest may see of a tenant table, as its <table>_guest policy says.
+type stance string
+
+const (
+	// denied: guests see and write nothing. The policy is exactly guestDeniedExpr.
+	denied stance = "denied"
+	// scoped: an active guest sees and writes only the rows assigned to them.
+	scoped stance = "scoped"
+)
+
+// fixture inserts one row into a tenant table for tenantID and returns its id. insert
+// runs inside WithTenant and must write tenantID into tenant_id exactly as given: the
+// suite calls it with another tenant's id to prove the policy rejects the write.
+//
+// assignee is the user the row is assigned to, or uuid.Nil for an unassigned row. A
+// scoped table must make the row visible to an active guest who is the assignee, and to
+// no other guest; a denied table ignores assignee.
+//
+// idColumn names the uuid column the returned id is read back from: "id" when empty.
+// client_artists and client_scores have no id of their own, so they return and name
+// client_id.
+//
+// appendOnly marks a ledger app_runtime may only read and insert (UPDATE and DELETE are
+// revoked). TestTenantCannotModifyOtherTenant then expects permission denied for both,
+// and proves the cross-tenant refusal with an INSERT instead of an UPDATE.
 type fixture struct {
-	table  string
-	insert func(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error
+	table      string
+	stance     stance
+	idColumn   string
+	appendOnly bool
+	insert     func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
+}
+
+// idCol is the column f's ids are read from.
+func (f fixture) idCol() string {
+	if f.idColumn == "" {
+		return "id"
+	}
+	return f.idColumn
 }
 
 // fixtures holds one entry per tenant table. Add yours here when you add a tenant table.
+//
+// A scoped table's "unassigned" row belongs to someone else: the inserts that need a
+// user create a second one in the same transaction (users is global), so a guest's
+// failed write is a row-level security error rather than a foreign key error.
 var fixtures = []fixture{
 	{
-		table: "clients",
-		insert: func(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error {
-			_, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
-			return err
+		table:  "clients",
+		stance: scoped, // a guest sees the clients client_artists assigns to them
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// Planning ruling 6: the assignment first, then the client, through the
+			// deferred foreign key, the order clients.Service.Create uses (Task 5).
+			id := uuid.New()
+			if assignee != uuid.Nil {
+				if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: assignee}); err != nil {
+					return uuid.Nil, err
+				}
+			}
+			c, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
+			return c.ID, err
 		},
 	},
+	{
+		table:    "client_artists",
+		stance:   scoped, // a guest sees their own assignments
+		idColumn: "client_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			// The assignment is written first, so a refused write is refused by
+			// client_artists' own policy, not by the clients insert after it.
+			id := uuid.New()
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: user}); err != nil {
+				return uuid.Nil, err
+			}
+			_, err = q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
+			return id, err
+		},
+	},
+	{
+		table:  "guest_spots",
+		stance: scoped, // a guest sees their own spots, also while inactive
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			s, err := q.CreateGuestSpot(ctx, sqlc.CreateGuestSpotParams{
+				TenantID:  tenantID,
+				UserID:    user,
+				GuestName: "Fixture",
+				StartsOn:  time.Date(2026, 10, 12, 0, 0, 0, 0, time.UTC),
+				EndsOn:    time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC),
+			})
+			return s.ID, err
+		},
+	},
+	{
+		table:      "client_events",
+		stance:     scoped, // a guest sees the events of the clients assigned to them
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The client comes first (the event's foreign key is not deferred), so a
+			// refused write of this fixture is refused by clients' policy. The
+			// client_events policy itself is proved by TestClientEventsGuestWrites and
+			// by the cross-tenant INSERT in assertAppendOnly.
+			client, err := fixtureClient(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			e, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+				TenantID: tenantID, ClientID: client, Kind: "reply", OccurredAt: time.Now(),
+			})
+			return e.ID, err
+		},
+	},
+	{
+		table:      "consents",
+		stance:     scoped, // a guest sees the consents of the clients assigned to them
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// As client_events: the client comes first, so a refused write of this fixture
+			// is refused by clients' policy. The consents policy itself is proved by
+			// TestConsentsGuestWrites and by the cross-tenant INSERT in assertAppendOnly.
+			client, err := fixtureClient(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			c, err := q.InsertConsent(ctx, sqlc.InsertConsentParams{
+				TenantID: tenantID, ClientID: client, Channel: "email", Status: "granted",
+				Proof: "Fixture form", WordingVersion: "consent-v1",
+			})
+			return c.ID, err
+		},
+	},
+	{
+		table:  "vip_tiers",
+		stance: denied, // tiers are the studio's pricing; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// rank and min_score are unique per studio and TestGuestStance inserts two
+			// tiers, so each insert takes the next rank after the tiers the scope sees.
+			tiers, err := q.ListVipTiers(ctx)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			n := len(tiers)%6 + 1
+			tr, err := q.CreateVipTier(ctx, sqlc.CreateVipTierParams{
+				TenantID: tenantID, Rank: int16(n), Name: fmt.Sprintf("Tier %d", n), MinScore: int32(n * 100),
+			})
+			return tr.ID, err
+		},
+	},
+	{
+		table:    "client_scores",
+		stance:   denied, // scores rank the studio's clients; guests see none
+		idColumn: "client_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			err = q.UpsertClientScore(ctx, sqlc.UpsertClientScoreParams{
+				TenantID: tenantID, ClientID: c.ID, Score: 1, Components: []byte(`{}`), ComputedAt: time.Now(),
+			})
+			return c.ID, err
+		},
+	},
+	{
+		table:  "campaigns",
+		stance: denied, // campaigns reach the studio's whole client list; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return fixtureCampaign(ctx, q, tenantID)
+		},
+	},
+	{
+		table:  "campaign_messages",
+		stance: denied, // one per client of a campaign; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// A fresh campaign and client per row: (campaign, client) is unique.
+			campaign, err := fixtureCampaign(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			c, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tenantID, Name: "Fixture"})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return q.InsertCampaignMessage(ctx, sqlc.InsertCampaignMessageParams{
+				TenantID: tenantID, CampaignID: campaign, ClientID: c.ID, Channel: "email", Subject: ptr("Fixture"), Body: "Fixture",
+			})
+		},
+	},
+}
+
+// fixtureCampaign creates a draft email campaign for tenantID with an untiered audience.
+func fixtureCampaign(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+	c, err := q.InsertCampaign(ctx, sqlc.InsertCampaignParams{
+		TenantID: tenantID, Kind: "promo", Channel: "email", Name: "Fixture",
+		Audience: []byte(`{"tierIds":[],"includeUntiered":true}`), Subject: ptr("Fixture"), Body: "Fixture",
+	})
+	return c.ID, err
+}
+
+func ptr(s string) *string { return &s }
+
+// fixtureClient creates a client for tenantID, assigned to assignee unless it is uuid.Nil,
+// in the order clients.Service.Create uses, and returns its id.
+func fixtureClient(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	id := uuid.New()
+	if assignee != uuid.Nil {
+		if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: assignee}); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	c, err := q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{TenantID: tenantID, ID: id, Name: "Fixture"})
+	return c.ID, err
+}
+
+// userOrStranger returns assignee, or for uuid.Nil a new user nobody is signed in as.
+func userOrStranger(ctx context.Context, q *sqlc.Queries, assignee uuid.UUID) (uuid.UUID, error) {
+	if assignee != uuid.Nil {
+		return assignee, nil
+	}
+	u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: "stranger-" + uuid.NewString() + "@example.test"})
+	return u.ID, err
 }
 
 // globalTables lists the tables that have a tenant_id column but are global by design,
 // so they have no RLS policy and no fixture. memberships links users to studios and is
 // read before a tenant is known.
+//
+// Other global tables that name a studio call the column something else, so this list
+// never grows: sessions.active_tenant_id, and unsubscribe_tokens.studio_id (an id-only
+// table read before the tenant is known; TestUnsubscribeTokensPrivileges pins what
+// app_runtime may do to it).
 //
 // Adding a tenant-owned table to this list is forbidden. It is not a way to make the
 // meta-test pass: it would switch off the only check that the table is isolated. A new
@@ -64,11 +281,36 @@ var globalTables = []string{"memberships"}
 // with no tenant set) fails the meta-test even before any behavioural test runs.
 const tenantPolicyExpr = `(tenant_id = (NULLIF(current_setting('app.tenant_id'::text, true), ''::text))::uuid)`
 
+// guestDeniedExpr is the USING and WITH CHECK expression of the <table>_guest policy of
+// a denied table, as pg_policies stores it. It was read back from clients_guest in
+// db/migrations/00005_guest_roles.sql, not typed by hand.
+const guestDeniedExpr = `app_is_staff()`
+
+// guestScopedPrefix is how the <table>_guest expression of every scoped table begins, as
+// pg_policies stores it: staff, or a guest (never guest_inactive) and then the table's
+// own predicate. It was read back from client_artists_guest and clients_guest in
+// db/migrations/00006_guests.sql. The source form is
+//
+//	app_is_staff() OR (app_current_role() = 'guest' AND <predicate>)
+//
+// Postgres wraps the OR and the AND in parentheses and casts the literal to text. The
+// predicate itself differs per table; TestGuestStance proves it behaves.
+const guestScopedPrefix = `(app_is_staff() OR ((app_current_role() = 'guest'::text) AND `
+
+// guestSpotsTable is the one scoped table whose policy also admits guest_inactive, so a
+// guest outside every window still sees their own spots (and can accept an invitation).
+// Its whole expression is pinned in guestSpotsExpr, read back from guest_spots_guest in
+// db/migrations/00006_guests.sql; Postgres stores the IN list as = ANY (ARRAY[...]).
+const guestSpotsTable = "guest_spots"
+
+const guestSpotsExpr = `(app_is_staff() OR ((app_current_role() = ANY (ARRAY['guest'::text, 'guest_inactive'::text])) AND (user_id = app_current_user_id())))`
+
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
-// that app_owner owns the table, that every policy is permissive, applies to all
-// commands and all roles, and uses tenantPolicyExpr for both USING and WITH CHECK, and
-// that the table has a fixture. It also fails on a fixture that names no such table.
+// that app_owner owns the table, that it has exactly two policies (the permissive
+// tenant policy and the restrictive guest policy, both for all commands and all roles)
+// and that it has a fixture with a stance. It also fails on a fixture that names no
+// such table.
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -100,24 +342,36 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				t.Errorf("table %s: owner = %q, want app_owner", table, owner)
 			}
 
-			policies := tablePolicies(t, d.Runtime, table)
-			if len(policies) == 0 {
-				t.Errorf("table %s: has no row-level security policy", table)
-			}
-			// Every policy, not just one: permissive policies are ORed, so one extra
-			// policy that is narrower in command, scoped to one role, or looser in its
-			// expression undoes the rest. A policy TO app_owner USING (true), for
-			// example, gives the owner every row despite FORCE, and the behavioural
-			// tests, which run as app_runtime, would never see it.
-			for _, p := range policies {
+			// Exactly one of each kind and nothing else. Permissive policies are ORed, so
+			// one extra permissive policy that is narrower in command, scoped to one role,
+			// or looser in its expression undoes the tenant policy. A policy TO app_owner
+			// USING (true), for example, gives the owner every row despite FORCE, and the
+			// behavioural tests, which run as app_runtime, would never see it. Restrictive
+			// policies are ANDed, so the guest policy only ever narrows the tenant one.
+			var tenantPolicies, guestPolicies []policy
+			for _, p := range tablePolicies(t, d.Runtime, table) {
 				if p.cmd != "ALL" {
 					t.Errorf("table %s: policy %s applies to %s, want ALL", table, p.name, p.cmd)
 				}
 				if p.roles != "{public}" {
 					t.Errorf("table %s: policy %s applies to roles %s, want {public}", table, p.name, p.roles)
 				}
-				if p.permissive != "PERMISSIVE" {
-					t.Errorf("table %s: policy %s is %s, want PERMISSIVE", table, p.name, p.permissive)
+				switch p.permissive {
+				case "PERMISSIVE":
+					tenantPolicies = append(tenantPolicies, p)
+				case "RESTRICTIVE":
+					guestPolicies = append(guestPolicies, p)
+				default:
+					t.Errorf("table %s: policy %s is %s", table, p.name, p.permissive)
+				}
+			}
+
+			if len(tenantPolicies) != 1 {
+				t.Errorf("table %s: has %d permissive policies, want exactly one (%s_tenant)", table, len(tenantPolicies), table)
+			}
+			for _, p := range tenantPolicies {
+				if p.name != table+"_tenant" {
+					t.Errorf("table %s: permissive policy is named %s, want %s_tenant", table, p.name, table)
 				}
 				if p.using == nil || *p.using != tenantPolicyExpr {
 					t.Errorf("table %s: policy %s USING = %s, want %s", table, p.name, show(p.using), tenantPolicyExpr)
@@ -127,7 +381,34 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				}
 			}
 
-			if !slices.ContainsFunc(fixtures, func(f fixture) bool { return f.table == table }) {
+			if len(guestPolicies) != 1 {
+				t.Errorf("table %s: has %d restrictive policies, want exactly one (%s_guest)", table, len(guestPolicies), table)
+			}
+			i := slices.IndexFunc(fixtures, func(f fixture) bool { return f.table == table })
+			for _, p := range guestPolicies {
+				if p.name != table+"_guest" {
+					t.Errorf("table %s: restrictive policy is named %s, want %s_guest", table, p.name, table)
+				}
+				if p.using == nil || p.check == nil || *p.using != *p.check {
+					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want the same expression in both",
+						table, p.name, show(p.using), show(p.check))
+				}
+				if i < 0 || p.using == nil {
+					continue
+				}
+				switch {
+				case fixtures[i].stance == denied && *p.using != guestDeniedExpr:
+					t.Errorf("table %s: fixture says denied but policy %s USING = %s, want %s",
+						table, p.name, *p.using, guestDeniedExpr)
+				case fixtures[i].stance == scoped && table == guestSpotsTable && *p.using != guestSpotsExpr:
+					t.Errorf("table %s: policy %s USING = %s, want %s", table, p.name, *p.using, guestSpotsExpr)
+				case fixtures[i].stance == scoped && table != guestSpotsTable && !strings.HasPrefix(*p.using, guestScopedPrefix):
+					t.Errorf("table %s: fixture says scoped but policy %s USING = %s, want it to begin %s",
+						table, p.name, *p.using, guestScopedPrefix)
+				}
+			}
+
+			if i < 0 {
 				t.Errorf("table %s has a tenant_id column but no fixture in internal/rlstest/isolation_test.go; "+
 					"add one to fixtures (do not add it to globalTables)", table)
 			}
@@ -143,6 +424,9 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 			seen[f.table] = true
 			if f.insert == nil {
 				t.Errorf("fixture for %s has no insert function", f.table)
+			}
+			if f.stance != denied && f.stance != scoped {
+				t.Errorf("fixture for %s has stance %q, want %q or %q", f.table, f.stance, denied, scoped)
 			}
 			if slices.Contains(tables, f.table) {
 				return
@@ -229,8 +513,9 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 		t.Run(f.table, func(t *testing.T) {
 			a, b := seedTenantPair(t, d)
 
-			err := r.WithTenant(ctx, b, func(q *sqlc.Queries) error {
-				return f.insert(ctx, q, a)
+			err := r.WithTenant(ctx, rls.System(b), func(q *sqlc.Queries) error {
+				_, err := f.insert(ctx, q, a, uuid.Nil)
+				return err
 			})
 			if !isRLSViolation(err) {
 				t.Fatalf("tenant B inserting into %s with tenant A's id: err = %v, want a row-level security violation", f.table, err)
@@ -243,7 +528,8 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 }
 
 // TestTenantCannotModifyOtherTenant: B's UPDATE and DELETE reach none of A's rows, and A
-// cannot move its own row to B.
+// cannot move its own row to B. On an append-only table UPDATE and DELETE are refused
+// outright, and A cannot copy its row into B either.
 func TestTenantCannotModifyOtherTenant(t *testing.T) {
 	d := testdb.New(t)
 	r := rls.New(d.Runtime)
@@ -251,6 +537,11 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 		t.Run(f.table, func(t *testing.T) {
 			a, b := seedTenantPair(t, d)
 			insertAs(t, r, f, a)
+
+			if f.appendOnly {
+				assertAppendOnly(t, d, f, a, b)
+				return
+			}
 
 			if n := execAs(t, d.Runtime, b, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id"); n != 0 {
 				t.Errorf("tenant B updated %d rows of %s belonging to tenant A, want 0", n, f.table)
@@ -271,6 +562,47 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 				t.Fatalf("tenant A has %d rows of %s afterwards, want its 1 row untouched", n, f.table)
 			}
 		})
+	}
+}
+
+// assertAppendOnly is TestTenantCannotModifyOtherTenant for an append-only table: as B and
+// as A, UPDATE and DELETE are permission denied, and A inserting a copy of its row that
+// carries B's tenant_id fails the table's own WITH CHECK. A's row is left as it was.
+func assertAppendOnly(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	for _, tenant := range []uuid.UUID{b, a} {
+		for _, sql := range []string{
+			"UPDATE " + ident(f.table) + " SET tenant_id = tenant_id",
+			"DELETE FROM " + ident(f.table),
+		} {
+			err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, sql)
+				return err
+			})
+			if !isPermissionDenied(err) {
+				t.Errorf("%s on append-only %s: err = %v, want permission denied", sql, f.table, err)
+			}
+		}
+	}
+
+	// The copy is built from A's own row, so only tenant_id differs and the policy is
+	// what refuses it: RLS WITH CHECK runs before foreign keys and unique indexes.
+	err := inTenantTx(t, d.Runtime, a, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO "+ident(f.table)+
+			" SELECT (jsonb_populate_record(NULL::"+ident(f.table)+", to_jsonb(r) || jsonb_build_object('tenant_id', $1::uuid))).* FROM "+
+			ident(f.table)+" r", b)
+		return err
+	})
+	if !isRLSViolation(err) {
+		t.Errorf("tenant A copying its %s row to tenant B: err = %v, want a row-level security violation", f.table, err)
+	}
+
+	if n := countAs(t, d.Runtime, a, f.table); n != 1 {
+		t.Fatalf("tenant A has %d rows of %s afterwards, want its 1 row untouched", n, f.table)
+	}
+	if n := countAs(t, d.Runtime, b, f.table); n != 0 {
+		t.Fatalf("tenant B has %d rows of %s afterwards, want 0", n, f.table)
 	}
 }
 
@@ -297,7 +629,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 			samePID: true,
 			run: func(t *testing.T, r *rls.Runner, _ *pgxpool.Pool) {
 				ctx := context.Background()
-				err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -315,7 +647,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 				ctx := context.Background()
 				got := func() (p any) {
 					defer func() { p = recover() }()
-					_ = r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+					_ = r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 						if err := insertClient(ctx, q, a); err != nil {
 							t.Errorf("insert: %v", err)
 							return err
@@ -338,7 +670,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 			run: func(t *testing.T, r *rls.Runner, _ *pgxpool.Pool) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
-				err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -364,9 +696,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer func() { _ = blocker.Rollback(bg) }()
-				if _, err := blocker.Exec(bg, "SELECT set_config('app.tenant_id', $1, true)", a.String()); err != nil {
-					t.Fatal(err)
-				}
+				setScope(t, blocker, rls.System(a))
 				if _, err := sqlc.New(blocker).CreateClient(bg, sqlc.CreateClientParams{
 					TenantID: a, Name: "Blocker", Email: &email,
 				}); err != nil {
@@ -383,7 +713,7 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 				waited := make(chan error, 1)
 				go func() { waited <- cancelOnceWaiting(d.Runtime, pid, cancel) }()
 
-				err = r.WithTenant(ctx, a, func(q *sqlc.Queries) error {
+				err = r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
 					if err := insertClient(ctx, q, a); err != nil {
 						return err
 					}
@@ -410,13 +740,13 @@ func TestNoTenantSettingSurvivesAnyExitPath(t *testing.T) {
 
 			tc.run(t, rls.New(pool), pool)
 
-			pidAfter, setting := backendPIDAndSetting(t, pool)
+			pidAfter, leaked := backendPIDAndSettings(t, pool)
 			t.Logf("backend pid %d -> %d", pidBefore, pidAfter)
 			if tc.samePID && pidAfter != pidBefore {
 				t.Fatalf("backend pid changed %d -> %d; the test did not reuse the connection", pidBefore, pidAfter)
 			}
-			if setting != nil && *setting != "" {
-				t.Fatalf("app.tenant_id survived on the connection (pid %d -> %d): %q", pidBefore, pidAfter, *setting)
+			if len(leaked) > 0 {
+				t.Fatalf("settings survived on the connection (pid %d -> %d): %v", pidBefore, pidAfter, leaked)
 			}
 			if n := countAs(t, d.Runtime, a, "clients"); n != 0 {
 				t.Fatalf("tenant A has %d clients after a failed WithTenant, want 0", n)
@@ -436,7 +766,7 @@ func TestGlobalAfterWithTenantSeesNoTenant(t *testing.T) {
 	r := rls.New(pool)
 	pidBefore := backendPID(t, pool)
 
-	if err := r.WithTenant(ctx, a, func(q *sqlc.Queries) error { return insertClient(ctx, q, a) }); err != nil {
+	if err := r.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error { return insertClient(ctx, q, a) }); err != nil {
 		t.Fatalf("WithTenant: %v", err)
 	}
 	var clients []sqlc.Client
@@ -553,13 +883,27 @@ func seedTenantPair(t *testing.T, d testdb.DB) (a, b uuid.UUID) {
 	return seedTenant(t, d, "a-"+suffix), seedTenant(t, d, "b-"+suffix)
 }
 
-// insertAs runs the fixture's insert for tenantID through the real Runner.
+// insertAs runs the fixture's insert of an unassigned row for tenantID through the real
+// Runner, as the system scope.
 func insertAs(t *testing.T, r *rls.Runner, f fixture, tenantID uuid.UUID) {
 	t.Helper()
+	insertIn(t, r, rls.System(tenantID), f, uuid.Nil)
+}
+
+// insertIn runs the fixture's insert for s.TenantID and assignee through the real Runner
+// in scope s, and returns the new row's id.
+func insertIn(t *testing.T, r *rls.Runner, s rls.Scope, f fixture, assignee uuid.UUID) uuid.UUID {
+	t.Helper()
 	ctx := context.Background()
-	if err := r.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error { return f.insert(ctx, q, tenantID) }); err != nil {
-		t.Fatalf("insert into %s as its own tenant: %v", f.table, err)
+	var id uuid.UUID
+	if err := r.WithTenant(ctx, s, func(q *sqlc.Queries) error {
+		var err error
+		id, err = f.insert(ctx, q, s.TenantID, assignee)
+		return err
+	}); err != nil {
+		t.Fatalf("insert into %s as %s: %v", f.table, s.Role, err)
 	}
+	return id
 }
 
 func insertClient(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) error {
@@ -567,12 +911,28 @@ func insertClient(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) erro
 	return err
 }
 
-// inTenantTx runs fn in a transaction scoped to tenantID and always rolls back.
+// setScopeSQL is the statement rls.WithTenant runs: all three settings, transaction-local.
+const setScopeSQL = `SELECT set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true), set_config('app.role', $3, true)`
+
+// setScope sets s on tx with setScopeSQL. A uuid.Nil user is the empty string, as in
+// rls.WithTenant.
+func setScope(t *testing.T, tx pgx.Tx, s rls.Scope) {
+	t.Helper()
+	user := ""
+	if s.UserID != uuid.Nil {
+		user = s.UserID.String()
+	}
+	if _, err := tx.Exec(context.Background(), setScopeSQL, s.TenantID.String(), user, string(s.Role)); err != nil {
+		t.Fatalf("set scope: %v", err)
+	}
+}
+
+// inScopeTx runs fn in a transaction in scope s and always rolls back.
 //
 // The suite needs raw SQL over any table name, which *sqlc.Queries cannot run, so this
-// sets the tenant with the very statement rls.WithTenant uses. Inserts still go through
+// sets the scope with the very statement rls.WithTenant uses. Inserts still go through
 // the real Runner; this helper only reads, or attempts writes it then discards.
-func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx pgx.Tx) error) error {
+func inScopeTx(t *testing.T, pool *pgxpool.Pool, s rls.Scope, fn func(tx pgx.Tx) error) error {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := pool.Begin(ctx)
@@ -580,22 +940,33 @@ func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx
 		t.Fatalf("begin: %v", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
-		t.Fatalf("set tenant: %v", err)
-	}
+	setScope(t, tx, s)
 	return fn(tx)
 }
 
-// countAs counts the rows of table that tenantID can see.
-func countAs(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, table string) int64 {
+// inTenantTx is inScopeTx as the system scope of tenantID: it sees every row of the
+// tenant, so tenant isolation is all that filters.
+func inTenantTx(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, fn func(tx pgx.Tx) error) error {
+	t.Helper()
+	return inScopeTx(t, pool, rls.System(tenantID), fn)
+}
+
+// countIn counts the rows of table that scope s can see.
+func countIn(t *testing.T, pool *pgxpool.Pool, s rls.Scope, table string) int64 {
 	t.Helper()
 	var n int64
-	if err := inTenantTx(t, pool, tenantID, func(tx pgx.Tx) error {
+	if err := inScopeTx(t, pool, s, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(), "SELECT count(*) FROM "+ident(table)).Scan(&n)
 	}); err != nil {
-		t.Fatalf("count %s: %v", table, err)
+		t.Fatalf("count %s as %s: %v", table, s.Role, err)
 	}
 	return n
+}
+
+// countAs counts the rows of table that tenantID can see, as the system scope.
+func countAs(t *testing.T, pool *pgxpool.Pool, tenantID uuid.UUID, table string) int64 {
+	t.Helper()
+	return countIn(t, pool, rls.System(tenantID), table)
 }
 
 // execAs runs sql as tenantID, discards the result and returns the rows it affected.
@@ -621,6 +992,14 @@ func isRLSViolation(err error) bool {
 		strings.Contains(pgErr.Message, "row-level security")
 }
 
+// isPermissionDenied reports a missing privilege: 42501 with Postgres's "permission
+// denied" message, not a row-level security refusal.
+func isPermissionDenied(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "42501" &&
+		strings.Contains(pgErr.Message, "permission denied")
+}
+
 // singleConnPool opens a runtime pool of one connection, so consecutive uses share it.
 func singleConnPool(t *testing.T, d testdb.DB) *pgxpool.Pool {
 	t.Helper()
@@ -636,25 +1015,31 @@ func singleConnPool(t *testing.T, d testdb.DB) *pgxpool.Pool {
 
 func backendPID(t *testing.T, pool *pgxpool.Pool) int32 {
 	t.Helper()
-	pid, _ := backendPIDAndSetting(t, pool)
+	pid, _ := backendPIDAndSettings(t, pool)
 	return pid
 }
 
-// backendPIDAndSetting reads the connection's pid and app.tenant_id on a fresh context.
-// A transaction-local custom setting reads back as the empty string once its transaction
-// has ended on a connection that has seen it, and NULL on one that never has. Both mean
-// unset.
-func backendPIDAndSetting(t *testing.T, pool *pgxpool.Pool) (int32, *string) {
+// backendPIDAndSettings reads the connection's pid and the settings WithTenant sets, as
+// "name=value" for each one that is set, on a fresh context. A transaction-local custom
+// setting reads back as the empty string once its transaction has ended on a connection
+// that has seen it, and NULL on one that never has. Both mean unset.
+func backendPIDAndSettings(t *testing.T, pool *pgxpool.Pool) (int32, []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var pid int32
-	var setting *string
-	if err := pool.QueryRow(ctx,
-		"SELECT pg_backend_pid(), current_setting('app.tenant_id', true)").Scan(&pid, &setting); err != nil {
-		t.Fatalf("read backend pid and setting: %v", err)
+	var tenant, user, role *string
+	if err := pool.QueryRow(ctx, `SELECT pg_backend_pid(), current_setting('app.tenant_id', true),
+		current_setting('app.user_id', true), current_setting('app.role', true)`).Scan(&pid, &tenant, &user, &role); err != nil {
+		t.Fatalf("read backend pid and settings: %v", err)
 	}
-	return pid, setting
+	var set []string
+	for name, v := range map[string]*string{"app.tenant_id": tenant, "app.user_id": user, "app.role": role} {
+		if v != nil && *v != "" {
+			set = append(set, name+"="+*v)
+		}
+	}
+	return pid, set
 }
 
 // cancelOnceWaiting polls until backend pid is waiting on a lock, then calls cancel. It

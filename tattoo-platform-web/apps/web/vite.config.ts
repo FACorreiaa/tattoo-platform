@@ -31,8 +31,9 @@ export default defineConfig({
   resolve: {
     alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
   },
-  // tools/check-bundle.ts reads the manifest to size each route's first load.
-  build: { manifest: true },
+  // tools/check-bundle.ts reads the manifest to size each route's first load. Every target browser
+  // supports <link rel="modulepreload"> natively, so Vite's polyfill is dead weight on the public page.
+  build: { manifest: true, modulePreload: { polyfill: false } },
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy },
   test: {

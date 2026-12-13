@@ -1,4 +1,7 @@
+import type { components } from "@tp/api-client";
 import { createContext, use } from "react";
+
+import type { MemberRole } from "@/lib/members.ts";
 
 import type { ActiveSession } from "./RequireSession.tsx";
 
@@ -13,4 +16,24 @@ function useActiveSession(): ActiveSession {
   return session;
 }
 
-export { ActiveSessionContext, useActiveSession };
+/** Where the user stands in the active studio. */
+interface Standing {
+  role: MemberRole | undefined;
+  /** A guest's spot there, as `/me` gives it. */
+  spot: components["schemas"]["GuestSpotSummary"] | undefined;
+  /**
+   * A guest outside their access window, or with no spot: the console shows the spot's status instead
+   * of its pages. Read from the API's `access`; the window is never worked out here.
+   */
+  gated: boolean;
+}
+
+function standing({ me, studio }: ActiveSession): Standing {
+  const membership = me.memberships.find(({ tenant }) => tenant.slug === studio.slug);
+  const spot = membership?.guestSpot;
+  const role = membership?.role;
+  return { role, spot, gated: role === "guest" && spot?.access !== "active" };
+}
+
+export type { Standing };
+export { ActiveSessionContext, standing, useActiveSession };

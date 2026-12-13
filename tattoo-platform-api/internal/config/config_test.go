@@ -98,3 +98,20 @@ func TestLoadTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+// The server works jobs unless told not to: a deployment that forgets RUN_JOBS still
+// sends sign-in links.
+func TestLoadRunJobs(t *testing.T) {
+	t.Setenv("ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x")
+
+	t.Setenv("RUN_JOBS", "")
+	os.Unsetenv("RUN_JOBS") // t.Setenv restores the original value afterwards
+	if cfg, err := config.Load(); err != nil || !cfg.RunJobs {
+		t.Fatalf("RunJobs = %v (%v) with RUN_JOBS unset, want true", cfg.RunJobs, err)
+	}
+	t.Setenv("RUN_JOBS", "false")
+	if cfg, err := config.Load(); err != nil || cfg.RunJobs {
+		t.Fatalf("RunJobs = %v (%v) with RUN_JOBS=false, want false", cfg.RunJobs, err)
+	}
+}

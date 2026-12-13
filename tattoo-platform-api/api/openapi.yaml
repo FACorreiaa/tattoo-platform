@@ -37,6 +37,71 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/unsubscribe/{token}:
+    get:
+      operationId: getUnsubscribe
+      summary: What an unsubscribe link would do (read-only)
+      description: >-
+        Public: no session needed, and the studio comes from the token, not the session,
+        so X-Tp-Tenant is ignored. Never writes, so a mail scanner that follows the link
+        unsubscribes no one. done is true when the client's current consent for the channel
+        is already withdrawn. The answer names the studio and the channel, never the client.
+      parameters:
+        - $ref: "#/components/parameters/UnsubscribeToken"
+      responses:
+        "200":
+          description: The studio, the channel, and whether the client is unsubscribed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnsubscribeState"
+        "404":
+          description: No such link (code unsubscribe_not_found), also for a malformed token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: unsubscribe
+      summary: Unsubscribe through a link (RFC 8058 one-click)
+      description: >-
+        Public: no session needed, and the studio comes from the token, not the session,
+        so X-Tp-Tenant is ignored. Records a withdrawal of the client's consent for the
+        link's channel, unless it is already withdrawn; repeating it writes nothing. The
+        body is ignored: a mail client's one-click POST sends List-Unsubscribe=One-Click
+        (urlencoded or multipart), and a browser may send none.
+      parameters:
+        - $ref: "#/components/parameters/UnsubscribeToken"
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: "#/components/schemas/OneClickUnsubscribe"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/OneClickUnsubscribe"
+      responses:
+        "200":
+          description: Unsubscribed; done is true.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnsubscribeState"
+        "400":
+          description: >-
+            A form body that does not parse (code invalid_request): multipart without a
+            boundary, or a urlencoded body with a bad escape.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such link (code unsubscribe_not_found), also for a malformed token.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /auth/magic-link:
     post:
       operationId: requestMagicLink
@@ -167,8 +232,20 @@ paths:
   /clients:
     get:
       operationId: listClients
-      summary: The active studio's clients, ordered by name
-      description: No pagination in Phase 0.
+      summary: The clients the caller may see, ordered by name
+      description: >-
+        Staff see every client of the active studio; a guest sees the clients assigned to
+        them. No pagination yet.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          description: >-
+            Case-insensitive search in the name, email, phone number (separators ignored)
+            and Instagram handle (a leading @ ignored). Control characters and bytes that
+            are not UTF-8 are dropped. Empty or absent lists every client.
+          schema:
+            type: string
       responses:
         "200":
           description: The clients and their total.
@@ -176,6 +253,611 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClientList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createClient
+      summary: Create a client
+      description: >-
+        The creator is assigned to the new client, unless they are an assistant; a guest
+        always is, and so sees the client afterwards. Contact details are stored
+        normalised (see ClientInput). Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "201":
+          description: The client as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_name, invalid_email, invalid_phone, invalid_instagram, invalid_locale or invalid_source. referredBy is not a client the caller can see (unknown_referrer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}:
+    get:
+      operationId: getClient
+      summary: One client, with its referrer and assigned artists
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientDetail"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateClient
+      summary: Replace a client's editable fields
+      description: >-
+        Every field of ClientInput is replaced; an absent optional field is cleared. One
+        exception: a referrer the caller cannot see (a guest's client referred by a client
+        not assigned to them) is kept when referredBy is absent. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientInput"
+      responses:
+        "200":
+          description: The client as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            Another client of the studio has this email, compared case-insensitively (code client_email_taken), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_name, invalid_email, invalid_phone, invalid_instagram, invalid_locale or invalid_source. referredBy is not a client the caller can see (unknown_referrer), or is this client itself (invalid_referrer).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/artists/{userId}:
+    put:
+      operationId: assignClientArtist
+      summary: Assign a member of the studio to a client (staff only)
+      description: Assigning someone already assigned changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Assigned.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The user is not a member of the studio (code not_a_member).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: unassignClientArtist
+      summary: Remove an artist from a client (staff only)
+      description: Removing someone who is not assigned changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "204":
+          description: Not assigned any more.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/events:
+    get:
+      operationId: listClientEvents
+      summary: A client's activity ledger, newest first
+      description: >-
+        Every event recorded for the client, voided ones marked. Void rows themselves are
+        not listed. A guest sees the ledger of the clients assigned to them.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The events and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientEventList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: recordClientEvent
+      summary: Record an activity of a client
+      description: >-
+        Appends the event to the client's ledger; the client's score is recomputed in the
+        background (and, for a session of a referred client, the referrer's). A guest
+        records on the clients assigned to them. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientEventInput"
+      responses:
+        "201":
+          description: The event as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientEvent"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_event_kind (not one of
+            ClientEventKind), invalid_event_value (negative, over 1000000000, or set on a
+            booking_kept or reply), event_in_future (more than a day ahead) or
+            invalid_event_note (over 200 characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/events/{eventId}/void:
+    post:
+      operationId: voidClientEvent
+      summary: Void an event of a client's ledger
+      description: >-
+        The ledger is append-only: a void row cancels the event, which stays listed and
+        marked voided, and the scores are recomputed as for a new event. Staff void any
+        event; a guest only the events they recorded. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "204":
+          description: Voided.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found), or the client
+            has no such event (event_not_found). A guest gets event_not_found for an event
+            someone else recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The event is voided already (code already_voided), or the active studio changed
+            in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/score:
+    get:
+      operationId: getClientScore
+      summary: A client's VIP score, what it is made of, and its tier (staff only)
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: >-
+            The score as last computed. A client not scored yet (its first recompute has
+            not run) has zero components, no tier and a null computedAt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientScore"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/consents:
+    get:
+      operationId: getClientConsents
+      summary: A client's current consent per channel and its consent history
+      description: >-
+        current holds the latest record for each channel that has one; a channel absent
+        from it has no consent. A guest sees the consents of the clients assigned to them.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The current consent per channel and the history, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientConsents"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: recordClientConsent
+      summary: Record a client's consent decision for a channel
+      description: >-
+        Appends a record; the latest record of a channel is its current consent. The
+        wording version is the server's current one (consent-v1). A guest records for the
+        clients assigned to them. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConsentInput"
+      responses:
+        "201":
+          description: The record as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConsentRecord"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body or parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller sees no client with this id (code client_not_found). A guest gets this for a client not assigned to them, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field is not valid, each with its own code: invalid_consent_channel (not one of
+            ConsentChannel), invalid_consent_status (not one of ConsentStatus) or
+            invalid_proof (not 3 to 500 characters after trimming).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /guest-spots:
+    get:
+      operationId: listGuestSpots
+      summary: The active studio's guest spots, ordered by start date
+      description: >-
+        Staff see every spot of the studio; a guest sees only their own, also while no
+        spot grants them access, so they can always see and accept their invitations.
+      responses:
+        "200":
+          description: The spots and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSpotList"
         "401":
           description: Not signed in (code unauthenticated).
           content:
@@ -188,11 +870,996 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: inviteGuest
+      summary: Invite a guest artist for a spot (owner only)
+      description: >-
+        Creates the user if the email is new, makes them a guest of the studio and
+        creates the spot as invited, then emails them a link to sign in. A failed email
+        still creates the spot: the answer says emailSent false, and the owner shares
+        the sign-in link by hand. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteGuestRequest"
+      responses:
+        "201":
+          description: The spot, and whether the invitation email went out.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteGuestResponse"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The email belongs to a member of the studio who is not a guest (code
+            already_member), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            startsOn or endsOn is missing, endsOn is before startsOn or before today in the
+            studio's time zone, or startsOn is over 365 days ahead (code invalid_dates); the
+            email is not an address (invalid_email); or the guest name is empty, over 80
+            characters or holds a control character (invalid_guest_name).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /guest-spots/{spotId}/accept:
+    post:
+      operationId: acceptGuestSpot
+      summary: Accept an invitation (the invited guest only)
+      description: Confirms the caller's own invited spot. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/SpotId"
+      responses:
+        "200":
+          description: The confirmed spot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSpot"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or the caller is not a guest of it (forbidden).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No spot of the caller's has this id (code guest_spot_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The spot is not invited any more, being confirmed or cancelled (code
+            spot_not_invited), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /guest-spots/{spotId}/cancel:
+    post:
+      operationId: cancelGuestSpot
+      summary: Cancel a spot (owner only)
+      description: >-
+        The spot stops granting access from the guest's next request. Cancelling a
+        cancelled spot changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/SpotId"
+      responses:
+        "200":
+          description: The cancelled spot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestSpot"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no spot with this id (code guest_spot_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /studio/members:
+    get:
+      operationId: listStudioMembers
+      summary: The active studio's members, guests included (staff only)
+      responses:
+        "200":
+          description: The members, ordered by email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioMemberList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /studio/settings:
+    get:
+      operationId: getStudioSettings
+      summary: The active studio's settings (owner only)
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioSettings"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: updateStudioSettings
+      summary: Change the active studio's settings (owner only)
+      description: >-
+        Replaces all three settings; each is required, and a missing or null one is a 422,
+        never read as 0. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudioSettingsInput"
+      responses:
+        "200":
+          description: The settings as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioSettings"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A day count missing, null or outside 0 to 60, or a time zone missing or not an
+            IANA name such as Europe/Lisbon (code invalid_settings).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /vip/ranking:
+    get:
+      operationId: getVipRanking
+      summary: The studio's top 20 clients by VIP score (staff only)
+      description: >-
+        Ordered by score, highest first; equal scores by name, then id. A client not scored
+        yet counts as 0.
+      parameters:
+        - name: view
+          in: query
+          required: false
+          description: >-
+            active (the default) ranks every client; tattooed only clients with at least one
+            session in the 24-month window. Any other value is a 400 invalid_request.
+          schema:
+            type: string
+            enum: [active, tattooed]
+      responses:
+        "200":
+          description: Up to 20 clients, and how many were returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipRanking"
+        "400":
+          description: A view that is not active or tattooed (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /vip/distribution:
+    get:
+      operationId: getVipDistribution
+      summary: How many clients hold each tier (staff only)
+      responses:
+        "200":
+          description: >-
+            Every tier by rank, including those nobody holds, and the clients with no tier
+            (below the lowest tier, or not scored yet).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipDistribution"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /vip/tiers:
+    get:
+      operationId: listVipTiers
+      summary: The studio's VIP tiers, by rank (staff only)
+      responses:
+        "200":
+          description: The tiers and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipTierList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: replaceVipTiers
+      summary: Replace the studio's VIP tiers (owner only)
+      description: >-
+        One to four tiers, ranked 1 to n, with minScore strictly increasing with rank. A
+        rank that exists keeps its id (campaign drafts name tiers by id); ranks above n are
+        removed. Every client's tier is recomputed in the background. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VipTiersInput"
+      responses:
+        "200":
+          description: The tiers as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VipTierList"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The tiers are not valid (code invalid_tiers): not 1 to 4 of them, ranks not
+            exactly 1 to n, minScore not above 0 or not strictly increasing with rank, a
+            name not 1 to 30 characters, discountPct outside 0 to 50, perks over 200
+            characters, or control characters in a name or perks.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns/defaults:
+    get:
+      operationId: getCampaignDefaults
+      summary: The default template of a campaign kind and channel, in the studio's language (staff only)
+      description: >-
+        Starting text for the composer, from the studio's default locale. kind and channel
+        are plain strings so that a bad one is a 422 with its own code, not a 400.
+      parameters:
+        - name: kind
+          in: query
+          required: true
+          description: One of CampaignKind.
+          schema:
+            type: string
+        - name: channel
+          in: query
+          required: true
+          description: One of CampaignChannel.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The template. subject is absent for WhatsApp.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignTemplate"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A kind (code invalid_campaign_kind) or channel (invalid_campaign_channel) that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns:
+    get:
+      operationId: listCampaigns
+      summary: The studio's campaigns, newest first (staff only)
+      responses:
+        "200":
+          description: The campaigns, each with its message counts, and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createCampaign
+      summary: Create a draft campaign (staff only)
+      description: Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignInput"
+      responses:
+        "201":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind
+            (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The campaign is not valid, one code per reason: invalid_campaign_kind,
+            invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming),
+            invalid_subject (an email without one, or over 200 characters), invalid_body (blank or
+            over 2000 characters), invalid_link (not an https URL with a host), invalid_audience
+            (no tier and not includeUntiered, or a tier that is not one of the studio's),
+            unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier}
+            or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount}
+            while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates}
+            outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and
+            spot_not_announceable (guest_spot without a confirmed, announced spot of the studio).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns/{campaignId}:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: getCampaign
+      summary: One campaign with its message counts (staff only)
+      responses:
+        "200":
+          description: The campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such campaign in this studio (code campaign_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateCampaign
+      summary: Replace a draft's fields (staff only)
+      description: Drafts only. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignInput"
+      responses:
+        "200":
+          description: The draft as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind
+            (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such campaign in this studio (code campaign_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The campaign is sent already (code campaign_already_sent), or the active studio
+            changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The campaign is not valid, one code per reason: invalid_campaign_kind,
+            invalid_campaign_channel, invalid_name (not 1 to 80 characters after trimming),
+            invalid_subject (an email without one, or over 200 characters), invalid_body (blank or
+            over 2000 characters), invalid_link (not an https URL with a host), invalid_audience
+            (no tier and not includeUntiered, or a tier that is not one of the studio's),
+            unknown_placeholder (the name is in the message), tier_placeholder_needs_tiers ({tier}
+            or {discount} with includeUntiered), discount_placeholder_needs_discount ({discount}
+            while a tier of the audience gives 0%), guest_placeholder_needs_spot ({guest} or {dates}
+            outside guest_spot), link_needed (new_post, or {link}, without linkUrl) and
+            spot_not_announceable (guest_spot without a confirmed, announced spot of the studio).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns/{campaignId}/preview:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: previewCampaign
+      summary: Who a send would reach now, and a sample message (staff only)
+      description: >-
+        Counts the clients in the audience as a send would: eligible (current consent
+        granted for the channel and an email or phone for it), or excluded for no consent
+        (whatever their contact) or no contact. Tiers the draft names that no longer exist
+        are ignored and listed in missingTierIds. The sample is the first eligible client by
+        name.
+      responses:
+        "200":
+          description: The counts and the sample.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignPreview"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such campaign in this studio (code campaign_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The draft is no longer valid against the studio as it is now: the guest spot of a
+            guest_spot campaign is no longer confirmed and announced (code
+            spot_not_announceable), or {discount} is used while a tier of the audience now gives
+            0% (code discount_placeholder_needs_discount).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns/{campaignId}/send:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    post:
+      operationId: sendCampaign
+      summary: Send a draft (staff only)
+      description: >-
+        Once only. Writes one rendered message per eligible client (none is allowed). Email
+        messages are sent in the background; WhatsApp messages wait in the queue. Send
+        X-Tp-Tenant.
+      responses:
+        "200":
+          description: The sent campaign with its message counts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Campaign"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind
+            (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such campaign in this studio (code campaign_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The campaign is sent already (code campaign_already_sent), or the active studio
+            changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The draft is no longer valid against the studio as it is now: the guest spot of a
+            guest_spot campaign is no longer confirmed and announced (code
+            spot_not_announceable), or {discount} is used while a tier of the audience now gives
+            0% (code discount_placeholder_needs_discount).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaigns/{campaignId}/queue:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+    get:
+      operationId: getCampaignQueue
+      summary: A campaign's WhatsApp messages still to send (staff only)
+      responses:
+        "200":
+          description: >-
+            The queued WhatsApp messages by client name, and their total, without those whose
+            client no longer has current granted WhatsApp consent (they come back if it is
+            granted again). Empty for an email campaign.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignMessageList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such campaign in this studio (code campaign_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /campaign-messages/{messageId}/status:
+    parameters:
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: markCampaignMessage
+      summary: Mark a queued WhatsApp message sent or skipped (staff only)
+      description: Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CampaignMessageStatusInput"
+      responses:
+        "204":
+          description: Marked.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind
+            (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such message in this studio (code message_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The message is not a queued WhatsApp message (code message_not_queued), its
+            client no longer has current granted WhatsApp consent and the status is sent
+            (consent_withdrawn; skipped is still allowed), or the active studio changed in
+            another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A status that is not sent or skipped (code invalid_message_status).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
+  parameters:
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SpotId:
+      name: spotId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    CampaignId:
+      name: campaignId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UnsubscribeToken:
+      name: token
+      in: path
+      required: true
+      description: The raw token from the unsubscribe link.
+      schema:
+        type: string
   schemas:
     Client:
       type: object
-      required: [id, name]
+      required: [id, name, createdAt, tier]
       properties:
         id:
           type: string
@@ -201,8 +1868,151 @@ components:
           type: string
         email:
           type: string
+          description: Lowercase.
+        phone:
+          type: string
+          description: E.164, such as +351912345678.
         instagramHandle:
           type: string
+          description: Lowercase, without the @.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        createdAt:
+          type: string
+          format: date-time
+        tier:
+          # Always sent, null when there is none (and always null for a guest).
+          nullable: true
+          x-omitempty: false
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+    ClientLocale:
+      type: string
+      description: The language to write to the client in.
+      enum: [pt-PT, en, es]
+    ClientSource:
+      type: string
+      description: How the client found the studio.
+      enum: [instagram, referral, walk_in, website, event, other]
+    ClientDetail:
+      type: object
+      required: [id, name, createdAt, tier, artists]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          description: Lowercase.
+        phone:
+          type: string
+          description: E.164, such as +351912345678.
+        instagramHandle:
+          type: string
+          description: Lowercase, without the @.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        createdAt:
+          type: string
+          format: date-time
+        tier:
+          # As Client.tier: always sent, null when there is none.
+          nullable: true
+          x-omitempty: false
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+        referredBy:
+          $ref: "#/components/schemas/ClientRef"
+        artists:
+          type: array
+          description: The members assigned to the client, ordered by email. A guest sees only themselves.
+          items:
+            $ref: "#/components/schemas/StudioMember"
+    ClientRef:
+      type: object
+      description: >-
+        A client by id and name. As ClientDetail.referredBy it is absent when there is no
+        referrer, or when the caller cannot see it.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    ClientInput:
+      type: object
+      description: >-
+        Optional fields that are absent or blank are stored as none. Values are plain
+        strings so that a bad one is a 422 with that field's own code (invalid_email,
+        invalid_phone, ...), not a 400.
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Not blank, and no control characters (invalid_name).
+        email:
+          type: string
+          description: Trimmed and lowercased; needs one @ and a dot in the domain.
+        phone:
+          type: string
+          description: >-
+            With its country code: "+351 912 345 678" and "00351912345678" are both
+            stored as +351912345678. Spaces, dashes, dots and brackets are ignored.
+        instagramHandle:
+          type: string
+          description: '"@Ana.Tattoo" is stored as ana.tattoo. 1 to 30 letters, digits, dots and underscores.'
+        locale:
+          type: string
+          description: One of ClientLocale.
+        source:
+          type: string
+          description: One of ClientSource.
+        referredBy:
+          type: string
+          format: uuid
+          description: A client the caller can see.
+    StudioMember:
+      type: object
+      required: [userId, email, role]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        role:
+          type: string
+          enum: [owner, artist, assistant, guest]
+        spot:
+          $ref: "#/components/schemas/SpotDates"
+    SpotDates:
+      type: object
+      description: >-
+        On a guest only: the spot that grants access now, else the next one (invited or
+        confirmed). Absent when the guest has neither.
+      required: [startsOn, endsOn]
+      properties:
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+    StudioMemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudioMember"
     ClientList:
       type: object
       required: [items, total]
@@ -260,10 +2070,56 @@ components:
           $ref: "#/components/schemas/PublicStudio"
         role:
           type: string
-          enum: [owner, artist, assistant]
+          enum: [owner, artist, assistant, guest]
+        guestSpot:
+          $ref: "#/components/schemas/GuestSpotSummary"
+    GuestSpotSummary:
+      type: object
+      description: >-
+        On a guest membership only; staff memberships omit it, and so does a guest with no
+        spot at the studio. It is the spot that grants access now; else the nearest upcoming
+        one, invited or confirmed (earliest startsOn); else the latest past one, ended or
+        cancelled (latest endsOn).
+      required: [id, startsOn, endsOn, status, access, accessOpensAt, accessClosesAt, timeZone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        startsOn:
+          type: string
+          format: date
+          description: First day of the spot, inclusive.
+        endsOn:
+          type: string
+          format: date
+          description: Last day of the spot, inclusive.
+        status:
+          type: string
+          enum: [invited, confirmed, cancelled]
+        access:
+          type: string
+          enum: [upcoming, active, ended, cancelled]
+          description: As GuestSpot.access.
+        accessOpensAt:
+          type: string
+          format: date-time
+          description: >-
+            When the studio's window opens for this spot (00:00 studio time,
+            guestAccessDaysBefore days before startsOn). Access needs the spot confirmed too.
+        accessClosesAt:
+          type: string
+          format: date-time
+          description: >-
+            When the window closes (00:00 studio time, the day after endsOn plus
+            guestAccessDaysAfter days).
+        timeZone:
+          type: string
+          description: >-
+            The studio's IANA time zone, e.g. Europe/Lisbon. accessOpensAt and
+            accessClosesAt are midnights in it, so show them in this zone, not the viewer's.
     Me:
       type: object
-      required: [email, locale, activeTenant, memberships]
+      required: [email, locale, activeTenant, activeTenantId, memberships]
       properties:
         email:
           type: string
@@ -275,11 +2131,670 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/PublicStudio"
+        activeTenantId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >-
+            The active studio's id, null when none. Web clients send it as X-Tp-Tenant
+            on every request, so a tab left on another studio is refused (409
+            studio_changed). It is required on writes to studio data and optional on reads;
+            GET /me, logout and switching studio never check it.
         memberships:
           type: array
           description: Ordered by when the membership was created.
           items:
             $ref: "#/components/schemas/Membership"
+    GuestSpot:
+      type: object
+      required: [id, userId, guestName, email, startsOn, endsOn, status, announce, access]
+      properties:
+        id:
+          type: string
+          format: uuid
+        userId:
+          type: string
+          format: uuid
+        guestName:
+          type: string
+        email:
+          type: string
+        startsOn:
+          type: string
+          format: date
+          description: First day of the spot, inclusive.
+        endsOn:
+          type: string
+          format: date
+          description: Last day of the spot, inclusive.
+        status:
+          type: string
+          enum: [invited, confirmed, cancelled]
+        announce:
+          type: boolean
+        access:
+          type: string
+          enum: [upcoming, active, ended, cancelled]
+          description: >-
+            Whether the spot grants access now. A confirmed spot is active from 00:00
+            (studio time) guestAccessDaysBefore days before startsOn until 00:00 the day
+            after endsOn plus guestAccessDaysAfter, and ended after that. A spot that is
+            still invited grants nothing, so it is upcoming until its window closes.
+    GuestSpotList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/GuestSpot"
+        total:
+          type: integer
+    InviteGuestRequest:
+      type: object
+      required: [email, guestName, startsOn, endsOn]
+      properties:
+        email:
+          type: string
+        guestName:
+          type: string
+          description: 1 to 80 characters after trimming.
+        startsOn:
+          type: string
+          format: date
+        endsOn:
+          type: string
+          format: date
+        announce:
+          type: boolean
+          default: false
+          description: Show the spot on the studio's public page.
+    InviteGuestResponse:
+      type: object
+      required: [spot, emailSent]
+      properties:
+        spot:
+          $ref: "#/components/schemas/GuestSpot"
+        emailSent:
+          type: boolean
+          description: False when the invitation email failed; the spot exists either way.
+    StudioSettings:
+      type: object
+      required: [guestAccessDaysBefore, guestAccessDaysAfter, timeZone]
+      properties:
+        guestAccessDaysBefore:
+          type: integer
+          minimum: 0
+          maximum: 60
+          description: Days before a confirmed spot's startsOn that the guest gets access.
+        guestAccessDaysAfter:
+          type: integer
+          minimum: 0
+          maximum: 60
+          description: Days after a confirmed spot's endsOn that the guest keeps access.
+        timeZone:
+          type: string
+          description: IANA time zone the access window counts days in, such as Europe/Lisbon.
+    StudioSettingsInput:
+      type: object
+      description: >-
+        StudioSettings as sent to PATCH /studio/settings. The day counts are nullable only
+        so that the server can tell a missing one from 0: null, like absent, is a 422
+        invalid_settings.
+      required: [guestAccessDaysBefore, guestAccessDaysAfter, timeZone]
+      properties:
+        guestAccessDaysBefore:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 60
+          description: Days before a confirmed spot's startsOn that the guest gets access.
+        guestAccessDaysAfter:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 60
+          description: Days after a confirmed spot's endsOn that the guest keeps access.
+        timeZone:
+          type: string
+          description: IANA time zone the access window counts days in, such as Europe/Lisbon.
+    TierRef:
+      type: object
+      description: >-
+        A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier
+        by its rank. Null on a client with no tier, and always null for a guest.
+      required: [rank, name]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 4
+        name:
+          type: string
+    ClientEventKind:
+      type: string
+      description: >-
+        What the client did: a session (tattooed), a kept booking, a shop purchase, or a
+        reply to a message.
+      enum: [session, booking_kept, shop_purchase, reply]
+    ClientEventInput:
+      type: object
+      description: >-
+        An event as a member records it. kind is a plain string so that a bad one is a 422
+        invalid_event_kind, not a 400.
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          description: One of ClientEventKind.
+        valueCents:
+          type: integer
+          format: int64
+          default: 0
+          description: >-
+            What the client paid, in cents, for a session or a shop purchase: 0 to
+            1000000000. Must be 0 (or absent) for booking_kept and reply.
+        occurredAt:
+          type: string
+          format: date-time
+          description: When it happened; absent means now. At most a day ahead.
+        note:
+          type: string
+          description: Trimmed; up to 200 characters. Blank is none.
+    ClientEvent:
+      type: object
+      required: [id, kind, valueCents, occurredAt, voided]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ClientEventKind"
+        valueCents:
+          type: integer
+          format: int64
+        occurredAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          description: Absent when there is none.
+        voided:
+          type: boolean
+          description: True once the event has been voided; it no longer counts.
+    ClientEventList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/ClientEvent"
+        total:
+          type: integer
+    ScoreComponents:
+      type: object
+      description: >-
+        A score and what it is made of, counting only events in the last 24 months. raw is
+        40 per session, 1 per 10 euros spent (sessions and shop purchases), 10 per kept
+        booking, 15 per shop purchase, 25 per converted referral and 2 per reply. recency
+        comes from lastActivity: 1.0 under 90 days, 0.75 under 180, 0.5 under 365, 0.3
+        beyond, 0 with no activity. score is raw times recency, rounded.
+      required: [sessions, spendPoints, bookingsKept, shopPurchases, referralsConverted, replies, raw, recency, lastActivity, score]
+      properties:
+        sessions:
+          type: integer
+        spendPoints:
+          type: integer
+        bookingsKept:
+          type: integer
+        shopPurchases:
+          type: integer
+        referralsConverted:
+          type: integer
+        replies:
+          type: integer
+        raw:
+          type: integer
+        recency:
+          type: number
+          format: double
+        lastActivity:
+          type: string
+          format: date-time
+          nullable: true
+        score:
+          type: integer
+    ClientScore:
+      type: object
+      required: [components, tier, computedAt]
+      properties:
+        components:
+          $ref: "#/components/schemas/ScoreComponents"
+        tier:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+        computedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the score was computed; null for a client not scored yet.
+    VipRankingEntry:
+      type: object
+      required: [rank, client, score, tier, lastActivity]
+      properties:
+        rank:
+          type: integer
+          description: Position in the ranking, from 1. Equal scores still get distinct positions.
+        client:
+          $ref: "#/components/schemas/ClientRef"
+        score:
+          type: integer
+        tier:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TierRef"
+        lastActivity:
+          type: string
+          format: date-time
+          nullable: true
+    VipRanking:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VipRankingEntry"
+        total:
+          type: integer
+          description: How many items there are (at most 20).
+    VipTierCount:
+      type: object
+      required: [tier, count]
+      properties:
+        tier:
+          $ref: "#/components/schemas/TierRef"
+        count:
+          type: integer
+    VipDistribution:
+      type: object
+      required: [tiers, untiered]
+      properties:
+        tiers:
+          type: array
+          description: Every tier, by rank.
+          items:
+            $ref: "#/components/schemas/VipTierCount"
+        untiered:
+          type: integer
+          description: Clients below the lowest tier, or not scored yet.
+    VipTier:
+      type: object
+      required: [id, rank, name, minScore, discountPct, perks]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Kept across edits of the same rank.
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 4
+        name:
+          type: string
+        minScore:
+          type: integer
+          description: The lowest score that holds this tier.
+        discountPct:
+          type: integer
+          minimum: 0
+          maximum: 50
+        perks:
+          type: string
+          description: Empty when none.
+    VipTierList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: By rank.
+          items:
+            $ref: "#/components/schemas/VipTier"
+        total:
+          type: integer
+    VipTierInput:
+      type: object
+      required: [rank, name, minScore, discountPct]
+      properties:
+        rank:
+          type: integer
+          description: 1 to n, each once.
+        name:
+          type: string
+          description: 1 to 30 characters after trimming, no control characters.
+        minScore:
+          type: integer
+          description: Above 0, and above every lower rank's.
+        discountPct:
+          type: integer
+          description: 0 to 50.
+        perks:
+          type: string
+          description: Up to 200 characters after trimming, no control characters. Absent is none.
+    VipTiersInput:
+      type: object
+      required: [tiers]
+      properties:
+        tiers:
+          type: array
+          description: One to four tiers.
+          items:
+            $ref: "#/components/schemas/VipTierInput"
+    ConsentChannel:
+      type: string
+      enum: [email, whatsapp]
+    ConsentStatus:
+      type: string
+      enum: [granted, withdrawn]
+    ConsentInput:
+      type: object
+      description: >-
+        A consent decision as a member records it. channel and status are plain strings so
+        that a bad one is a 422 with its own code, not a 400.
+      required: [channel, status, proof]
+      properties:
+        channel:
+          type: string
+          description: One of ConsentChannel.
+        status:
+          type: string
+          description: One of ConsentStatus.
+        proof:
+          type: string
+          description: >-
+            How the decision was given, for example "Formulário em papel, 10/12". Trimmed;
+            3 to 500 characters.
+    ConsentRecord:
+      type: object
+      required: [id, channel, status, proof, wordingVersion, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: "#/components/schemas/ConsentChannel"
+        status:
+          $ref: "#/components/schemas/ConsentStatus"
+        proof:
+          type: string
+          description: unsubscribe_link for a withdrawal through an unsubscribe link.
+        wordingVersion:
+          type: string
+          description: The version of the consent wording shown when it was recorded.
+        recordedBy:
+          type: string
+          format: uuid
+          description: The member who recorded it; absent for a withdrawal through an unsubscribe link.
+        createdAt:
+          type: string
+          format: date-time
+    ConsentRecordList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/ConsentRecord"
+        total:
+          type: integer
+    CurrentConsents:
+      type: object
+      description: The latest record of each channel; a channel absent here has no consent.
+      properties:
+        email:
+          $ref: "#/components/schemas/ConsentRecord"
+        whatsapp:
+          $ref: "#/components/schemas/ConsentRecord"
+    ClientConsents:
+      type: object
+      required: [current, history]
+      properties:
+        current:
+          $ref: "#/components/schemas/CurrentConsents"
+        history:
+          $ref: "#/components/schemas/ConsentRecordList"
+    OneClickUnsubscribe:
+      type: object
+      description: The RFC 8058 one-click body. Accepted and ignored.
+      properties:
+        List-Unsubscribe:
+          type: string
+          description: One-Click.
+    UnsubscribeState:
+      type: object
+      description: What an unsubscribe link is for. It never names the client.
+      required: [studioName, channel, done]
+      properties:
+        studioName:
+          type: string
+        channel:
+          $ref: "#/components/schemas/ConsentChannel"
+        done:
+          type: boolean
+          description: True when the client's current consent for the channel is withdrawn.
+    CampaignKind:
+      type: string
+      enum: [promo, promo_reminder, new_post, guest_spot]
+    CampaignChannel:
+      type: string
+      enum: [email, whatsapp]
+    CampaignStatus:
+      type: string
+      enum: [draft, sent]
+    CampaignAudience:
+      type: object
+      description: >-
+        Clients holding one of the tiers, plus, with includeUntiered, the clients with no
+        tier. A tier id that no longer exists matches nobody.
+      required: [tierIds, includeUntiered]
+      properties:
+        tierIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        includeUntiered:
+          type: boolean
+    CampaignInput:
+      type: object
+      description: >-
+        A campaign as a member composes it. kind and channel are plain strings so that a bad
+        one is a 422 with its own code, not a 400. subject, body, linkUrl and name are
+        trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates} and
+        {link}, in the subject and the body.
+      required: [kind, channel, name, audience, body]
+      properties:
+        kind:
+          type: string
+          description: One of CampaignKind.
+        channel:
+          type: string
+          description: One of CampaignChannel.
+        name:
+          type: string
+          description: For the studio only; 1 to 80 characters.
+        audience:
+          $ref: "#/components/schemas/CampaignAudience"
+        subject:
+          type: string
+          description: Email only, and required for it; 1 to 200 characters. Ignored for WhatsApp.
+        body:
+          type: string
+          description: 1 to 2000 characters.
+        guestSpotId:
+          type: string
+          format: uuid
+          description: Required for guest_spot, a confirmed and announced spot; ignored for other kinds.
+        linkUrl:
+          type: string
+          description: An https URL; required for new_post and wherever {link} is used.
+    CampaignCounts:
+      type: object
+      description: How many of the campaign's messages are in each status.
+      required: [queued, sent, skipped, failed]
+      properties:
+        queued:
+          type: integer
+        sent:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+    Campaign:
+      type: object
+      required: [id, kind, channel, name, audience, body, status, createdAt, counts]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/CampaignKind"
+        channel:
+          $ref: "#/components/schemas/CampaignChannel"
+        name:
+          type: string
+        audience:
+          $ref: "#/components/schemas/CampaignAudience"
+        subject:
+          type: string
+          description: Absent for WhatsApp.
+        body:
+          type: string
+        guestSpotId:
+          type: string
+          format: uuid
+        linkUrl:
+          type: string
+        status:
+          $ref: "#/components/schemas/CampaignStatus"
+        createdAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: string
+          format: date-time
+        counts:
+          $ref: "#/components/schemas/CampaignCounts"
+    CampaignList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: Newest first.
+          items:
+            $ref: "#/components/schemas/Campaign"
+        total:
+          type: integer
+    CampaignTemplate:
+      type: object
+      required: [body]
+      properties:
+        subject:
+          type: string
+          description: Absent for WhatsApp.
+        body:
+          type: string
+    CampaignExcluded:
+      type: object
+      required: [noConsent, noContact]
+      properties:
+        noConsent:
+          type: integer
+          description: In the audience with no current granted consent for the channel, whatever their contact.
+        noContact:
+          type: integer
+          description: Consent granted, but no email (email) or phone (WhatsApp).
+    CampaignSample:
+      type: object
+      description: The message as the first eligible client by name would get it.
+      required: [clientId, clientName, body]
+      properties:
+        clientId:
+          type: string
+          format: uuid
+        clientName:
+          type: string
+        subject:
+          type: string
+          description: Absent for WhatsApp.
+        body:
+          type: string
+        waLink:
+          type: string
+          description: WhatsApp only.
+    CampaignPreview:
+      type: object
+      required: [eligible, excluded, missingTierIds]
+      properties:
+        eligible:
+          type: integer
+        excluded:
+          $ref: "#/components/schemas/CampaignExcluded"
+        sample:
+          $ref: "#/components/schemas/CampaignSample"
+        missingTierIds:
+          type: array
+          description: Tiers the audience names that no longer exist; usually empty.
+          items:
+            type: string
+            format: uuid
+    CampaignMessage:
+      type: object
+      description: A WhatsApp message waiting in the queue.
+      required: [id, clientId, clientName, status, body, waLink]
+      properties:
+        id:
+          type: string
+          format: uuid
+        clientId:
+          type: string
+          format: uuid
+        clientName:
+          type: string
+        status:
+          type: string
+          enum: [queued, sent, skipped, failed]
+        body:
+          type: string
+        waLink:
+          type: string
+          description: https://wa.me/<number>?text=<the body>, to open on the member's phone.
+    CampaignMessageList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          description: By client name, then id.
+          items:
+            $ref: "#/components/schemas/CampaignMessage"
+        total:
+          type: integer
+    CampaignMessageStatusInput:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: sent or skipped. A plain string, so that a bad one is a 422.
     Error:
       type: object
       required: [code, message]

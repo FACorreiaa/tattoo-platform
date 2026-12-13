@@ -38,7 +38,7 @@ func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipPara
 const createTenant = `-- name: CreateTenant :one
 INSERT INTO tenants (slug, name, default_locale)
 VALUES ($1, $2, $3)
-RETURNING id, slug, name, default_locale, created_at
+RETURNING id, slug, name, default_locale, created_at, guest_access_days_before, guest_access_days_after, time_zone
 `
 
 type CreateTenantParams struct {
@@ -56,6 +56,9 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Ten
 		&i.Name,
 		&i.DefaultLocale,
 		&i.CreatedAt,
+		&i.GuestAccessDaysBefore,
+		&i.GuestAccessDaysAfter,
+		&i.TimeZone,
 	)
 	return i, err
 }
@@ -131,7 +134,7 @@ VALUES ($1, $2, $3)
 ON CONFLICT (slug) DO UPDATE
 SET name = EXCLUDED.name,
     default_locale = EXCLUDED.default_locale
-RETURNING id, slug, name, default_locale, created_at
+RETURNING id, slug, name, default_locale, created_at, guest_access_days_before, guest_access_days_after, time_zone
 `
 
 type UpsertTenantBySlugParams struct {
@@ -149,6 +152,9 @@ func (q *Queries) UpsertTenantBySlug(ctx context.Context, arg UpsertTenantBySlug
 		&i.Name,
 		&i.DefaultLocale,
 		&i.CreatedAt,
+		&i.GuestAccessDaysBefore,
+		&i.GuestAccessDaysAfter,
+		&i.TimeZone,
 	)
 	return i, err
 }

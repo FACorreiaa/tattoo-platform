@@ -1,11 +1,15 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { reseed } from "./global-setup.ts";
 import type { Locale } from "./support.ts";
 import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
 
 // The specs share the demo owner and its sign-in links, so they run one after another.
 test.describe.configure({ mode: "serial" });
+// This spec asks for four of the demo owner's five links an hour; under `--repeat-each` the
+// specs after it (the next round's clients and guests) need the allowance back.
+test.afterAll(reseed);
 
 const DEMO_STUDIO = "Estúdio Tinta Demo";
 const DEMO_CLIENTS = 24;
@@ -56,8 +60,12 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("header").getByText(DEMO_STUDIO)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
-  await expect(page.getByTestId("client-row")).toHaveCount(DEMO_CLIENTS);
-  const total = say("clients_total", { count: String(DEMO_CLIENTS) });
+  // The seeded clients, plus any that clients.spec.ts added (the seed never deletes them).
+  const rows = page.getByTestId("client-row");
+  await expect(rows.first()).toBeVisible();
+  const count = await rows.count();
+  expect(count, "every seeded client is listed").toBeGreaterThanOrEqual(DEMO_CLIENTS);
+  const total = say("clients_total", { count: String(count) });
   await expect(page.getByText(total)).toBeVisible();
   await expect(page.getByText("Outro Estúdio")).toHaveCount(0);
 

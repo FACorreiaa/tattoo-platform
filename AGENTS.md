@@ -20,8 +20,10 @@ The spec governs, except for these deviations decided after it was written: top-
 folders are `tattoo-platform-api/` and `tattoo-platform-web/` (not `api/`, `web/`); the
 database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 `rls.WithTenant(ctx, pool, …)`); TanStack Router (not React Router); passkeys move to
-Phase 4; the tenant's locale column is `default_locale`; and the global-table list is
-the one in section 3.
+Phase 4; the tenant's locale column is `default_locale`; the global-table list is
+the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
+spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
+(not `starts_at`/`ends_at`).
 
 ## 2. What we are building
 
@@ -46,7 +48,12 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - `set_config('app.tenant_id', $1, true)` — transaction-local only. Never session-level `SET`.
 - DB roles: `app_owner` (migrations, owns all objects), `app_runtime` (LOGIN, NOSUPERUSER, NOBYPASSRLS, owns nothing). API and worker connect as `app_runtime`.
 - Feature code never touches `*pgxpool.Pool`; it holds an `*rls.Runner`. Only `internal/platform/{db,rls,testdb}`, `internal/rlstest`, `internal/platform/httpx` wiring and `cmd/**` may import pgxpool (lint-enforced, Task 13).
+  *Phase 1b: `internal/platform/jobs` too, because River's driver takes the pool.*
 - Global (non-RLS) tables: `users`, `tenants`, `memberships`, `magic_links`, `sessions` — read directly via `rls.Global`. Later lookups *into* RLS tables before a tenant is known (unsubscribe tokens, webhooks) use `SECURITY DEFINER` functions returning only ids; none in Phase 0.
+  *Superseded in Phase 1a (planning ruling 1): no `SECURITY DEFINER` functions at all; such
+  lookups go through a global table of ids (section 6).*
+  *Phase 1b: the global tables are `users`, `tenants`, `memberships`, `magic_links`, `sessions`
+  and `unsubscribe_tokens` (the first such id table), plus River's own `river_*` tables.*
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
 - Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
@@ -54,6 +61,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - Integrations are ports with fakes; tests never use real keys or real network (stub servers only).
 - No Anthropic/LLM code in Phase 0.
 - Performance budget: public studio page (`/$slug`) first-load JS ≤ 100 KiB gz, `/app` initial ≤ 200 KiB gz, enforced in CI by `tools/check-bundle.ts`. The spec's target is 90; React and TanStack Router alone measure 91.5 KiB, so the gate is the measured 99.3 rounded up. Lower it when the stack allows; never raise it without a decision.
+  *Phase 1b (ruling C25): raised to 102 KiB by that decision, in its own commit: every route adds its stub to the shared entry, and the five Phase 1b routes pushed `/$slug` past 100 KiB. `/u/$token` is gated too, at 130 KiB (measured 125.0, rounded up to the next 5).*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -61,21 +69,72 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 The only way to the database is an `*rls.Runner` from `rls.New(pool)`:
 
 ```go
-runner.WithTenant(ctx, tenantID, func(q *sqlc.Queries) error { … }) // tenant tables
-runner.Global(ctx, func(q *sqlc.Queries) error { … })               // the five global tables only
+runner.WithTenant(ctx, scope, func(q *sqlc.Queries) error { … }) // tenant tables
+runner.Global(ctx, func(q *sqlc.Queries) error { … })            // the global tables only
+runner.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error { … }) // and enqueue
+runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })            // and enqueue
 ```
 
-- `WithTenant` with `uuid.Nil` returns `rls.ErrNoTenant` and never reaches the database.
+- `scope` is an `rls.Scope{TenantID, UserID, Role}`: `principal.Scope()` for a signed-in
+  user, `rls.System(tenantID)` for the seed, jobs and tests. `WithTenant` sets
+  `app.tenant_id`, `app.user_id` and `app.role`, all transaction-local.
+- A nil tenant (`rls.ErrNoTenant`), an unknown role (`rls.ErrBadRole`) or a guest without a
+  user (`rls.ErrNoUser`) returns before the database is reached.
 - The tenant id is never taken from the client. Authenticated routes read it from
   `tenancy.PrincipalFrom(ctx)`; public `/{slug}` routes resolve the slug on the server;
   jobs read it from their arguments.
-- `Global` is for the five global tables only. Never use it on a table with an RLS policy.
-- Every new tenant table gets a `fixture` entry in `internal/rlstest/isolation_test.go` in
-  the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
+- **Guest stance.** Every tenant table has a second policy, `<table>_guest`, RESTRICTIVE,
+  so it can only narrow the tenant policy. It is either *denied* (`app_is_staff()`: guests
+  see nothing) or *scoped* (`app_is_staff() OR (app_current_role() = 'guest' AND …)`:
+  a guest sees only rows assigned to them). Staff are `owner`, `artist`, `assistant` and
+  `system`. A guest outside their access window runs as `guest_inactive`, and a
+  transaction with no role reads nothing.
+- **Guest access window.** A confirmed spot opens access at 00:00 on `starts_on` −
+  `guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
+  `guest_access_days_after` (default 7), both in `tenants.time_zone`. So access runs
+  through the day `ends_on` + `guest_access_days_after`, inclusive. A cancelled spot grants
+  nothing from the next request. The rule is written twice, in Go in
+  `internal/platform/guestwindow` and in SQL in the `GuestAccessActive` query; keep the
+  two in step.
+- **Where RLS cannot draw the line, a trigger does** (`00007_guest_write_guards.sql`). A
+  guest can only link a client it created in the same transaction (`client_artists`), and
+  can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
+  42501. These are `SECURITY INVOKER` triggers, never definer functions.
+- `Global` is for the global tables only: `users`, `tenants`, `memberships`, `magic_links`,
+  `sessions` and `unsubscribe_tokens` (River reaches its own `river_*` tables itself). Never
+  use it on a table with an RLS policy.
+- Every new tenant table gets a `fixture` entry, with its stance, in
+  `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
   (`memberships` only) is not a way out: never add a tenant table to it.
 - Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
 - Migrations must be backward compatible with the image that is already running: in
   production they run before the new pods start. Add first, remove in a later release.
+
+### Jobs
+
+- River runs inside `cmd/server` when `RUN_JOBS` is true (the default). See ARCHITECTURE.md, Jobs.
+- Enqueue only through the `Enqueuer` of `WithTenantJobs` or `GlobalJobs`, in the transaction
+  of the write that causes the job. Never enqueue after the commit, and never from a
+  goroutine.
+- A per-tenant job's arguments carry `TenantID`; its worker opens
+  `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
+- Jobs are idempotent: River retries a failed one. A job that writes before an external call
+  (a mail send) undoes the write when the call fails, as `send_login_link` does. The one
+  exception is `send_campaign_email`: it keeps its unsubscribe-token row after a failed or
+  rate-limited send, by design, because `app_runtime` cannot delete tokens: one orphan row,
+  held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
+- `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
+  00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
+- Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
+  (score recomputes and every job that names no queue, such as
+  `purge_expired_auth`), `email` (campaign mail) and `auth_email` (sign-in links alone).
+- Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
+  mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
+- Not all mail is a job yet: the guest invitation is still sent after the commit, in the
+  request, and its answer says whether it went (`emailSent`).
+- Tests work jobs with `jobstest.WorkAvailable(t, d.Runtime, workers)` and build the runner
+  with `jobstest.Runner(t, d.Runtime)`. Handler tests sign in with `identitytest.SignIn`.
+  Assert how many jobs were worked, so "nothing was sent" cannot pass because nothing ran.
 
 ### Contract and generated code
 
@@ -138,18 +197,27 @@ Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provide
 ```
 tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   api/openapi.yaml                   contract
-  cmd/server/  cmd/seed/             binaries (cmd/worker arrives with River)
+  cmd/server/  cmd/seed/  cmd/migrate/  binaries; River's worker runs inside cmd/server (RUN_JOBS)
   db/bootstrap/roles.sql             creates app_owner and app_runtime
   db/migrations/  db/queries/        goose SQL, sqlc queries
   internal/api/                      generated server (committed)
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
-  internal/platform/                 db, rls, testdb, i18n, mailer, httpx
-  internal/features/                 tenancy, identity, clients (one package per feature)
+  internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
+                                     contact (email, phone, Instagram normalisers),
+                                     guestwindow (the guest access-window rule),
+                                     jobs (River: inserter, worker, queues, DailyAt; jobstest),
+                                     token (raw token and its SHA-256)
+  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns
+                                     (one package per feature); vip owns the ledger, tiers and
+                                     scores and the recompute jobs, campaigns the
+                                     send_campaign_email job; identity/identitytest signs users
+                                     in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
-  apps/web/src/features/             feature code (session, clients, i18n)
+  apps/web/src/features/             feature code (session, clients, guests, vip, consent,
+                                     campaigns, unsubscribe, i18n)
   apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
   apps/web/messages/                 pt-PT.json, en.json, es.json
   apps/web/e2e/                      Playwright
@@ -161,15 +229,17 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 `internal/platform/` knows nothing about features, except `httpx`, which wires them
 into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals. Later
-phases add `internal/adapters/` for vendor code and more platform packages (jobs,
-storage, llm, imaging); do not create them before a task needs them.
+phases add `internal/adapters/` for vendor code and more platform packages (storage,
+llm, imaging); do not create them before a task needs them.
 
 ## 5. How to add a feature
 
 1. **Migration.** `db/migrations/0000N_<name>.sql`. A tenant table needs `tenant_id uuid
-   not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, one
-   policy `FOR ALL` with the constraint expression in both `USING` and `WITH CHECK`, and
-   grants to `app_runtime`. Copy `00002_clients.sql`.
+   not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, a
+   policy `<table>_tenant` `FOR ALL` with the constraint expression in both `USING` and
+   `WITH CHECK`, a RESTRICTIVE `<table>_guest`, denied or scoped (section 3), and grants to
+   `app_runtime`; the fixture's stance (step 8) must match. Copy `00002_clients.sql` and
+   the `clients_guest` policy in `00005_guest_roles.sql`.
 2. **Queries.** `db/queries/<feature>.sql`. Inserts pass `tenant_id` explicitly; the
    policy checks it.
 3. **sqlc.** `task gen`.
@@ -177,24 +247,52 @@ storage, llm, imaging); do not create them before a task needs them.
    `task gen` again.
 5. **Handler.** `internal/features/<feature>/{service.go,handler.go}`. The service holds
    an `*rls.Runner`; the handler takes the tenant from `tenancy.PrincipalFrom(ctx)` and
-   implements the generated strict-server interface. Register it in `httpx.Deps`.
+   implements the generated strict-server interface. Register it in `httpx.Deps`, and give
+   its `operationId` an access level (open, member, staff, owner) in `operationAccess`,
+   `internal/platform/httpx/access.go`; a test fails when one is missing. Unsafe
+   operations above open then require `X-Tp-Tenant`, which the web client sends, and reads
+   above open are refused when they carry one that names another studio; an open
+   operation that still reads or writes studio data must be listed in `staleTabOps` to get
+   it, unless the studio comes from a token, not the session (the public unsubscribe
+   link). A 422 names the bad field in its code (`invalid_phone`), never only in the message.
    Write the failing test first; tests use `testdb.New(t)` and the runtime pool.
 6. **Web route.** A file in `apps/web/src/routes/`, feature code in
    `apps/web/src/features/<feature>/`, data through `@tp/api-client` and TanStack Query.
 7. **Messages in three locales.** Add every key to `pt-PT.json`, `en.json` and `es.json`.
    Emails also need `internal/platform/i18n/messages/` and templates.
-8. **RLS suite picks it up.** Add the table's `fixture` to `internal/rlstest`. Run
-   `task test` and `task lint`.
+8. **RLS suite picks it up.** Add the table's `fixture`, with its stance, to
+   `internal/rlstest`. Run `task test` and `task lint`.
 
 ## 6. Pitfalls
 
 - **Leaving a tenant setting on a pooled connection.** Session-level `SET` survives into
   the next request, which may belong to another studio. Only `set_config(…, true)` inside
   the transaction `WithTenant` opens.
+- **Building a scope by hand.** The scope comes from `Principal.Scope()` or `rls.System`,
+  never from request input. A role or user id read from a request is a guest promoting
+  themselves to owner.
 - **`ENABLE` without `FORCE`.** The table owner then bypasses the policy. The seed writes
   through `WithTenant` on the owner pool for this reason.
 - **Testing as the wrong role.** A test on the owner pool proves nothing about isolation.
   Isolation tests run on `testdb.DB.Runtime`.
+- **Reaching for `SECURITY DEFINER`.** A definer function owned by `app_owner` reads zero
+  rows of a FORCE RLS table, because FORCE binds the owner too. Don't `set_config` inside
+  one to get round that: the setting leaks into the caller's transaction, which then runs
+  with the function's tenant and role. Use a global table of ids, or a trigger that runs
+  as the caller.
+- **Running out of sign-in links in e2e.** A user gets 5 links an hour per requester (all
+  e2e requests come from localhost) and 20 in all. `task seed` deletes the seeded users'
+  links, so the suite reseeds in `globalSetup` and after `guests.spec.ts` and
+  `login.spec.ts`, which spend the most, and before each test of `campaigns.spec.ts`; a spec user the seed does not know (a fresh
+  `e2e-guest-…` address) is never reset. Sign each user in
+  once per test and keep that page or context, rather than signing in per step.
+- **A raw token in job arguments.** River keeps arguments in `river_job`, readable by
+  anyone with the database, for up to a day after the job. Pass ids and let the job mint the
+  token, storing only its hash.
+- **Counting on the demo studio's numbers outside the seed's own test.** `task seed` resets
+  the demo studio's VIP and campaign state (events not keyed `seed:<n>`, campaigns it did not
+  create, withdrawn seeded consents), but never deletes clients, and `clients.spec.ts` adds
+  one each run. Assert the tier spread in `TestSeedTierSpread`, not in e2e.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its other answers say nothing
   about the email: 400 for a body that is not valid JSON, and 429, which depends only on the

@@ -25,7 +25,8 @@ Portugal, so the default locale is pt-PT, with English and Spanish from day one.
 | Croqui | The client places their art on a body outline to show where it goes | 2 |
 | Agenda | Availability, appointments, optional deposit, Google Calendar sync, reminders | 2 |
 | Portfolio | Posts with media, public gallery, Instagram cross-post | 2 |
-| Design shop | Sells watermarked designs, with an exclusivity price that retires the design once sold | 3 |
+| Design shop | Sells watermarked designs, with an exclusivity price that retires the design once sold and a certificate of authenticity | 3 |
+| Studio profile | Logo, cover, bio and links on the studio page; set up by the team in the pilot | 2 |
 
 Phase 0 (this branch) builds the foundation only: docs, API and web skeletons, tenancy
 with Postgres Row-Level Security, magic-link auth, i18n, design tokens, CI and a seeded
@@ -62,6 +63,33 @@ and listed under [Environment](#environment).
 You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 24 clients. A second
 studio, `outro`, is seeded with one client that the demo owner must never see.
 
+The demo studio also opens on a VIP and campaign picture, dated from the day you seed, so
+it never decays:
+
+- the default tiers (Bronze 50, Silver 150 at 5%, Gold 350 at 10%, Black 700 at 15%);
+- an activity ledger that ranks Marta Costa Black, Inês Rodrigues and João Pereira Gold,
+  Diogo Martins, Miguel Sousa and Sofia Almeida Silver, four clients Bronze, and leaves 14
+  untiered (Tiago Carvalho among them, with no activity);
+- email consent for every client but Sofia Almeida, and WhatsApp consent for Marta, Inês,
+  Diogo and Rita Gomes;
+- one sent email campaign ("Oferta Gold e Black") and one guest-spot draft for the guest's
+  current spot.
+
+`task seed` puts that back on every run: it deletes activity and campaigns it did not
+write, grants again a seeded consent withdrawn since, and rescores the studio. It never
+deletes clients. Campaign emails land in the same outbox, under each client's address;
+their unsubscribe link opens `/u/<token>`.
+
+Two logins are seeded, both signed in the same way:
+
+| Login | Role |
+|---|---|
+| `demo@estudio.test` | Owner of the demo studio |
+| `guest@estudio.test` | Guest artist at the demo studio (confirmed spot from 3 days ago to 4 days ahead, so access is open; a second invited spot 40 days ahead; 3 assigned clients) and owner of their own studio, "Estúdio Convidado" (slug `guest-studio`), with 2 clients. Signing in opens one of the two, and the studio menu switches between them |
+
+Every seeded phone is in the UK drama range `+447700900000-999` and every Instagram
+handle starts with `tp.demo.`, so no demo contact can reach a real person.
+
 ## Environment
 
 Read by `tattoo-platform-api/internal/config`.
@@ -73,6 +101,7 @@ Read by `tattoo-platform-api/internal/config`.
 | `DATABASE_URL` | required | Connection as `app_runtime`, the role the API runs as. Dev: `postgres://app_runtime:app_runtime@localhost:5432/tattoo?sslmode=disable` |
 | `MIGRATE_DATABASE_URL` | none | Connection as `app_owner`, used by `task migrate` and `task seed` only. Dev: `postgres://app_owner:app_owner@localhost:5432/tattoo?sslmode=disable` |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | Origin used to build links in emails |
+| `RUN_JOBS` | `true` | Whether this process works River jobs (sign-in links, campaign emails, score recomputes, the nightly scoring). Every process enqueues them; the worker runs inside `cmd/server` |
 | `TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is believed (the ingress; on the cluster `10.42.0.0/16`). Required outside `dev` |
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
@@ -109,7 +138,7 @@ In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager direc
 | `vp run web#dev` | Web dev server only |
 | `vp run web#e2e` | Playwright end-to-end tests at a phone viewport. Needs a migrated database, `task` on `PATH` (it reseeds) and Chromium (`vp exec playwright install chromium` in `apps/web`); starts the API and web servers unless they are running |
 | `vp run ready` | i18n key check, format, lint, type checks, tests, build and the bundle budget in one go |
-| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 100 KiB or `/app` over 200 KiB gzipped |
+| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 102 KiB, `/u/$token` over 130 KiB or `/app` over 200 KiB gzipped |
 
 CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
 `-race` against Postgres 18, build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
@@ -127,8 +156,8 @@ tattoo-platform/
     api/openapi.yaml         the API contract; server and client are generated from it
     cmd/server, cmd/migrate, cmd/seed
     db/bootstrap, db/migrations, db/queries
-    internal/features/       tenancy, identity, clients
-    internal/platform/       db, rls, testdb, i18n, mailer, httpx
+    internal/features/       tenancy, identity, clients, guests, vip, consent, campaigns
+    internal/platform/       db, rls, testdb, i18n, mailer, httpx, jobs (River), token, ...
     internal/rlstest/        tenant isolation suite
   tattoo-platform-web/       Vite+ monorepo
     apps/web/                React console and public pages

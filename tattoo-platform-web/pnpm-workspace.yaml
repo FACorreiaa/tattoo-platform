@@ -9,6 +9,7 @@ catalogMode: prefer
 # vitest 5.1.2; the old `vitest: npm:@voidzero-dev/vite-plus-test` alias is stale and breaks `vp test`.
 catalog:
   "@inlang/paraglide-js": 2.29.3
+  "@internationalized/date": 3.12.4
   "@types/node": 26.6.6
   typescript: 7.0.2
   vite: npm:@voidzero-dev/vite-plus-core@8.4.0

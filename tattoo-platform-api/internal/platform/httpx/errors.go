@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/labstack/echo/v5"
@@ -26,7 +27,11 @@ func errorHandler(c *echo.Context, err error) {
 	body := errorBody{Code: "internal", Message: "internal server error"}
 
 	var sc echo.HTTPStatusCoder
-	if errors.As(err, &sc) && sc.StatusCode() != 0 && sc.StatusCode() != http.StatusInternalServerError {
+	switch {
+	case malformedForm(err):
+		status = http.StatusBadRequest
+		body = errorBody{Code: codeFor(status), Message: "the form body does not parse"}
+	case errors.As(err, &sc) && sc.StatusCode() != 0 && sc.StatusCode() != http.StatusInternalServerError:
 		status = sc.StatusCode()
 		message := http.StatusText(status)
 		var he *echo.HTTPError
@@ -34,9 +39,9 @@ func errorHandler(c *echo.Context, err error) {
 			message = he.Message
 		}
 		body = errorBody{Code: codeFor(status), Message: message}
-	} else {
+	default:
 		slog.Error("unhandled error", "err", err, "request_id", c.Response().Header().Get(echo.HeaderXRequestID),
-			"method", c.Request().Method, "path", c.Request().URL.Path)
+			"method", c.Request().Method, "path", redactPath(c.Path(), c.Request().URL.Path))
 	}
 
 	if c.Request().Method == http.MethodHead {
@@ -63,4 +68,12 @@ func codeFor(status int) string {
 		return "error"
 	}
 	return strings.ReplaceAll(strings.ToLower(text), " ", "_")
+}
+
+// malformedForm reports the errors the generated binder returns for a form body that does
+// not parse (the one-click unsubscribe POST): multipart with no boundary or not multipart
+// at all, and a urlencoded body with a bad escape. They are the caller's, so a 400.
+func malformedForm(err error) bool {
+	var escape url.EscapeError
+	return errors.Is(err, http.ErrMissingBoundary) || errors.Is(err, http.ErrNotMultipart) || errors.As(err, &escape)
 }
