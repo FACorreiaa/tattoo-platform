@@ -104,7 +104,7 @@ Read by `tattoo-platform-api/internal/config`.
 | `RUN_JOBS` | `true` | Whether this process works River jobs (sign-in links, campaign emails, score recomputes, the nightly scoring). Every process enqueues them; the worker runs inside `cmd/server` |
 | `TRUSTED_PROXIES` | none | CIDRs whose `X-Forwarded-For` is believed (the ingress; on the cluster `10.42.0.0/16`). Required outside `dev` |
 | `DB_MAX_CONNS` | `20` | Size of the pool that requests and job workers share. Postgres must allow twice this and a few more |
-| `CAMPAIGN_EMAIL_INTERVAL` | `500ms` | Least time between two campaign emails, `0` to `30s`. Not applied in `dev` |
+| `CAMPAIGN_EMAIL_INTERVAL` | `500ms` | Least time between two campaign emails, `0` to `10s`. Not applied in `dev` |
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
 | `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |

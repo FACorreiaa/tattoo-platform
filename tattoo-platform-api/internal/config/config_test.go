@@ -144,7 +144,7 @@ func TestLoadRejectsBadPoolSizeAndCampaignPace(t *testing.T) {
 		{"DB_MAX_CONNS", "-1"},
 		{"DB_MAX_CONNS", "many"},
 		{"CAMPAIGN_EMAIL_INTERVAL", "-1s"},
-		{"CAMPAIGN_EMAIL_INTERVAL", "31s"}, // a job must not spend its minute waiting
+		{"CAMPAIGN_EMAIL_INTERVAL", "11s"}, // longer than a shutdown can wait for
 		{"CAMPAIGN_EMAIL_INTERVAL", "2"},   // no unit
 	} {
 		t.Run(c.name+"="+c.value, func(t *testing.T) {

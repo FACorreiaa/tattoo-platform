@@ -68,7 +68,8 @@ func (w *sendCampaignEmailWorker) Work(ctx context.Context, job *river.Job[SendC
 // body, the token or the address.
 func (s *Service) sendCampaignEmail(ctx context.Context, a SendCampaignEmailArgs, final bool) error {
 	if err := s.pace.Wait(ctx); err != nil {
-		// The job was cut short (a shutdown) with nothing done: try again, spending no attempt.
+		// The job's context ended (its timeout, or a hard stop) with nothing done, so the job
+		// goes back, spending no attempt. An ordinary shutdown does not come here: it waits.
 		return river.JobSnooze(s.cfg.EmailInterval)
 	}
 	msg, ok, err := s.prepareEmail(ctx, a)
