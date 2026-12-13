@@ -116,6 +116,28 @@ func TestWorkAvailable(t *testing.T) {
 	}
 }
 
+// The count is exact however the completions batch: rounds of many jobs, where a count
+// of River's events (sent after the commit, from another goroutine) used to fall short.
+func TestWorkAvailableCountIsExact(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	ins, err := jobs.NewInserter(d.Runtime)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rounds, perRound = 8, 12
+	for round := range rounds {
+		for range perRound {
+			if _, err := ins.Insert(ctx, noopArgs{}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if n := jobstest.WorkAvailable(t, d.Runtime, workers()); n != perRound {
+			t.Fatalf("round %d: worked %d jobs, want %d", round, n, perRound)
+		}
+	}
+}
+
 // DailyAt fires at the hour on the wall clock of its zone, so across a DST change the
 // gap is 23 or 25 hours, not 24.
 func TestDailyAt(t *testing.T) {
