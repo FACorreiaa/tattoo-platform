@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 	// The guest access window counts days in each studio's time zone. Embedding the zone
@@ -110,7 +111,11 @@ func run() error {
 		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Outbox:         outbox,
 	})
-	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs)
+	// gomaxprocs is what the runtime took from the container's CPU limit. The two
+	// variables are logged because either can override it.
+	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
+	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs,
+		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.
 	sc := echo.StartConfig{
