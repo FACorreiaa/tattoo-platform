@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
+import { Route as AppVipRouteImport } from './routes/app.vip'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
 import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
@@ -49,6 +50,11 @@ const AppGuestsRoute = AppGuestsRouteImport.update({
   path: '/guests',
   getParentRoute: () => AppRoute,
 } as any)
+const AppVipRoute = AppVipRouteImport.update({
+  id: '/vip',
+  path: '/vip',
+  getParentRoute: () => AppRoute,
+} as any)
 const AuthVerifyRoute = AuthVerifyRouteImport.update({
   id: '/auth/verify',
   path: '/auth/verify',
@@ -70,6 +76,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug': typeof SlugIndexRoute
   '/app': typeof AppIndexRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/vip'
     | '/auth/verify'
     | '/$slug/'
     | '/app/'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/app/guests'
+    | '/app/vip'
     | '/auth/verify'
     | '/$slug'
     | '/app'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/vip'
     | '/auth/verify'
     | '/$slug/'
     | '/app/'
@@ -185,6 +197,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGuestsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/vip': {
+      id: '/app/vip'
+      path: '/vip'
+      fullPath: '/app/vip'
+      preLoaderRoute: typeof AppVipRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/auth/verify': {
       id: '/auth/verify'
       path: '/auth/verify'
@@ -211,6 +230,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
+  AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
@@ -218,6 +238,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
+  AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,

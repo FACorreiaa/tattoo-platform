@@ -631,7 +631,7 @@ export interface components {
             source?: components["schemas"]["ClientSource"];
             /** Format: date-time */
             createdAt: string;
-            tier?: components["schemas"]["TierRef"] | null;
+            tier: components["schemas"]["TierRef"] | null;
         };
         /**
          * @description The language to write to the client in.
@@ -657,7 +657,7 @@ export interface components {
             source?: components["schemas"]["ClientSource"];
             /** Format: date-time */
             createdAt: string;
-            tier?: components["schemas"]["TierRef"] | null;
+            tier: components["schemas"]["TierRef"] | null;
             referredBy?: components["schemas"]["ClientRef"];
             /** @description The members assigned to the client, ordered by email. A guest sees only themselves. */
             artists: components["schemas"]["StudioMember"][];

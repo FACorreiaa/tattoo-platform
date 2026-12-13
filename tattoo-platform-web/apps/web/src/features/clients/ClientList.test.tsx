@@ -1,3 +1,5 @@
+// `tier` is `null` in the API's own answers for a client with none.
+/* oxlint-disable unicorn/no-null */
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -17,8 +19,9 @@ const ITEMS = [
     email: "ana@example.test",
     instagramHandle: "ana.tattoo",
     createdAt: "2026-12-01T10:00:00Z",
+    tier: null,
   },
-  { id: "00000000-0000-4000-8000-000000000002", name: "Bruno Lima", createdAt: "2026-12-02T10:00:00Z" },
+  { id: "00000000-0000-4000-8000-000000000002", name: "Bruno Lima", createdAt: "2026-12-02T10:00:00Z", tier: null },
 ];
 const DEBOUNCE_MS = 250;
 

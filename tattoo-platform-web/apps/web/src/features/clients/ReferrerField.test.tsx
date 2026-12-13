@@ -1,3 +1,5 @@
+// `tier` is `null` in the API's own answers for a client with none.
+/* oxlint-disable unicorn/no-null */
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -8,7 +10,12 @@ import { json, stubApi } from "@/testing/stubApi.ts";
 
 import { ReferrerField } from "./ReferrerField.tsx";
 
-const BEA = { id: "00000000-0000-4000-8000-000000000002", name: "Beatriz Lima", createdAt: "2026-12-01T10:00:00Z" };
+const BEA = {
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "Beatriz Lima",
+  createdAt: "2026-12-01T10:00:00Z",
+  tier: null,
+};
 
 const changed = vi.fn<(value: unknown) => void>();
 

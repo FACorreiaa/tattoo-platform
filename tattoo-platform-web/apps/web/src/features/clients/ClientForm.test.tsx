@@ -1,3 +1,5 @@
+// `tier` is `null` in the API's own answers for a client with none.
+/* oxlint-disable unicorn/no-null */
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -14,7 +16,7 @@ import type { ClientDetail } from "./clientQueries.ts";
 
 const ANA_ID = "00000000-0000-4000-8000-000000000001";
 const BEA_ID = "00000000-0000-4000-8000-000000000002";
-const CREATED = { id: ANA_ID, name: "Ana Sousa", createdAt: "2026-12-01T10:00:00Z" };
+const CREATED = { id: ANA_ID, name: "Ana Sousa", createdAt: "2026-12-01T10:00:00Z", tier: null };
 const ANA: ClientDetail = {
   id: ANA_ID,
   name: "Ana Sousa",
@@ -24,6 +26,7 @@ const ANA: ClientDetail = {
   locale: "en",
   source: "referral",
   createdAt: "2026-12-01T10:00:00Z",
+  tier: null,
   referredBy: { id: BEA_ID, name: "Beatriz Lima" },
   artists: [],
 };
@@ -236,7 +239,7 @@ describe(ClientForm, () => {
 
     const seen = show({
       "GET /clients": json(200, {
-        items: [{ id: BEA_ID, name: "Beatriz Lima", createdAt: CREATED.createdAt }],
+        items: [{ id: BEA_ID, name: "Beatriz Lima", createdAt: CREATED.createdAt, tier: null }],
         total: 1,
       }),
       "POST /clients": json(201, CREATED),

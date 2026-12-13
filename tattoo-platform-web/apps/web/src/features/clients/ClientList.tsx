@@ -3,13 +3,13 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { TierBadge } from "@/features/vip/TierBadge.tsx";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 import { Button } from "@/ui/Button.tsx";
-import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
+import { ClientListHeader } from "./ClientListHeader.tsx";
 import type { Client, ClientPage } from "./clientQueries.ts";
 import { atHandle, clientsQuery, failureMessage, isRefusal, isSessionLost, isStudioSwitch } from "./clientQueries.ts";
 
@@ -37,8 +37,9 @@ function SkeletonRows(): ReactElement {
 
 /**
  * A row: the whole row is the link to the client. The name in `fg`; email and Instagram (with its @),
- * when known, in `fg-muted`. At least 56 px tall. On a phone the facts sit under the name; from `md` up
- * the three line up in columns, so the eye does not cross the whole page from a name to its email.
+ * when known, in `fg-muted`; the tier badge at the trailing edge. At least 56 px tall. On a phone the
+ * facts sit under the name; from `md` up the three line up in columns, so the eye does not cross the
+ * whole page from a name to its email.
  */
 function ClientRow({ client }: { client: Client }): ReactElement {
   const params = useMemo(() => ({ clientId: client.id }), [client.id]);
@@ -47,15 +48,18 @@ function ClientRow({ client }: { client: Client }): ReactElement {
       <Link
         to="/app/clients/$clientId"
         params={params}
-        className="-mx-3 flex min-h-14 flex-col justify-center gap-1 rounded-md px-3 py-3 transition-colors duration-fast ease-out hover:bg-surface md:grid md:grid-cols-3 md:items-center md:gap-6"
+        className="-mx-3 flex min-h-14 items-center gap-4 rounded-md px-3 py-3 transition-colors duration-fast ease-out hover:bg-surface"
       >
-        <span className="text-base break-words text-fg">{client.name}</span>
-        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted md:contents">
-          {client.email === undefined ? undefined : <span className="break-all">{client.email}</span>}
-          {client.instagramHandle === undefined ? undefined : (
-            <span className="break-all">{atHandle(client.instagramHandle)}</span>
-          )}
+        <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 md:grid md:grid-cols-3 md:items-center md:gap-6">
+          <span className="text-base break-words text-fg">{client.name}</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted md:contents">
+            {client.email === undefined ? undefined : <span className="break-all">{client.email}</span>}
+            {client.instagramHandle === undefined ? undefined : (
+              <span className="break-all">{atHandle(client.instagramHandle)}</span>
+            )}
+          </span>
         </span>
+        <TierBadge tier={client.tier} className="shrink-0" />
       </Link>
     </li>
   );
@@ -124,26 +128,6 @@ interface ClientListProps {
   onSessionLost?: (() => void) | undefined;
 }
 
-function Header({ total }: { total: number | undefined }): ReactElement {
-  return (
-    <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex flex-col gap-2">
-        <h1 id="clients-title" className="font-display text-2xl font-medium tracking-display">
-          {m.clients_title()}
-        </h1>
-        {total === undefined ? undefined : (
-          <p className="text-sm text-fg-muted tabular-nums">
-            {m.clients_total({ count: new Intl.NumberFormat(getLocale()).format(total) })}
-          </p>
-        )}
-      </div>
-      <Link to="/app/clients/new" className={linkButtonStyles("primary", "self-start sm:self-auto")}>
-        {m.clients_new()}
-      </Link>
-    </div>
-  );
-}
-
 /**
  * The active studio's clients: a title, the total, "new client", a search and one row per client.
  * Skeleton rows while loading, one sentence when there are none. While a new search loads, the last
@@ -164,7 +148,7 @@ function ClientList({ studioSlug, onSessionLost }: ClientListProps): ReactElemen
   }, [lost, onSessionLost]);
   return (
     <section aria-labelledby="clients-title" className="flex flex-col gap-8">
-      <Header total={clients.data?.total} />
+      <ClientListHeader total={clients.data?.total} />
       <TextField
         type="search"
         label={m.clients_search_label()}

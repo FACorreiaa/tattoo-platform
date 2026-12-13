@@ -15,7 +15,10 @@ function navAt(path: string, role: MemberRole | undefined = "owner", gated = fal
   function Nav(): ReactElement {
     return <ConsoleNav role={role} gated={gated} />;
   }
-  renderRoutes({ "/app": Nav, "/app/clients/new": Nav, "/app/clients/$clientId": Nav, "/app/guests": Nav }, path);
+  renderRoutes(
+    { "/app": Nav, "/app/clients/new": Nav, "/app/clients/$clientId": Nav, "/app/guests": Nav, "/app/vip": Nav },
+    path,
+  );
 }
 
 function linkNames(): string[] {
@@ -26,9 +29,9 @@ describe(ConsoleNav, () => {
   afterEach(cleanup);
 
   it.each<[MemberRole, boolean, () => string[]]>([
-    ["owner", false, () => [m.nav_clients(), m.nav_guests()]],
-    ["artist", false, () => [m.nav_clients()]],
-    ["assistant", false, () => [m.nav_clients()]],
+    ["owner", false, () => [m.nav_clients(), m.nav_vip(), m.nav_guests()]],
+    ["artist", false, () => [m.nav_clients(), m.nav_vip()]],
+    ["assistant", false, () => [m.nav_clients(), m.nav_vip()]],
     ["guest", false, () => [m.nav_my_clients()]],
     ["guest", true, () => []],
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
@@ -60,6 +63,26 @@ describe(ConsoleNav, () => {
     const guests = await screen.findByRole("link", { name: m.nav_guests() });
 
     expect(guests.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it("gives a guest no VIP item, inside or outside their window", async () => {
+    expect.assertions(1);
+
+    navAt("/app", "guest");
+    await screen.findByRole("link", { name: m.nav_my_clients() });
+
+    expect(screen.queryByRole("link", { name: m.nav_vip() })).toBeNull();
+  });
+
+  it("marks VIP, and only VIP, as the current page at /app/vip", async () => {
+    expect.assertions(3);
+
+    navAt("/app/vip", "artist");
+    const vip = await screen.findByRole("link", { name: m.nav_vip() });
+
+    expect(vip.getAttribute("aria-current")).toBe("page");
+    expect(vip.getAttribute("href")).toBe("/app/vip");
     expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
   });
 

@@ -15,7 +15,7 @@ const INACTIVE = "font-medium text-fg-muted hover:text-fg";
 const EXACT = { exact: true, includeSearch: false };
 const NO_ROUTER_STYLES = {};
 
-type Destination = "/app" | "/app/guests";
+type Destination = "/app" | "/app/guests" | "/app/vip";
 
 interface Item {
   to: Destination;
@@ -33,19 +33,27 @@ function inGuests(pathname: string): boolean {
   return pathname === "/app/guests" || pathname.startsWith("/app/guests/");
 }
 
+function inVip(pathname: string): boolean {
+  return pathname === "/app/vip" || pathname.startsWith("/app/vip/");
+}
+
 const CLIENTS: Item = { to: "/app", label: () => m.nav_clients(), current: inClients };
 const MY_CLIENTS: Item = { to: "/app", label: () => m.nav_my_clients(), current: inClients };
 const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: inGuests };
+const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: inVip };
 
-/** Owners run the studio's guest spots; other staff see the clients; a guest sees their own clients. */
+/**
+ * Owners run the studio's guest spots; all staff see the clients and the VIP ranking; a guest sees
+ * their own clients and nothing of the ranking.
+ */
 function itemsFor(role: MemberRole | undefined, gated: boolean): readonly Item[] {
   if (gated || role === undefined) {
     return [];
   }
   if (role === "owner") {
-    return [CLIENTS, GUESTS];
+    return [CLIENTS, VIP, GUESTS];
   }
-  return role === "guest" ? [MY_CLIENTS] : [CLIENTS];
+  return role === "guest" ? [MY_CLIENTS] : [CLIENTS, VIP];
 }
 
 interface ConsoleNavProps {

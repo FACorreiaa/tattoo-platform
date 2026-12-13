@@ -1853,7 +1853,7 @@ components:
   schemas:
     Client:
       type: object
-      required: [id, name, createdAt]
+      required: [id, name, createdAt, tier]
       properties:
         id:
           type: string
@@ -1877,8 +1877,7 @@ components:
           type: string
           format: date-time
         tier:
-          # Always sent, null when there is none. Not in required only so that the web's
-          # existing ClientDetail fixtures still type-check; the web may require it later.
+          # Always sent, null when there is none (and always null for a guest).
           nullable: true
           x-omitempty: false
           allOf:
@@ -1893,7 +1892,7 @@ components:
       enum: [instagram, referral, walk_in, website, event, other]
     ClientDetail:
       type: object
-      required: [id, name, createdAt, artists]
+      required: [id, name, createdAt, tier, artists]
       properties:
         id:
           type: string

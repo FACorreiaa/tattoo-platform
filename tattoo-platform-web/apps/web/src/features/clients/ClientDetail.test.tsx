@@ -1,7 +1,10 @@
+// `tier` is `null` in the API's own answers for a client with none.
+/* oxlint-disable unicorn/no-null */
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { NO_EVENTS, UNSCORED } from "@/features/vip/scoreFixtures.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
@@ -38,16 +41,20 @@ const ANA: Detail = {
   locale: "en",
   source: "walk_in",
   createdAt: "2026-12-01T10:00:00Z",
+  tier: null,
   referredBy: { id: BEA_ID, name: "Beatriz Lima" },
   artists: [OWNER],
 };
 const DETAIL = `GET /clients/${ANA_ID}`;
 const MEMBERS = "GET /studio/members";
+const EVENTS = `GET /clients/${ANA_ID}/events`;
+const SCORE = `GET /clients/${ANA_ID}/score`;
 
 const sessionLost = vi.fn<() => void>();
 
+/** Every test's page also has the VIP sections; they answer empty unless a test says otherwise. */
 function show(routes: Routes, role: MemberRole = "owner"): ReturnType<typeof stubApi> {
-  const seen = stubApi(routes);
+  const seen = stubApi({ [EVENTS]: json(200, NO_EVENTS), [SCORE]: json(200, UNSCORED), ...routes });
   function Page(): ReactElement {
     return <ClientDetail studioSlug="demo" clientId={ANA_ID} role={role} onSessionLost={sessionLost} />;
   }

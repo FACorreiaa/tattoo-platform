@@ -2,13 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ClientActivity } from "@/features/vip/ClientActivity.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
-import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { ArtistList, AssignArtists } from "./AssignArtists.tsx";
-import { BackLink, Facts } from "./ClientFacts.tsx";
+import { BackLink, ClientTitle, Facts } from "./ClientFacts.tsx";
 import { ClientForm } from "./ClientForm.tsx";
 import type { ClientDetail as Detail, MemberRole } from "./clientQueries.ts";
 import { clientQuery, failureMessage, isRefusal, isSessionLost, isStudioSwitch } from "./clientQueries.ts";
@@ -30,6 +30,11 @@ interface ViewProps extends Omit<ClientDetailProps, "clientId"> {
   focusEdit: boolean;
 }
 
+/** Owners, artists and assistants; a guest (or a role not known yet) sees no score. */
+function isStaff(role: MemberRole | undefined): boolean {
+  return role !== undefined && role !== "guest";
+}
+
 function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost }: ViewProps): ReactElement {
   const editButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -40,7 +45,7 @@ function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost
   return (
     <>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <h1 className={CONSOLE_TITLE}>{client.name}</h1>
+        <ClientTitle client={client} />
         <Button ref={editButton} variant="ghost" onPress={onEdit}>
           {m.client_edit()}
         </Button>
@@ -61,6 +66,7 @@ function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost
           />
         )}
       </section>
+      <ClientActivity studioSlug={studioSlug} clientId={client.id} showScore={isStaff(role)} />
     </>
   );
 }
@@ -129,7 +135,7 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
       {client.isError && !isStudioSwitch(client.error) ? <Failed error={client.error} onRetry={retry} /> : undefined}
       {client.isSuccess && editing ? (
         <>
-          <h1 className={CONSOLE_TITLE}>{client.data.name}</h1>
+          <ClientTitle client={client.data} />
           <ClientForm
             focusOnOpen
             studioSlug={studioSlug}

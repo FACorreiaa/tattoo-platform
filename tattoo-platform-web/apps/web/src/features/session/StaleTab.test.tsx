@@ -19,7 +19,10 @@ const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT"
 const OUTRO = { slug: "outro", name: "Outro Estúdio", defaultLocale: "pt-PT" };
 const AT_DEMO = { email: "a@b.test", locale: null, memberships: [{ tenant: DEMO, role: "owner" }] };
 const AT_OUTRO = { ...AT_DEMO, memberships: [{ tenant: OUTRO, role: "owner" }] };
-const OUTRO_CLIENTS = { items: [{ id: "c1", name: "Cliente do Outro", createdAt: "2026-12-01T10:00:00Z" }], total: 1 };
+const OUTRO_CLIENTS = {
+  items: [{ id: "c1", name: "Cliente do Outro", createdAt: "2026-12-01T10:00:00Z", tier: null }],
+  total: 1,
+};
 
 /** The headers `GET /clients` was sent with, in order. */
 const reads: (string | null)[] = [];

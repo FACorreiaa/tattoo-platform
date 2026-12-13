@@ -3,7 +3,9 @@ import type { ReactElement, ReactNode } from "react";
 import { useMemo } from "react";
 
 import { ENDONYMS } from "@/features/i18n/locale.ts";
+import { TierBadge } from "@/features/vip/TierBadge.tsx";
 import { m } from "@/paraglide/messages.js";
+import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import type { ClientDetail, ClientRef } from "./clientQueries.ts";
 import { atHandle, SOURCE_LABELS } from "./clientQueries.ts";
@@ -17,6 +19,16 @@ function BackLink(): ReactElement {
     <Link to="/app" className={TEXT_LINK}>
       {m.clients_back()}
     </Link>
+  );
+}
+
+/** The client's name as the page title, with the tier badge beside it when the client has one. */
+function ClientTitle({ client }: { client: ClientDetail }): ReactElement {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 className={CONSOLE_TITLE}>{client.name}</h1>
+      <TierBadge tier={client.tier} />
+    </div>
   );
 }
 
@@ -61,4 +73,4 @@ function Facts({ client }: { client: ClientDetail }): ReactElement {
   );
 }
 
-export { BackLink, Facts };
+export { BackLink, ClientTitle, Facts };
