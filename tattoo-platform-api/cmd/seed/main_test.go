@@ -479,9 +479,17 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 		for _, c := range cs {
 			ids[c.Name] = c.ID
 		}
-		if _, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+		authored, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
 			TenantID: demo, ClientID: ids["Tiago Carvalho"], Kind: "session", ValueCents: 400_00,
 			OccurredAt: time.Now(), CreatedBy: &owner,
+		})
+		if err != nil {
+			return err
+		}
+		// A void and the authored event it names go in the same delete.
+		if _, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+			TenantID: demo, ClientID: ids["Tiago Carvalho"], Kind: "void", OccurredAt: time.Now(),
+			VoidsEventID: &authored.ID, CreatedBy: &owner,
 		}); err != nil {
 			return err
 		}
@@ -515,12 +523,43 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The reset is the demo studio's alone: another studio's events and campaigns stay.
+	outro := tenantID(t, d, "outro")
+	err = rls.New(d.Owner).WithTenant(ctx, rls.System(outro), func(q *sqlc.Queries) error {
+		cs, err := q.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		if _, err := q.InsertClientEvent(ctx, sqlc.InsertClientEventParams{
+			TenantID: outro, ClientID: cs[0].ID, Kind: "session", ValueCents: 100_00, OccurredAt: time.Now(),
+		}); err != nil {
+			return err
+		}
+		subject := "Outro"
+		_, err = q.InsertCampaign(ctx, sqlc.InsertCampaignParams{
+			TenantID: outro, Kind: "promo", Channel: "email", Name: "Campanha do outro estúdio",
+			Audience: []byte(`{"tierIds":[],"includeUntiered":true}`), Subject: &subject, Body: "Olá {name}",
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if err := Run(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
+	if n := tenantCount(t, d, "outro", "client_events"); n != 1 {
+		t.Errorf("outro has %d events after the demo reset, want its 1", n)
+	}
+	if n := tenantCount(t, d, "outro", "campaigns"); n != 1 {
+		t.Errorf("outro has %d campaigns after the demo reset, want its 1", n)
+	}
 	second := snapshot(t, d)
 	for k, v := range first {
+		if k == "client_events:outro" || k == "campaigns:outro" {
+			continue // the rows added to outro above, checked on their own
+		}
 		// The withdrawal and the grant that undoes it stay: consents are append-only history.
 		if k == "consents:demo" {
 			if second[k] != v+2 {

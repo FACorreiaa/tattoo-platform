@@ -122,7 +122,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
-  (scores), `email` (campaign mail) and `auth_email` (sign-in links alone).
+  (score recomputes and every job that names no queue, such as
+  `purge_expired_auth`), `email` (campaign mail) and `auth_email` (sign-in links alone).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
   mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
 - Not all mail is a job yet: the guest invitation is still sent after the commit, in the
