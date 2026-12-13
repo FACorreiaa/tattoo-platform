@@ -138,7 +138,7 @@ In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager direc
 | `vp run web#dev` | Web dev server only |
 | `vp run web#e2e` | Playwright end-to-end tests at a phone viewport. Needs a migrated database, `task` on `PATH` (it reseeds) and Chromium (`vp exec playwright install chromium` in `apps/web`); starts the API and web servers unless they are running |
 | `vp run ready` | i18n key check, format, lint, type checks, tests, build and the bundle budget in one go |
-| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 100 KiB or `/app` over 200 KiB gzipped |
+| `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 102 KiB, `/u/$token` over 130 KiB or `/app` over 200 KiB gzipped |
 
 CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
 `-race` against Postgres 18, build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,

@@ -61,6 +61,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - Integrations are ports with fakes; tests never use real keys or real network (stub servers only).
 - No Anthropic/LLM code in Phase 0.
 - Performance budget: public studio page (`/$slug`) first-load JS ≤ 100 KiB gz, `/app` initial ≤ 200 KiB gz, enforced in CI by `tools/check-bundle.ts`. The spec's target is 90; React and TanStack Router alone measure 91.5 KiB, so the gate is the measured 99.3 rounded up. Lower it when the stack allows; never raise it without a decision.
+  *Phase 1b (ruling C25): raised to 102 KiB by that decision, in its own commit: every route adds its stub to the shared entry, and the five Phase 1b routes pushed `/$slug` past 100 KiB. `/u/$token` is gated too, at 130 KiB (measured 125.0, rounded up to the next 5).*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -118,7 +119,10 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - A per-tenant job's arguments carry `TenantID`; its worker opens
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
 - Jobs are idempotent: River retries a failed one. A job that writes before an external call
-  (a mail send) undoes the write when the call fails, as `send_login_link` does.
+  (a mail send) undoes the write when the call fails, as `send_login_link` does. The one
+  exception is `send_campaign_email`: it keeps its unsubscribe-token row after a failed or
+  rate-limited send, by design, because `app_runtime` cannot delete tokens: one orphan row,
+  held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`

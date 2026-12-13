@@ -400,12 +400,12 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `SocialPublisher` | Marks the post published | Instagram | 2 |
 | `BlobStore` | Local disk | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
+| `Payments` | Instant success | Stripe Connect Express | 3 |
 
 Phase 1 has no `Messenger` interface yet: a WhatsApp send stores each message's `wa.me` link
 (`campaigns.whatsAppLink`) and the artist works the queue by hand, marking each card sent or
 skipped. The port is drawn when the Cloud API adapter arrives, so there is no fake to keep in
 step with nothing.
-| `Payments` | Instant success | Stripe Connect Express | 3 |
 
 `mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
 returns Resend, and an unconfigured mailer is a startup error, so production never
