@@ -69,12 +69,12 @@ func New(t *testing.T) DB {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	owner, err := db.Open(ctx, ownerURL)
+	owner, err := db.Open(ctx, ownerURL, 0)
 	if err != nil {
 		t.Fatalf("open owner pool: %v", err)
 	}
 	t.Cleanup(owner.Close)
-	runtime, err := db.Open(ctx, runtimeURL)
+	runtime, err := db.Open(ctx, runtimeURL, 0)
 	if err != nil {
 		t.Fatalf("open runtime pool: %v", err)
 	}

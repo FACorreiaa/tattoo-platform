@@ -40,7 +40,7 @@ func run(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	pool, err := db.Open(ctx, cfg.MigrateDatabaseURL)
+	pool, err := db.Open(ctx, cfg.MigrateDatabaseURL, 0)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}

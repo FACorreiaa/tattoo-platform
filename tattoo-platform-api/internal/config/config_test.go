@@ -5,6 +5,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"tt-platform-api/internal/config"
 )
@@ -113,5 +114,44 @@ func TestLoadRunJobs(t *testing.T) {
 	t.Setenv("RUN_JOBS", "false")
 	if cfg, err := config.Load(); err != nil || cfg.RunJobs {
 		t.Fatalf("RunJobs = %v (%v) with RUN_JOBS=false, want false", cfg.RunJobs, err)
+	}
+}
+
+func TestLoadReadsPoolSizeAndCampaignPace(t *testing.T) {
+	t.Setenv("ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x")
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBMaxConns != 20 || cfg.CampaignEmailInterval != 500*time.Millisecond {
+		t.Fatalf("defaults: %d connections, %s; want 20 and 500ms", cfg.DBMaxConns, cfg.CampaignEmailInterval)
+	}
+
+	t.Setenv("DB_MAX_CONNS", "35")
+	t.Setenv("CAMPAIGN_EMAIL_INTERVAL", "2s")
+	if cfg, err = config.Load(); err != nil || cfg.DBMaxConns != 35 || cfg.CampaignEmailInterval != 2*time.Second {
+		t.Fatalf("got %d, %s, %v; want 35 and 2s", cfg.DBMaxConns, cfg.CampaignEmailInterval, err)
+	}
+}
+
+func TestLoadRejectsBadPoolSizeAndCampaignPace(t *testing.T) {
+	t.Setenv("ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x")
+	for _, c := range []struct{ name, value string }{
+		{"DB_MAX_CONNS", "0"},
+		{"DB_MAX_CONNS", "-1"},
+		{"DB_MAX_CONNS", "many"},
+		{"CAMPAIGN_EMAIL_INTERVAL", "-1s"},
+		{"CAMPAIGN_EMAIL_INTERVAL", "11s"}, // longer than a shutdown can wait for
+		{"CAMPAIGN_EMAIL_INTERVAL", "2"},   // no unit
+	} {
+		t.Run(c.name+"="+c.value, func(t *testing.T) {
+			t.Setenv(c.name, c.value)
+			if _, err := config.Load(); err == nil {
+				t.Error("err = nil, want an error")
+			}
+		})
 	}
 }

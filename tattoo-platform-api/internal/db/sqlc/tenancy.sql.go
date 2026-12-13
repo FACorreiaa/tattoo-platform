@@ -35,6 +35,33 @@ func (q *Queries) CreateMembership(ctx context.Context, arg CreateMembershipPara
 	return i, err
 }
 
+const createStudio = `-- name: CreateStudio :one
+INSERT INTO tenants (slug, name, default_locale, time_zone)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (slug) DO NOTHING
+RETURNING id
+`
+
+type CreateStudioParams struct {
+	Slug          string
+	Name          string
+	DefaultLocale string
+	TimeZone      string
+}
+
+// A new studio, or no row when the slug is taken: an existing studio is never changed.
+func (q *Queries) CreateStudio(ctx context.Context, arg CreateStudioParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createStudio,
+		arg.Slug,
+		arg.Name,
+		arg.DefaultLocale,
+		arg.TimeZone,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createTenant = `-- name: CreateTenant :one
 INSERT INTO tenants (slug, name, default_locale)
 VALUES ($1, $2, $3)

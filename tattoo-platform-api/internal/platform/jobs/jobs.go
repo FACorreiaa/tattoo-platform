@@ -21,12 +21,13 @@ import (
 )
 
 // Queues. A queue's MaxWorkers (in Queues) is how many of its jobs run at once, not a
-// rate: one worker sends one mail after another as fast as Resend answers, several a
-// second. Both mail queues share one Resend account and its per-second limit (2 a second
-// by default), which Resend enforces: its 429 makes a mail job snooze for Retry-After,
-// spending no attempt (mailer.RetryAfter). Campaign mail runs one at a time, so a large
-// campaign queues behind itself rather than crowding the account; sign-in links keep
-// two workers of their own, so they never wait behind a campaign.
+// rate. Both mail queues share one Resend account and its per-second limit (10 requests a
+// second per team by default, whatever the API key). Campaign mail runs one at a time and
+// waits CAMPAIGN_EMAIL_INTERVAL between two emails (campaigns.Config.EmailInterval), which
+// leaves the rest of the limit to sign-in links; those keep two workers of their own, so
+// they never wait behind a campaign. The pace is per process, so Resend's 429 stays the
+// backstop: it makes a mail job snooze for Retry-After, spending no attempt
+// (mailer.RetryAfter).
 const (
 	QueueDefault = river.QueueDefault
 	// QueueEmail is for studio mail: campaigns and other bulk sends.
