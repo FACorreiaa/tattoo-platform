@@ -18,6 +18,12 @@ import { gzipSync } from "node:zlib";
 const PUBLIC_BUDGET_KIB = 102;
 /** The console's first load: the `/app` layout and its index page. */
 const CONSOLE_BUDGET_KIB = 200;
+/**
+ * The unsubscribe page, `/u/$token`: public, reached from every campaign email. It carries a React Aria
+ * button, as `/auth/verify` does (Task 9 ruling), so it is heavier than `/$slug`. The gate is its
+ * measured first load in Phase 1b, 125.0 KiB, rounded up to the next 5 KiB.
+ */
+const UNSUBSCRIBE_BUDGET_KIB = 130;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
@@ -43,11 +49,11 @@ const ROUTES: Route[] = [
     sources: ["src/routes/app.tsx", "src/routes/app.index.tsx"],
     budgetKiB: CONSOLE_BUDGET_KIB,
   },
-  // Reported, not gated: the plan gates the public studio page and the console. `/u/$token` (the
-  // unsubscribe page) carries a React Aria button, as `/auth/verify` does (Task 9 ruling).
+  { name: "/u/$token (public)", sources: ["src/routes/u.$token.tsx"], budgetKiB: UNSUBSCRIBE_BUDGET_KIB },
+  // Reported, not gated: the plan gates the public studio page and the console; the unsubscribe
+  // page is gated above because every campaign email links to it.
   { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
-  { name: "/u/$token (public)", sources: ["src/routes/u.$token.tsx"], budgetKiB: undefined },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);
