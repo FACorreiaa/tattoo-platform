@@ -15,6 +15,8 @@ const LINK = /http:\/\/localhost:5173\/auth\/verify\?token=[\w-]+/u;
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
 /** React Aria's LiveAnnouncer delays a page's first announcement by 100 ms; this adds a margin. */
 const FIRST_ANNOUNCEMENT_MS = 150;
+/** Campaign mail is sent by a background job; the Phase 1 exit criterion gives it 10 s. */
+const CAMPAIGN_MAIL_MS = 10_000;
 
 function isCatalogue(value: unknown): value is Readonly<Record<string, string>> {
   return typeof value === "object" && value !== null && Object.values(value).every((text) => typeof text === "string");
@@ -38,10 +40,20 @@ function copy(locale: Locale): Copy {
 interface Outbox {
   subject: string;
   text: string;
+  /** Extra mail headers, such as `List-Unsubscribe` on a campaign email; `{}` when none. */
+  headers: Readonly<Record<string, string>>;
 }
 
 function isOutbox(value: unknown): value is Outbox {
-  return typeof value === "object" && value !== null && "subject" in value && "text" in value;
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "subject" in value &&
+    "text" in value &&
+    "headers" in value &&
+    typeof value.headers === "object" &&
+    value.headers !== null
+  );
 }
 
 /** The last email the dev API "sent" to `email`, or undefined if there is none. */
@@ -77,6 +89,25 @@ async function nextEmail(
     throw new Error(`no sign-in link in the email to ${email}`);
   }
   return { ...received, link };
+}
+
+/**
+ * Waits up to 10 s, the campaign exit criterion, for the latest email to `email` to have `subject`. The
+ * outbox keeps every run's mail, so callers make the subject unique to the run.
+ */
+async function emailWithSubject(request: APIRequestContext, email: string, subject: string): Promise<Outbox> {
+  const matching = async (): Promise<Outbox | undefined> => {
+    const latest = await latestEmail(request, email);
+    return latest?.subject === subject ? latest : undefined;
+  };
+  await expect
+    .poll(matching, { timeout: CAMPAIGN_MAIL_MS, intervals: [250, 500, 1000], message: `mail to ${email}` })
+    .toBeDefined();
+  const received = await matching();
+  if (received === undefined) {
+    throw new Error(`no "${subject}" mail to ${email}`);
+  }
+  return received;
 }
 
 /**
@@ -165,6 +196,38 @@ async function typeDate(page: Page, label: string, iso: string): Promise<void> {
   }
 }
 
+/** The studio switcher's button while `studio` is the active one. */
+function switcher(page: Page, say: Copy, studio: string): ReturnType<Page["getByRole"]> {
+  return page.getByRole("button", { name: say("switcher_trigger", { studio }) });
+}
+
+/** Opens the studio menu and chooses `to`; ends once the console shows it. */
+async function switchStudio(page: Page, say: Copy, { from, to }: { from: string; to: string }): Promise<void> {
+  await switcher(page, say, from).click();
+  await page.getByRole("menuitemradio", { name: to }).click();
+  await expect(switcher(page, say, to)).toBeVisible();
+}
+
+/**
+ * The navigation's links. On a phone they live in the menu sheet: opens it, reads them, and closes it.
+ * From `lg` up they sit in the sidebar.
+ */
+async function navLinks(page: Page, say: Copy): Promise<string[]> {
+  const nav = page.getByRole("navigation", { name: say("shell_nav_label") });
+  const menu = page.getByRole("button", { name: say("shell_menu_open") });
+  // One of the two, never both: the menu button below `lg`, the sidebar's navigation from there up.
+  await expect(menu.or(nav)).toBeVisible();
+  if (!(await menu.isVisible())) {
+    return nav.getByRole("link").allTextContents();
+  }
+  await menu.click();
+  await expect(nav).toBeVisible();
+  const links = await nav.getByRole("link").allTextContents();
+  await page.getByRole("button", { name: say("shell_menu_close") }).click();
+  await expect(nav).toHaveCount(0);
+  return links;
+}
+
 type MaybeOptions = { [Key in keyof BrowserContextOptions]?: BrowserContextOptions[Key] | undefined };
 
 /** A test's own context options, for a second context (another user); the unset ones are left out. */
@@ -177,12 +240,16 @@ export {
   contextOptions,
   copy,
   DEMO_OWNER,
+  emailWithSubject,
   followLink,
   LOCALES,
   latestEmail,
+  navLinks,
   nextEmail,
   seriousViolations,
   signIn,
   studioDay,
+  switcher,
+  switchStudio,
   typeDate,
 };
