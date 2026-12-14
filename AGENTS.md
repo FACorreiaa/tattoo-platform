@@ -12,6 +12,7 @@
 | Touching anything a person sees | [DESIGN.md](DESIGN.md) |
 | Running web tooling | `tattoo-platform-web/AGENTS.md` (Vite+ and the `vp` CLI) |
 | Unsure what the product should do | `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md` |
+| Planning work, or asking what is left for the MVP | [MVP.md](MVP.md) (tick items as they merge) |
 | Working on a phase | Its plan in `docs/superpowers/plans/` |
 | Writing LLM provider code | `platform/infra/docs/llm-haiku-trial.md` (outside this repo) |
 | Anything about deploys, secrets or the cluster | `~/Work/production/CLAUDE.md` and `platform/infra` |
