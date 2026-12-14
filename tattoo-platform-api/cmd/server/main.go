@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
 	"runtime"
@@ -29,6 +30,7 @@ import (
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/webapp"
 )
 
 // jobsStopTimeout bounds the wait for running jobs at shutdown, after HTTP has drained.
@@ -111,10 +113,14 @@ func run() error {
 		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Outbox:         outbox,
 	})
+	handler, err := rootHandler(e, cfg.WebDir)
+	if err != nil {
+		return err
+	}
 	// gomaxprocs is what the runtime took from the container's CPU limit. The two
 	// variables are logged because either can override it.
 	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
-	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs, "db_max_conns", cfg.DBMaxConns,
+	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs, "db_max_conns", cfg.DBMaxConns, "web_dir", cfg.WebDir,
 		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.
@@ -124,7 +130,15 @@ func run() error {
 		HideBanner:      true,
 		HidePort:        true,
 	}
-	return sc.Start(ctx, e)
+	return sc.Start(ctx, handler)
+}
+
+// rootHandler is api alone, or, with a web build in webDir, the web app with api under /api/.
+func rootHandler(api http.Handler, webDir string) (http.Handler, error) {
+	if webDir == "" {
+		return api, nil
+	}
+	return webapp.New(api, os.DirFS(webDir))
 }
 
 // campaignConfig is the campaign settings of cfg. Emails are paced unless they go to the dev
