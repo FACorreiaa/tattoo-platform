@@ -43,7 +43,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
 3. **An unconfigured store never stops the pod.** The mailer's refuse-to-start check caused a 503 loop on the first deploy.
    - Outside dev, all four `R2_*` settings unset → the disabled store. Uploads answer 503 `uploads_unavailable`, `/api/public/media/...` answers 404, and the rest of the product works. Boot logs `blob_store=disabled` at WARN.
    - Some but not all four set → startup error. That is a typo, not an intent.
-   - Cost if wrong: an artist sees "uploads unavailable" until the infra task (Task 10) merges.
+   - Cost if wrong: an artist sees "uploads unavailable" until the infra task (Task 11) merges.
 4. **Images are served through the API, from the same origin**, not from a public bucket or presigned `GET`s.
    - Why: R2 custom domains need the zone on Cloudflare, and `facorreia.com` is on Namecheap; `r2.dev` URLs are rate-limited and not for production; presigned `GET`s expire and defeat caching. Same origin also keeps the CSP unchanged.
    - `Cache-Control: public, max-age=86400` and an `ETag`. Not `immutable`: an unpublished image should stop being served within a day.
@@ -54,7 +54,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
    - no kernel scaler ever runs on a full-size image. Downscaling halves the image with a 2×2 box average until it is under twice the target width, then finishes with `draw.ApproxBiLinear` (no temporary buffer). The 800 and 400 variants are made from the 1600 result, not from the original;
    - the `media` queue has `MaxWorkers: 1`, and `make_media_variants` has `MaxAttempts: 3`;
    - `image.DecodeConfig` runs before any decode, and over 50 000 000 pixels is `too_large` without decoding;
-   - Task 2 measures peak heap on a synthetic 24 MP and 48 MP JPEG and a 24 MP PNG. `MaxPixels` and Task 10's memory limit (planned 512 Mi, chart default 256 Mi) are set from those numbers, with the 48 MP peak under 60% of the limit.
+   - Task 2 measures peak heap on a synthetic 24 MP and 48 MP JPEG and a 24 MP PNG. `MaxPixels` and Task 11's memory limit (planned 512 Mi, chart default 256 Mi) are set from those numbers, with the 48 MP peak under 60% of the limit.
    - Cost if wrong: an OOM-killed pod (the only one) during an ordinary upload, repeated on each retry.
 7. **Uploads:** JPEG, PNG and WebP; at most 20 MiB each (phone photos are 2–8 MB); presigned for 15 minutes, with `Content-Type` and `Content-Length` signed, so the URL cannot take a bigger file or another type. iOS Safari converts HEIC to JPEG when the file input's `accept` lists only those three types.
 8. **The studio profile is edited in the console by the owner** (bio, links, logo, cover), without the spec's live preview.
@@ -64,7 +64,10 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
    - Cost if wrong: an owner posting a resident's work shows no credit until they type one.
 10. **Who may change a post:** its artist, or the owner. Anyone else on the staff gets 403 `not_post_artist`. A guest outside their window reads nothing (Phase 1a), so they cannot change their posts after the spot; the owner can still unpublish them (spec, "Leaving").
 11. **The seed adds a profile but no photos.** DESIGN.md forbids stock and decorative images, and drawn stand-ins would look like fake tattoos in a sales demo. `task seed -- -media-dir <dir>` publishes one post per image in that folder, for a demo with the pilot artist's permission. Playwright generates its own test images.
-12. **The console home is a draft for the owner's verdict** (DESIGN.md: agents draft, the owner decides). Task 9 reorders the navigation to lead with the portfolio and draws a home page; Phase 1 screens are not restyled.
+12. **The console home is a draft for the owner's verdict** (DESIGN.md: agents draft, the owner decides). Task 10 reorders the navigation to lead with the portfolio and draws a home page. Phase 1 screens keep their layout; only their components change, in Task 7.
+
+13. **Components are shadcn/ui** (the owner's call, 2026-12-16: "use shadcn for the components"). shadcn/ui on Radix, its default, replaces React Aria Components. The `src/ui` primitives keep their names and props and are rebuilt on shadcn, so the Phase 1 screens get the new look without per-screen changes. shadcn's theme variables are set from the DESIGN.md tokens; the palette and type stay. AGENTS.md's web rule and DESIGN.md §8 change in the same task.
+   - Cost if wrong: one task of restyling, which the owner's verdict on the screenshots can redirect.
 
 ## Global Constraints
 
@@ -121,10 +124,11 @@ tattoo-platform-web/apps/web/
   src/features/portfolio/{PortfolioList,PostEditor,MediaUploader,useUpload}.ts(x)
   src/features/profile/ProfileForm.tsx
   src/features/home/HomePage.tsx
+  src/components/ui/*  src/lib/utils.ts  components.json      # Task 7, shadcn/ui
   src/routes/{$slug.index.tsx,$slug.p.$postId.tsx,app.index.tsx,app.portfolio.index.tsx,app.portfolio.new.tsx,app.portfolio.$postId.tsx,app.studio.tsx}
   e2e/{portfolio.spec.ts,studio-page.spec.ts,fixtures/images.ts}
   tools/check-bundle.ts
-platform/infra (separate repo, Task 10):
+platform/infra (separate repo, Task 11):
   apps/tattoo/api/{values-common.yaml,values-production.yaml}
   secrets/tattoo/{seal-r2.sh,README.md}
 ```
@@ -170,7 +174,7 @@ platform/infra (separate repo, Task 10):
 
   - `Upload.Headers` are the headers the browser must send with the `PUT`: `Content-Type` always.
   - Disk: `PresignPut` returns `{publicBaseURL}/api/dev/blobs/{key}?exp=…&len=…&type=…&sig=…`, an HMAC-SHA256 over key, expiry, length and type with a key made at boot. The dev handler refuses an expired or bad signature (403), another length or type (400), and writes the file atomically (temp file, rename).
-  - R2: `minio.New(endpoint, Secure: true, Region: "auto")`. `PresignPut` uses `PresignHeader(ctx, "PUT", bucket, key, ttl, nil, header)` with `Content-Type` and `Content-Length` in `header`, so both are signed. It never creates the bucket or sets CORS: the token is object read/write only (Task 10 sets CORS once).
+  - R2: `minio.New(endpoint, Secure: true, Region: "auto")`. `PresignPut` uses `PresignHeader(ctx, "PUT", bucket, key, ttl, nil, header)` with `Content-Type` and `Content-Length` in `header`, so both are signed. It never creates the bucket or sets CORS: the token is object read/write only (Task 11 sets CORS once).
   - Disabled: every method returns `ErrUnavailable`.
 - `httpx.Deps` gains `Blobs storage.Store` and `DevBlobs http.Handler` (registered only when `ENV=dev`, like the outbox).
 
@@ -240,7 +244,7 @@ platform/infra (separate repo, Task 10):
   - `TestMakeVariantsWebPInput` (a small lossless WebP fixture in `testdata/`) and `TestMakeVariantsRejectsGIF` → `ErrUnsupported`.
   - `TestVariantsHaveNoMetadata`: no variant contains an `Exif` APP1 segment.
   - `TestMakeVariantsKeepsAlpha`: a PNG with a transparent background → `Ext` `png`, and a corner pixel of the 400 variant is still transparent; an opaque PNG → `Ext` `jpg`.
-  - `TestMakeVariantsPeakMemory` (skipped under `-short`): synthetic 24 MP and 48 MP JPEGs and a 24 MP PNG; peak `HeapInuse`, sampled every 5 ms by a goroutine the test stops, is logged and asserted under the budget ruling 6 sets. Record the three numbers in the ledger and set `MaxPixels` and Task 10's limit from them.
+  - `TestMakeVariantsPeakMemory` (skipped under `-short`): synthetic 24 MP and 48 MP JPEGs and a 24 MP PNG; peak `HeapInuse`, sampled every 5 ms by a goroutine the test stops, is logged and asserted under the budget ruling 6 sets. Record the three numbers in the ledger and set `MaxPixels` and Task 11's limit from them.
   - `media_test.go`: the key and path formats from Global Constraints, and `AllowedType` for the three types and for `image/heic`, `image/gif`, `text/html` (false).
 - [ ] **Step 2: Run** `go test ./internal/platform/imaging/ ./internal/platform/media/`. Expected: FAIL.
 - [ ] **Step 3: Implement** as specified.
@@ -362,7 +366,26 @@ platform/infra (separate repo, Task 10):
 - [ ] **Step 4: Run** `task gen && task test && task lint`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): studio profile and announced guest spots on the public studio`.
 
-### Task 7: The public studio page and post page
+### Task 7: shadcn/ui foundation — the console's components (owner's request)
+
+**Files:**
+- Create: `tattoo-platform-web/apps/web/components.json`, `src/components/ui/*` (the shadcn components the primitives need: button, input, textarea, label, select, checkbox, radio-group, dialog, badge, popover, calendar if `DateField` needs it), `src/lib/utils.ts` (`cn`)
+- Modify: `src/ui/{Button,buttonStyles,TextField,TextArea,Select,Checkbox,RadioGroup,DateField,Dialog,Badge,Shell}.tsx` and their tests, `packages/ui-tokens/src/theme.css` (shadcn variables), `apps/web/package.json`, `AGENTS.md` (§3 Web), `DESIGN.md` (§8, §11 if the focus rule's wording changes), `tools/check-bundle.ts` only if a budget comment needs updating
+
+**Interfaces:**
+- Produces:
+  - shadcn initialised for Vite, React 19 and Tailwind v4, style `new-york`, base colour neutral, CSS variables on; components land in `src/components/ui`, alias `@/components/ui`. Run the CLI through `vp` (`vp dlx shadcn@latest …`, or `vp exec` if `dlx` is unavailable); never npm, pnpm or yarn.
+  - The shadcn variables (`--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--primary-foreground`, `--secondary`, `--muted`, `--muted-foreground`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, `--radius`, and the `--sidebar-*` set if the shell uses the sidebar component) are defined in `theme.css` from the existing tokens, never as new hex values: `--primary` is the ink (vermilion), `--ring` is the focus-ring colour, surfaces and text map to `surface`, `surface-raised`, `fg`, `fg-muted`, `line`. One dark theme, as today.
+  - Every `src/ui` primitive keeps its exported name and props, so feature code compiles unchanged; where a React Aria prop has no Radix equivalent, the primitive adapts it (for example `onPress` → `onClick`, `isDisabled` → `disabled`). Feature files that import `react-aria-components` directly move to the primitives or to `@/components/ui`. When nothing imports `react-aria-components`, remove it from `package.json`.
+  - Kept from DESIGN.md: every control at least 44 px tall (`min-h-11`), the shared focus ring, `aria-current="page"` and the skip link in `Shell`, serif only for page titles in the console.
+  - The public `/$slug` and `/u/$token` first loads import no Radix code: the public pages use plain markup and the tokens.
+- [ ] **Step 1: Write the failing tests.** Update the existing primitive tests (`Button.test.tsx`, `TextField.test.tsx`, `Select.test.tsx`, `Badge.test.tsx`) to the shadcn markup where they assert on React Aria internals, and add: each primitive renders at least 44 px tall (computed `min-height`), shows the focus ring on keyboard focus, and `Select` and `Dialog` are operable by keyboard alone (open, move, choose, close with Escape, focus returns to the trigger).
+- [ ] **Step 2: Run** `vp test`. Expected: FAIL.
+- [ ] **Step 3: Implement**; then run the existing Playwright suite unchanged (`vp run web#e2e`): the Phase 1 flows (sign-in, clients, VIP, campaigns, guests, unsubscribe) must pass without edits other than selectors that named React Aria internals.
+- [ ] **Step 4: Run** `vp run ready` and the e2e suite. Expected: PASS; `/$slug` and `/u/$token` within budget and their size unchanged within 0.5 KiB; `/app` initial ≤ 200 KiB. Take screenshots of `/app` (clients list, a client, VIP, a campaign, a dialog) at 390 px and 1280 px into `.superpowers/sdd/<plan>/screens/` for the owner.
+- [ ] **Step 5: Commit** `feat(web): console components on shadcn/ui, themed from the design tokens`.
+
+### Task 8: The public studio page and post page
 
 **Files:**
 - Create: `src/features/studio/{StudioHero,StudioLinks,GuestSpots,Gallery,PostPage}.tsx`, `src/routes/$slug.p.$postId.tsx`, `e2e/studio-page.spec.ts`, `e2e/fixtures/images.ts`
@@ -392,7 +415,7 @@ platform/infra (separate repo, Task 10):
 - [ ] **Step 4: Run** `vp run ready` and the e2e suite. Expected: PASS, bundle report within budgets.
 - [ ] **Step 5: Commit** `feat(web): the studio's public page with its gallery and post pages`.
 
-### Task 8: Portfolio and studio profile in the console
+### Task 9: Portfolio and studio profile in the console
 
 **Files:**
 - Create: `src/features/portfolio/{useUpload.ts,MediaUploader.tsx,PostEditor.tsx,PortfolioList.tsx}`, `src/features/profile/ProfileForm.tsx`, `src/routes/{app.portfolio.index.tsx,app.portfolio.new.tsx,app.portfolio.$postId.tsx,app.studio.tsx}`, `e2e/portfolio.spec.ts`
@@ -403,7 +426,7 @@ platform/infra (separate repo, Task 10):
 - Produces:
   - `useUpload(kind)` returns `{add(files: File[]), items: UploadItem[], remove(id), move(id, toIndex)}`; per file: `createMediaUpload` → `PUT` with `uploadHeaders` (`fetch`, progress through `XMLHttpRequest` only if `fetch` lacks it) → `completeMediaUpload` → poll `getMedia` every 1.5 s until `ready` or `failed` (stop after 2 min with a retry button). States shown: uploading (percent), processing, ready, failed with the reason's message.
   - The file input `accept="image/jpeg,image/png,image/webp"` with `multiple`; a file over 20 MiB or of another type is refused in the browser with the same messages as the API's codes.
-  - `PostEditor`: thumbnails in order with move earlier/later buttons (React Aria, 44 px, no drag-only control), an alt field per image, title, caption with a counter to 2200, credit (prefilled from the guest's spot name for a guest), "Guardar rascunho" and "Publicar" (disabled until every image is ready).
+  - `PostEditor`: thumbnails in order with move earlier/later buttons (shadcn `Button`, 44 px, no drag-only control), an alt field per image, title, caption with a counter to 2200, credit (prefilled from the guest's spot name for a guest), "Guardar rascunho" and "Publicar" (disabled until every image is ready).
   - `PortfolioList`: rows per DESIGN.md §8 (first image thumbnail, title or first caption line, state, date); empty state "As tuas publicações aparecem aqui." with one button "Nova publicação".
   - `/app/studio` (owner only; others get the existing forbidden state): `ProfileForm` with bio (counter to 600), up to 5 links, logo and cover uploaders, and a link "Ver página" to `/{slug}`.
 - [ ] **Step 1: Write the failing tests.**
@@ -414,7 +437,7 @@ platform/infra (separate repo, Task 10):
 - [ ] **Step 4: Run** `vp run ready` and the e2e suite. Expected: PASS, `/app` initial ≤ 200 KiB.
 - [ ] **Step 5: Commit** `feat(web): portfolio posts and studio profile in the console`.
 
-### Task 9: Console home and navigation — a draft for the owner's verdict
+### Task 10: Console home and navigation — a draft for the owner's verdict
 
 **Files:**
 - Create: `src/features/home/HomePage.tsx`
@@ -431,7 +454,7 @@ platform/infra (separate repo, Task 10):
 - [ ] **Step 4: Run** `vp run ready`, `task test`, the e2e suite. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): console home leads with the portfolio (draft for review)`. The PR description shows the screenshots and asks the owner for a verdict on the home and the navigation order before merge.
 
-### Task 10: Infra — R2 bucket, sealed settings, memory (in `platform/infra`, separate PR)
+### Task 11: Infra — R2 bucket, sealed settings, memory (in `platform/infra`, separate PR)
 
 **Files (in `~/Work/production/platform/infra`, a branch from its `main`):**
 - Create: `secrets/tattoo/seal-r2.sh` (copy `seal-mail.sh`: prompts for the access key id and secret, `--merge-into tattoo-env.yaml`, refuses an empty value)
@@ -449,7 +472,7 @@ platform/infra (separate repo, Task 10):
 - [ ] **Step 4: After merge and promotion of the 2a image,** verify in production: boot log `blob_store=r2`; an upload from a phone to a new post reaches `ready`; a `PUT` with a body one byte longer than declared is refused by R2 (proves the signed length); the variant is served at `/api/public/media/loulopesbeta/…` with `Cache-Control: public, max-age=86400`; the original key answers 404 through the API.
 - [ ] **Step 5:** Record the R2 bucket and token owner in `platform/infra/docs` next to Postitheka's R2 notes.
 
-### Task 11: Docs and the MVP checklist
+### Task 12: Docs and the MVP checklist
 
 **Files:**
 - Modify: `ARCHITECTURE.md` (decision log: 24 storage port with a disabled adapter, ruling 3; 25 same-origin media, ruling 4; 26 phase split, ruling 1), `AGENTS.md` (§6 pitfalls: "Decoding before checking the pixel count", "Serving an original"), `MVP.md`
