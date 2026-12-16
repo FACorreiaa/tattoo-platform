@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -107,4 +109,31 @@ func TestDiskPresignedPut(t *testing.T) {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 	})
+}
+
+func TestDiskPutLeavesNoTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	d, err := newDisk(dir, "http://x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Put(t.Context(), "a/b", strings.NewReader("hi"), 2, "image/png"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Put(t.Context(), "a/b", strings.NewReader("hello"), 5, "image/webp"); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	_ = filepath.WalkDir(dir, func(p string, e fs.DirEntry, _ error) error {
+		if !e.IsDir() {
+			names = append(names, strings.TrimPrefix(p, dir))
+		}
+		return nil
+	})
+	if len(names) != 2 {
+		t.Fatalf("files = %v, want just the object and its metadata", names)
+	}
+	if o, _ := d.Stat(t.Context(), "a/b"); o.Size != 5 || o.ContentType != "image/webp" {
+		t.Fatalf("Stat = %+v", o)
+	}
 }

@@ -101,15 +101,29 @@ func (d *Disk) Put(_ context.Context, key string, r io.Reader, size int64, conte
 	if size >= 0 && n != size {
 		return fmt.Errorf("storage: disk put: wrote %d bytes, want %d", n, size)
 	}
+	if err := os.Rename(tmp.Name(), obj); err != nil {
+		return fmt.Errorf("storage: disk put: %w", err)
+	}
+	// Metadata goes after the object and by the same temp-and-rename, so a reader never
+	// finds metadata for an object that is not there, nor half-written metadata.
 	meta, _ := json.Marshal(diskMeta{ContentType: contentType, ETag: hex.EncodeToString(sum.Sum(nil))})
 	mp := d.path("meta", key)
 	if err := os.MkdirAll(filepath.Dir(mp), 0o750); err != nil {
 		return fmt.Errorf("storage: disk put: %w", err)
 	}
-	if err := os.WriteFile(mp, meta, 0o600); err != nil {
+	mt, err := os.CreateTemp(filepath.Dir(mp), ".meta-*")
+	if err != nil {
 		return fmt.Errorf("storage: disk put: %w", err)
 	}
-	if err := os.Rename(tmp.Name(), obj); err != nil {
+	defer func() { _ = os.Remove(mt.Name()) }()
+	_, err = mt.Write(meta)
+	if cerr := mt.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return fmt.Errorf("storage: disk put: %w", err)
+	}
+	if err := os.Rename(mt.Name(), mp); err != nil {
 		return fmt.Errorf("storage: disk put: %w", err)
 	}
 	return nil
