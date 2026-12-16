@@ -11,6 +11,8 @@ import (
 
 	"golang.org/x/image/draw"
 	_ "golang.org/x/image/webp" // registers the WebP decoder with image.Decode
+
+	"tt-platform-api/internal/platform/media"
 )
 
 var (
@@ -45,6 +47,10 @@ type Variant struct {
 // can make without upscaling, all in Info.Ext (ruling 5). It calls image.DecodeConfig first
 // and returns ErrTooLarge over maxPixels without decoding. Downscaling follows ruling 6.
 //
+// A progressive JPEG or a 16-bit PNG decodes at several times the memory of the
+// others, so for those the limit is also at most media.MaxPixelsHeavy, read from the
+// header before decoding.
+//
 // A width larger than the image is skipped; an image narrower than every width gets one
 // variant at its own width. Variants come smallest first. Heights keep the aspect ratio
 // of the original, rounded.
@@ -63,7 +69,11 @@ func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, er
 	if cfg.Width <= 0 || cfg.Height <= 0 {
 		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrUnsupported, cfg.Width, cfg.Height)
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > int64(maxPixels) {
+	limit := maxPixels
+	if heavy(data, format) {
+		limit = min(limit, media.MaxPixelsHeavy)
+	}
+	if int64(cfg.Width)*int64(cfg.Height) > int64(limit) {
 		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrTooLarge, cfg.Width, cfg.Height)
 	}
 	orientation := 1
@@ -112,6 +122,34 @@ func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, er
 	}
 	slices.Reverse(variants)
 	return info, variants, nil
+}
+
+// heavy reports whether data, which DecodeConfig read as format, is one of the kinds
+// that decode at several times the usual memory: a progressive JPEG (any of the
+// progressive SOF markers; only SOF2 is decodable, the others fail later as
+// unsupported) or a PNG with a bit depth of 16.
+func heavy(data []byte, format string) bool {
+	switch format {
+	case "jpeg":
+		progressive := false
+		walkJPEG(data, func(marker byte, _ []byte) bool {
+			switch marker {
+			case 0xC2, 0xC6, 0xCA, 0xCE: // progressive SOFs
+				progressive = true
+				return false
+			case 0xC0, 0xC1, 0xC3, 0xC5, 0xC7, 0xC9, 0xCB, 0xCD, 0xCF: // other SOFs
+				return false
+			}
+			return true
+		})
+		return progressive
+	case "png":
+		// Signature (8), IHDR length and type (8), width and height (8), bit depth.
+		// DecodeConfig has read this IHDR, so it is there.
+		const bitDepthOffset = 24
+		return len(data) > bitDepthOffset && data[bitDepthOffset] == 16
+	}
+	return false
 }
 
 // targetWidths is the widths to make for an upright image width, largest first.

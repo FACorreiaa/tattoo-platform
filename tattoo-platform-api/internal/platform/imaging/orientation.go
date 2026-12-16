@@ -14,37 +14,49 @@ const exifScanLimit = 64 << 10
 // It reads the TIFF header of the APP1 Exif segment in either byte order and looks up
 // tag 0x0112 in IFD0, within the first 64 KiB of the file.
 func Orientation(jpeg []byte) int {
-	b := jpeg[:min(len(jpeg), exifScanLimit)]
+	orientation := 1
+	walkJPEG(jpeg[:min(len(jpeg), exifScanLimit)], func(marker byte, seg []byte) bool {
+		if marker == 0xE1 && len(seg) >= 6 && string(seg[:6]) == "Exif\x00\x00" {
+			orientation = tiffOrientation(seg[6:])
+			return false
+		}
+		return true
+	})
+	return orientation
+}
+
+// walkJPEG calls fn with the marker and payload of each segment of a JPEG header, in
+// order, until the start of scan, the end of b, anything malformed, or fn returning
+// false. A payload that runs past the end of b is cut short.
+func walkJPEG(b []byte, fn func(marker byte, seg []byte) bool) {
 	if len(b) < 2 || b[0] != 0xFF || b[1] != 0xD8 {
-		return 1
+		return
 	}
 	for i := 2; i+4 <= len(b); {
 		if b[i] != 0xFF {
-			return 1
+			return
 		}
 		marker := b[i+1]
 		switch {
 		case marker == 0xFF: // fill byte
 			i++
 			continue
-		case marker == 0xDA || marker == 0xD9: // start of scan, end of image: no Exif
-			return 1
+		case marker == 0xDA || marker == 0xD9: // start of scan, end of image
+			return
 		case marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7): // no length field
 			i += 2
 			continue
 		}
 		n := int(binary.BigEndian.Uint16(b[i+2:])) // counts itself
 		if n < 2 {
-			return 1
+			return
 		}
 		end := i + 2 + n
-		seg := b[i+4 : min(end, len(b))]
-		if marker == 0xE1 && len(seg) >= 6 && string(seg[:6]) == "Exif\x00\x00" {
-			return tiffOrientation(seg[6:])
+		if !fn(marker, b[i+4:min(end, len(b))]) {
+			return
 		}
 		i = end
 	}
-	return 1
 }
 
 // tiffOrientation reads tag 0x0112 from IFD0 of a TIFF structure; 1 when it is
