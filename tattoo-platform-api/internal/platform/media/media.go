@@ -22,10 +22,12 @@ const (
 	// imaging.MakeVariants estimates it from the header before decoding: the decoder's
 	// own buffers (a baseline 4:2:0 JPEG 1.5 B/px, 4:4:4 3, progressive 7.5 to 15,
 	// CMYK 8, an 8-bit PNG 4, 16-bit 8, lossy WebP 1.5). On top of it the job
-	// holds the upload (at most MaxBytes), the first halving (at most MaxPixels bytes)
-	// or a variant of at most 1600 × 12800 RGBA, and garbage not yet collected. 150 MiB
-	// keeps the measured peak of every accepted input under 300 MiB, 60% of the planned
-	// 512 Mi pod limit (imaging's TestMakeVariantsPeakMemory).
+	// holds the upload (at most MaxBytes), the first halving (at most MaxPixels bytes),
+	// the largest variant (at most 1600 × 3200 RGBA, 20 MiB, since variants fit a
+	// W × 2W box) and its encoding, and garbage not yet collected. 150 MiB keeps the
+	// measured peak of every accepted input under 300 MiB, 60% of the planned 512 Mi
+	// pod limit, with high-entropy content whose variants encode large (imaging's
+	// TestMakeVariantsPeakMemory).
 	//
 	// The cost, accepted by ruling R2f: these legitimate but large files are refused
 	// as too_large (baseline phone photos up to MaxPixels are not affected):
@@ -40,9 +42,13 @@ const (
 	UploadTTL = 15 * time.Minute
 )
 
-// Widths are the variant widths in pixels. imaging.MakeVariants never upscales: it
-// skips a width larger than the image, and makes one variant at the image's own width
-// when it is narrower than all of them.
+// Widths are the variant tiers in pixels. Each W is a box W wide and 2W high: the
+// variant is the image scaled to fit it, keeping the aspect ratio (ruling R2h), so a
+// tall image's variant is narrower than W. W is the label in VariantKey and the URL
+// paths; the variant's real size is imaging.Variant's Width and Height.
+// imaging.MakeVariants never upscales: it skips a box the image already fits inside,
+// and makes one variant at the image's own size, labelled with its own width, when it
+// fits inside all of them.
 var Widths = []int{400, 800, 1600}
 
 // AllowedType reports whether an upload of this content type is accepted.
@@ -59,17 +65,20 @@ func OriginalKey(tenantID, mediaID uuid.UUID) string {
 	return fmt.Sprintf("t/%s/m/%s/original", tenantID, mediaID)
 }
 
-// VariantKey is the blob key of one variant; ext is "jpg" or "png".
+// VariantKey is the blob key of one variant; width is its label, imaging.Variant.Box
+// (the box width, not always its real width), and ext is "jpg" or "png".
 func VariantKey(tenantID, mediaID uuid.UUID, width int, ext string) string {
 	return fmt.Sprintf("t/%s/m/%s/%d.%s", tenantID, mediaID, width, ext)
 }
 
-// ConsolePath is the URL the console reads a variant from.
+// ConsolePath is the URL the console reads a variant from; width is its label, as in
+// VariantKey.
 func ConsolePath(mediaID uuid.UUID, width int, ext string) string {
 	return fmt.Sprintf("/api/media/%s/%d.%s", mediaID, width, ext)
 }
 
-// PublicPath is the URL the public studio page reads a variant from.
+// PublicPath is the URL the public studio page reads a variant from; width is its
+// label, as in VariantKey.
 func PublicPath(slug string, mediaID uuid.UUID, width int, ext string) string {
 	return fmt.Sprintf("/api/public/media/%s/%s/%d.%s", slug, mediaID, width, ext)
 }

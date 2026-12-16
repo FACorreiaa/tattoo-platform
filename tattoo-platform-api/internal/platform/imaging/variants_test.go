@@ -9,6 +9,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"math/rand/v2"
 	"os"
 	"runtime"
 	"sync"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"tt-platform-api/internal/platform/imaging"
+	"tt-platform-api/internal/platform/media"
 )
 
 var widths = []int{400, 800, 1600}
@@ -60,31 +62,51 @@ func TestMakeVariantsAppliesOrientation(t *testing.T) {
 	}
 }
 
+// TestMakeVariantsWidths: each variant fits a W × 2W box (ruling R2h), labelled W.
 func TestMakeVariantsWidths(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		w, h int
-		want [][2]int
+		name  string
+		w, h  int
+		o     int // an EXIF orientation, or 0 for none
+		boxes []int
+		want  [][2]int
 	}{
-		{"1000 wide", 1000, 667, [][2]int{{400, 267}, {800, 534}}},
-		{"exactly 1600", 1600, 900, [][2]int{{400, 225}, {800, 450}, {1600, 900}}},
-		{"halved first", 3400, 2550, [][2]int{{400, 300}, {800, 600}, {1600, 1200}}},
-		{"narrower than 400", 300, 200, [][2]int{{300, 200}}},
+		{"1000 wide", 1000, 667, 0, []int{400, 800}, [][2]int{{400, 267}, {800, 534}}},
+		{"exactly 1600", 1600, 900, 0, []int{400, 800, 1600}, [][2]int{{400, 225}, {800, 450}, {1600, 900}}},
+		{"halved first", 3400, 2550, 0, []int{400, 800, 1600}, [][2]int{{400, 300}, {800, 600}, {1600, 1200}}},
+		{"narrower than 400", 300, 200, 0, []int{300}, [][2]int{{300, 200}}},
+		// Exactly 1:2: the width binds, and the 800 box is larger than the image.
+		{"1:2", 500, 1000, 0, []int{400}, [][2]int{{400, 800}}},
+		// Taller than 1:2: the box's height binds, so each variant is narrower than W,
+		// and the 1600 box is made because the image is taller than 3200.
+		{"1:4", 1000, 4000, 0, []int{400, 800, 1600}, [][2]int{{200, 800}, {400, 1600}, {800, 3200}}},
+		// Narrower than 400 but taller than 800: it does not fit the 400 box.
+		{"narrow and tall", 300, 1000, 0, []int{400}, [][2]int{{240, 800}}},
+		// Stored 4000×1000, upright 1000×4000: the boxes apply to the upright image.
+		{"1:4 as orientation 6", 4000, 1000, 6, []int{400, 800, 1600}, [][2]int{{200, 800}, {400, 1600}, {800, 3200}}},
+		// Fits inside every box: one variant at its own size, labelled with its width.
+		{"small and tall", 300, 700, 0, []int{300}, [][2]int{{300, 700}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			info, vs, err := imaging.MakeVariants(encodeJPEG(t, tc.w, tc.h, 8, 8), widths, 50_000_000)
+			data := encodeJPEG(t, tc.w, tc.h, 8, 8)
+			uw, uh := tc.w, tc.h
+			if tc.o != 0 {
+				data = withSegment(data, exifSegment(tc.o, binary.BigEndian))
+				uw, uh = tc.h, tc.w
+			}
+			info, vs, err := imaging.MakeVariants(data, widths, 50_000_000)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if info.Width != tc.w || info.Height != tc.h {
+			if info.Width != uw || info.Height != uh {
 				t.Fatalf("info = %+v", info)
 			}
 			if len(vs) != len(tc.want) {
 				t.Fatalf("variants = %v, want %v", sizes(vs), tc.want)
 			}
 			for i, v := range vs {
-				if v.Width != tc.want[i][0] || v.Height != tc.want[i][1] {
-					t.Fatalf("variants = %v, want %v", sizes(vs), tc.want)
+				if v.Box != tc.boxes[i] || v.Width != tc.want[i][0] || v.Height != tc.want[i][1] {
+					t.Fatalf("variants = boxes %v, sizes %v; want %v, %v", boxes(vs), sizes(vs), tc.boxes, tc.want)
 				}
 				b := decode(t, v.Data).Bounds()
 				if b.Dx() != v.Width || b.Dy() != v.Height {
@@ -341,7 +363,8 @@ func syntheticJPEG(t testing.TB, w, h int) []byte {
 		img.Cr[i] = uint8(255 - i/89)
 	}
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+	// Quality 65 keeps the 48 MP file under media.MaxBytes; at 90 it is 29 MiB.
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 65}); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
@@ -360,6 +383,62 @@ func syntheticPNG(t testing.TB, w, h int) []byte {
 			if x > 100 && y > 100 && x < w-100 && y < h-100 {
 				p[3] = 255
 			}
+		}
+	}
+	return encodePNG(t, img)
+}
+
+// noiseJPEG encodes a w×h 4:2:0 JPEG of random b×b luma blocks within ±amp/2 of
+// mid-grey and random chroma: high-entropy content, so the file and the variants
+// encode as large as a busy photo's rather than to almost nothing.
+func noiseJPEG(t testing.TB, w, h, b, amp int) []byte {
+	t.Helper()
+	img := image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio420)
+	r := rand.New(rand.NewPCG(7, 8))
+	vals := make([]uint8, (w+b-1)/b)
+	for y := range h {
+		if y%b == 0 {
+			for i := range vals {
+				vals[i] = uint8(128 - amp/2 + r.IntN(amp+1))
+			}
+		}
+		row := img.Y[y*img.YStride:]
+		for x := range w {
+			row[x] = vals[x/b]
+		}
+	}
+	for i := range img.Cb {
+		img.Cb[i] = uint8(128 - amp/4 + r.IntN(amp/2+1))
+		img.Cr[i] = uint8(128 - amp/4 + r.IntN(amp/2+1))
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// noisePNG encodes a w×h NRGBA PNG of random b×b blocks: random RGBA colours, or with
+// twoColour, black or white at alpha 200. Both are the re-review's probes: their
+// variants are PNG and encode to tens of MiB.
+func noisePNG(t testing.TB, w, h, b int, twoColour bool) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	r := rand.New(rand.NewPCG(5, 6))
+	vals := make([]uint32, (w+b-1)/b)
+	for y := range h {
+		if y%b == 0 {
+			for i := range vals {
+				vals[i] = r.Uint32()
+				if twoColour {
+					vals[i] = 200<<24 | 0xFFFFFF*(vals[i]&1)
+				}
+			}
+		}
+		row := img.Pix[y*img.Stride:]
+		for x := range w {
+			v := vals[x/b]
+			row[4*x], row[4*x+1], row[4*x+2], row[4*x+3] = uint8(v), uint8(v>>8), uint8(v>>16), uint8(v>>24)
 		}
 	}
 	return encodePNG(t, img)
@@ -434,9 +513,16 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 		{"39MP 8-bit PNG", func(t testing.TB) []byte { return syntheticPNG(t, 6000, 6500) }, "png"},
 		{"24MP interlaced PNG", func(t testing.TB) []byte { return interlacedPNG(t, 6000, 4000) }, "png"},
 		{"18MP 16-bit PNG", func(t testing.TB) []byte { return synthetic16BitPNG(t, 6000, 3000) }, "jpg"},
+		// High-entropy content, whose files and variants encode large (ruling R2h).
+		{"48MP noise JPEG", func(t testing.TB) []byte { return noiseJPEG(t, 8000, 6000, 6, 64) }, "jpg"},
+		{"2200x17600 noise RGBA PNG, 4x4 blocks", func(t testing.TB) []byte { return noisePNG(t, 2200, 17600, 4, false) }, "png"},
+		{"2200x17600 two-colour noise PNG, 1x1", func(t testing.TB) []byte { return noisePNG(t, 2200, 17600, 1, true) }, "png"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := tc.build(t)
+			if len(data) > media.MaxBytes {
+				t.Fatalf("the fixture is %.1f MiB, over media.MaxBytes: no upload can be this", mib(uint64(len(data))))
+			}
 			var (
 				info imaging.Info
 				vs   []imaging.Variant
@@ -451,8 +537,12 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 			if info.Ext != tc.ext || len(vs) != 3 {
 				t.Fatalf("info %+v, %d variants", info, len(vs))
 			}
-			t.Logf("%s (%.1f MiB file): peak HeapInuse %.1f MiB (%.1f MiB above the %.1f MiB before), %v",
-				tc.name, mib(uint64(len(data))), mib(peak), mib(peak-base), mib(base), took.Round(time.Millisecond))
+			var largest int
+			for _, v := range vs {
+				largest = max(largest, len(v.Data))
+			}
+			t.Logf("%s (%.1f MiB file, largest variant %.1f MiB): peak HeapInuse %.1f MiB (%.1f MiB above the %.1f MiB before), %v",
+				tc.name, mib(uint64(len(data))), mib(uint64(largest)), mib(peak), mib(peak-base), mib(base), took.Round(time.Millisecond))
 			if peak > peakBudget {
 				t.Errorf("peak HeapInuse %.1f MiB is over the %.0f MiB budget", mib(peak), mib(peakBudget))
 			}
@@ -461,6 +551,14 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 }
 
 func mib(n uint64) float64 { return float64(n) / (1 << 20) }
+
+func boxes(vs []imaging.Variant) []int {
+	out := make([]int, len(vs))
+	for i, v := range vs {
+		out[i] = v.Box
+	}
+	return out
+}
 
 func sizes(vs []imaging.Variant) [][2]int {
 	out := make([][2]int, len(vs))

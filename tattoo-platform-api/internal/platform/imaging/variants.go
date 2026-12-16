@@ -40,13 +40,23 @@ type Info struct {
 
 // Variant is one encoded size of the image, upright and without metadata.
 type Variant struct {
+	// Box is the variant's label in blob keys and URL paths (media.VariantKey): the
+	// width W of the W × 2W box it fits in, one of the widths MakeVariants was given.
+	// The one variant of an image that fits inside every box is labelled with the
+	// image's own width.
+	Box int
+	// Width and Height are the variant's real size. A tall image is bound by the box's
+	// height, so its Width is less than Box.
 	Width, Height int
 	Data          []byte
 }
 
-// MakeVariants decodes data, applies the orientation, and encodes one variant per width it
-// can make without upscaling, all in Info.Ext (ruling 5). It calls image.DecodeConfig first
-// and returns ErrTooLarge over maxPixels without decoding. Downscaling follows ruling 6.
+// MakeVariants decodes data, applies the orientation, and encodes one variant per width W
+// it can make without upscaling, all in Info.Ext (ruling 5). Each variant is the image
+// scaled, keeping its aspect ratio, to fit a box W wide and 2W high (ruling R2h): a
+// landscape or ordinary portrait photo is W wide, a taller image is 2W high and
+// narrower. It calls image.DecodeConfig first and returns ErrTooLarge over maxPixels
+// without decoding. Downscaling follows ruling 6.
 //
 // Before decoding it also refuses, from the header alone:
 //   - as ErrTooLarge, an image whose decode would hold more than media.MaxDecodeBytes
@@ -56,9 +66,9 @@ type Variant struct {
 //     (maxAspect), or one whose largest variant would pass the encoders' 65535 px limit,
 //     and a header decodeCost cannot classify.
 //
-// A width larger than the image is skipped; an image narrower than every width gets one
-// variant at its own width. Variants come smallest first. Heights keep the aspect ratio
-// of the original, rounded.
+// A box the image already fits inside is skipped; an image that fits inside every box
+// gets one variant at its own size. Variants come smallest first. The side the box does
+// not bind keeps the aspect ratio of the original, rounded.
 func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, error) {
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
@@ -89,9 +99,9 @@ func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, er
 	if orientation >= 5 { // the EXIF transposing orientations
 		info.Width, info.Height = h, w
 	}
-	targets := targetWidths(widths, info.Width)
-	if tw, th := targets[0], variantHeight(info, targets[0]); tw > maxEncodeSide || th > maxEncodeSide {
-		return Info{}, nil, fmt.Errorf("%w: a %dx%d variant is over %d px", ErrUnsupported, tw, th, maxEncodeSide)
+	targets := boxTargets(widths, info.Width, info.Height)
+	if t := targets[0]; t.w > maxEncodeSide || t.h > maxEncodeSide {
+		return Info{}, nil, fmt.Errorf("%w: a %dx%d variant is over %d px", ErrUnsupported, t.w, t.h, maxEncodeSide)
 	}
 	cost, ok := decodeCost(data, format, w, h)
 	if !ok {
@@ -101,63 +111,85 @@ func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, er
 		return Info{}, nil, fmt.Errorf("%w: %dx%d %s would take %d MiB to decode", ErrTooLarge, w, h, format, cost>>20)
 	}
 
-	img, _, err := image.Decode(bytes.NewReader(data))
+	// The decoded image lives only inside decodeLargest: by the time the first variant
+	// is encoded, nothing refers to it or to the halvings made from it, so the garbage
+	// collector can take them back while the encoder works.
+	cur, opaque, err := decodeLargest(data, w, h, targets[0], orientation)
 	if err != nil {
-		return Info{}, nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
+		return Info{}, nil, err
 	}
-	if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
-		return Info{}, nil, fmt.Errorf("%w: decoded %v, header said %dx%d", ErrUnsupported, b, w, h)
-	}
-	// Decided on the full-size image: averaging could round a lone 254 up to opaque.
-	if !opaque(img) {
+	if !opaque {
 		info.Ext = "png"
 	}
-
 	variants := make([]Variant, 0, len(targets))
-	// The largest variant is made from the decoded image, oriented as it is scaled;
-	// each smaller one is made from the previous variant, already upright. cur is the
-	// only reference to the decoded image, so it is garbage once the first variant exists.
-	cur := img
-	for _, tw := range targets {
-		th := variantHeight(info, tw)
-		cur = fit(cur, tw, th, orientation)
-		orientation = 1
+	for i, t := range targets {
+		// Each smaller variant is made from the previous one, already upright; cur is
+		// the only reference to the previous one, so it is garbage once replaced.
+		if i > 0 {
+			cur = fit(cur, t.w, t.h, 1)
+		}
 		enc, err := encode(cur, info.Ext)
 		if err != nil {
 			return Info{}, nil, err
 		}
-		variants = append(variants, Variant{Width: tw, Height: th, Data: enc})
+		variants = append(variants, Variant{Box: t.box, Width: t.w, Height: t.h, Data: enc})
 	}
 	slices.Reverse(variants)
 	return info, variants, nil
 }
 
+// decodeLargest decodes data, checks it against the header's w×h, and returns the
+// largest variant, upright, and whether every pixel of the decoded image is opaque.
+// Keeping the decode in its own frame means the full-size image is unreachable once
+// this returns.
+func decodeLargest(data []byte, w, h int, t target, orientation int) (image.Image, bool, error) {
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, false, fmt.Errorf("%w: %w", ErrUnsupported, err)
+	}
+	if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
+		return nil, false, fmt.Errorf("%w: decoded %v, header said %dx%d", ErrUnsupported, b, w, h)
+	}
+	// Decided on the full-size image: averaging could round a lone 254 up to opaque.
+	isOpaque := opaque(img)
+	return fit(img, t.w, t.h, orientation), isOpaque, nil
+}
+
 const (
 	// maxAspect is the longest side over the shortest that MakeVariants accepts. Past
-	// it, a 1600 px wide variant of a tall image is itself tens of megapixels.
+	// it the image is a strip, not a photo, and its shape is outside what
+	// TestMakeVariantsPeakMemory measures.
 	maxAspect = 8
 	// maxEncodeSide is the largest width or height image/jpeg and image/png encode.
 	maxEncodeSide = 65535
 )
 
-// variantHeight is the height of the variant tw wide, from the upright size, rounded.
-func variantHeight(info Info, tw int) int {
-	return max(1, (2*info.Height*tw+info.Width)/(2*info.Width))
-}
+// target is one variant to make: its label in keys and paths, and its real size.
+type target struct{ box, w, h int }
 
-// targetWidths is the widths to make for an upright image width, largest first.
-func targetWidths(widths []int, width int) []int {
-	var out []int
-	for _, w := range widths {
-		if w > 0 && w <= width && !slices.Contains(out, w) {
-			out = append(out, w)
+// boxTargets is the variants to make of an upright uw×uh image, largest first: for
+// each width W, the image scaled to fit a W × 2W box, when it does not already fit
+// inside it (a box the image only touches is kept: that variant is the image at its
+// own size). When it fits inside every box, the one target is the image itself,
+// labelled with its own width.
+func boxTargets(widths []int, uw, uh int) []target {
+	var out []target
+	for _, bw := range widths {
+		if bw <= 0 || (bw > uw && 2*bw > uh) || slices.ContainsFunc(out, func(t target) bool { return t.box == bw }) {
+			continue
 		}
+		t := target{box: bw}
+		if uh <= 2*uw { // the box's width binds
+			t.w, t.h = bw, max(1, (2*uh*bw+uw)/(2*uw))
+		} else { // its height does
+			t.w, t.h = max(1, (2*uw*2*bw+uh)/(2*uh)), 2*bw
+		}
+		out = append(out, t)
 	}
 	if len(out) == 0 {
-		return []int{width}
+		return []target{{box: uw, w: uw, h: uh}}
 	}
-	slices.Sort(out)
-	slices.Reverse(out)
+	slices.SortFunc(out, func(a, b target) int { return b.box - a.box })
 	return out
 }
 
