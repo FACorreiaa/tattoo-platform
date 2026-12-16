@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/jpeg"
 	"testing"
 
@@ -21,15 +22,8 @@ var (
 func encodeJPEG(t testing.TB, w, h, bw, bh int) []byte {
 	t.Helper()
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		for x := range w {
-			if x < bw && y < bh {
-				img.SetRGBA(x, y, red)
-			} else {
-				img.SetRGBA(x, y, grey)
-			}
-		}
-	}
+	draw.Draw(img, img.Rect, image.NewUniform(grey), image.Point{}, draw.Src)
+	draw.Draw(img, image.Rect(0, 0, bw, bh), image.NewUniform(red), image.Point{}, draw.Src)
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 95}); err != nil {
 		t.Fatal(err)

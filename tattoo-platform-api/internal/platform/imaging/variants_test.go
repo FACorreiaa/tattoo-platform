@@ -69,7 +69,7 @@ func TestMakeVariantsWidths(t *testing.T) {
 	}{
 		{"1000 wide", 1000, 667, [][2]int{{400, 267}, {800, 534}}},
 		{"exactly 1600", 1600, 900, [][2]int{{400, 225}, {800, 450}, {1600, 900}}},
-		{"wide original", 4000, 3000, [][2]int{{400, 300}, {800, 600}, {1600, 1200}}},
+		{"halved first", 3400, 2550, [][2]int{{400, 300}, {800, 600}, {1600, 1200}}},
 		{"narrower than 400", 300, 200, [][2]int{{300, 200}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -148,6 +148,32 @@ func TestMakeVariantsWebPInput(t *testing.T) {
 	}
 	if _, format, err := image.DecodeConfig(bytes.NewReader(vs[0].Data)); err != nil || format != "jpeg" {
 		t.Fatalf("variant format %q, %v", format, err)
+	}
+}
+
+// TestMakeVariantsWebPLyingCanvas wraps the fixture's 40×30 VP8L frame in a VP8X chunk
+// that claims a 1×1 canvas. DecodeConfig reports the canvas, so the pixel check passes;
+// the frame must still not be decoded at its own size. x/image's WebP decoder refuses a
+// frame that disagrees with the canvas; this pins that, since MakeVariants relies on it.
+func TestMakeVariantsWebPLyingCanvas(t *testing.T) {
+	data, err := os.ReadFile("testdata/opaque-40x30.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data[12:16]) != "VP8L" {
+		t.Fatalf("fixture's first chunk is %q", data[12:16])
+	}
+	vp8l := data[12:]                                                         // the VP8L chunk: id, length, payload (and padding)
+	vp8x := append([]byte("VP8X"), 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // 1×1, no flags
+	body := append(append([]byte("WEBP"), vp8x...), vp8l...)
+	lying := append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...)
+	lying = append(lying, body...)
+
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(lying)); err != nil || cfg.Width != 1 || cfg.Height != 1 {
+		t.Fatalf("DecodeConfig = %+v, %v; want the 1×1 canvas", cfg, err)
+	}
+	if _, _, err := imaging.MakeVariants(lying, widths, 100); !errors.Is(err, imaging.ErrUnsupported) {
+		t.Fatalf("err = %v, want ErrUnsupported", err)
 	}
 }
 
