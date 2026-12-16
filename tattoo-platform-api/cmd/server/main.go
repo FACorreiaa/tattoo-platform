@@ -33,6 +33,7 @@ import (
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/storage"
 	"tt-platform-api/internal/platform/webapp"
 )
 
@@ -60,6 +61,17 @@ func run() error {
 		return err
 	}
 	outbox, _ := mail.(*mailer.Outbox)
+	// An unconfigured store never stops the server: uploads answer that they are
+	// unavailable. Only a half-set R2 configuration is an error.
+	blobs, blobKind, err := storage.New(cfg.Storage, cfg.Env, cfg.PublicBaseURL)
+	if err != nil {
+		return err
+	}
+	if blobKind == "disabled" {
+		slog.Warn("blob store disabled: uploads are unavailable", "blob_store", blobKind)
+	} else {
+		slog.Info("blob store", "blob_store", blobKind)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -126,6 +138,8 @@ func run() error {
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Outbox:         outbox,
+		Blobs:          blobs,
+		DevBlobs:       storage.DevHandler(blobs),
 	})
 	handler, err := rootHandler(e, cfg.WebDir, cfg.WebTheme)
 	if err != nil {

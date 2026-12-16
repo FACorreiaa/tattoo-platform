@@ -226,7 +226,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/api/                      generated server (committed)
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
-  internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
+  internal/platform/                 db, rls, testdb, i18n, mailer, storage (BlobStore port: disk, R2, disabled), httpx, clientip, requestid,
                                      ratelimit, contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),

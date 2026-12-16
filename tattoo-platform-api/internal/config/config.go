@@ -13,6 +13,7 @@ import (
 	"github.com/caarlos0/env/v11"
 
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/storage"
 )
 
 // Config is the process configuration.
@@ -56,6 +57,9 @@ type Config struct {
 	CampaignEmailInterval time.Duration `env:"CAMPAIGN_EMAIL_INTERVAL" envDefault:"500ms"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
+	// Storage reads R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and
+	// BLOB_DIR (no prefix). Unset, a deployed server runs with uploads disabled.
+	Storage storage.Settings
 }
 
 // maxCampaignEmailInterval keeps the wait for a turn from using up, by itself, the 15 s that

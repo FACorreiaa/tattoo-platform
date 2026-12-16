@@ -28,6 +28,7 @@ import (
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
+	"tt-platform-api/internal/platform/storage"
 )
 
 // Deps are the server's dependencies. It grows per task.
@@ -65,6 +66,10 @@ type Deps struct {
 	Polls *polls.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
+	// Blobs is the object store; later features presign uploads through it.
+	Blobs storage.Store
+	// DevBlobs takes PUT /dev/blobs/* for the disk store (storage.DevHandler). Nil outside dev.
+	DevBlobs http.Handler
 }
 
 // handlers implements the generated strict server interface. Feature operations
@@ -329,7 +334,11 @@ func NewServer(deps Deps) *echo.Echo {
 	// Every JSON body is small; this caps what an unauthenticated caller can make the
 	// server read. Over the limit is 413 payload_too_large. Upload routes, when they
 	// come, need their own limit.
-	e.Use(middleware.BodyLimit(maxBodyBytes))
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{
+		LimitBytes: maxBodyBytes,
+		// The dev upload route takes photos; its handler checks the length it signed.
+		Skipper: func(c *echo.Context) bool { return strings.HasPrefix(c.Request().URL.Path, "/dev/blobs/") },
+	}))
 	if deps.Env != "dev" {
 		e.Use(magicLinkLimiter())
 	}
@@ -364,6 +373,9 @@ func NewServer(deps Deps) *echo.Echo {
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {
 		e.GET("/dev/outbox/latest", devOutboxLatest(deps.Outbox))
+	}
+	if deps.Env == "dev" && deps.DevBlobs != nil {
+		e.PUT("/dev/blobs/*", echo.WrapHandler(deps.DevBlobs))
 	}
 	return e
 }

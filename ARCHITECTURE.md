@@ -469,7 +469,7 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `ChatModel` | Scripted dialogue | Anthropic Messages API, `claude-haiku-5-5` | 2 |
 | `Calendar` | Static busy blocks | Google Calendar | 2 |
 | `SocialPublisher` | Marks the post published | Instagram | 2 |
-| `BlobStore` | Local disk | Cloudflare R2, presigned URLs | 2 |
+| `BlobStore` (`storage.Store`) | Local disk (`.blobs/`), dev-signed PUT at `/dev/blobs/*` | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
@@ -480,7 +480,18 @@ step with nothing.
 
 `mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
 returns Resend, and an unconfigured mailer is a startup error, so production never
-drops sign-in links into an in-memory outbox. The LLM adapter is named for the wire format, not the vendor, so changing
+drops sign-in links into an in-memory outbox.
+
+`storage.New(settings, env, publicBaseURL)` returns the disk store in `dev`, R2 when
+`R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` are all set, and the
+disabled store (every method `ErrUnavailable`) when none are. Unlike the mailer, an
+unconfigured store never stops the pod; only a half-set R2 configuration does. Presigned
+uploads sign `Content-Type` and `Content-Length`, so a URL takes neither a bigger file nor
+another type. The R2 adapter never creates the bucket or sets CORS: its token is object
+read/write only. The disk store's upload URL is `{PUBLIC_BASE_URL}/api/dev/blobs/{key}?...`,
+HMAC-signed with a key made at boot, served by `PUT /dev/blobs/*` when `ENV=dev`.
+
+The LLM adapter is named for the wire format, not the vendor, so changing
 provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: no
 `temperature`, `top_p`, `top_k` or assistant prefill.
 
@@ -612,6 +623,7 @@ Nothing deploys from this repo by itself. Manifests live in
   `allow-<app>-postgres` entries in `cluster/network-policies/horus.yaml`.
 - Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
   every migration must be backward compatible with the running image.
+- Object storage is a Cloudflare R2 bucket reached with `R2_*` settings from a sealed secret. The bucket and its CORS rule (PUT from the app's origin, header `Content-Type`) are set once by hand, not by the app.
 - Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
 - The ingress sends every path of the host to the app. The API is under `/api/`, with its
   slash: `/api-tattoo` is the page of a studio. Traefik's access log is off on the route: it
