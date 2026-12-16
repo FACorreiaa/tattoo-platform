@@ -49,8 +49,8 @@ func TestLimits(t *testing.T) {
 	if media.MaxPixels != 50_000_000 {
 		t.Errorf("MaxPixels = %d", media.MaxPixels)
 	}
-	if media.MaxPixelsHeavy != 24_000_000 {
-		t.Errorf("MaxPixelsHeavy = %d", media.MaxPixelsHeavy)
+	if media.MaxDecodeBytes != 150<<20 {
+		t.Errorf("MaxDecodeBytes = %d", media.MaxDecodeBytes)
 	}
 	if len(media.Widths) != 3 || media.Widths[0] != 400 || media.Widths[1] != 800 || media.Widths[2] != 1600 {
 		t.Errorf("Widths = %v", media.Widths)

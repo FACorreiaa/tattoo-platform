@@ -18,12 +18,15 @@ const (
 	// the media too_large without decoding it. Set from the peak heap measured in
 	// imaging's TestMakeVariantsPeakMemory.
 	MaxPixels = 50_000_000
-	// MaxPixelsHeavy is the lower limit for the two kinds that decode at several times
-	// the usual memory: a progressive JPEG (the decoder keeps every DCT coefficient,
-	// about 6 bytes a pixel more) and a 16-bit PNG (8 bytes a pixel). At 48 MP either
-	// peaks near 440 MiB; at 24 MP near 220 MiB. imaging.MakeVariants reads the kind
-	// from the header and applies this before decoding.
-	MaxPixelsHeavy = 24_000_000
+	// MaxDecodeBytes is the most memory the decode of one upload may take, as
+	// imaging.MakeVariants estimates it from the header before decoding: the decoder's
+	// own buffers (a baseline 4:2:0 JPEG 1.5 B/px, 4:4:4 3, progressive 7.5 to 15,
+	// CMYK 8, an 8-bit PNG 4, 16-bit 8, lossless WebP 6.75). On top of it the job
+	// holds the upload (at most MaxBytes), the first halving (at most MaxPixels bytes)
+	// or a variant of at most 1600 × 12800 RGBA, and garbage not yet collected. 150 MiB
+	// keeps the measured peak of every accepted input under 300 MiB, 60% of the planned
+	// 512 Mi pod limit (imaging's TestMakeVariantsPeakMemory).
+	MaxDecodeBytes = 150 << 20
 	// UploadTTL is how long a presigned upload URL is valid.
 	UploadTTL = 15 * time.Minute
 )

@@ -26,36 +26,68 @@ func Orientation(jpeg []byte) int {
 }
 
 // walkJPEG calls fn with the marker and payload of each segment of a JPEG header, in
-// order, until the start of scan, the end of b, anything malformed, or fn returning
-// false. A payload that runs past the end of b is cut short.
+// order, until the start of scan, the end of image, the end of b, a malformed length,
+// or fn returning false. A payload that runs past the end of b is cut short.
+//
+// It finds segments exactly as image/jpeg's decode loop does (reader.go), so it sees
+// the segments the decoder will act on: bytes other than 0xFF between segments are
+// skipped as extraneous data, "FF 00" is skipped, any run of 0xFF fill bytes may
+// precede a marker, and only EOI and RST0–7 have no length. A check that walked
+// differently could be steered past a segment the decoder still reads.
 func walkJPEG(b []byte, fn func(marker byte, seg []byte) bool) {
 	if len(b) < 2 || b[0] != 0xFF || b[1] != 0xD8 {
 		return
 	}
-	for i := 2; i+4 <= len(b); {
-		if b[i] != 0xFF {
+	i := 2
+	next := func() (byte, bool) {
+		if i >= len(b) {
+			return 0, false
+		}
+		i++
+		return b[i-1], true
+	}
+	for {
+		t0, ok0 := next()
+		t1, ok1 := next()
+		if !ok0 || !ok1 {
 			return
 		}
-		marker := b[i+1]
-		switch {
-		case marker == 0xFF: // fill byte
-			i++
+		for t0 != 0xFF { // extraneous data
+			c, ok := next()
+			if !ok {
+				return
+			}
+			t0, t1 = t1, c
+		}
+		marker := t1
+		if marker == 0x00 { // "FF 00" is extraneous data too
 			continue
-		case marker == 0xDA || marker == 0xD9: // start of scan, end of image
+		}
+		for marker == 0xFF { // fill bytes
+			c, ok := next()
+			if !ok {
+				return
+			}
+			marker = c
+		}
+		if marker == 0xD9 { // end of image
 			return
-		case marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7): // no length field
-			i += 2
+		}
+		if marker >= 0xD0 && marker <= 0xD7 { // restart markers have no length
 			continue
 		}
-		n := int(binary.BigEndian.Uint16(b[i+2:])) // counts itself
-		if n < 2 {
+		if i+2 > len(b) {
 			return
 		}
-		end := i + 2 + n
-		if !fn(marker, b[i+4:min(end, len(b))]) {
+		n := int(binary.BigEndian.Uint16(b[i:])) - 2 // the length counts itself
+		i += 2
+		if n < 0 || marker == 0xDA { // a bad length, or the start of scan
 			return
 		}
-		i = end
+		if !fn(marker, b[i:min(i+n, len(b))]) {
+			return
+		}
+		i += n
 	}
 }
 

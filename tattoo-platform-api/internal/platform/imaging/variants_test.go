@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -17,7 +16,6 @@ import (
 	"time"
 
 	"tt-platform-api/internal/platform/imaging"
-	"tt-platform-api/internal/platform/media"
 )
 
 var widths = []int{400, 800, 1600}
@@ -105,21 +103,8 @@ func TestMakeVariantsWidths(t *testing.T) {
 	}
 }
 
-// pngHeader is a PNG signature and an IHDR claiming w×h RGBA at the given bit depth,
-// with nothing after it.
-func pngHeader(w, h uint32, depth byte) []byte {
-	out := []byte("\x89PNG\r\n\x1a\n")
-	ihdr := []byte("IHDR")
-	ihdr = binary.BigEndian.AppendUint32(ihdr, w)
-	ihdr = binary.BigEndian.AppendUint32(ihdr, h)
-	ihdr = append(ihdr, depth, 6, 0, 0, 0)
-	out = binary.BigEndian.AppendUint32(out, 13)
-	out = append(out, ihdr...)
-	return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(ihdr))
-}
-
 func TestMakeVariantsRefusesBeforeDecode(t *testing.T) {
-	bomb := pngHeader(20_000, 20_000, 8)
+	bomb := pngHeader(20_000, 20_000, 8, 6, 0)
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	_, _, err := imaging.MakeVariants(bomb, widths, 50_000_000)
@@ -129,65 +114,6 @@ func TestMakeVariantsRefusesBeforeDecode(t *testing.T) {
 	}
 	if grew := after.TotalAlloc - before.TotalAlloc; grew >= 1<<20 {
 		t.Errorf("allocated %d bytes refusing a header", grew)
-	}
-}
-
-// jpegHeader is SOI, a JFIF APP0, a 4:2:0 frame header with the given SOF marker
-// claiming w×h, and EOI: enough for DecodeConfig (which, for a JFIF file, stops at the
-// frame header), with no scan to decode.
-func jpegHeader(sof byte, w, h uint16) []byte {
-	out := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 1, 0, 0, 1, 0, 1, 0, 0}
-	out = append(out, 0xFF, sof, 0, 17, 8)
-	out = binary.BigEndian.AppendUint16(out, h)
-	out = binary.BigEndian.AppendUint16(out, w)
-	out = append(out, 3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0)
-	return append(out, 0xFF, 0xD9)
-}
-
-// TestMakeVariantsHeavyCap: a progressive JPEG or a 16-bit PNG over
-// media.MaxPixelsHeavy is refused from its header, while the same size in a baseline
-// JPEG or an 8-bit PNG is not (it then fails as unsupported, having no image data).
-func TestMakeVariantsHeavyCap(t *testing.T) {
-	const side = 5000 // 25 MP: over MaxPixelsHeavy, under MaxPixels
-	if side*side <= media.MaxPixelsHeavy || side*side > media.MaxPixels {
-		t.Fatal("side no longer sits between the two limits")
-	}
-	for _, tc := range []struct {
-		name    string
-		data    []byte
-		refused bool
-	}{
-		{"progressive JPEG", jpegHeader(0xC2, side, side), true},
-		{"baseline JPEG", jpegHeader(0xC0, side, side), false},
-		{"16-bit PNG", pngHeader(side, side, 16), true},
-		{"8-bit PNG", pngHeader(side, side, 8), false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var before, after runtime.MemStats
-			runtime.ReadMemStats(&before)
-			_, _, err := imaging.MakeVariants(tc.data, widths, media.MaxPixels)
-			runtime.ReadMemStats(&after)
-			if got := errors.Is(err, imaging.ErrTooLarge); got != tc.refused {
-				t.Fatalf("err = %v, refused %v, want %v", err, got, tc.refused)
-			}
-			if !tc.refused && !errors.Is(err, imaging.ErrUnsupported) {
-				t.Fatalf("err = %v, want ErrUnsupported for a header with no image data", err)
-			}
-			if grew := after.TotalAlloc - before.TotalAlloc; grew >= 1<<20 {
-				t.Errorf("allocated %d bytes on a header", grew)
-			}
-		})
-	}
-	// A whole progressive file: a small one decodes, one just over the cap does not.
-	if _, vs, err := imaging.MakeVariants(progressiveJPEG(t, 640, 480), widths, media.MaxPixels); err != nil || len(vs) != 1 {
-		t.Fatalf("small progressive JPEG: %d variants, %v", len(vs), err)
-	}
-	if _, _, err := imaging.MakeVariants(progressiveJPEG(t, 6000, 4001), widths, media.MaxPixels); !errors.Is(err, imaging.ErrTooLarge) {
-		t.Errorf("progressive 6000×4001: err = %v, want ErrTooLarge", err)
-	}
-	// The caller's lower limit still wins for a heavy kind.
-	if _, _, err := imaging.MakeVariants(jpegHeader(0xC2, 100, 100), widths, 9_999); !errors.Is(err, imaging.ErrTooLarge) {
-		t.Errorf("progressive under the heavy cap but over maxPixels: err = %v", err)
 	}
 }
 
@@ -403,49 +329,6 @@ func syntheticPNG(t testing.TB, w, h int) []byte {
 	return encodePNG(t, img)
 }
 
-// progressiveJPEG builds a w×h 4:2:0 progressive JPEG (SOF2) by hand, since Go's
-// encoder writes only baseline: one DC scan in which every block's DC difference is 0,
-// coded as a single 0 bit. The decoder still keeps a coefficient block per 8×8 block,
-// which is what makes progressive JPEGs heavy, so the file is tiny but the decode is
-// as costly as a real photo's.
-func progressiveJPEG(t testing.TB, w, h int) []byte {
-	t.Helper()
-	out := []byte{0xFF, 0xD8}
-	out = append(out, 0xFF, 0xDB, 0, 67, 0) // DQT, table 0, all ones
-	out = append(out, bytes.Repeat([]byte{1}, 64)...)
-	out = append(out, 0xFF, 0xC2, 0, 17, 8) // SOF2
-	out = binary.BigEndian.AppendUint16(out, uint16(h))
-	out = binary.BigEndian.AppendUint16(out, uint16(w))
-	out = append(out,
-		3, 1, 0x22, 0, 2, 0x11, 0, 3, 0x11, 0, // components: Y 2×2, Cb and Cr 1×1
-		0xFF, 0xC4, 0, 20, 0x00, // DHT, DC table 0
-		1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // one code, 1 bit long...
-		0,                                               // ...for category 0 (a DC difference of 0)
-		0xFF, 0xDA, 0, 12, 3, 1, 0, 2, 0, 3, 0, 0, 0, 0, // SOS: DC first scan, all three
-	)
-	mcus := ((w + 15) / 16) * ((h + 15) / 16)
-	bits := 6 * mcus // four Y blocks, one Cb and one Cr per MCU
-	data := make([]byte, (bits+7)/8)
-	if rest := bits % 8; rest != 0 {
-		data[len(data)-1] = 0xFF >> rest // pad with 1 bits
-	}
-	out = append(out, data...)
-	return append(out, 0xFF, 0xD9)
-}
-
-// synthetic16BitPNG encodes an opaque w×h PNG with 16 bits a channel.
-func synthetic16BitPNG(t testing.TB, w, h int) []byte {
-	t.Helper()
-	img := image.NewNRGBA64(image.Rect(0, 0, w, h))
-	for i := range img.Pix {
-		img.Pix[i] = byte(i)
-	}
-	for i := 6; i < len(img.Pix); i += 8 {
-		img.Pix[i], img.Pix[i+1] = 0xFF, 0xFF
-	}
-	return encodePNG(t, img)
-}
-
 // peakHeap runs f while a goroutine samples HeapInuse every 5 ms, and returns the
 // highest sample, the heap in use before f, and how long f took.
 func peakHeap(f func()) (peak, base uint64, took time.Duration) {
@@ -500,11 +383,22 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 		build func(testing.TB) []byte
 		ext   string
 	}{
+		// Ordinary photos.
 		{"24MP JPEG", func(t testing.TB) []byte { return syntheticJPEG(t, 6000, 4000) }, "jpg"},
 		{"48MP JPEG", func(t testing.TB) []byte { return syntheticJPEG(t, 8000, 6000) }, "jpg"},
 		{"24MP PNG", func(t testing.TB) []byte { return syntheticPNG(t, 6000, 4000) }, "png"},
-		{"24MP progressive JPEG", func(t testing.TB) []byte { return progressiveJPEG(t, 6000, 4000) }, "jpg"},
-		{"24MP 16-bit PNG", func(t testing.TB) []byte { return synthetic16BitPNG(t, 6000, 4000) }, "jpg"},
+		// The dearest accepted input of each kind, each just under media.MaxDecodeBytes.
+		{"48MP 4:4:4 JPEG", func(t testing.TB) []byte { return buildJPEG(t, 8000, 6000, sof0, yCbCr444) }, "jpg"},
+		{"20MP progressive 4:2:0 JPEG", func(t testing.TB) []byte { return buildJPEG(t, 5000, 4000, sof2, yCbCr420) }, "jpg"},
+		{"10MP progressive 4:4:4 JPEG", func(t testing.TB) []byte { return buildJPEG(t, 4000, 2500, sof2, yCbCr444) }, "jpg"},
+		{"18MP CMYK JPEG", func(t testing.TB) []byte { return buildJPEG(t, 6000, 3000, sof0, cmyk444, adobeSegment(0)) }, "jpg"},
+		{"2500x20000 4:4:4 JPEG, orientation 3", func(t testing.TB) []byte {
+			return buildJPEG(t, 2500, 20000, sof0, yCbCr444, exifSegment(3, binary.BigEndian))
+		}, "jpg"},
+		{"39MP 8-bit PNG", func(t testing.TB) []byte { return syntheticPNG(t, 6000, 6500) }, "png"},
+		{"24MP interlaced PNG", func(t testing.TB) []byte { return interlacedPNG(t, 6000, 4000) }, "png"},
+		{"18MP 16-bit PNG", func(t testing.TB) []byte { return synthetic16BitPNG(t, 6000, 3000) }, "jpg"},
+		{"22MP lossless WebP", func(t testing.TB) []byte { return losslessWebP(t, 5500, 4000) }, "jpg"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := tc.build(t)

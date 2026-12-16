@@ -111,42 +111,58 @@ func TestOrientationAll8(t *testing.T) {
 // TestMakeVariantsOrientationTable checks the eight transforms against the EXIF table,
 // not against the code: the raw top-left corner shows top-left, top-right, bottom-right
 // and bottom-left for 1 to 4, and the same with width and height swapped for 5 to 8.
+// The small image is copied without scaling; the large one takes the resize path
+// (halving, then one scale-and-orient pass), and its smallest variant is made from the
+// largest, already upright.
 func TestMakeVariantsOrientationTable(t *testing.T) {
-	const w, h, block = 96, 48, 16
-	jpg := encodeJPEG(t, w, h, block, block)
 	type corner struct{ right, bottom bool }
 	want := map[int]corner{
 		1: {false, false}, 2: {true, false}, 3: {true, true}, 4: {false, true},
 		5: {false, false}, 6: {true, false}, 7: {true, true}, 8: {false, true},
 	}
-	for o := 1; o <= 8; o++ {
-		info, vs, err := imaging.MakeVariants(withSegment(jpg, exifSegment(o, binary.BigEndian)), []int{400, 800, 1600}, 1_000_000)
-		if err != nil {
-			t.Fatalf("orientation %d: %v", o, err)
-		}
-		ow, oh := w, h
-		if o >= 5 {
-			ow, oh = h, w
-		}
-		if info.Width != ow || info.Height != oh || len(vs) != 1 || vs[0].Width != ow || vs[0].Height != oh {
-			t.Fatalf("orientation %d: info %+v, variants %d", o, info, len(vs))
-		}
-		img := decode(t, vs[0].Data)
-		if img.Bounds().Dx() != ow || img.Bounds().Dy() != oh {
-			t.Fatalf("orientation %d: decoded %v", o, img.Bounds())
-		}
-		x, y := block/2, block/2
-		if want[o].right {
-			x = ow - 1 - block/2
-		}
-		if want[o].bottom {
-			y = oh - 1 - block/2
-		}
-		if !isRed(img.At(x, y)) {
-			t.Errorf("orientation %d: (%d,%d) is not red", o, x, y)
-		}
-		if isRed(img.At(ow-1-x, oh-1-y)) {
-			t.Errorf("orientation %d: opposite corner is red too", o)
+	for _, size := range []struct {
+		w, h, block, variants int
+		widths                []int
+	}{
+		{96, 48, 16, 1, widths},
+		// Upright 500 wide (1–4): halved once, then scaled to 200. Upright 250 wide
+		// (5–8): scaled and turned in one pass. Small widths keep it quick under -race.
+		{500, 250, 50, 2, []int{100, 200}},
+	} {
+		jpg := encodeJPEG(t, size.w, size.h, size.block, size.block)
+		for o := 1; o <= 8; o++ {
+			info, vs, err := imaging.MakeVariants(withSegment(jpg, exifSegment(o, binary.BigEndian)), size.widths, 50_000_000)
+			if err != nil {
+				t.Fatalf("%dx%d orientation %d: %v", size.w, size.h, o, err)
+			}
+			ow, oh := size.w, size.h
+			if o >= 5 {
+				ow, oh = size.h, size.w
+			}
+			if info.Width != ow || info.Height != oh || len(vs) != size.variants {
+				t.Fatalf("%dx%d orientation %d: info %+v, %d variants", size.w, size.h, o, info, len(vs))
+			}
+			for _, v := range []imaging.Variant{vs[0], vs[len(vs)-1]} {
+				img := decode(t, v.Data)
+				if img.Bounds().Dx() != v.Width || img.Bounds().Dy() != v.Height {
+					t.Fatalf("orientation %d: variant %d decodes to %v", o, v.Width, img.Bounds())
+				}
+				// The middle of the red block, scaled to this variant.
+				in := size.block / 2 * v.Width / ow
+				x, y := in, in
+				if want[o].right {
+					x = v.Width - 1 - in
+				}
+				if want[o].bottom {
+					y = v.Height - 1 - in
+				}
+				if !isRed(img.At(x, y)) {
+					t.Errorf("%dx%d orientation %d, variant %d: (%d,%d) is not red", size.w, size.h, o, v.Width, x, y)
+				}
+				if isRed(img.At(v.Width-1-x, v.Height-1-y)) {
+					t.Errorf("%dx%d orientation %d, variant %d: the opposite corner is red too", size.w, size.h, o, v.Width)
+				}
+			}
 		}
 	}
 }

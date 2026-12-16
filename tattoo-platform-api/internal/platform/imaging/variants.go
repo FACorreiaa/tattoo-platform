@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"golang.org/x/image/draw"
+	"golang.org/x/image/math/f64"
 	_ "golang.org/x/image/webp" // registers the WebP decoder with image.Decode
 
 	"tt-platform-api/internal/platform/media"
@@ -47,9 +48,13 @@ type Variant struct {
 // can make without upscaling, all in Info.Ext (ruling 5). It calls image.DecodeConfig first
 // and returns ErrTooLarge over maxPixels without decoding. Downscaling follows ruling 6.
 //
-// A progressive JPEG or a 16-bit PNG decodes at several times the memory of the
-// others, so for those the limit is also at most media.MaxPixelsHeavy, read from the
-// header before decoding.
+// Before decoding it also refuses, from the header alone:
+//   - as ErrTooLarge, an image whose decode would hold more than media.MaxDecodeBytes
+//     (decodeCost: a progressive, CMYK or 16-bit image costs several times a baseline
+//     photo of the same size);
+//   - as ErrUnsupported, an image longer than 8 times its width or the other way round
+//     (maxAspect), or one whose largest variant would pass the encoders' 65535 px limit,
+//     and a header decodeCost cannot classify.
 //
 // A width larger than the image is skipped; an image narrower than every width gets one
 // variant at its own width. Variants come smallest first. Heights keep the aspect ratio
@@ -66,90 +71,78 @@ func MakeVariants(data []byte, widths []int, maxPixels int) (Info, []Variant, er
 	default:
 		return Info{}, nil, fmt.Errorf("%w: %s", ErrUnsupported, format)
 	}
-	if cfg.Width <= 0 || cfg.Height <= 0 {
-		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrUnsupported, cfg.Width, cfg.Height)
+	w, h := cfg.Width, cfg.Height
+	if w <= 0 || h <= 0 {
+		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrUnsupported, w, h)
 	}
-	limit := maxPixels
-	if heavy(data, format) {
-		limit = min(limit, media.MaxPixelsHeavy)
+	if int64(w)*int64(h) > int64(maxPixels) {
+		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrTooLarge, w, h)
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > int64(limit) {
-		return Info{}, nil, fmt.Errorf("%w: %dx%d", ErrTooLarge, cfg.Width, cfg.Height)
+	if int64(max(w, h)) > maxAspect*int64(min(w, h)) {
+		return Info{}, nil, fmt.Errorf("%w: %dx%d is longer than %d:1", ErrUnsupported, w, h, maxAspect)
 	}
 	orientation := 1
 	if format == "jpeg" {
 		orientation = Orientation(data)
+	}
+	info := Info{Format: format, Width: w, Height: h, Ext: "jpg"}
+	if orientation >= 5 { // the EXIF transposing orientations
+		info.Width, info.Height = h, w
+	}
+	targets := targetWidths(widths, info.Width)
+	if tw, th := targets[0], variantHeight(info, targets[0]); tw > maxEncodeSide || th > maxEncodeSide {
+		return Info{}, nil, fmt.Errorf("%w: a %dx%d variant is over %d px", ErrUnsupported, tw, th, maxEncodeSide)
+	}
+	cost, ok := decodeCost(data, format, w, h)
+	if !ok {
+		return Info{}, nil, fmt.Errorf("%w: unrecognised %s header", ErrUnsupported, format)
+	}
+	if cost > media.MaxDecodeBytes {
+		return Info{}, nil, fmt.Errorf("%w: %dx%d %s would take %d MiB to decode", ErrTooLarge, w, h, format, cost>>20)
 	}
 
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return Info{}, nil, fmt.Errorf("%w: %w", ErrUnsupported, err)
 	}
-	b := img.Bounds()
-	info := Info{Format: format, Width: b.Dx(), Height: b.Dy(), Ext: "jpg"}
+	if b := img.Bounds(); b.Dx() != w || b.Dy() != h {
+		return Info{}, nil, fmt.Errorf("%w: decoded %v, header said %dx%d", ErrUnsupported, b, w, h)
+	}
 	// Decided on the full-size image: averaging could round a lone 254 up to opaque.
 	if !opaque(img) {
 		info.Ext = "png"
 	}
-	swap := orientation >= 5 // the EXIF transposing orientations
-	if swap {
-		info.Width, info.Height = info.Height, info.Width
-	}
 
-	targets := targetWidths(widths, info.Width)
 	variants := make([]Variant, 0, len(targets))
-	// The largest variant is made from the decoded image, then rotated; each smaller
-	// one is made from the previous variant, already upright. cur is the only
-	// reference to the decoded image, so it is garbage once the first variant exists.
-	cur, upright := img, false
-	for _, w := range targets {
-		h := max(1, (2*info.Height*w+info.Width)/(2*info.Width)) // rounded
-		if upright {
-			cur = resize(cur, w, h)
-		} else {
-			if swap {
-				cur = resize(cur, h, w)
-			} else {
-				cur = resize(cur, w, h)
-			}
-			cur, upright = orient(cur, orientation), true
-		}
+	// The largest variant is made from the decoded image, oriented as it is scaled;
+	// each smaller one is made from the previous variant, already upright. cur is the
+	// only reference to the decoded image, so it is garbage once the first variant exists.
+	cur := img
+	for _, tw := range targets {
+		th := variantHeight(info, tw)
+		cur = fit(cur, tw, th, orientation)
+		orientation = 1
 		enc, err := encode(cur, info.Ext)
 		if err != nil {
 			return Info{}, nil, err
 		}
-		variants = append(variants, Variant{Width: w, Height: h, Data: enc})
+		variants = append(variants, Variant{Width: tw, Height: th, Data: enc})
 	}
 	slices.Reverse(variants)
 	return info, variants, nil
 }
 
-// heavy reports whether data, which DecodeConfig read as format, is one of the kinds
-// that decode at several times the usual memory: a progressive JPEG (any of the
-// progressive SOF markers; only SOF2 is decodable, the others fail later as
-// unsupported) or a PNG with a bit depth of 16.
-func heavy(data []byte, format string) bool {
-	switch format {
-	case "jpeg":
-		progressive := false
-		walkJPEG(data, func(marker byte, _ []byte) bool {
-			switch marker {
-			case 0xC2, 0xC6, 0xCA, 0xCE: // progressive SOFs
-				progressive = true
-				return false
-			case 0xC0, 0xC1, 0xC3, 0xC5, 0xC7, 0xC9, 0xCB, 0xCD, 0xCF: // other SOFs
-				return false
-			}
-			return true
-		})
-		return progressive
-	case "png":
-		// Signature (8), IHDR length and type (8), width and height (8), bit depth.
-		// DecodeConfig has read this IHDR, so it is there.
-		const bitDepthOffset = 24
-		return len(data) > bitDepthOffset && data[bitDepthOffset] == 16
-	}
-	return false
+const (
+	// maxAspect is the longest side over the shortest that MakeVariants accepts. Past
+	// it, a 1600 px wide variant of a tall image is itself tens of megapixels.
+	maxAspect = 8
+	// maxEncodeSide is the largest width or height image/jpeg and image/png encode.
+	maxEncodeSide = 65535
+)
+
+// variantHeight is the height of the variant tw wide, from the upright size, rounded.
+func variantHeight(info Info, tw int) int {
+	return max(1, (2*info.Height*tw+info.Width)/(2*info.Width))
 }
 
 // targetWidths is the widths to make for an upright image width, largest first.
@@ -186,20 +179,68 @@ func opaque(img image.Image) bool {
 	return true
 }
 
-// resize scales src to w×h (ruling 6). While the image is at least twice the target it
-// is halved with a 2×2 box average, which needs only the half-size result; then
-// draw.ApproxBiLinear, which allocates no temporary buffer, makes the exact size. The
-// kernel scalers are never used: they allocate w × source height × 32 bytes.
-func resize(src image.Image, w, h int) image.Image {
-	for b := src.Bounds(); b.Dx() >= 2*w && b.Dy() >= 2*h; b = src.Bounds() {
+// fit makes the upright w×h image of src, which is stored in the given EXIF
+// orientation (1–8), following ruling 6. While src is at least twice the target it is
+// halved with a 2×2 box average, which needs only the half-size result; then one pass
+// of draw.ApproxBiLinear (no temporary buffer; the kernel scalers allocate w × source
+// height × 32 bytes) scales and orients at once, into the only target-size buffer.
+// With nothing to scale, draw.NearestNeighbor copies the pixels exactly. src is
+// returned as it is when it is already upright and of the target size.
+func fit(src image.Image, w, h, orientation int) image.Image {
+	rw, rh := w, h // the target as stored, before orientation
+	if orientation >= 5 {
+		rw, rh = h, w
+	}
+	for b := src.Bounds(); b.Dx() >= 2*rw && b.Dy() >= 2*rh; b = src.Bounds() {
 		src = halve(src)
 	}
-	if b := src.Bounds(); b.Dx() == w && b.Dy() == h {
+	b := src.Bounds()
+	same := b.Dx() == rw && b.Dy() == rh
+	if same && orientation == 1 {
 		return src
 	}
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	interp := draw.ApproxBiLinear
+	if same {
+		interp = draw.NearestNeighbor
+	}
+	interp.Transform(dst, orientTransform(orientation, b, rw, rh), src, b, draw.Src, nil)
 	return dst
+}
+
+// orientTransform maps the source rectangle b onto an rw×rh image, then applies the EXIF
+// orientation in that box (a = rw, b = rh), as an affine transform for draw.Transform:
+//
+//	1 (u, v)   2 (a-u, v)   3 (a-u, b-v)   4 (u, b-v)
+//	5 (v, u)   6 (b-v, u)   7 (b-v, a-u)   8 (v, a-u)
+func orientTransform(orientation int, src image.Rectangle, rw, rh int) f64.Aff3 {
+	kx := float64(rw) / float64(src.Dx())
+	ky := float64(rh) / float64(src.Dy())
+	// (u, v) = (kx·(x - x0), ky·(y - y0)), as rows of [u-coefficients | v-coefficients].
+	u := [3]float64{kx, 0, -kx * float64(src.Min.X)}
+	v := [3]float64{0, ky, -ky * float64(src.Min.Y)}
+	a, bb := float64(rw), float64(rh)
+	neg := func(r [3]float64, plus float64) [3]float64 { return [3]float64{-r[0], -r[1], plus - r[2]} }
+	var x, y [3]float64
+	switch orientation {
+	case 2:
+		x, y = neg(u, a), v
+	case 3:
+		x, y = neg(u, a), neg(v, bb)
+	case 4:
+		x, y = u, neg(v, bb)
+	case 5:
+		x, y = v, u
+	case 6:
+		x, y = neg(v, bb), u
+	case 7:
+		x, y = neg(v, bb), neg(u, a)
+	case 8:
+		x, y = v, neg(u, a)
+	default:
+		x, y = u, v
+	}
+	return f64.Aff3{x[0], x[1], x[2], y[0], y[1], y[2]}
 }
 
 // halve averages each 2×2 block of src into one pixel (an odd last row or column is
@@ -222,49 +263,6 @@ func halve(src image.Image) *image.RGBA {
 				sum := uint(top[i+c]) + uint(top[i+4+c]) + uint(bottom[i+c]) + uint(bottom[i+4+c])
 				out[4*x+c] = uint8((sum + 2) >> 2) //nolint:gosec // G115: four bytes averaged fit in a byte
 			}
-		}
-	}
-	return dst
-}
-
-// orient applies an EXIF orientation (1–8) to img, which is at most a variant's size.
-func orient(img image.Image, orientation int) image.Image {
-	if orientation < 2 || orientation > 8 {
-		return img
-	}
-	src, ok := img.(*image.RGBA)
-	if !ok {
-		src = image.NewRGBA(img.Bounds())
-		draw.Draw(src, src.Rect, img, img.Bounds().Min, draw.Src)
-	}
-	w, h := src.Rect.Dx(), src.Rect.Dy()
-	dw, dh := w, h
-	if orientation >= 5 {
-		dw, dh = h, w
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
-	for y := range h {
-		for x := range w {
-			var dx, dy int
-			switch orientation {
-			case 2: // mirrored horizontally
-				dx, dy = w-1-x, y
-			case 3: // rotated 180°
-				dx, dy = w-1-x, h-1-y
-			case 4: // mirrored vertically
-				dx, dy = x, h-1-y
-			case 5: // transposed
-				dx, dy = y, x
-			case 6: // rotated 90° clockwise
-				dx, dy = h-1-y, x
-			case 7: // transversed
-				dx, dy = h-1-y, w-1-x
-			case 8: // rotated 90° anticlockwise
-				dx, dy = y, w-1-x
-			}
-			s := src.PixOffset(src.Rect.Min.X+x, src.Rect.Min.Y+y)
-			d := dst.PixOffset(dx, dy)
-			copy(dst.Pix[d:d+4], src.Pix[s:s+4])
 		}
 	}
 	return dst
