@@ -229,6 +229,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/platform/                 db, rls, testdb, i18n, mailer, storage (BlobStore port: disk, R2, disabled), httpx, clientip, requestid,
                                      ratelimit, contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
+                                     imaging (pure-Go variants and EXIF orientation),
+                                     media (upload limits, blob keys, media URL paths),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
