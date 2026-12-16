@@ -118,8 +118,9 @@ func TestMakeVariantsRefusesBeforeDecode(t *testing.T) {
 }
 
 func TestMakeVariantsWebPInput(t *testing.T) {
-	// testdata/opaque-40x30.webp: cwebp -lossless of an opaque 40×30 image.
-	data, err := os.ReadFile("testdata/opaque-40x30.webp")
+	// testdata/lossy-40x30.webp: cwebp -q 80 of an opaque 40×30 gradient (a plain VP8
+	// chunk). Lossless WebP is refused (ruling R2e; TestMakeVariantsDecodeCost).
+	data, err := os.ReadFile("testdata/lossy-40x30.webp")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,29 +139,64 @@ func TestMakeVariantsWebPInput(t *testing.T) {
 	}
 }
 
-// TestMakeVariantsWebPLyingCanvas wraps the fixture's 40×30 VP8L frame in a VP8X chunk
-// that claims a 1×1 canvas. DecodeConfig reports the canvas, so the pixel check passes;
-// the frame must still not be decoded at its own size. x/image's WebP decoder refuses a
-// frame that disagrees with the canvas; this pins that, since MakeVariants relies on it.
+// TestMakeVariantsWebPLyingCanvas wraps the fixture's 40×30 VP8 frame in a VP8X chunk
+// that claims a 1×1 canvas. DecodeConfig reports the canvas, so the pixel and cost
+// checks would read 1×1; the frame must still not be decoded at its own size. Two
+// layers refuse it: the cost check compares the frame size with the canvas, and
+// x/image's decoder does too (pinned here directly, in case either changes).
 func TestMakeVariantsWebPLyingCanvas(t *testing.T) {
-	data, err := os.ReadFile("testdata/opaque-40x30.webp")
+	data, err := os.ReadFile("testdata/lossy-40x30.webp")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data[12:16]) != "VP8L" {
+	if string(data[12:16]) != "VP8 " {
 		t.Fatalf("fixture's first chunk is %q", data[12:16])
 	}
-	vp8l := data[12:]                                                         // the VP8L chunk: id, length, payload (and padding)
-	vp8x := append([]byte("VP8X"), 10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) // 1×1, no flags
-	body := append(append([]byte("WEBP"), vp8x...), vp8l...)
-	lying := append([]byte("RIFF"), binary.LittleEndian.AppendUint32(nil, uint32(len(body)))...)
-	lying = append(lying, body...)
+	lying := riff([]byte("VP8X"), vp8x(1, 1, 0))
+	lying = append(lying, data[12:]...) // the VP8 chunk: id, length, payload (and padding)
+	binary.LittleEndian.PutUint32(lying[4:], uint32(len(lying)-8))
 
 	if cfg, _, err := image.DecodeConfig(bytes.NewReader(lying)); err != nil || cfg.Width != 1 || cfg.Height != 1 {
 		t.Fatalf("DecodeConfig = %+v, %v; want the 1×1 canvas", cfg, err)
 	}
+	if _, _, err := image.Decode(bytes.NewReader(lying)); err == nil {
+		t.Error("x/image decoded a frame larger than its canvas")
+	}
 	if _, _, err := imaging.MakeVariants(lying, widths, 100); !errors.Is(err, imaging.ErrUnsupported) {
 		t.Fatalf("err = %v, want ErrUnsupported", err)
+	}
+}
+
+// TestMakeVariantsWebPAlpha builds two decodable lossy WebPs with alpha from the
+// fixture's VP8 frame. Uncompressed alpha is accepted and keeps the transparency;
+// losslessly compressed alpha is VP8L and is refused before decoding (ruling R2e),
+// although x/image decodes it.
+func TestMakeVariantsWebPAlpha(t *testing.T) {
+	data, err := os.ReadFile("testdata/lossy-40x30.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := data[20 : 20+binary.LittleEndian.Uint32(data[16:])] // the VP8 chunk's body
+	withAlpha := func(alph []byte) []byte {
+		return riff([]byte("VP8X"), vp8x(40, 30, vp8xAlpha), []byte("ALPH"), alph, []byte("VP8 "), frame)
+	}
+
+	raw := withAlpha(append([]byte{0}, make([]byte, 40*30)...)) // uncompressed, all transparent
+	info, vs, err := imaging.MakeVariants(raw, widths, 50_000_000)
+	if err != nil {
+		t.Fatalf("raw alpha: %v", err)
+	}
+	if info != (imaging.Info{Format: "webp", Width: 40, Height: 30, Ext: "png"}) || len(vs) != 1 {
+		t.Fatalf("raw alpha: info %+v, %d variants", info, len(vs))
+	}
+
+	// Compression 1: a VP8L stream without its 5-byte header.
+	lossless := withAlpha(append([]byte{1}, vp8lImage(40, 30)[5:]...))
+	if _, _, err := image.Decode(bytes.NewReader(lossless)); err != nil {
+		t.Fatalf("the fixture does not decode: %v", err)
+	}
+	if _, _, err := imaging.MakeVariants(lossless, widths, 50_000_000); !errors.Is(err, imaging.ErrUnsupported) {
+		t.Fatalf("lossless alpha: err = %v, want ErrUnsupported", err)
 	}
 }
 
@@ -398,7 +434,6 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 		{"39MP 8-bit PNG", func(t testing.TB) []byte { return syntheticPNG(t, 6000, 6500) }, "png"},
 		{"24MP interlaced PNG", func(t testing.TB) []byte { return interlacedPNG(t, 6000, 4000) }, "png"},
 		{"18MP 16-bit PNG", func(t testing.TB) []byte { return synthetic16BitPNG(t, 6000, 3000) }, "jpg"},
-		{"22MP lossless WebP", func(t testing.TB) []byte { return losslessWebP(t, 5500, 4000) }, "jpg"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := tc.build(t)

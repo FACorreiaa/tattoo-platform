@@ -21,11 +21,20 @@ const (
 	// MaxDecodeBytes is the most memory the decode of one upload may take, as
 	// imaging.MakeVariants estimates it from the header before decoding: the decoder's
 	// own buffers (a baseline 4:2:0 JPEG 1.5 B/px, 4:4:4 3, progressive 7.5 to 15,
-	// CMYK 8, an 8-bit PNG 4, 16-bit 8, lossless WebP 6.75). On top of it the job
+	// CMYK 8, an 8-bit PNG 4, 16-bit 8, lossy WebP 1.5). On top of it the job
 	// holds the upload (at most MaxBytes), the first halving (at most MaxPixels bytes)
 	// or a variant of at most 1600 × 12800 RGBA, and garbage not yet collected. 150 MiB
 	// keeps the measured peak of every accepted input under 300 MiB, 60% of the planned
 	// 512 Mi pod limit (imaging's TestMakeVariantsPeakMemory).
+	//
+	// The cost, accepted by ruling R2f: these legitimate but large files are refused
+	// as too_large (baseline phone photos up to MaxPixels are not affected):
+	//   - progressive 4:2:0 JPEG over about 21 MP, progressive 4:4:4 over about 10.5 MP;
+	//   - CMYK or YCCK JPEG over about 19.6 MP, RGB JPEG (4:4:4) over about 22 MP;
+	//   - 8-bit colour PNG over about 39 MP, interlaced over about 26 MP;
+	//   - 16-bit colour PNG over about 19.6 MP, 8-bit grey with tRNS over about 39 MP.
+	// And, whatever the size, as unsupported: anything longer than 8:1 either way, and
+	// lossless or animated WebP (ruling R2e).
 	MaxDecodeBytes = 150 << 20
 	// UploadTTL is how long a presigned upload URL is valid.
 	UploadTTL = 15 * time.Minute

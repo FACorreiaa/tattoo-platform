@@ -226,41 +226,49 @@ func pngCost(data []byte, w, h int) (int64, bool) {
 }
 
 // webpCost walks the RIFF chunks as x/image/webp does (unknown chunks are skipped)
-// to the first VP8 or VP8L chunk:
-//   - lossy (VP8): a 4:2:0 YCbCr padded to 16-pixel macroblocks, 1.5 B/px; with an
-//     alpha channel, a 1 B/px plane too, and when that plane is itself compressed
-//     losslessly, the VP8L decode of it;
-//   - lossless (VP8L): the 4 B/px NRGBA, plus, while the colour-indexing transform
-//     unpacks, the packed image (up to 2 B/px), plus the transform and entropy
-//     sub-images (up to 0.75 B/px): 6.75 B/px in all.
+// to the first VP8 chunk, and prices a lossy frame: a 4:2:0 YCbCr padded to 16-pixel
+// macroblocks (1.5 B/px), plus a 1 B/px plane when it has alpha.
+//
+// Lossless coding is refused (ok false), as VP8L frames and as losslessly compressed
+// alpha, which is VP8L too (ruling R2e): a VP8L stream may declare up to 65,535 groups
+// of prefix codes, whose tables grow with the stream's codes rather than with its
+// pixels, so no header-based figure bounds that decode. Animation (the VP8X flag, ANIM
+// or ANMF) is refused as well; x/image does not decode it. So is a frame whose size is
+// not the canvas DecodeConfig reported.
 func webpCost(data []byte, w, h int) (int64, bool) {
 	if len(data) < 12 || string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
 		return 0, false
 	}
 	end := min(uint64(len(data)), 8+uint64(binary.LittleEndian.Uint32(data[4:])))
-	pixels := int64(w) * int64(h)
-	lossless := 27 * pixels / 4
-	alpha, alphaLossless := false, false
+	alpha := false
 	for i := uint64(12); i+8 <= end; {
 		n := uint64(binary.LittleEndian.Uint32(data[i+4:]))
 		body := data[i+8 : min(i+8+n, end)]
 		switch string(data[i : i+4]) {
 		case "VP8X":
-			alpha = len(body) > 0 && body[0]&0x10 != 0
+			const animationFlag, alphaFlag = 0x02, 0x10
+			if len(body) == 0 || body[0]&animationFlag != 0 {
+				return 0, false
+			}
+			alpha = body[0]&alphaFlag != 0
+		case "ANIM", "ANMF", "VP8L":
+			return 0, false
 		case "ALPH":
-			alphaLossless = len(body) > 0 && body[0]&0x03 == 1
+			if len(body) == 0 || body[0]&0x03 != 0 { // only uncompressed alpha
+				return 0, false
+			}
 		case "VP8 ":
-			mbs := int64((w+15)/16) * int64((h+15)/16)
-			cost := 384 * mbs
+			// Frame tag (3), start code 9D 01 2A, then 14-bit width and height.
+			if len(body) < 10 || string(body[3:6]) != "\x9d\x01\x2a" ||
+				int(binary.LittleEndian.Uint16(body[6:])&0x3FFF) != w ||
+				int(binary.LittleEndian.Uint16(body[8:])&0x3FFF) != h {
+				return 0, false
+			}
+			cost := 384 * int64((w+15)/16) * int64((h+15)/16)
 			if alpha {
-				cost += pixels
-				if alphaLossless {
-					cost += lossless
-				}
+				cost += int64(w) * int64(h)
 			}
 			return cost, true
-		case "VP8L":
-			return lossless, true
 		}
 		i += 8 + n + n&1
 	}

@@ -45,11 +45,13 @@ func TestMakeVariantsDecodeCost(t *testing.T) {
 		{"8-bit grey with tRNS, 45 MP", pngHeader(9000, 5000, 8, 0, 0, pngChunk("tRNS", []byte{0, 0})), tooLarge},
 		{"8-bit RGBA, 48 MP", pngHeader(8000, 6000, 8, 6, 0), tooLarge},
 		{"8-bit RGBA interlaced, 48 MP", pngHeader(8000, 6000, 8, 6, 1), tooLarge},
-		// WebP
-		{"lossless, 48 MP", losslessWebP(t, 8000, 6000), tooLarge},
-		{"lossless, 24 MP", losslessWebP(t, 6000, 4000), tooLarge},
-		{"lossy with lossless alpha, 20 MP", riff([]byte("VP8X"), vp8x(5000, 4000, true),
-			[]byte("ALPH"), []byte{1, 0}, []byte("VP8 "), vp8Header(5000, 4000)), tooLarge},
+		// WebP: lossless coding and animation are refused whatever their size (R2e).
+		{"lossless, 64x48", losslessWebP(t, 64, 48), unsupported},
+		{"lossless, 48 MP", losslessWebP(t, 8000, 6000), unsupported},
+		{"animated", riff([]byte("VP8X"), vp8x(64, 48, vp8xAnimation),
+			[]byte("ANIM"), make([]byte, 6)), unsupported},
+		{"ANMF without the VP8X flag", riff([]byte("VP8X"), vp8x(64, 48, 0), []byte("ANMF"), make([]byte, 16)), unsupported},
+		{"lossy frame larger than its canvas", riff([]byte("VP8X"), vp8x(64, 48, 0), []byte("VP8 "), vp8Header(6400, 4800)), unsupported},
 		// Shape (any format)
 		{"1600x31250, orientation 3", buildJPEG(t, 1600, 31250, sof0, yCbCr420, exifSegment(3, binary.BigEndian)), unsupported},
 		{"900x100", buildJPEG(t, 900, 100, sof0, yCbCr420), unsupported},
@@ -84,6 +86,8 @@ func TestMakeVariantsDecodeCost(t *testing.T) {
 		{"8-bit RGBA, 39 MP", pngHeader(6000, 6500, 8, 6, 0)},
 		{"8-bit RGBA interlaced, 24 MP", pngHeader(6000, 4000, 8, 6, 1)},
 		{"lossy, 30 MP", riff([]byte("VP8 "), vp8Header(6000, 5000))},
+		{"lossy with raw alpha, 30 MP", riff([]byte("VP8X"), vp8x(6000, 5000, vp8xAlpha),
+			[]byte("ALPH"), []byte{0, 0}, []byte("VP8 "), vp8Header(6000, 5000))},
 	}
 	for _, tc := range passes {
 		t.Run("passes/"+tc.name, func(t *testing.T) {
@@ -119,7 +123,6 @@ func TestHandBuiltFixturesDecode(t *testing.T) {
 		{"progressive 4:4:4", buildJPEG(t, 640, 480, sof2, yCbCr444), "jpg"},
 		{"CMYK", buildJPEG(t, 640, 480, sof0, cmyk444, adobeSegment(0)), "jpg"},
 		{"interlaced PNG", interlacedPNG(t, 640, 480), "png"},
-		{"lossless WebP", losslessWebP(t, 640, 480), "jpg"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			info, vs, err := imaging.MakeVariants(tc.data, widths, media.MaxPixels)

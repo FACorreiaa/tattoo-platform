@@ -260,12 +260,14 @@ func vp8Header(w, h int) []byte {
 	return append(out, make([]byte, 16)...)
 }
 
-// vp8x is a VP8X chunk body for a w×h canvas, with the alpha flag if alpha.
-func vp8x(w, h int, alpha bool) []byte {
-	flags := byte(0)
-	if alpha {
-		flags = 0x10
-	}
+// VP8X flags.
+const (
+	vp8xAnimation = 0x02
+	vp8xAlpha     = 0x10
+)
+
+// vp8x is a VP8X chunk body for a w×h canvas with the given flags.
+func vp8x(w, h int, flags byte) []byte {
 	out := []byte{flags, 0, 0, 0}
 	out = append(out, byte(w-1), byte((w-1)>>8), byte((w-1)>>16))
 	return append(out, byte(h-1), byte((h-1)>>8), byte((h-1)>>16))
