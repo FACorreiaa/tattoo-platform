@@ -11,6 +11,8 @@ this file disagree, the spec wins: fix this file in the same change.
 **MVP = 8 features + the pilot launch.** Done: 2 of 8 (Phase 1). Status on 2026-12-17. Feature 8 and the
 lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
+**Phase 2 is planned as three plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split".
+
 ## Phase 0: Foundation ✅
 
 - [x] Docs (README, ARCHITECTURE, AGENTS, DESIGN), API and web skeletons, CI (#1)
@@ -92,7 +94,8 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 ## Phase 4: pilot launch
 
 - [x] Production image: web and API on one origin (#6)
-- [ ] Infra: Postgres, backups, network policies, secrets, Ingress (infra PR LuminaVault/LuminaVaultInfra#769, draft; image tag in #771). See `HANDOFF.md` if present
+- [x] Infra: Postgres, backups, network policies, secrets, Ingress; live at `https://www.betastudio.facorreia.com` (infra LuminaVault/LuminaVaultInfra#769, image tag #771, mail settings #793)
+- [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [ ] Live Stripe
 - [ ] GDPR export and erase per client
 - [ ] Load test and accessibility pass
