@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -23,9 +24,11 @@ const (
 	healthPath   = "/healthz" // the cluster's probes, which do not go through the ingress
 	indexFile    = "index.html"
 	assetsPrefix = "assets/" // Vite puts a content hash in every name below it
-	// buildTheme is the attribute the web build writes on <html> (VITE_THEME, studio-ink).
-	buildTheme = `data-theme="studio-ink"`
 )
+
+// buildTheme is the attribute the web build writes on <html>, from VITE_THEME (studio-ink unless
+// the build said otherwise).
+var buildTheme = regexp.MustCompile(`data-theme="[a-z0-9-]*"`)
 
 // file is one built file, ready to send. gzipped is nil when compression does not help.
 type file struct {
@@ -96,10 +99,10 @@ func load(files fs.FS, theme string) (site, error) {
 
 // withTheme sets the shell's theme, once, at boot.
 func withTheme(shell []byte, theme string) ([]byte, error) {
-	if bytes.Count(shell, []byte(buildTheme)) != 1 {
-		return nil, errors.New("webapp: " + indexFile + " has no single " + buildTheme + " to set WEB_THEME on")
+	if len(buildTheme.FindAllIndex(shell, 2)) != 1 {
+		return nil, errors.New("webapp: " + indexFile + " has no single data-theme attribute to set WEB_THEME on")
 	}
-	return bytes.Replace(shell, []byte(buildTheme), []byte(`data-theme="`+theme+`"`), 1), nil
+	return buildTheme.ReplaceAllLiteral(shell, []byte(`data-theme="`+theme+`"`)), nil
 }
 
 func newFile(name string, b []byte) (file, error) {
