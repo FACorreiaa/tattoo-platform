@@ -1,7 +1,6 @@
-import { cva } from "class-variance-authority";
 import type { ReactElement } from "react";
 
-import { cn } from "@/lib/cn.ts";
+import { Badge as ShadcnBadge } from "@/components/ui/badge.tsx";
 
 type Tier = "bronze" | "silver" | "gold" | "black";
 
@@ -17,28 +16,21 @@ type BadgeProps =
 /** Tier names are proper nouns and are not translated (DESIGN.md section 2). */
 const TIER_NAME: Record<Tier, string> = { bronze: "Bronze", silver: "Silver", gold: "Gold", black: "Black" };
 
-// Every badge carries a 1px border, coloured only on Black, so all four are the same size.
-const badge = cva(
-  "inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-semibold tracking-caps uppercase",
-  {
-    variants: {
-      tier: {
-        none: "border-transparent bg-popover text-muted-foreground",
-        bronze: "border-transparent bg-tier-bronze text-tier-foreground",
-        silver: "border-transparent bg-tier-silver text-tier-foreground",
-        gold: "border-transparent bg-tier-gold text-tier-foreground",
-        black: "border-input bg-tier-black text-tier-black-foreground",
-      },
-    },
-  },
-);
+/** Our tiers on the vendored badge's variants; a plain badge is its `secondary`. */
+const VARIANT = {
+  none: "secondary",
+  bronze: "tierBronze",
+  silver: "tierSilver",
+  gold: "tierGold",
+  black: "tierBlack",
+} as const satisfies Record<Tier | "none", string>;
 
 /** A static, non-interactive label. With a tier it always prints a name: `label`, or the tier's own. */
 function Badge({ tier, label, children, className }: BadgeProps): ReactElement {
   return (
-    <span className={cn(badge({ tier: tier ?? "none" }), className)}>
+    <ShadcnBadge variant={VARIANT[tier ?? "none"]} className={className}>
       {tier === undefined ? children : (label ?? TIER_NAME[tier])}
-    </span>
+    </ShadcnBadge>
   );
 }
 

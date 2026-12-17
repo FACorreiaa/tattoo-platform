@@ -1,14 +1,10 @@
-// React Aria's ComboBox says "nothing selected" with `null`.
-/* oxlint-disable unicorn/no-null */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useCallback, useMemo, useState } from "react";
-import type { Key } from "react-aria-components";
-import { ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components";
 
 import { useDebouncedValue } from "@/lib/useDebouncedValue.ts";
 import { m } from "@/paraglide/messages.js";
-import { ErrorIcon } from "@/ui/ErrorNote.tsx";
+import { Combobox } from "@/ui/Combobox.tsx";
 
 import type { ClientRef } from "./clientQueries.ts";
 import { clientsQuery } from "./clientQueries.ts";
@@ -24,10 +20,6 @@ interface ReferrerFieldProps {
   /** The client being edited: nobody refers themselves. */
   excludeId?: string | undefined;
   error?: string | undefined;
-}
-
-function EmptyState(): ReactElement {
-  return <p className="px-3 py-3 text-sm text-muted-foreground">{m.client_referrer_none()}</p>;
 }
 
 /** The clients matching what is typed, from the same query as the list; the current choice stays findable. */
@@ -55,7 +47,7 @@ function useOptions({ studioSlug, text, value, excludeId }: OptionsQuery): Clien
 }
 
 /**
- * "Referred by": a React Aria combobox over the clients the caller can see, searched on the server as
+ * "Referred by": a combobox over the clients the caller can see, searched on the server as
  * the name is typed (`GET /clients?q=`, debounced). Clearing the text clears the referrer.
  */
 function ReferrerField({ studioSlug, value, onChange, excludeId, error }: ReferrerFieldProps): ReactElement {
@@ -71,62 +63,23 @@ function ReferrerField({ studioSlug, value, onChange, excludeId, error }: Referr
     [onChange],
   );
   const select = useCallback(
-    (key: Key | null) => {
-      const chosen = options.find(({ id }) => id === key);
-      if (chosen !== undefined) {
-        onChange(chosen);
-        setText(chosen.name);
-      }
+    (chosen: ClientRef) => {
+      onChange(chosen);
+      setText(chosen.name);
     },
-    [onChange, options],
+    [onChange],
   );
-  const message = error === "" ? undefined : error;
   return (
-    <ComboBox
-      className="flex flex-col gap-2"
-      items={options}
+    <Combobox
+      label={m.client_referrer_label()}
+      description={m.client_referrer_description()}
       inputValue={text}
       onInputChange={type}
-      value={value?.id ?? null}
-      onChange={select}
-      menuTrigger="input"
-      allowsEmptyCollection
-      isInvalid={message !== undefined}
-    >
-      <Label className="text-sm font-medium text-muted-foreground">{m.client_referrer_label()}</Label>
-      <Input
-        autoComplete="off"
-        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground data-invalid:border-destructive"
-      />
-      <FieldError className="flex items-start gap-2 text-sm text-destructive">
-        <ErrorIcon />
-        <span>{message}</span>
-      </FieldError>
-      {message === undefined ? (
-        <Text slot="description" className="text-sm text-muted-foreground">
-          {m.client_referrer_description()}
-        </Text>
-      ) : undefined}
-      <Popover
-        offset={4}
-        className="w-(--trigger-width) overflow-auto rounded-lg border border-input bg-popover shadow-lg"
-      >
-        <ListBox<ClientRef>
-          className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid"
-          renderEmptyState={EmptyState}
-        >
-          {(client) => (
-            <ListBoxItem
-              id={client.id}
-              textValue={client.name}
-              className="flex min-h-11 cursor-default items-center px-3 text-base text-foreground outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid data-focused:bg-muted data-selected:font-semibold data-selected:text-primary-text"
-            >
-              {client.name}
-            </ListBoxItem>
-          )}
-        </ListBox>
-      </Popover>
-    </ComboBox>
+      options={options}
+      onSelect={select}
+      emptyText={m.client_referrer_none()}
+      error={error}
+    />
   );
 }
 

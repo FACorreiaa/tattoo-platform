@@ -42,12 +42,14 @@ describe(ReferrerField, () => {
     await screen.findByRole("option", { name: BEA.name });
     fireEvent.keyDown(input, { key: "ArrowDown" });
 
+    // Focus stays in the field (cmdk); the option the keyboard is on is aria-selected and carries the ring.
     await waitFor(() => {
-      expect(screen.getByRole("option", { name: BEA.name }).dataset).toHaveProperty("focusVisible");
+      expect(screen.getByRole("option", { name: BEA.name }).getAttribute("aria-selected")).toBe("true");
     });
 
+    expect(document.activeElement).toBe(input);
     expect(screen.getByRole("option", { name: BEA.name }).className).toMatch(
-      /data-focus-visible:outline-2 .*data-focus-visible:outline-ring data-focus-visible:outline-solid/u,
+      /data-\[selected=true\]:outline-2 .*data-\[selected=true\]:outline-ring data-\[selected=true\]:outline-solid/u,
     );
   });
 });

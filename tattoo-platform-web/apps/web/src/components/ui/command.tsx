@@ -34,6 +34,23 @@ function CommandInput({ className, ...props }: React.ComponentProps<typeof Comma
   );
 }
 
+/**
+ * Ours: cmdk's input styled as our Input (44 px, `muted`, `input` border), with no search icon, for a
+ * field whose list opens under it (src/ui/Combobox.tsx). It keeps the combobox role and active option.
+ */
+function CommandInputBare({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>) {
+  return (
+    <CommandPrimitive.Input
+      data-slot="command-input"
+      className={cn(
+        "min-h-11 w-full min-w-0 rounded-md border border-input bg-muted px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:text-subtle-foreground aria-invalid:border-destructive",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>) {
   return (
     <CommandPrimitive.List
@@ -78,7 +95,7 @@ function CommandItem({ className, ...props }: React.ComponentProps<typeof Comman
     <CommandPrimitive.Item
       data-slot="command-item"
       className={cn(
-        "relative flex min-h-11 cursor-default items-center gap-2 rounded-md px-3 text-base select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:text-subtle-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5 [&_svg:not([class*='text-'])]:text-muted-foreground",
+        "relative flex min-h-11 cursor-default items-center gap-2 rounded-md px-3 text-base select-none data-[disabled=true]:pointer-events-none data-[disabled=true]:text-subtle-foreground data-[selected=true]:bg-accent data-[selected=true]:text-accent-foreground data-[selected=true]:outline-2 data-[selected=true]:-outline-offset-2 data-[selected=true]:outline-ring data-[selected=true]:outline-solid [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5 [&_svg:not([class*='text-'])]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -99,6 +116,7 @@ function CommandShortcut({ className, ...props }: React.ComponentProps<"span">) 
 export {
   Command,
   CommandInput,
+  CommandInputBare,
   CommandList,
   CommandEmpty,
   CommandGroup,
