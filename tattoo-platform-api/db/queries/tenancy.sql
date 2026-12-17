@@ -44,3 +44,7 @@ RETURNING *;
 INSERT INTO memberships (user_id, tenant_id, role)
 VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING;
+
+-- name: GetTenantSlug :one
+-- A studio's slug by id, for the personal link's redirect (rls.Global; tenants is global).
+SELECT slug FROM tenants WHERE id = @id;

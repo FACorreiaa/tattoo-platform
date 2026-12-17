@@ -92,6 +92,10 @@ var operationAccess = map[string]access{
 	"UpdateStyle":      accessOwner,
 	"ArchiveStyle":     accessOwner,
 	"ListPublicStyles": accessOpen,
+	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
+	// plain route, not an operation.
+	"MintClientLink":    accessStaff,
+	"RevokeClientLinks": accessStaff,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

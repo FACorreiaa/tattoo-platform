@@ -17,6 +17,8 @@ const apiProxy = {
     target: apiTarget,
     rewrite: (path: string): string => path.replace(/^\/api/u, "") || "/",
   },
+  // A client's personal link, `/c/<token>`, is answered by the API as it is (no `/api` prefix).
+  "^/c/": { target: apiTarget },
 };
 
 export default defineConfig({

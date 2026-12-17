@@ -20,6 +20,7 @@ import (
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -55,6 +56,9 @@ type Deps struct {
 	// Styles serves the studio's style catalogue and its public list. Nil only in tests
 	// that do not reach it.
 	Styles *styles.Handler
+	// Insights serves personal client links and the public GET /c/:token route. Nil only
+	// in tests that do not reach it.
+	Insights *insights.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -70,6 +74,7 @@ type handlers struct {
 	consent   *consent.Handler
 	campaigns *campaigns.Handler
 	styles    *styles.Handler
+	insights  *insights.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -331,8 +336,15 @@ func NewServer(deps Deps) *echo.Echo {
 		consent:   deps.Consent,
 		campaigns: deps.Campaigns,
 		styles:    deps.Styles,
+		insights:  deps.Insights,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
+
+	// The personal link: a cookie and a redirect, not JSON, so not in the OpenAPI contract.
+	// Slugs have 3 characters or more, so "c" shadows no studio.
+	if deps.Insights != nil {
+		e.GET("/c/:token", deps.Insights.Follow)
+	}
 
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {
@@ -539,4 +551,14 @@ func (h *handlers) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequest
 // ListPublicStyles lists a studio's active styles by slug.
 func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStylesRequestObject) (api.ListPublicStylesResponseObject, error) {
 	return h.styles.ListPublicStyles(ctx, req)
+}
+
+// MintClientLink mints a personal link for a client.
+func (h *handlers) MintClientLink(ctx context.Context, req api.MintClientLinkRequestObject) (api.MintClientLinkResponseObject, error) {
+	return h.insights.MintClientLink(ctx, req)
+}
+
+// RevokeClientLinks revokes a client's personal links.
+func (h *handlers) RevokeClientLinks(ctx context.Context, req api.RevokeClientLinksRequestObject) (api.RevokeClientLinksResponseObject, error) {
+	return h.insights.RevokeClientLinks(ctx, req)
 }

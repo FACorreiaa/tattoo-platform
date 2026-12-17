@@ -1261,6 +1261,94 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /clients/{clientId}/link:
+    post:
+      operationId: mintClientLink
+      summary: Mint a personal link for a client (staff only)
+      description: >-
+        The url is PUBLIC_BASE_URL/c/<token>. The token is shown here once; only its hash is
+        stored. A client can have several live links. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientLink"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/link/revoke:
+    post:
+      operationId: revokeClientLinks
+      summary: Revoke every live personal link of a client (staff only)
+      description: Revoking a client with no live link changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /styles:
     get:
       operationId: listStyles
@@ -2713,6 +2801,13 @@ components:
         perks:
           type: string
           description: Up to 200 characters after trimming, no control characters. Absent is none.
+    ClientLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: The personal link, PUBLIC_BASE_URL/c/<token>.
     Style:
       type: object
       required: [id, name, position, archived]

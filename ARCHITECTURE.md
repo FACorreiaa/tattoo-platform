@@ -203,6 +203,21 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
   fails closed rather than guess, and staff requests never run it. A guest who cannot sign
   out while the database is down loses nothing, since nothing else works either.
 
+### Personal links
+
+A staff member mints a link for a client (`POST /clients/{id}/link`, staff only). The
+answer holds `PUBLIC_BASE_URL/c/<token>` once; `client_links` keeps only the SHA-256 of the
+token, with the studio and the client. `GET /c/{token}` is a plain Echo route, not an
+OpenAPI operation, because it answers with a cookie and a redirect. A live link answers
+`303` to `/{slug}` with `tp_c=<token>` (HttpOnly, SameSite=Lax, Path `/`, 180 days, Secure
+unless `ENV=dev`) and `Referrer-Policy: same-origin`. An unknown, malformed or revoked token
+answers `303` to `/` with no cookie, the same for all three. Slugs have at least 3
+characters, so `c` shadows no studio. In production `webapp` hands `/c/…` to the API
+unstripped; in dev Vite proxies `/c` as it does `/api`. Revoking
+(`POST /clients/{id}/link/revoke`) stops every live link of the client, and a `tp_c`
+cookie holding a revoked token resolves to no one. Both writes first check, in the caller's
+scope, that the client is visible, then go through `Global` with the caller's studio id.
+
 ### Global tables and pre-tenant lookups
 
 `users`, `tenants`, `memberships`, `magic_links`, `sessions`, `unsubscribe_tokens` and

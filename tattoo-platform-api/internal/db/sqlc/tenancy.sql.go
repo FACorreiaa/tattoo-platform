@@ -155,6 +155,18 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (GetTenantBy
 	return i, err
 }
 
+const getTenantSlug = `-- name: GetTenantSlug :one
+SELECT slug FROM tenants WHERE id = $1
+`
+
+// A studio's slug by id, for the personal link's redirect (rls.Global; tenants is global).
+func (q *Queries) GetTenantSlug(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getTenantSlug, id)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const upsertTenantBySlug = `-- name: UpsertTenantBySlug :one
 INSERT INTO tenants (slug, name, default_locale)
 VALUES ($1, $2, $3)
