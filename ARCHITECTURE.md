@@ -599,7 +599,9 @@ Nothing deploys from this repo by itself. Manifests live in
   empty, and only `create-studio` and the seed write the ten default styles. Run
   `task studio -- -slug <live slug> -name … -owner …` once, with the studio's own slug and
   owner, to give an existing studio its default styles. It changes nothing else about a
-  studio that exists.
+  studio that exists. Do it once, right after the promote PR that first carries 00015 (the
+  merge of PR #8, a856e5c) is merged: until then the live studio's public style list is
+  empty and every view signal is dropped as an unknown style.
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only
@@ -620,6 +622,38 @@ Nothing deploys from this repo by itself. Manifests live in
   that PR is the deploy.
 
 The full checklist is in the spec under "Phase 4 deploy checklist".
+
+## Known issues
+
+Accepted when they shipped, each with its trigger and its fix. The change that fixes one
+removes its entry here and ticks its line under "Before the pilot" in MVP.md.
+
+- **A dead "Open in WhatsApp" button for `{page}` (Phase 2d, until web Task 11).** The API
+  accepts `{page}` in WhatsApp campaigns since PR #8, but the current queue screen does not.
+  A WhatsApp message whose body uses `{page}` is stored with `{page}` unrendered, and the
+  queue returns an empty `waLink` for it, so `WhatsAppQueue` renders a link to nowhere, shows
+  no phone (it reads the phone from `waLink`), and still offers "Mark sent".
+  - *Trigger.* Staff type `{page}` by hand: no placeholder chip in `BodyField` offers it.
+    Email campaigns with `{page}` work fully.
+  - *Effect.* Nothing wrong is sent; the card shows `{page}` literally and the link opens
+    nothing. Do not mark such a message sent.
+  - *Workaround.* Remove `{page}` from a WhatsApp campaign until Task 11 ships.
+  - *Fix (Task 11).* The queue calls `openCampaignMessage` when `waLink` is empty, which
+    mints a fresh personal link and returns the rendered wa.me link, and shows the phone
+    from the message, not from `waLink` (plan ruling S9).
+- **Handle votes hold two pooled connections (Phase 2d polls).** `polls.Service.Vote`
+  (`internal/features/polls/service.go`, the `s.visitors.Consent` call inside the vote's
+  `WithTenant`) asks insights for the matched client's consent while its own transaction is
+  open. insights opens a second `WithTenant`, so each vote matched by Instagram handle holds
+  one connection while it waits for another.
+  - *Trigger.* At least `DB_MAX_CONNS` (default 20) handle votes in flight at the same
+    moment, from different address buckets (each bucket is limited to 20 votes an hour).
+  - *Effect.* Every pooled connection waits for a second one; the votes stall until their
+    request contexts time out, and other requests queue behind them. Nothing is written
+    wrongly. Unlikely at pilot scale.
+  - *Fix.* Read the consent before opening the vote's transaction (the client is already
+    matched by handle there), or add a consent query that runs on the vote transaction's own
+    `q`. Add a test that runs the vote path with `DB_MAX_CONNS=1`.
 
 ## Decision log
 
