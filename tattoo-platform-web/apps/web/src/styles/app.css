@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The enter and exit animations shadcn components use. Our `duration-*` utilities set `--tw-duration`, which
+   it reads, so every animation follows the motion tokens and stops under reduced motion. */
+@import "tw-animate-css";
 @import "@tp/ui-tokens/base.css";
 @import "@tp/ui-tokens/themes/studio-ink.css";
 @import "./fonts.css";

@@ -142,6 +142,12 @@
   --shadow-2xl: var(--shadow-2xl);
 }
 
+/* Heights for floating layers, used as `max-h-(--overlay-max-height)`: a dialog keeps a 1rem margin, a sheet 15%. */
+:root {
+  --overlay-max-height: calc(100dvh - 2rem);
+  --sheet-max-height: 85dvh;
+}
+
 /* Every duration token becomes 0ms (DESIGN.md section 10). */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -168,6 +174,11 @@
 @utility duration-slow {
   --tw-duration: var(--duration-slow);
   transition-duration: var(--duration-slow);
+}
+
+/* Icons are lucide at a 1.5px stroke (DESIGN.md section 7); size comes from the component (`size-5`). */
+.lucide {
+  stroke-width: 1.5;
 }
 
 /* The one shared focus ring (DESIGN.md sections 11 and 13). The 2px gap keeps it visible on any fill. */
