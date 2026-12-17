@@ -370,3 +370,27 @@ func httpxServer(runtime *rls.Runner, idSvc *identity.Service, outbox *mailer.Ou
 		Outbox:    outbox,
 	})
 }
+
+func TestOpenCampaignMessageOverHTTP(t *testing.T) {
+	s := newStudio(t)
+	gold := s.tier(t, s.a, 3, "Gold", 10)
+	s.client(t, s.a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	rec := s.call(t, http.MethodPost, "/campaigns", s.owner, s.a, campaignInput("promo", "whatsapp", []uuid.UUID{gold}, false, "", "Olá {name}, {page}"))
+	wantStatus(t, rec, http.StatusCreated)
+	c := decodeJSON[campaignBody](t, rec)
+	path := "/campaigns/" + c.ID.String()
+	wantStatus(t, s.call(t, http.MethodPost, path+"/send", s.owner, s.a, nil), http.StatusOK)
+	q := decodeJSON[queueBody](t, s.call(t, http.MethodGet, path+"/queue", s.owner, uuid.Nil, nil))
+	open := path + "/messages/" + q.Items[0].ID.String() + "/open"
+
+	rec = s.call(t, http.MethodPost, open, s.owner, s.a, nil)
+	wantStatus(t, rec, http.StatusOK)
+	if b := decodeJSON[map[string]string](t, rec); !strings.HasPrefix(b["waLink"], "https://wa.me/447700900111?text=Ol%C3%A1%20Ana%2C%20http") {
+		t.Fatalf("open = %s", rec.Body)
+	}
+	wantError(t, s.call(t, http.MethodPost, open, s.owner, uuid.Nil, nil), http.StatusBadRequest, "studio_header_required")
+	wantError(t, s.call(t, http.MethodPost, open, s.guest, s.a, nil), http.StatusForbidden, "forbidden_for_guest")
+	wantError(t, s.call(t, http.MethodPost, open, "", s.a, nil), http.StatusUnauthorized, "unauthenticated")
+	wantError(t, s.call(t, http.MethodPost, open, s.ownerB, s.b, nil), http.StatusNotFound, "campaign_not_found")
+	wantError(t, s.call(t, http.MethodPost, path+"/messages/"+uuid.NewString()+"/open", s.owner, s.a, nil), http.StatusNotFound, "message_not_found")
+}

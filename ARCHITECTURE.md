@@ -205,13 +205,59 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
   fails closed rather than guess, and staff requests never run it. A guest who cannot sign
   out while the database is down loses nothing, since nothing else works either.
 
+### Personal links
+
+A staff member mints a link for a client (`POST /clients/{id}/link`, staff only). The
+answer holds `PUBLIC_BASE_URL/c/<token>` once; `client_links` keeps only the SHA-256 of the
+token, with the studio and the client. `GET /c/{token}` is a plain Echo route, not an
+OpenAPI operation, because it answers with a cookie and a redirect. A live link answers
+`303` to `/{slug}` with `tp_c=<token>` (HttpOnly, SameSite=Lax, Path `/`, 180 days, Secure
+unless `ENV=dev`) and `Referrer-Policy: same-origin`. An unknown, malformed or revoked token
+answers `303` to `/` with no cookie, the same for all three. Slugs have at least 3
+characters, so `c` shadows no studio. In production `webapp` hands `/c/…` to the API
+unstripped; in dev Vite proxies `/c` as it does `/api`. Revoking
+(`POST /clients/{id}/link/revoke`) stops every live link of the client, and a `tp_c`
+cookie holding a revoked token resolves to no one. Both writes first check, in the caller's
+scope, that the client is visible, then go through `Global` with the caller's studio id.
+
+### The insights read model
+
+The engagement lists are derived, not read live from the signals. The nightly
+`recompute_tenant_engagement` job (Jobs, below) writes `client_engagement` (score, status,
+first and last day) for every client, and the engagement lists read that table. The overview's
+months, the top styles, a client's styles and the recent signals are read live from the
+signals and the ledger. `computedAt` describes the lists only: when the job last wrote. Three
+staff-only reads in `insights/read.go` serve the console:
+
+- `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
+  `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
+  month; `never` is left out). It runs `insights.Engagement` again per client and month over
+  the activities up to that day, signals and non-voided ledger events alike, loaded by the
+  same helper as the job, so the history is as the job would have said it then. It also
+  returns the 10 most viewed styles of the last 90 days (attributed days with a view, how
+  many clients, and anonymous views from `style_view_daily`) and `computedAt`, the newest
+  `client_engagement.computed_at`.
+- `GET /insights/engagement?order=most|least|fading&limit=`: `client_engagement` joined to
+  the client and its VIP tier name (a join in SQL; `insights` does not import `vip`). `least`
+  leaves out `never`; `fading` is status `fading`, latest activity first. `limit` is 1 to 100,
+  default 20; `invalid_order` and `invalid_limit` are 422.
+- `GET /clients/{id}/insights`: score, status, last day, the latest insights consent
+  (`granted`, `withdrawn` or `unasked`), the styles viewed and the 30 latest signals.
+
+Windows are anchored on the studio's calendar day, worked out in Go from `tenants.time_zone`
+and the service clock and passed to the query (`TopStyles`), never on the
+database session's `current_date`. A signal's `day` is a stored date and is read as it is; a
+ledger event's `occurred_at` is converted into the studio's zone. The demo seed deletes the
+studio's signals and writes a fixed set, dated from today, then recomputes (`cmd/seed`).
+
 ### Global tables and pre-tenant lookups
 
-`users`, `tenants`, `memberships`, `magic_links`, `sessions` and `unsubscribe_tokens`
-have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
+`users`, `tenants`, `memberships`, `magic_links`, `sessions`, `unsubscribe_tokens` and
+`client_links` have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
 too; River reaches them itself. (`memberships` has a `tenant_id` column because it links
-users to studios, but it is not a tenant table; `unsubscribe_tokens` names its studio
-`studio_id`, so the RLS meta-test does not take it for one.) Resolving a slug to a studio is
+users to studios, but it is not a tenant table; `unsubscribe_tokens` and
+`client_links` name their studio `studio_id`, so the RLS meta-test does not take them for
+one.) Resolving a slug to a studio is
 a plain query on `tenants`.
 
 Some later lookups must reach *into* tenant data before a tenant is known: an unsubscribe
@@ -223,7 +269,9 @@ transaction. Such lookups go through a global table that holds only ids, after w
 caller enters `WithTenant`. The first is `unsubscribe_tokens` (Phase 1b ruling 6): the
 public `/public/unsubscribe/{token}` hashes the raw token, resolves the hash with `Global`
 to studio, client and channel, then reads and writes consent in
-`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws.
+`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws. `client_links`
+(Phase 2d) is the second: a client's personal link, resolved the same way, to studio and
+client.
 
 ### Request flow
 
@@ -310,11 +358,31 @@ so there are no studio subdomains. Everything is one origin:
 | `client_events` | tenant, scoped | Append-only ledger (`app_runtime` has no `UPDATE` or `DELETE`): `kind` `session`/`booking_kept`/`shop_purchase`/`reply`/`void`, `value_cents`, `occurred_at`, `note`, `created_by`. A mistake is cancelled by a `void` row naming the event (`voids_event_id`), one per event |
 | `vip_tiers` | tenant, denied | `rank` 1 to 4, `name`, `min_score`, `discount_pct` 0 to 50, `perks`. Rank and minimum unique per studio. A tier's colour comes from its rank (1 Bronze to 4 Black: the `tier-*` tokens of DESIGN.md, `TierBadge`), not a stored badge |
 | `client_scores` | tenant, denied | `score`, `tier_id`, `components` (jsonb, what the score is made of), `computed_at`. Written only by the recompute jobs, as `system` |
-| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel |
+| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`/`insights`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel. `insights` is the visitor's own opt-in to be tracked through the personal link, so the staff consent reads (`CurrentClientConsents`, the consent list) filter it out; it is read through `LatestInsightsConsent` |
 | `unsubscribe_tokens` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `channel`, `used_at`. Ids only; `app_runtime` may insert and stamp `used_at`, never delete |
 | `campaigns` | tenant, denied | `kind` `promo`/`promo_reminder`/`new_post`/`guest_spot`, `channel`, `name`, `audience` (`{"tierIds", "includeUntiered"}`), `subject`, `body`, `guest_spot_id`, `link_url`, `status` `draft`/`sent` |
 | `campaign_messages` | tenant, denied | One per client a send reached, rendered at send time: `status` `queued`/`sent`/`skipped`/`failed`, `reason`, `wa_link` for WhatsApp |
 | `river_*` | global | River's job tables, migrated by `rivermigrate` |
+
+**Phase 2d (migration 00015, pilot feedback):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `styles` | tenant, denied | The studio's own tattoo styles: `name` (1 to 40 characters, unique per studio ignoring case), `position`, `archived_at`. Archived, never deleted |
+| `client_signals` | tenant, denied | Append-only: what a client did through their link. `kind` `link_open`/`style_view`/`post_view`/`poll_vote`/`intake`, `style_id` (style views only), `subject_id` (post views and poll votes only), `day`. One row per client, kind, subject and day (`UNIQUE NULLS NOT DISTINCT`); a repeat is ignored |
+| `client_engagement` | tenant, denied | `score`, `status` `never`/`new`/`active`/`fading`/`lost`, `first_at`, `last_at`, `computed_at`. Written by the engagement recompute |
+| `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day |
+| `client_links` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `revoked_at`. Ids only; `app_runtime` may insert and stamp `revoked_at`, never delete |
+
+`consents.channel` also accepts `insights`, the opt-in to be tracked through the personal link.
+
+**Phase 2d (migration 00016, polls):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited |
+| `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
+| `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. `cast_via` is `link` (a live personal link: the voter is proven) or `handle` (typed, so anyone could have typed it); a handle vote never overwrites a link vote, a link vote replaces a handle one. Cascades with the client and the poll |
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
@@ -479,14 +547,28 @@ is configuration plus a `main`.
   Europe/Lisbon, `jobs.DailyAt`) only fans out one `recompute_tenant_scores` per studio, so
   recency decays without new events. `(*vip.Service).RecomputeTenant` is the one code path,
   shared by that worker and the demo seed.
+- **Engagement** (`insights/jobs.go`, queue `default`). Nightly only, there is no per-signal
+  job: `engagement_all_tenants` (04:00 Europe/Lisbon, an hour after the VIP job) fans out one
+  `recompute_tenant_engagement` per studio. It writes `client_engagement` for every client,
+  never-active ones too, from `client_signals` and the non-voided `client_events` (read
+  only), as `system`. Days are calendar dates in `tenants.time_zone`; `first_at` and
+  `last_at` hold the start of that day in that zone. `insights.Engagement` is the pure
+  score-and-status function; `(*insights.Service).RecomputeTenant` is the one code path.
 - **Campaign emails** are a `send_campaign_email` job per message on `email`
   (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
   (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh
   unsubscribe token before the send, so the link works on arrival; a failed send leaves
-  that token row behind, held by no one (`app_runtime` cannot delete tokens). A second
+  that token row behind, held by no one (`app_runtime` cannot delete tokens). When the
+  subject or body uses `{page}`, the same transaction also inserts a `client_links` row for
+  the client and the email carries `PUBLIC_BASE_URL/c/<token>`; that row is kept after a
+  failed send too, as a second kind of orphan, for the same reason. The stored message keeps
+  `{page}`, so no raw token sits in `campaign_messages` or in the job's arguments. A
+  WhatsApp message is not a job: `POST /campaigns/{id}/messages/{id}/open`
+  (`openCampaignMessage`, staff) mints a fresh link on every call and returns the `wa.me`
+  URL with it typed in, so every open leaves one `client_links` row. A second
   transaction marks the message `sent`; the final failed attempt marks it `failed`
   (`send_failed`). A rate limit snoozes the job and leaves the message `queued` (and
-  another orphan token). Delivery is at least once: the message stays `queued` until after the
+  another orphan token, and a link row if the text uses `{page}`). Delivery is at least once: the message stays `queued` until after the
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.
@@ -515,6 +597,11 @@ Nothing deploys from this repo by itself. Manifests live in
   real domain is still to be chosen, and links to this one break when it comes.
 - The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
   build. One pod serves everything, because the node has few pod slots. The seed is not in it.
+- **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table
+  empty, and only `create-studio` and the seed write the ten default styles. Run
+  `task studio -- -slug <live slug> -name … -owner …` once, with the studio's own slug and
+  owner, to give an existing studio its default styles. It changes nothing else about a
+  studio that exists.
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only

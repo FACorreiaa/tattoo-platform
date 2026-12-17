@@ -21,6 +21,7 @@ import (
 
 const (
 	apiPrefix    = "/api"
+	linkPrefix   = "/c/"      // a client's personal link, answered by the API as it is (no /api)
 	healthPath   = "/healthz" // the cluster's probes, which do not go through the ingress
 	indexFile    = "index.html"
 	assetsPrefix = "assets/" // Vite puts a content hash in every name below it
@@ -54,6 +55,9 @@ func New(api http.Handler, files fs.FS, theme string) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == healthPath:
+			api.ServeHTTP(w, r)
+		// With its slash: /cxyz is the page of a studio.
+		case strings.HasPrefix(r.URL.Path, linkPrefix):
 			api.ServeHTTP(w, r)
 		// With its slash: /api-tattoo is the page of a studio.
 		case strings.HasPrefix(r.URL.Path, apiPrefix+"/"):

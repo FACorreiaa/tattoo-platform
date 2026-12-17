@@ -45,10 +45,12 @@ func (q *Queries) CurrentClientConsent(ctx context.Context, arg CurrentClientCon
 const currentClientConsents = `-- name: CurrentClientConsents :many
 SELECT DISTINCT ON (channel) tenant_id, id, client_id, channel, status, proof, wording_version, recorded_by, created_at
 FROM consents
-WHERE client_id = $1
+WHERE client_id = $1 AND channel IN ('email', 'whatsapp')
 ORDER BY channel, created_at DESC, id DESC
 `
 
+// Email and whatsapp only: the insights consent (00015) is the visitor's own, read through
+// LatestInsightsConsent, and is not part of the consent feature's contract.
 // The client's current consent per channel: its latest row for each channel it has one
 // for. A channel with no row has no consent.
 func (q *Queries) CurrentClientConsents(ctx context.Context, clientID uuid.UUID) ([]Consent, error) {
@@ -191,7 +193,7 @@ func (q *Queries) InsertUnsubscribeToken(ctx context.Context, arg InsertUnsubscr
 const listClientConsents = `-- name: ListClientConsents :many
 SELECT tenant_id, id, client_id, channel, status, proof, wording_version, recorded_by, created_at
 FROM consents
-WHERE client_id = $1
+WHERE client_id = $1 AND channel IN ('email', 'whatsapp')
 ORDER BY created_at DESC, id DESC
 `
 

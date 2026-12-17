@@ -586,3 +586,97 @@ func TestWaitCutShortLeavesMessageQueued(t *testing.T) {
 		}
 	}
 }
+
+var pageLink = regexp.MustCompile(`http://localhost:5173/c/([A-Za-z0-9_-]{43})`)
+
+// TestEmailPageLinkMinted: {page} becomes the client's own personal link, minted by the
+// job; the stored body keeps the placeholder.
+func TestEmailPageLinkMinted(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	ben := f.client(t, a, person{name: "Ben", email: "ben@x.test", tier: gold, consents: []string{"email"}})
+	in := promoEmail(audience(gold))
+	in.Body = "Olá {name}, a tua página: {page}"
+	id := f.sendPromo(t, owner, gold, in)
+	for _, m := range f.messages(t, a, id) {
+		if m.body == nil || !strings.Contains(*m.body, "{page}") {
+			t.Fatalf("stored body %v lost the placeholder", m.body)
+		}
+	}
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 2 {
+		t.Fatalf("worked %d jobs, want 2", n)
+	}
+	for email, want := range map[string]uuid.UUID{"ana@x.test": ana, "ben@x.test": ben} {
+		m, ok := f.outbox.Latest(email)
+		if !ok {
+			t.Fatalf("no email to %s", email)
+		}
+		g := pageLink.FindStringSubmatch(m.Text)
+		if g == nil || !pageLink.MatchString(m.HTML) || strings.Contains(m.Text, "{page}") {
+			t.Fatalf("%s: no personal link in:\n%s", email, m.Text)
+		}
+		var client, studio uuid.UUID
+		if err := f.d.Owner.QueryRow(ctx, `SELECT client_id, studio_id FROM client_links WHERE token_hash = $1 AND revoked_at IS NULL`, token.Hash(g[1])).Scan(&client, &studio); err != nil {
+			t.Fatalf("%s: link row: %v", email, err)
+		}
+		if client != want || studio != a {
+			t.Errorf("%s: link names client %s studio %s, want %s / %s", email, client, studio, want, a)
+		}
+	}
+}
+
+// TestEmailWithoutPageMintsNoLink: a body with no {page} leaves client_links alone.
+func TestEmailWithoutPageMintsNoLink(t *testing.T) {
+	f := newFixture(t)
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	f.sendPromo(t, owner, gold, campaigns.Input{})
+	jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc))
+	var n int
+	if err := f.d.Owner.QueryRow(context.Background(), `SELECT count(*) FROM client_links`).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("client_links rows = %d, %v; want 0", n, err)
+	}
+}
+
+// TestNoRawTokenInJobArgs: neither the unsubscribe token nor the personal link token is in
+// river_job.args or in a stored message, before or after the job runs.
+func TestNoRawTokenInJobArgs(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	f.client(t, a, person{name: "Ana", email: "ana@x.test", tier: gold, consents: []string{"email"}})
+	in := promoEmail(audience(gold))
+	in.Body = "Olá {name}, {page}"
+	id := f.sendPromo(t, owner, gold, in)
+	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(f.svc)); n != 1 {
+		t.Fatalf("worked %d jobs, want 1", n)
+	}
+	m, _ := f.outbox.Latest("ana@x.test")
+	page := pageLink.FindStringSubmatch(m.Text)
+	if page == nil {
+		t.Fatalf("no page link in:\n%s", m.Text)
+	}
+	for name, raw := range map[string]string{"unsubscribe": tokenOf(t, &m), "page": page[1]} {
+		var inArgs int
+		if err := f.d.Owner.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE args::text LIKE '%' || $1 || '%'`, raw).Scan(&inArgs); err != nil || inArgs != 0 {
+			t.Errorf("%s token is in river_job.args (%d rows, %v)", name, inArgs, err)
+		}
+		for _, msg := range f.messages(t, a, id) {
+			if strings.Contains(*msg.body, raw) || (msg.subject != nil && strings.Contains(*msg.subject, raw)) {
+				t.Errorf("%s token is in the stored message", name)
+			}
+		}
+	}
+	var args string
+	if err := f.d.Owner.QueryRow(ctx, `SELECT args::text FROM river_job WHERE kind = 'send_campaign_email'`).Scan(&args); err != nil || !strings.Contains(args, "MessageID") {
+		t.Fatalf("job args %q, %v: the check inspected the wrong thing", args, err)
+	}
+}

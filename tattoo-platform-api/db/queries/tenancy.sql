@@ -44,3 +44,15 @@ RETURNING *;
 INSERT INTO memberships (user_id, tenant_id, role)
 VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING;
+
+-- name: GetTenantSlug :one
+-- A studio's slug by id, for the personal link's redirect (rls.Global; tenants is global).
+SELECT slug FROM tenants WHERE id = @id;
+
+-- name: GetTenantPublicBySlug :one
+-- A studio's id and time zone by slug, for the public visitor routes (rls.Global).
+SELECT id, time_zone FROM tenants WHERE slug = lower(@slug::text);
+
+-- name: GetTenantTimeZone :one
+-- A studio's time zone by id (rls.Global; tenants is global).
+SELECT time_zone FROM tenants WHERE id = @id;

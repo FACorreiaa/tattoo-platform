@@ -37,6 +37,199 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/styles:
+    get:
+      operationId: listPublicStyles
+      summary: A studio's active styles, for the public intake form
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. Active styles only,
+        in position order.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The active styles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStyleList"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/visitor:
+    get:
+      operationId: getVisitor
+      summary: Whom the tp_c cookie stands for at this studio, and their insights consent
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. known is true only
+        when the cookie resolves to a live personal link of this studio. A cookie from
+        another studio, a revoked link or no cookie is known false, consent unasked.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/VisitorCookie"
+      responses:
+        "200":
+          description: The visitor.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Visitor"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/visitor/consent:
+    post:
+      operationId: setInsightsConsent
+      summary: Grant or withdraw the visitor's consent to be tracked through their link
+      description: >-
+        Public: the studio comes from the slug and the client from the tp_c cookie. A grant
+        also records today's link_open signal. Withdrawing stops new signals; the ones
+        already stored stay.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InsightsConsentInput"
+      responses:
+        "204":
+          description: Recorded.
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found), or the cookie names no live
+            link of this studio (code visitor_unknown).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/signals:
+    post:
+      operationId: recordSignal
+      summary: Record that the visitor viewed something (a beacon)
+      description: >-
+        Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown
+        or archived style, an unknown kind and a caller over the rate limit are all dropped
+        silently. A visitor with a live link of this studio and a granted insights consent
+        is recorded as a client signal; anyone else only moves the anonymous counter.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignalInput"
+      responses:
+        "204":
+          description: Accepted, or dropped.
+  /public/studios/{slug}/polls/{pollId}:
+    get:
+      operationId: getPublicPoll
+      summary: A poll, for the public page
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. A draft poll, or a
+        poll of another studio, is poll_not_found. A closed poll (state closed, or open with
+        closes_at in the past) is still shown, with state closed. visitor says whom the tp_c
+        cookie stands for, as getVisitor.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/PollId"
+        - $ref: "#/components/parameters/VisitorCookie"
+      responses:
+        "200":
+          description: The poll.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPoll"
+        "404":
+          description: No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/polls/{pollId}/vote:
+    post:
+      operationId: votePublicPoll
+      summary: Vote in a poll; a repeat replaces the vote
+      description: >-
+        Public: the studio comes from the slug. A visitor with a live personal link of this
+        studio needs no handle (a handle sent anyway is ignored). Anyone else must send an
+        Instagram handle, normalised as a client's (a leading @ and case are ignored), and
+        is matched to the studio's client with that handle if there is one. One vote per
+        client, or per handle, per poll: a second vote replaces the first. A vote by a
+        visitor whose link is live and whose insights consent is granted, or by a voter
+        matched to a client by handle (unless that client withdrew insights consent), records
+        a poll_vote signal; a vote by a known visitor with no consent is stored with no
+        signal. A vote cast by handle never overwrites a vote already cast through that
+        client's personal link: the answer is the same 200 and the stored vote is unchanged.
+        Polls never create clients. At most 20 votes an hour per caller.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/PollId"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollVoteInput"
+      responses:
+        "200":
+          description: The vote was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollVoteResult"
+        "400":
+          description: >-
+            A body that does not bind (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is closed (code poll_closed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            No usable Instagram handle (code invalid_instagram), an option the poll does not have (invalid_option), or a name over 80 characters, with a control character, or with a brace (invalid_voter_name).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            More than 20 votes an hour from this caller (code too_many_votes).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /public/unsubscribe/{token}:
     get:
       operationId: getUnsubscribe
@@ -1235,6 +1428,787 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /clients/{clientId}/link:
+    post:
+      operationId: mintClientLink
+      summary: Mint a personal link for a client (staff only)
+      description: >-
+        The url is PUBLIC_BASE_URL/c/<token>. The token is shown here once; only its hash is
+        stored. A client can have several live links. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "201":
+          description: The link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientLink"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/link/revoke:
+    post:
+      operationId: revokeClientLinks
+      summary: Revoke every live personal link of a client (staff only)
+      description: Revoking a client with no live link changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "204":
+          description: Revoked.
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /insights/overview:
+    get:
+      operationId: getInsightsOverview
+      summary: The studio's engagement by month and its most viewed styles (staff only)
+      description: >-
+        months are the last 12 calendar months, oldest first, ending with the current one.
+        Each counts the studio's clients by status as of the month's last day (today for the
+        current month), from signals and non-voided ledger events, in the studio's time zone;
+        clients with no activity yet are left out. topStyles are the 10 most viewed styles of
+        the last 90 days. computedAt is when the engagement job last ran, null before it has.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightsOverview"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /insights/engagement:
+    get:
+      operationId: listEngagement
+      summary: Clients ranked by engagement (staff only)
+      description: >-
+        order=most lists the highest scores first; least the lowest first, leaving out clients
+        with no activity (status never); fading the clients whose status is fading, most
+        recently active first. limit defaults to 20.
+      parameters:
+        - name: order
+          in: query
+          required: true
+          description: most, least or fading. Any other value is a 422 invalid_order.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: 1 to 100, default 20. Any other value is a 422 invalid_limit.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The clients.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EngagementList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad order (code invalid_order) or limit (code invalid_limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/insights:
+    get:
+      operationId: getClientInsights
+      summary: What one client has done (staff only)
+      description: >-
+        A client with no engagement row yet reads as score 0, status never. consent is the
+        client's latest insights consent: granted, withdrawn or unasked.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The client's insights.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientInsights"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls:
+    get:
+      operationId: listPolls
+      summary: The studio's polls, newest first (staff only)
+      responses:
+        "200":
+          description: The polls.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPoll
+      summary: Create a draft poll (staff only)
+      description: >-
+        A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the
+        order given. An option may name one of the studio's styles. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollInput"
+      responses:
+        "201":
+          description: The poll, as a draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}:
+    put:
+      operationId: updatePoll
+      summary: Replace a draft poll's question, options and closing time (staff only)
+      description: >-
+        Replaces all three; an absent closesAt clears it. Only a draft can be edited. Send
+        X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollInput"
+      responses:
+        "200":
+          description: The poll as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not a draft (code poll_not_draft), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/open:
+    post:
+      operationId: openPoll
+      summary: Open a draft poll for voting (staff only)
+      description: Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The poll, open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not a draft (code invalid_poll_state), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/close:
+    post:
+      operationId: closePoll
+      summary: Close an open poll (staff only)
+      description: Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The poll, closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not open (code invalid_poll_state), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/results:
+    get:
+      operationId: getPollResults
+      summary: Votes per option and who voted (staff only)
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollResults"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed). The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/voters/{handle}/client:
+    post:
+      operationId: addVoterAsClient
+      summary: Make a voter who gave only a handle a client (staff only)
+      description: >-
+        The handle is normalised as a client's. It must have voted in this poll
+        (voter_not_found otherwise). If the studio already has a client with this handle,
+        no client is created: that client is returned with 200. Otherwise a client is created
+        with source instagram, named as the voter named themselves (the handle when they gave
+        no name), and answered with 201. Either way every unlinked vote with this handle, in
+        any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+        - name: handle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The studio already had a client with this handle; the votes were linked to it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "201":
+          description: The client created from the voter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found), or no voter with this handle voted in it (voter_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Not an Instagram handle (code invalid_instagram).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles:
+    get:
+      operationId: listStyles
+      summary: The studio's tattoo styles (staff only)
+      description: >-
+        Active styles in position order. archived=true lists the archived ones after them.
+      parameters:
+        - name: archived
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The styles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createStyle
+      summary: Add a style (owner only)
+      description: >-
+        The name is 1 to 40 characters after trimming, unique in the studio ignoring case.
+        A studio has at most 40 active styles. The new style goes last. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleInput"
+      responses:
+        "201":
+          description: The style.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or 40 active styles already (too_many_styles).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles/{styleId}:
+    patch:
+      operationId: updateStyle
+      summary: Rename or move a style (owner only)
+      description: >-
+        Either field may be absent. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleUpdate"
+      responses:
+        "200":
+          description: The style as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or a bad position (invalid_style_position).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles/{styleId}/archive:
+    post:
+      operationId: archiveStyle
+      summary: Archive a style (owner only)
+      description: >-
+        An archived style leaves the public list and new choices, and stays on what already
+        names it. Archiving an archived style changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      responses:
+        "200":
+          description: The archived style.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /vip/tiers:
     get:
       operationId: listVipTiers
@@ -1747,6 +2721,66 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /campaigns/{campaignId}/messages/{messageId}/open:
+    parameters:
+      - $ref: "#/components/parameters/CampaignId"
+      - name: messageId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: openCampaignMessage
+      summary: A queued WhatsApp message with a fresh personal link, ready to open (staff only)
+      description: >-
+        Mints a new personal link for the message's client on every call and returns the
+        wa.me URL with the message text typed in, {page} replaced by that link. The stored
+        message keeps {page}; the raw link is in this response only. Send X-Tp-Tenant.
+      responses:
+        "200":
+          description: The wa.me link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CampaignMessageLink"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such campaign in this studio (code campaign_not_found), or no such message in
+            that campaign (message_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The message is not a queued WhatsApp message (code message_not_queued), its client
+            no longer has current granted WhatsApp consent (consent_withdrawn), or the active
+            studio changed in another tab (studio_changed). No link is minted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /campaign-messages/{messageId}/status:
     parameters:
       - name: messageId
@@ -1814,6 +2848,19 @@ paths:
                 $ref: "#/components/schemas/Error"
 components:
   parameters:
+    StudioSlug:
+      name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+    VisitorCookie:
+      name: tp_c
+      in: cookie
+      required: false
+      description: The visitor's personal link token, set by GET /c/{token}.
+      schema:
+        type: string
     ClientId:
       name: clientId
       in: path
@@ -1823,6 +2870,20 @@ components:
         format: uuid
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PollId:
+      name: pollId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StyleId:
+      name: styleId
       in: path
       required: true
       schema:
@@ -1888,6 +2949,170 @@ components:
           x-omitempty: false
           allOf:
             - $ref: "#/components/schemas/TierRef"
+    PollState:
+      type: string
+      enum: [draft, open, closed]
+    PollOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        styleId:
+          type: string
+          format: uuid
+    PollOptionInput:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+          description: 1 to 80 characters after trimming.
+        styleId:
+          type: string
+          format: uuid
+          description: One of the studio's styles this option stands for.
+    PollInput:
+      type: object
+      required: [question, options]
+      properties:
+        question:
+          type: string
+          description: 1 to 200 characters after trimming.
+        options:
+          type: array
+          description: 2 to 6 options, in order.
+          items:
+            $ref: "#/components/schemas/PollOptionInput"
+        closesAt:
+          type: string
+          format: date-time
+    Poll:
+      type: object
+      required: [id, question, state, options, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+        state:
+          $ref: "#/components/schemas/PollState"
+        closesAt:
+          type: string
+          format: date-time
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollOption"
+        createdAt:
+          type: string
+          format: date-time
+    PollList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Poll"
+    PublicPollOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    PollVisitor:
+      type: object
+      required: [known]
+      properties:
+        known:
+          type: boolean
+        firstName:
+          type: string
+    PublicPoll:
+      type: object
+      required: [question, options, state, visitor]
+      properties:
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPollOption"
+        state:
+          type: string
+          enum: [open, closed]
+        closesAt:
+          type: string
+          format: date-time
+        visitor:
+          $ref: "#/components/schemas/PollVisitor"
+    PollVoteInput:
+      type: object
+      required: [optionId]
+      properties:
+        optionId:
+          type: string
+          format: uuid
+        handle:
+          type: string
+          description: Instagram handle; required unless the visitor has a live personal link.
+        name:
+          type: string
+          description: Optional, at most 80 characters.
+    PollVoteResult:
+      type: object
+      required: [optionId]
+      properties:
+        optionId:
+          type: string
+          format: uuid
+    PollOptionResult:
+      type: object
+      required: [id, label, votes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        votes:
+          type: integer
+          format: int64
+    PollVoter:
+      type: object
+      required: [name, optionId]
+      properties:
+        name:
+          type: string
+          description: The name the voter gave, else their client's name, else their handle.
+        handle:
+          type: string
+        clientId:
+          type: string
+          format: uuid
+        optionId:
+          type: string
+          format: uuid
+    PollResults:
+      type: object
+      required: [options, voters]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollOptionResult"
+        voters:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollVoter"
     ClientLocale:
       type: string
       description: The language to write to the client in.
@@ -2485,6 +3710,182 @@ components:
         perks:
           type: string
           description: Up to 200 characters after trimming, no control characters. Absent is none.
+    ClientLink:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          description: The personal link, PUBLIC_BASE_URL/c/<token>.
+    EngagementStatus:
+      type: string
+      enum: [never, new, active, fading, lost]
+    InsightsMonth:
+      type: object
+      required: [month, new, active, fading, lost]
+      properties:
+        month:
+          type: string
+          description: The calendar month, YYYY-MM.
+        new: {type: integer}
+        active: {type: integer}
+        fading: {type: integer}
+        lost: {type: integer}
+    TopStyle:
+      type: object
+      required: [styleId, name, clients, attributedViews, anonymousViews]
+      properties:
+        styleId: {type: string, format: uuid}
+        name: {type: string}
+        clients:
+          type: integer
+          description: Clients with a personal link who viewed the style in the last 90 days.
+        attributedViews:
+          type: integer
+          description: >-
+            Days on which a client viewed this style, summed over clients (a client's
+            repeat views on one day count once).
+        anonymousViews:
+          type: integer
+          description: Views by visitors who are not known clients (a real count).
+    InsightsOverview:
+      type: object
+      required: [computedAt, months, topStyles]
+      properties:
+        computedAt:
+          type: string
+          format: date-time
+          nullable: true
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/InsightsMonth"
+        topStyles:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopStyle"
+    EngagementItem:
+      type: object
+      required: [clientId, name, score, status]
+      properties:
+        clientId: {type: string, format: uuid}
+        name: {type: string}
+        score: {type: integer}
+        status:
+          $ref: "#/components/schemas/EngagementStatus"
+        lastAt:
+          type: string
+          format: date-time
+          nullable: true
+        tier:
+          type: string
+          nullable: true
+          description: The client's VIP tier name, absent when it has none.
+    EngagementList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EngagementItem"
+    ClientStyleViews:
+      type: object
+      required: [styleId, name, views]
+      properties:
+        styleId: {type: string, format: uuid}
+        name: {type: string}
+        views:
+          type: integer
+          description: Days on which the client viewed this style.
+    ClientSignal:
+      type: object
+      required: [kind, day]
+      properties:
+        kind: {type: string}
+        styleName:
+          type: string
+          nullable: true
+        day:
+          type: string
+          format: date
+    ClientInsights:
+      type: object
+      required: [score, status, consent, styles, recent]
+      properties:
+        score: {type: integer}
+        status:
+          $ref: "#/components/schemas/EngagementStatus"
+        lastAt:
+          type: string
+          format: date-time
+          nullable: true
+        consent:
+          type: string
+          enum: [granted, withdrawn, unasked]
+        styles:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClientStyleViews"
+        recent:
+          type: array
+          description: The client's 30 latest signals.
+          items:
+            $ref: "#/components/schemas/ClientSignal"
+    Style:
+      type: object
+      required: [id, name, position, archived]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        archived:
+          type: boolean
+    StyleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Style"
+    StyleInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+    StyleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+        position:
+          type: integer
+          description: 0 or more.
+    PublicStyle:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    PublicStyleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicStyle"
     VipTiersInput:
       type: object
       required: [tiers]
@@ -2576,6 +3977,34 @@ components:
         List-Unsubscribe:
           type: string
           description: One-Click.
+    Visitor:
+      type: object
+      required: [known, consent]
+      properties:
+        known:
+          type: boolean
+        firstName:
+          type: string
+          description: The first word of the client's name; only when known.
+        consent:
+          type: string
+          enum: [unasked, granted, withdrawn]
+    InsightsConsentInput:
+      type: object
+      required: [granted]
+      properties:
+        granted:
+          type: boolean
+    SignalInput:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          description: Slice 1 accepts style_view only; anything else is dropped.
+        styleId:
+          type: string
+          format: uuid
     UnsubscribeState:
       type: object
       description: What an unsubscribe link is for. It never names the client.
@@ -2616,8 +4045,9 @@ components:
       description: >-
         A campaign as a member composes it. kind and channel are plain strings so that a bad
         one is a 422 with its own code, not a 400. subject, body, linkUrl and name are
-        trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates} and
-        {link}, in the subject and the body.
+        trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates}, {link}
+        and {page} (the client's personal link, minted when the message goes out), in the
+        subject and the body.
       required: [kind, channel, name, audience, body]
       properties:
         kind:
@@ -2776,7 +4206,16 @@ components:
           type: string
         waLink:
           type: string
-          description: https://wa.me/<number>?text=<the body>, to open on the member's phone.
+          description: >-
+            https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when
+            the body uses {page}: that link needs a fresh personal link, from openCampaignMessage.
+    CampaignMessageLink:
+      type: object
+      required: [waLink]
+      properties:
+        waLink:
+          type: string
+          description: https://wa.me/<number>?text=<the body with {page} replaced by a fresh personal link>.
     CampaignMessageList:
       type: object
       required: [items, total]

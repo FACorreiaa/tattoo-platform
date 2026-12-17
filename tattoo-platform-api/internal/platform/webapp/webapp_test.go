@@ -213,3 +213,16 @@ func TestNoThemeKeepsTheBuild(t *testing.T) {
 		t.Errorf("shell = %q, want it unchanged", got)
 	}
 }
+
+func TestPersonalLinksReachTheAPIUnstripped(t *testing.T) {
+	rec := serve(t, http.MethodGet, "/c/abc")
+	if rec.Header().Get("X-From") != "api" || !strings.HasPrefix(rec.Body.String(), "/c/abc?") {
+		t.Errorf("/c/abc: from %q, body %q; want the API with the path as it is", rec.Header().Get("X-From"), rec.Body)
+	}
+	// A studio's slug that starts with c is a page.
+	for _, target := range []string{"/cxyz", "/c"} {
+		if rec := serve(t, http.MethodGet, target); rec.Header().Get("X-From") == "api" || rec.Body.String() != indexHTML {
+			t.Errorf("%s reached the API, want the page", target)
+		}
+	}
+}

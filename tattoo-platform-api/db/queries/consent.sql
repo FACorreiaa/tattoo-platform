@@ -18,11 +18,13 @@ VALUES (@tenant_id, @client_id, @channel, @status, @proof, @wording_version, @re
 RETURNING *;
 
 -- name: CurrentClientConsents :many
+-- Email and whatsapp only: the insights consent (00015) is the visitor's own, read through
+-- LatestInsightsConsent, and is not part of the consent feature's contract.
 -- The client's current consent per channel: its latest row for each channel it has one
 -- for. A channel with no row has no consent.
 SELECT DISTINCT ON (channel) *
 FROM consents
-WHERE client_id = @client_id
+WHERE client_id = @client_id AND channel IN ('email', 'whatsapp')
 ORDER BY channel, created_at DESC, id DESC;
 
 -- name: CurrentClientConsent :one
@@ -37,7 +39,7 @@ LIMIT 1;
 -- The client's consent history, newest first.
 SELECT *
 FROM consents
-WHERE client_id = @client_id
+WHERE client_id = @client_id AND channel IN ('email', 'whatsapp')
 ORDER BY created_at DESC, id DESC;
 
 -- name: InsertUnsubscribeToken :exec
