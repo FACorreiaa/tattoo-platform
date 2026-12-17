@@ -12,6 +12,11 @@ RETURNING *;
 -- name: GetPost :one
 SELECT * FROM posts WHERE id = @id;
 
+-- name: GetPostForUpdate :one
+-- GetPost for a change: the row stays locked until the transaction ends, so a publish and
+-- a change to the images cannot interleave.
+SELECT * FROM posts WHERE id = @id FOR UPDATE;
+
 -- name: ListPosts :many
 -- Every post the scope may see, most recently changed first; only those in state when
 -- it is not NULL.
@@ -42,23 +47,43 @@ RETURNING *;
 -- caller to delete (DeleteMedia). Zero rows: no such post in the scope.
 DELETE FROM posts WHERE id = @id;
 
--- name: DeletePostMedia :exec
--- The first half of replacing a post's media: InsertPostMedia follows in the same
--- transaction. Two statements, not one, so the new rows never meet the old ones' keys.
-DELETE FROM post_media WHERE post_id = @post_id;
+-- name: ListPostLinks :many
+-- A post's image links in position order, whether or not the scope can see their media:
+-- visible is false for a media the scope's media policy hides (a staff image the owner
+-- put in a guest's post, read as that guest).
+SELECT pm.media_id, pm.position, pm.alt, (m.id IS NOT NULL)::bool AS visible
+FROM post_media pm
+LEFT JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+WHERE pm.post_id = @post_id
+ORDER BY pm.position;
 
--- name: InsertPostMedia :exec
--- The second half of replacing a post's media: media_ids in order, at positions 0, 1, …,
--- each with the alt text at the same index of alts ('' for none).
+-- name: DeletePostLinks :exec
+-- Removes media_ids from the post. Their media rows stay.
+DELETE FROM post_media WHERE post_id = @post_id AND media_id = ANY (@media_ids::uuid[]);
+
+-- name: MovePostLinks :exec
+-- Gives each of media_ids, already in the post, the position and alt text at the same
+-- index ('' for none), in one statement: the position key is checked at its end, so the
+-- images can trade places.
+UPDATE post_media pm
+SET position = (@positions::smallint[])[v.ord], alt = nullif((@alts::text[])[v.ord], '')
+FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS v (media_id, ord)
+WHERE pm.post_id = @post_id AND pm.media_id = v.media_id;
+
+-- name: InsertPostLinks :exec
+-- Adds media_ids to the post at the position and with the alt text at the same index
+-- ('' for none).
 INSERT INTO post_media (tenant_id, post_id, media_id, position, alt)
-SELECT @tenant_id::uuid, @post_id::uuid, m.media_id, (m.ord - 1)::smallint, nullif((@alts::text[])[m.ord], '')
-FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS m (media_id, ord);
+SELECT @tenant_id::uuid, @post_id::uuid, v.media_id, (@positions::smallint[])[v.ord],
+       nullif((@alts::text[])[v.ord], '')
+FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS v (media_id, ord);
 
 -- name: ListPostMedia :many
 -- The media of post_ids, each post's in position order, with what is needed to build
 -- their sources. A media the scope cannot see is left out.
 SELECT pm.post_id, pm.media_id, pm.position, pm.alt,
-       m.kind, m.state, m.width, m.height, m.widths, m.variant_format
+       m.kind, m.state, m.width, m.height, m.widths, m.variant_widths, m.variant_heights,
+       m.variant_format
 FROM post_media pm
 JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
 WHERE pm.post_id = ANY (@post_ids::uuid[])

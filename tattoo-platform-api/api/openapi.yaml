@@ -2881,7 +2881,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (no_active_studio), a logo or cover by someone other than the owner (owner_only), or a guest outside their access window (forbidden_for_guest).
+          description: No active studio (no_active_studio), a logo or cover by someone other than the owner (owner_only), or a guest outside their access window (guest_spot_inactive).
           content:
             application/json:
               schema:
@@ -2934,13 +2934,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          description: No active studio (no_active_studio). A guest outside their access window gets 404, never 403.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such media the caller may see (code media_not_found).
+          description: No such media the caller may see (code media_not_found); unknown, another studio's, another uploader's for a guest, or any media for a guest outside their access window.
           content:
             application/json:
               schema:
@@ -2977,13 +2977,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          description: No active studio (no_active_studio). A guest outside their access window gets 404, never 403.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: No such media the caller may see (code media_not_found).
+          description: No such media the caller may see (code media_not_found); unknown, another studio's, another uploader's for a guest, or any media for a guest outside their access window.
           content:
             application/json:
               schema:
@@ -3032,13 +3032,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          description: No active studio (no_active_studio). A guest outside their access window gets 404, never 403.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: Not a variant of a ready media the caller may see (code media_not_found).
+          description: Not a variant of a ready media the caller may see (code media_not_found); a guest outside their access window sees none.
           content:
             application/json:
               schema:
@@ -3049,8 +3049,450 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /posts:
+    get:
+      operationId: listPosts
+      summary: The posts the caller may see, most recently changed first
+      description: Staff see every post of the studio; a guest sees only their own.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [draft, published, unpublished]
+      responses:
+        "200":
+          description: The posts and their total.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PostList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a guest outside their access window (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPost
+      summary: Create a post from uploaded images, as a draft or published
+      description: >-
+        The caller is the post's artist. Its images are post uploads the caller may see,
+        in no other post, in order. With publish true every image must be ready. Send
+        X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePostRequest"
+      responses:
+        "201":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a guest outside their access window (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit, invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /posts/{postId}:
+    get:
+      operationId: getPost
+      summary: One post
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio). A guest outside their access window gets 404, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: updatePost
+      summary: Change a post's text or images (its artist or the owner)
+      description: >-
+        Fields left out are kept. An empty title or credit clears it. media replaces the
+        whole list. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePostRequest"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit, invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deletePost
+      summary: Delete a post and its images (its artist or the owner)
+      description: The images' files are deleted in the background. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "204":
+          description: Deleted.
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /posts/{postId}/publish:
+    post:
+      operationId: publishPost
+      summary: Publish a post on the studio's page (its artist or the owner)
+      description: >-
+        Every image must be ready. The first publish sets publishedAt; publishing again
+        keeps it. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: An image is not ready (code media_not_ready).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /posts/{postId}/unpublish:
+    post:
+      operationId: unpublishPost
+      summary: Take a post off the studio's page (its artist or the owner)
+      description: Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Post"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/posts:
+    get:
+      operationId: listPublicPosts
+      summary: A studio's published posts, newest first
+      description: >-
+        Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as
+        cursor for the next page; there is none after the last.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Posts per page, 1 to 24 (more is taken as 24); 12 when left out.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A page of posts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPostList"
+        "400":
+          description: The cursor is not one this API gave (code invalid_cursor).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has the slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/posts/{postId}:
+    get:
+      operationId: getPublicPost
+      summary: One published post of a studio
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPost"
+        "404":
+          description: No studio has the slug (studio_not_found), or it has no such published post (post_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/media/{slug}/{mediaId}/{file}:
+    get:
+      operationId: getPublicMedia
+      summary: One variant of a studio's public image
+      description: >-
+        Answers only for a ready image of the slug's studio that is in a published post
+        or is its logo or cover, at a width and format it has. Every other case is the
+        same 404.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - name: mediaId
+          in: path
+          required: true
+          description: A string, so that a malformed id gets the same 404 as any other.
+          schema:
+            type: string
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-None-Match
+          in: header
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The variant.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: The caller's copy (If-None-Match) is current.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+        "404":
+          description: Not a public image of this studio (code media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     StudioSlug:
       name: slug
       in: path
@@ -3128,6 +3570,155 @@ components:
       schema:
         type: string
   schemas:
+    PostMediaInput:
+      type: object
+      required: [mediaId]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        alt:
+          type: string
+          description: What the image shows, for screen readers; at most 300 characters.
+    CreatePostRequest:
+      type: object
+      required: [caption, media]
+      properties:
+        title:
+          type: string
+          description: At most 120 characters.
+        caption:
+          type: string
+          description: At most 2200 characters; line breaks are kept.
+        credit:
+          type: string
+          description: Who the work is by, when not the artist; at most 80 characters.
+        media:
+          type: array
+          description: 1 to 20 images, in order.
+          items:
+            $ref: "#/components/schemas/PostMediaInput"
+        publish:
+          type: boolean
+          description: Publish at once; a draft when false or left out.
+    UpdatePostRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        caption:
+          type: string
+        credit:
+          type: string
+        media:
+          type: array
+          items:
+            $ref: "#/components/schemas/PostMediaInput"
+    PostMedia:
+      type: object
+      required: [mediaId, state, sources]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        alt:
+          type: string
+        state:
+          type: string
+          enum: [pending, processing, ready, failed]
+        width:
+          type: integer
+        height:
+          type: integer
+        sources:
+          type: array
+          description: The console URLs of the variants, smallest first; empty until ready.
+          items:
+            $ref: "#/components/schemas/MediaSource"
+    Post:
+      type: object
+      required: [id, caption, state, artistUserId, media]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        caption:
+          type: string
+        credit:
+          type: string
+        state:
+          type: string
+          enum: [draft, published, unpublished]
+        publishedAt:
+          type: string
+          format: date-time
+          description: The first publish; kept when the post is published again.
+        artistUserId:
+          type: string
+          format: uuid
+        media:
+          type: array
+          items:
+            $ref: "#/components/schemas/PostMedia"
+    PostList:
+      type: object
+      required: [items, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Post"
+        total:
+          type: integer
+    PublicImage:
+      type: object
+      required: [width, height, alt, sources]
+      properties:
+        width:
+          type: integer
+        height:
+          type: integer
+        alt:
+          type: string
+          description: The image's alt text, else the post's title, else the studio's name.
+        sources:
+          type: array
+          description: The public URLs of the variants, smallest first.
+          items:
+            $ref: "#/components/schemas/MediaSource"
+    PublicPost:
+      type: object
+      required: [id, caption, publishedAt, images]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        caption:
+          type: string
+        credit:
+          type: string
+        publishedAt:
+          type: string
+          format: date-time
+        images:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicImage"
+    PublicPostList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPost"
+        nextCursor:
+          type: string
+          description: Absent after the last page.
     CreateMediaUploadRequest:
       type: object
       required: [kind, contentType, bytes]
@@ -3162,11 +3753,20 @@ components:
           format: date-time
     MediaSource:
       type: object
-      required: [width, url]
+      required: [box, width, height, url]
       properties:
+        box:
+          type: integer
+          description: >-
+            The variant's label, the number in its URL: the width of the box it fits in
+            (400, 800 or 1600), or the image's own width when it is smaller than every box.
+            Not a pixel width: a tall image's variant is narrower than its box.
         width:
           type: integer
-          description: The variant's label, the width of the box it fits in.
+          description: The variant's real width in pixels, for a srcset w descriptor.
+        height:
+          type: integer
+          description: The variant's real height in pixels.
         url:
           type: string
     Media:

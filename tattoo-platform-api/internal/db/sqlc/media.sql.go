@@ -16,7 +16,7 @@ const createMedia = `-- name: CreateMedia :one
 
 INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_format, created_by, created_at, updated_at
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at
 `
 
 type CreateMediaParams struct {
@@ -50,6 +50,8 @@ func (q *Queries) CreateMedia(ctx context.Context, arg CreateMediaParams) (Media
 		&i.Width,
 		&i.Height,
 		&i.Widths,
+		&i.VariantWidths,
+		&i.VariantHeights,
 		&i.VariantFormat,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -111,7 +113,7 @@ func (q *Queries) FailStuckMedia(ctx context.Context, now time.Time) (int64, err
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_format, created_by, created_at, updated_at FROM media WHERE id = $1
+SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at FROM media WHERE id = $1
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
@@ -128,6 +130,8 @@ func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
 		&i.Width,
 		&i.Height,
 		&i.Widths,
+		&i.VariantWidths,
+		&i.VariantHeights,
 		&i.VariantFormat,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -215,7 +219,7 @@ const markMediaProcessing = `-- name: MarkMediaProcessing :one
 UPDATE media
 SET state = 'processing', updated_at = now()
 WHERE id = $1 AND state = 'pending'
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_format, created_by, created_at, updated_at
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at
 `
 
 // The upload is complete. No row (pgx.ErrNoRows): no such media, or it was completed
@@ -234,6 +238,8 @@ func (q *Queries) MarkMediaProcessing(ctx context.Context, id uuid.UUID) (Media,
 		&i.Width,
 		&i.Height,
 		&i.Widths,
+		&i.VariantWidths,
+		&i.VariantHeights,
 		&i.VariantFormat,
 		&i.CreatedBy,
 		&i.CreatedAt,
@@ -248,26 +254,33 @@ SET state = 'ready',
     width = $1,
     height = $2,
     widths = $3::int[],
-    variant_format = $4,
+    variant_widths = $4::int[],
+    variant_heights = $5::int[],
+    variant_format = $6,
     updated_at = now()
-WHERE id = $5 AND state = 'processing'
+WHERE id = $7 AND state = 'processing'
 `
 
 type MarkMediaReadyParams struct {
-	Width         *int32
-	Height        *int32
-	Widths        []int32
-	VariantFormat *string
-	ID            uuid.UUID
+	Width          *int32
+	Height         *int32
+	Widths         []int32
+	VariantWidths  []int32
+	VariantHeights []int32
+	VariantFormat  *string
+	ID             uuid.UUID
 }
 
-// The variants exist. widths holds their box labels. Zero rows: no such media, or it is
-// no longer processing (a ready or failed media is final).
+// The variants exist. widths holds their box labels, variant_widths and variant_heights
+// their real sizes at the same index. Zero rows: no such media, or it is no longer
+// processing (a ready or failed media is final).
 func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, markMediaReady,
 		arg.Width,
 		arg.Height,
 		arg.Widths,
+		arg.VariantWidths,
+		arg.VariantHeights,
 		arg.VariantFormat,
 		arg.ID,
 	)

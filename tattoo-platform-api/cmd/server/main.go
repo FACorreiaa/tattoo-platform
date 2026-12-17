@@ -94,7 +94,8 @@ func run() error {
 	vipSvc := vip.NewService(runner, time.Now)
 	insightsSvc := insights.NewService(runner, time.Now, cfg.PublicBaseURL)
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
-	portfolioSvc := portfolio.NewService(runner, blobs, time.Now)
+	tenSvc := tenancy.NewService(runner)
+	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -127,7 +128,6 @@ func run() error {
 		}()
 	}
 
-	tenSvc := tenancy.NewService(runner)
 	e := httpx.NewServer(httpx.Deps{
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,

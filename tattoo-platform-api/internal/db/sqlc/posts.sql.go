@@ -70,14 +70,18 @@ func (q *Queries) DeletePost(ctx context.Context, id uuid.UUID) (int64, error) {
 	return result.RowsAffected(), nil
 }
 
-const deletePostMedia = `-- name: DeletePostMedia :exec
-DELETE FROM post_media WHERE post_id = $1
+const deletePostLinks = `-- name: DeletePostLinks :exec
+DELETE FROM post_media WHERE post_id = $1 AND media_id = ANY ($2::uuid[])
 `
 
-// The first half of replacing a post's media: InsertPostMedia follows in the same
-// transaction. Two statements, not one, so the new rows never meet the old ones' keys.
-func (q *Queries) DeletePostMedia(ctx context.Context, postID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deletePostMedia, postID)
+type DeletePostLinksParams struct {
+	PostID   uuid.UUID
+	MediaIds []uuid.UUID
+}
+
+// Removes media_ids from the post. Their media rows stay.
+func (q *Queries) DeletePostLinks(ctx context.Context, arg DeletePostLinksParams) error {
+	_, err := q.db.Exec(ctx, deletePostLinks, arg.PostID, arg.MediaIds)
 	return err
 }
 
@@ -87,6 +91,30 @@ SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_a
 
 func (q *Queries) GetPost(ctx context.Context, id uuid.UUID) (Post, error) {
 	row := q.db.QueryRow(ctx, getPost, id)
+	var i Post
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.ArtistUserID,
+		&i.Title,
+		&i.Caption,
+		&i.Credit,
+		&i.State,
+		&i.PublishedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getPostForUpdate = `-- name: GetPostForUpdate :one
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at FROM posts WHERE id = $1 FOR UPDATE
+`
+
+// GetPost for a change: the row stays locked until the transaction ends, so a publish and
+// a change to the images cannot interleave.
+func (q *Queries) GetPostForUpdate(ctx context.Context, id uuid.UUID) (Post, error) {
+	row := q.db.QueryRow(ctx, getPostForUpdate, id)
 	var i Post
 	err := row.Scan(
 		&i.TenantID,
@@ -126,34 +154,81 @@ func (q *Queries) GetPublishedPost(ctx context.Context, id uuid.UUID) (Post, err
 	return i, err
 }
 
-const insertPostMedia = `-- name: InsertPostMedia :exec
+const insertPostLinks = `-- name: InsertPostLinks :exec
 INSERT INTO post_media (tenant_id, post_id, media_id, position, alt)
-SELECT $1::uuid, $2::uuid, m.media_id, (m.ord - 1)::smallint, nullif(($3::text[])[m.ord], '')
-FROM unnest($4::uuid[]) WITH ORDINALITY AS m (media_id, ord)
+SELECT $1::uuid, $2::uuid, v.media_id, ($3::smallint[])[v.ord],
+       nullif(($4::text[])[v.ord], '')
+FROM unnest($5::uuid[]) WITH ORDINALITY AS v (media_id, ord)
 `
 
-type InsertPostMediaParams struct {
-	TenantID uuid.UUID
-	PostID   uuid.UUID
-	Alts     []string
-	MediaIds []uuid.UUID
+type InsertPostLinksParams struct {
+	TenantID  uuid.UUID
+	PostID    uuid.UUID
+	Positions []int16
+	Alts      []string
+	MediaIds  []uuid.UUID
 }
 
-// The second half of replacing a post's media: media_ids in order, at positions 0, 1, …,
-// each with the alt text at the same index of alts (” for none).
-func (q *Queries) InsertPostMedia(ctx context.Context, arg InsertPostMediaParams) error {
-	_, err := q.db.Exec(ctx, insertPostMedia,
+// Adds media_ids to the post at the position and with the alt text at the same index
+// (” for none).
+func (q *Queries) InsertPostLinks(ctx context.Context, arg InsertPostLinksParams) error {
+	_, err := q.db.Exec(ctx, insertPostLinks,
 		arg.TenantID,
 		arg.PostID,
+		arg.Positions,
 		arg.Alts,
 		arg.MediaIds,
 	)
 	return err
 }
 
+const listPostLinks = `-- name: ListPostLinks :many
+SELECT pm.media_id, pm.position, pm.alt, (m.id IS NOT NULL)::bool AS visible
+FROM post_media pm
+LEFT JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+WHERE pm.post_id = $1
+ORDER BY pm.position
+`
+
+type ListPostLinksRow struct {
+	MediaID  uuid.UUID
+	Position int16
+	Alt      *string
+	Visible  bool
+}
+
+// A post's image links in position order, whether or not the scope can see their media:
+// visible is false for a media the scope's media policy hides (a staff image the owner
+// put in a guest's post, read as that guest).
+func (q *Queries) ListPostLinks(ctx context.Context, postID uuid.UUID) ([]ListPostLinksRow, error) {
+	rows, err := q.db.Query(ctx, listPostLinks, postID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostLinksRow{}
+	for rows.Next() {
+		var i ListPostLinksRow
+		if err := rows.Scan(
+			&i.MediaID,
+			&i.Position,
+			&i.Alt,
+			&i.Visible,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPostMedia = `-- name: ListPostMedia :many
 SELECT pm.post_id, pm.media_id, pm.position, pm.alt,
-       m.kind, m.state, m.width, m.height, m.widths, m.variant_format
+       m.kind, m.state, m.width, m.height, m.widths, m.variant_widths, m.variant_heights,
+       m.variant_format
 FROM post_media pm
 JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
 WHERE pm.post_id = ANY ($1::uuid[])
@@ -161,16 +236,18 @@ ORDER BY pm.post_id, pm.position
 `
 
 type ListPostMediaRow struct {
-	PostID        uuid.UUID
-	MediaID       uuid.UUID
-	Position      int16
-	Alt           *string
-	Kind          string
-	State         string
-	Width         *int32
-	Height        *int32
-	Widths        []int32
-	VariantFormat *string
+	PostID         uuid.UUID
+	MediaID        uuid.UUID
+	Position       int16
+	Alt            *string
+	Kind           string
+	State          string
+	Width          *int32
+	Height         *int32
+	Widths         []int32
+	VariantWidths  []int32
+	VariantHeights []int32
+	VariantFormat  *string
 }
 
 // The media of post_ids, each post's in position order, with what is needed to build
@@ -194,6 +271,8 @@ func (q *Queries) ListPostMedia(ctx context.Context, postIds []uuid.UUID) ([]Lis
 			&i.Width,
 			&i.Height,
 			&i.Widths,
+			&i.VariantWidths,
+			&i.VariantHeights,
 			&i.VariantFormat,
 		); err != nil {
 			return nil, err
@@ -294,6 +373,33 @@ func (q *Queries) ListPublishedPosts(ctx context.Context, arg ListPublishedPosts
 		return nil, err
 	}
 	return items, nil
+}
+
+const movePostLinks = `-- name: MovePostLinks :exec
+UPDATE post_media pm
+SET position = ($1::smallint[])[v.ord], alt = nullif(($2::text[])[v.ord], '')
+FROM unnest($4::uuid[]) WITH ORDINALITY AS v (media_id, ord)
+WHERE pm.post_id = $3 AND pm.media_id = v.media_id
+`
+
+type MovePostLinksParams struct {
+	Positions []int16
+	Alts      []string
+	PostID    uuid.UUID
+	MediaIds  []uuid.UUID
+}
+
+// Gives each of media_ids, already in the post, the position and alt text at the same
+// index (” for none), in one statement: the position key is checked at its end, so the
+// images can trade places.
+func (q *Queries) MovePostLinks(ctx context.Context, arg MovePostLinksParams) error {
+	_, err := q.db.Exec(ctx, movePostLinks,
+		arg.Positions,
+		arg.Alts,
+		arg.PostID,
+		arg.MediaIds,
+	)
+	return err
 }
 
 const setPostState = `-- name: SetPostState :one

@@ -355,8 +355,8 @@ var fixtures = []fixture{
 			if err != nil {
 				return uuid.Nil, err
 			}
-			err = q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
-				TenantID: tenantID, PostID: p, MediaIds: []uuid.UUID{m}, Alts: []string{"Fixture"},
+			err = q.InsertPostLinks(ctx, sqlc.InsertPostLinksParams{
+				TenantID: tenantID, PostID: p, MediaIds: []uuid.UUID{m}, Positions: []int16{0}, Alts: []string{"Fixture"},
 			})
 			return p, err
 		},

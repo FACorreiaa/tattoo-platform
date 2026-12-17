@@ -582,22 +582,21 @@ func TestPortfolioGuestWrites(t *testing.T) {
 		}
 	}
 
-	// The guest links and reorders media in their own post: the delete and the insert in
-	// one transaction, as the API replaces a post's media.
-	replace := func(ids ...uuid.UUID) error {
-		return w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
-			if err := q.DeletePostMedia(ctx, myPost); err != nil {
-				return err
-			}
-			return q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
-				TenantID: w.tenant, PostID: myPost, MediaIds: ids, Alts: make([]string, len(ids)),
-			})
+	// The guest links media into their own post, then makes the two trade places in one
+	// statement, as the API applies a change of order (ruling T10).
+	positions := []int16{0, 1}
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		return q.InsertPostLinks(ctx, sqlc.InsertPostLinksParams{
+			TenantID: w.tenant, PostID: myPost, MediaIds: []uuid.UUID{mine1, mine2}, Positions: positions, Alts: []string{"", ""},
 		})
-	}
-	if err := replace(mine1, mine2); err != nil {
+	}); err != nil {
 		t.Fatalf("guest linking their media into their post: %v", err)
 	}
-	if err := replace(mine2, mine1); err != nil {
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		return q.MovePostLinks(ctx, sqlc.MovePostLinksParams{
+			PostID: myPost, MediaIds: []uuid.UUID{mine2, mine1}, Positions: positions, Alts: []string{"", ""},
+		})
+	}); err != nil {
 		t.Fatalf("guest reordering their post's media: %v", err)
 	}
 	var got []uuid.UUID

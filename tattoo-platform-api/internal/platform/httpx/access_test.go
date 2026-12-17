@@ -87,7 +87,7 @@ func codeOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 }
 
 func TestAccessLevels(t *testing.T) {
-	levels := map[string]access{"open": accessOpen, "member": accessMember, "staff": accessStaff, "owner": accessOwner}
+	levels := map[string]access{"open": accessOpen, "member": accessMember, "memberItem": accessMemberItem, "staff": accessStaff, "owner": accessOwner}
 	type who struct {
 		name string
 		p    tenancy.Principal
@@ -112,8 +112,10 @@ func TestAccessLevels(t *testing.T) {
 	table := map[string][]want{
 		"open":   {{ok, any}, {ok, any}, {ok, any}, {ok, any}, {ok, any}},
 		"member": {{ok, any}, {ok, any}, {ok, any}, {ok, any}, {no, "guest_spot_inactive"}},
-		"staff":  {{ok, any}, {ok, any}, {ok, any}, {no, "forbidden_for_guest"}, {no, "guest_spot_inactive"}},
-		"owner":  {{ok, any}, {no, "owner_only"}, {no, "owner_only"}, {no, "owner_only"}, {no, "guest_spot_inactive"}},
+		// The handler answers an inactive guest the item's 404 (ruling T3).
+		"memberItem": {{ok, any}, {ok, any}, {ok, any}, {ok, any}, {ok, any}},
+		"staff":      {{ok, any}, {ok, any}, {ok, any}, {no, "forbidden_for_guest"}, {no, "guest_spot_inactive"}},
+		"owner":      {{ok, any}, {no, "owner_only"}, {no, "owner_only"}, {no, "owner_only"}, {no, "guest_spot_inactive"}},
 	}
 	for op, wants := range table {
 		for i, w := range people {

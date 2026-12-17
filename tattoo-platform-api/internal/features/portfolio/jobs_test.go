@@ -60,18 +60,18 @@ func TestVariantsJobReady(t *testing.T) {
 	}
 	var widths []int
 	for _, src := range m.Sources {
-		widths = append(widths, src.Width)
-		want := media.ConsolePath(id, src.Width, "jpg")
+		widths = append(widths, src.Box)
+		want := media.ConsolePath(id, src.Box, "jpg")
 		if src.URL != want {
 			t.Fatalf("source url %q, want %q", src.URL, want)
 		}
 		rec := s.call(t, http.MethodGet, strings.TrimPrefix(src.URL, "/api"), s.artist, uuid.Nil, nil)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("variant %d: %d", src.Width, rec.Code)
+			t.Fatalf("variant %d: %d", src.Box, rec.Code)
 		}
 		cfg, err := jpeg.DecodeConfig(rec.Body)
-		if err != nil || cfg.Width != src.Width {
-			t.Fatalf("variant %d decodes to %d wide (%v)", src.Width, cfg.Width, err)
+		if err != nil || cfg.Width != src.Width || cfg.Height != src.Height {
+			t.Fatalf("variant %d decodes to %d×%d, source says %d×%d (%v)", src.Box, cfg.Width, cfg.Height, src.Width, src.Height, err)
 		}
 	}
 	if !slices.Equal(widths, []int{400, 800, 1600}) {
@@ -176,8 +176,8 @@ func TestSweepMedia(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
-			TenantID: s.a.ID, PostID: p.ID, Alts: []string{""}, MediaIds: []uuid.UUID{inPost},
+		if err := q.InsertPostLinks(ctx, sqlc.InsertPostLinksParams{
+			TenantID: s.a.ID, PostID: p.ID, Positions: []int16{0}, Alts: []string{""}, MediaIds: []uuid.UUID{inPost},
 		}); err != nil {
 			return err
 		}
@@ -190,7 +190,7 @@ func TestSweepMedia(t *testing.T) {
 	}
 	unusedKeys := []string{media.OriginalKey(s.a.ID, unused)}
 	for _, src := range s.getMedia(t, s.artist, unused).Sources {
-		unusedKeys = append(unusedKeys, media.VariantKey(s.a.ID, unused, src.Width, "jpg"))
+		unusedKeys = append(unusedKeys, media.VariantKey(s.a.ID, unused, src.Box, "jpg"))
 	}
 
 	exists := func(id uuid.UUID) bool {
@@ -267,8 +267,8 @@ func TestSweepSparesMediaInDraft(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
-			TenantID: s.a.ID, PostID: p.ID, Alts: []string{"", ""},
+		return q.InsertPostLinks(ctx, sqlc.InsertPostLinksParams{
+			TenantID: s.a.ID, PostID: p.ID, Positions: []int16{0, 1}, Alts: []string{"", ""},
 			MediaIds: []uuid.UUID{pendingInDraft.MediaID, failedInDraft},
 		})
 	}); err != nil {

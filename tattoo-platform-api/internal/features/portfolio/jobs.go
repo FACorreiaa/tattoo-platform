@@ -210,7 +210,9 @@ func (s *Service) makeVariants(ctx context.Context, tenantID, mediaID uuid.UUID)
 	}
 
 	keys := make([]string, 0, len(variants))
+	// The labels, and each variant's real size at the same index.
 	widths := make([]int32, 0, len(variants))
+	vw, vh := make([]int32, 0, len(variants)), make([]int32, 0, len(variants))
 	for _, v := range variants {
 		key := media.VariantKey(tenantID, mediaID, v.Box, info.Ext)
 		if err := s.store.Put(ctx, key, bytes.NewReader(v.Data), int64(len(v.Data)), contentTypeFor(info.Ext)); err != nil {
@@ -218,13 +220,16 @@ func (s *Service) makeVariants(ctx context.Context, tenantID, mediaID uuid.UUID)
 		}
 		keys = append(keys, key)
 		widths = append(widths, int32(v.Box)) //nolint:gosec // a box is one of media.Widths or smaller
+		vw = append(vw, int32(v.Width))       //nolint:gosec // at most 1600
+		vh = append(vh, int32(v.Height))      //nolint:gosec // at most 3200
 	}
 
 	w, h, ext := int32(info.Width), int32(info.Height), info.Ext //nolint:gosec // under media.MaxPixels
 	var n int64
 	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
 		n, err = q.MarkMediaReady(ctx, sqlc.MarkMediaReadyParams{
-			Width: &w, Height: &h, Widths: widths, VariantFormat: &ext, ID: mediaID,
+			Width: &w, Height: &h, Widths: widths, VariantWidths: vw, VariantHeights: vh,
+			VariantFormat: &ext, ID: mediaID,
 		})
 		return err
 	})

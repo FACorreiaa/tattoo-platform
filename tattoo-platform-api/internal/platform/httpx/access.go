@@ -24,6 +24,11 @@ const (
 	// accessOwner is the owner only. Anyone else gets 403 owner_only.
 	// On member, staff and owner operations an inactive guest gets 403 guest_spot_inactive.
 	accessOwner
+	// accessMemberItem is accessMember for an operation on one post or media, which RLS
+	// limits a guest to their own: an inactive guest is let through, and the handler
+	// answers them that item's 404, as it answers an active guest asking for someone
+	// else's (ruling T3). A 403 would say the item exists.
+	accessMemberItem
 )
 
 // operationAccess is the access level of every operation, by operationId as the generated
@@ -118,12 +123,26 @@ var operationAccess = map[string]access{
 	"AddVoterAsClient": accessStaff,
 	"GetPublicPoll":    accessOpen,
 	"VotePublicPoll":   accessOpen,
-	// Media: staff and active guests; RLS limits a guest to their own. A logo or cover
-	// is the owner's, checked by the service from the body.
+	// Media and posts: staff and active guests; RLS limits a guest to their own. A logo
+	// or cover is the owner's, checked by the service from the body; changing a post is
+	// its artist's or the owner's (not_post_artist), checked by the service. The
+	// operations on one media or post answer an inactive guest 404 (accessMemberItem).
 	"CreateMediaUpload":   accessMember,
-	"CompleteMediaUpload": accessMember,
-	"GetMedia":            accessMember,
-	"GetMediaFile":        accessMember,
+	"CompleteMediaUpload": accessMemberItem,
+	"GetMedia":            accessMemberItem,
+	"GetMediaFile":        accessMemberItem,
+	"ListPosts":           accessMember,
+	"CreatePost":          accessMember,
+	"GetPost":             accessMemberItem,
+	"UpdatePost":          accessMemberItem,
+	"PublishPost":         accessMemberItem,
+	"UnpublishPost":       accessMemberItem,
+	"DeletePost":          accessMemberItem,
+	// The public gallery and its images name the studio by slug, not by the session, so
+	// they are not in staleTabOps (as GetPublicStudio).
+	"ListPublicPosts": accessOpen,
+	"GetPublicPost":   accessOpen,
+	"GetPublicMedia":  accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they
@@ -199,12 +218,16 @@ func denied(level access, p tenancy.Principal) (status int, code, message string
 		}
 		return 0, "", ""
 	case "guest":
-		// An inactive guest is refused every studio operation with the same code.
+		// An inactive guest is refused every studio operation with the same code, except
+		// those on one item, whose handler answers 404.
 		if !p.GuestActive {
+			if level == accessMemberItem {
+				return 0, "", ""
+			}
 			return http.StatusForbidden, "guest_spot_inactive", "your guest spot is not active"
 		}
 		switch level {
-		case accessMember:
+		case accessMember, accessMemberItem:
 			return 0, "", ""
 		case accessOwner:
 			return http.StatusForbidden, "owner_only", "only the studio owner can do this"

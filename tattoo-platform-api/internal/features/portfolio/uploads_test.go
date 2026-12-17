@@ -38,7 +38,7 @@ import (
 const baseURL = "http://app.test"
 
 // studio is a server on a disk store with two studios, alpha and bravo. In alpha an
-// owner, an artist and an active guest are signed in; in bravo an owner. Every session
+// owner, two artists and an active guest are signed in; in bravo an owner. Every session
 // exists before any upload, because signing in works pending jobs with the identity
 // workers alone.
 type studio struct {
@@ -52,8 +52,8 @@ type studio struct {
 	// offset moves the service's clock forward, for the sweep.
 	offset *atomic.Int64
 	// sessions
-	owner, artist, guest, ownerB string
-	ownerID, artistID, guestID   uuid.UUID
+	owner, artist, artist2, guest, ownerB string
+	ownerID, artistID, guestID, ownerBID  uuid.UUID
 }
 
 func newStudio(t *testing.T) studio {
@@ -79,14 +79,15 @@ func newStudioOn(t *testing.T, store storage.Store) studio {
 	offset := &atomic.Int64{}
 	clock := func() time.Time { return time.Now().Add(time.Duration(offset.Load())) }
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: baseURL}, time.Now)
-	svc := portfolio.NewService(runtime, store, clock)
+	tenSvc := tenancy.NewService(runtime)
+	svc := portfolio.NewService(runtime, store, tenSvc, clock)
 	w := river.NewWorkers()
 	svc.AddWorkers(w)
 	s := studio{
 		d: d, sys: rls.New(d.Owner), svc: svc, store: store, workers: w, offset: offset,
 		server: httpx.NewServer(httpx.Deps{
 			Env:       "dev",
-			Tenancy:   tenancy.NewService(runtime),
+			Tenancy:   tenSvc,
 			Identity:  idSvc,
 			Portfolio: portfolio.NewHandler(svc),
 			Outbox:    outbox,
@@ -108,10 +109,12 @@ func newStudioOn(t *testing.T, store storage.Store) studio {
 	}
 	s.ownerID = s.member(t, s.a, "owner@alpha.test", "owner")
 	s.artistID = s.member(t, s.a, "artist@alpha.test", "artist")
-	s.member(t, s.b, "owner@bravo.test", "owner")
+	s.member(t, s.a, "artist2@alpha.test", "artist")
+	s.ownerBID = s.member(t, s.b, "owner@bravo.test", "owner")
 	s.guestID = s.activeGuest(t, s.a, "guest@elsewhere.test")
 	signIn := func(email string) string { return identitytest.SignIn(t, d, idSvc, outbox, email) }
 	s.owner, s.artist, s.guest, s.ownerB = signIn("owner@alpha.test"), signIn("artist@alpha.test"), signIn("guest@elsewhere.test"), signIn("owner@bravo.test")
+	s.artist2 = signIn("artist2@alpha.test")
 	return s
 }
 
@@ -186,6 +189,14 @@ type uploadBody struct {
 	UploadHeaders map[string]string `json:"uploadHeaders"`
 }
 
+// source is one variant in a response: its URL label (box) and its real size.
+type source struct {
+	Box    int    `json:"box"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	URL    string `json:"url"`
+}
+
 type mediaBody struct {
 	ID            uuid.UUID `json:"id"`
 	Kind          string    `json:"kind"`
@@ -193,10 +204,7 @@ type mediaBody struct {
 	FailureReason *string   `json:"failureReason"`
 	Width         *int      `json:"width"`
 	Height        *int      `json:"height"`
-	Sources       []struct {
-		Width int    `json:"width"`
-		URL   string `json:"url"`
-	} `json:"sources"`
+	Sources       []source  `json:"sources"`
 }
 
 // startUpload asks for an upload of data as session in alpha; it must be 201.
@@ -480,7 +488,7 @@ func TestMediaFileDraft(t *testing.T) {
 	if err := s.sys.WithTenant(context.Background(), rls.System(s.a.ID), func(q *sqlc.Queries) error {
 		var err error
 		visible, err = q.PublicMediaVisible(context.Background(), sqlc.PublicMediaVisibleParams{
-			TenantID: s.a.ID, MediaID: id, Width: int32(m.Sources[0].Width), Ext: "jpg",
+			TenantID: s.a.ID, MediaID: id, Width: int32(m.Sources[0].Box), Ext: "jpg",
 		})
 		return err
 	}); err != nil {

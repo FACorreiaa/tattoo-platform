@@ -3,14 +3,17 @@ package portfolio
 import (
 	"context"
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/media"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/storage"
 )
 
@@ -47,6 +50,14 @@ var fileName = regexp.MustCompile(`^([0-9]{1,5})\.(jpg|png)$`)
 func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bool) {
 	p, ok := tenancy.PrincipalFrom(ctx)
 	return p, ok, ok && p.TenantID != uuid.Nil
+}
+
+// inactiveGuest reports whether p is a guest outside every access window. The operations
+// on one post or media answer such a guest that item's 404 (ruling T3): the access guard
+// lets them through (accessMemberItem), and they would read nothing as guest_inactive
+// anyway, but the answer does not hang on that.
+func inactiveGuest(p tenancy.Principal) bool {
+	return p.Role == string(rls.RoleGuest) && !p.GuestActive
 }
 
 // CreateMediaUpload starts an upload.
@@ -90,6 +101,9 @@ func (h *Handler) CompleteMediaUpload(ctx context.Context, req api.CompleteMedia
 	if !hasStudio {
 		return api.CompleteMediaUpload403JSONResponse(errNoActiveStudio), nil
 	}
+	if inactiveGuest(p) {
+		return api.CompleteMediaUpload404JSONResponse(errNotFound), nil
+	}
 	m, err := h.svc.Complete(ctx, p, req.MediaId)
 	switch {
 	case err == nil:
@@ -111,6 +125,9 @@ func (h *Handler) GetMedia(ctx context.Context, req api.GetMediaRequestObject) (
 	if !hasStudio {
 		return api.GetMedia403JSONResponse(errNoActiveStudio), nil
 	}
+	if inactiveGuest(p) {
+		return api.GetMedia404JSONResponse(errNotFound), nil
+	}
 	m, err := h.svc.Get(ctx, p, req.MediaId)
 	if errors.Is(err, ErrNotFound) {
 		return api.GetMedia404JSONResponse(errNotFound), nil
@@ -131,7 +148,7 @@ func (h *Handler) GetMediaFile(ctx context.Context, req api.GetMediaFileRequestO
 		return api.GetMediaFile403JSONResponse(errNoActiveStudio), nil
 	}
 	match := fileName.FindStringSubmatch(req.File)
-	if match == nil {
+	if match == nil || inactiveGuest(p) {
 		return api.GetMediaFile404JSONResponse(errNotFound), nil
 	}
 	width, _ := strconv.Atoi(match[1]) // at most five digits
@@ -154,7 +171,6 @@ func (h *Handler) GetMediaFile(ctx context.Context, req api.GetMediaFileRequestO
 func toAPI(m Media) api.Media {
 	out := api.Media{
 		Id: m.ID, Kind: api.MediaKind(m.Kind), State: api.MediaState(m.State),
-		Sources: make([]api.MediaSource, 0, len(m.Variants)),
 	}
 	if m.FailureReason != "" {
 		r := api.MediaFailureReason(m.FailureReason)
@@ -164,8 +180,391 @@ func toAPI(m Media) api.Media {
 		w, hgt := m.Width, m.Height
 		out.Width, out.Height = &w, &hgt
 	}
+	out.Sources = consoleSources(m)
+	return out
+}
+
+// consoleSources are m's variants at their console URLs, smallest first.
+func consoleSources(m Media) []api.MediaSource {
+	out := make([]api.MediaSource, 0, len(m.Variants))
 	for _, v := range m.Variants {
-		out.Sources = append(out.Sources, api.MediaSource{Width: v.Width, Url: media.ConsolePath(m.ID, v.Width, v.Ext)})
+		out = append(out, api.MediaSource{Box: v.Box, Width: v.Width, Height: v.Height, Url: media.ConsolePath(m.ID, v.Box, v.Ext)})
 	}
 	return out
+}
+
+var (
+	errPostNotFound    = api.Error{Code: "post_not_found", Message: "no such post"}
+	errNotPostArtist   = api.Error{Code: "not_post_artist", Message: "only the post's artist or the studio owner can change it"}
+	errMediaNotReady   = api.Error{Code: "media_not_ready", Message: "an image is still being processed"}
+	errMediaNotVisible = api.Error{Code: "media_not_found", Message: "an image is not one you can use"}
+	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "no such studio"}
+	errInvalidCursor   = api.Error{Code: "invalid_cursor", Message: "start again from the first page"}
+	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+)
+
+// publicCacheControl lets browsers and caches keep a public variant for a day. Not
+// immutable: an unpublished image must stop being served within a day (ruling 4).
+const publicCacheControl = "public, max-age=86400"
+
+// postError is the answer to a post service error: its status and body, or ok false for
+// an error that is not one of the service's answers.
+func postError(err error) (status int, body api.Error, ok bool) {
+	var field ErrInvalidField
+	switch {
+	case errors.Is(err, ErrPostNotFound):
+		return http.StatusNotFound, errPostNotFound, true
+	case errors.Is(err, ErrNotPostArtist):
+		return http.StatusForbidden, errNotPostArtist, true
+	case errors.Is(err, ErrMediaNotReady):
+		return http.StatusUnprocessableEntity, errMediaNotReady, true
+	case errors.Is(err, ErrNotFound):
+		return http.StatusUnprocessableEntity, errMediaNotVisible, true
+	case errors.As(err, &field):
+		return http.StatusUnprocessableEntity, api.Error{Code: "invalid_" + field.Field, Message: "invalid " + strings.ReplaceAll(field.Field, "_", " ")}, true
+	}
+	return 0, api.Error{}, false
+}
+
+func imageInputs(in []api.PostMediaInput) []ImageInput {
+	out := make([]ImageInput, 0, len(in))
+	for _, m := range in {
+		img := ImageInput{MediaID: m.MediaId}
+		if m.Alt != nil {
+			img.Alt = *m.Alt
+		}
+		out = append(out, img)
+	}
+	return out
+}
+
+// ListPosts lists the posts the caller may see.
+func (h *Handler) ListPosts(ctx context.Context, req api.ListPostsRequestObject) (api.ListPostsResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ListPosts401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ListPosts403JSONResponse(errNoActiveStudio), nil
+	}
+	state := ""
+	if req.Params.State != nil {
+		state = string(*req.Params.State)
+	}
+	posts, err := h.svc.ListPosts(ctx, p, state)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListPosts200JSONResponse{Items: make([]api.Post, 0, len(posts)), Total: len(posts)}
+	for i := range posts {
+		out.Items = append(out.Items, postToAPI(&posts[i]))
+	}
+	return out, nil
+}
+
+// CreatePost creates a post by the caller.
+func (h *Handler) CreatePost(ctx context.Context, req api.CreatePostRequestObject) (api.CreatePostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.CreatePost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.CreatePost403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.CreatePost400JSONResponse(errNoBody), nil
+	}
+	imgs := imageInputs(req.Body.Media)
+	post, err := h.svc.CreatePost(ctx, p, PostInput{
+		Title: req.Body.Title, Caption: &req.Body.Caption, Credit: req.Body.Credit,
+		Images: &imgs, Publish: req.Body.Publish != nil && *req.Body.Publish,
+	})
+	if err == nil {
+		return api.CreatePost201JSONResponse(postToAPI(&post)), nil
+	}
+	if status, body, ok := postError(err); ok && status == http.StatusUnprocessableEntity {
+		return api.CreatePost422JSONResponse(body), nil
+	}
+	return nil, err
+}
+
+// GetPost returns one post.
+func (h *Handler) GetPost(ctx context.Context, req api.GetPostRequestObject) (api.GetPostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.GetPost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.GetPost403JSONResponse(errNoActiveStudio), nil
+	}
+	if inactiveGuest(p) {
+		return api.GetPost404JSONResponse(errPostNotFound), nil
+	}
+	post, err := h.svc.GetPost(ctx, p, req.PostId)
+	if errors.Is(err, ErrPostNotFound) {
+		return api.GetPost404JSONResponse(errPostNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetPost200JSONResponse(postToAPI(&post)), nil
+}
+
+// UpdatePost changes a post's text or images.
+func (h *Handler) UpdatePost(ctx context.Context, req api.UpdatePostRequestObject) (api.UpdatePostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.UpdatePost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.UpdatePost403JSONResponse(errNoActiveStudio), nil
+	}
+	if inactiveGuest(p) {
+		return api.UpdatePost404JSONResponse(errPostNotFound), nil
+	}
+	if req.Body == nil {
+		return api.UpdatePost400JSONResponse(errNoBody), nil
+	}
+	in := PostInput{Title: req.Body.Title, Caption: req.Body.Caption, Credit: req.Body.Credit}
+	if req.Body.Media != nil {
+		imgs := imageInputs(*req.Body.Media)
+		in.Images = &imgs
+	}
+	post, err := h.svc.UpdatePost(ctx, p, req.PostId, in)
+	if err == nil {
+		return api.UpdatePost200JSONResponse(postToAPI(&post)), nil
+	}
+	switch status, body, ok := postError(err); {
+	case !ok:
+		return nil, err
+	case status == http.StatusNotFound:
+		return api.UpdatePost404JSONResponse(body), nil
+	case status == http.StatusForbidden:
+		return api.UpdatePost403JSONResponse(body), nil
+	default:
+		return api.UpdatePost422JSONResponse(body), nil
+	}
+}
+
+// PublishPost publishes a post.
+func (h *Handler) PublishPost(ctx context.Context, req api.PublishPostRequestObject) (api.PublishPostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.PublishPost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.PublishPost403JSONResponse(errNoActiveStudio), nil
+	}
+	if inactiveGuest(p) {
+		return api.PublishPost404JSONResponse(errPostNotFound), nil
+	}
+	post, err := h.svc.PublishPost(ctx, p, req.PostId)
+	if err == nil {
+		return api.PublishPost200JSONResponse(postToAPI(&post)), nil
+	}
+	switch status, body, ok := postError(err); {
+	case !ok:
+		return nil, err
+	case status == http.StatusNotFound:
+		return api.PublishPost404JSONResponse(body), nil
+	case status == http.StatusForbidden:
+		return api.PublishPost403JSONResponse(body), nil
+	default:
+		return api.PublishPost422JSONResponse(body), nil
+	}
+}
+
+// UnpublishPost takes a post off the studio's page.
+func (h *Handler) UnpublishPost(ctx context.Context, req api.UnpublishPostRequestObject) (api.UnpublishPostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.UnpublishPost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.UnpublishPost403JSONResponse(errNoActiveStudio), nil
+	}
+	if inactiveGuest(p) {
+		return api.UnpublishPost404JSONResponse(errPostNotFound), nil
+	}
+	post, err := h.svc.UnpublishPost(ctx, p, req.PostId)
+	switch {
+	case err == nil:
+		return api.UnpublishPost200JSONResponse(postToAPI(&post)), nil
+	case errors.Is(err, ErrPostNotFound):
+		return api.UnpublishPost404JSONResponse(errPostNotFound), nil
+	case errors.Is(err, ErrNotPostArtist):
+		return api.UnpublishPost403JSONResponse(errNotPostArtist), nil
+	}
+	return nil, err
+}
+
+// DeletePost deletes a post and its images.
+func (h *Handler) DeletePost(ctx context.Context, req api.DeletePostRequestObject) (api.DeletePostResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.DeletePost401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.DeletePost403JSONResponse(errNoActiveStudio), nil
+	}
+	if inactiveGuest(p) {
+		return api.DeletePost404JSONResponse(errPostNotFound), nil
+	}
+	err := h.svc.DeletePost(ctx, p, req.PostId)
+	switch {
+	case err == nil:
+		return api.DeletePost204Response{}, nil
+	case errors.Is(err, ErrPostNotFound):
+		return api.DeletePost404JSONResponse(errPostNotFound), nil
+	case errors.Is(err, ErrNotPostArtist):
+		return api.DeletePost403JSONResponse(errNotPostArtist), nil
+	}
+	return nil, err
+}
+
+// ListPublicPosts is a page of a studio's published posts.
+func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRequestObject) (api.ListPublicPostsResponseObject, error) {
+	cursor, limit := "", 0
+	if req.Params.Cursor != nil {
+		cursor = *req.Params.Cursor
+	}
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	posts, next, err := h.svc.ListPublicPosts(ctx, req.Slug, cursor, limit)
+	switch {
+	case errors.Is(err, ErrInvalidCursor):
+		return api.ListPublicPosts400JSONResponse(errInvalidCursor), nil
+	case errors.Is(err, ErrStudioNotFound):
+		return api.ListPublicPosts404JSONResponse(errStudioNotFound), nil
+	case err != nil:
+		return nil, err
+	}
+	out := api.ListPublicPosts200JSONResponse{Items: make([]api.PublicPost, 0, len(posts))}
+	for i := range posts {
+		out.Items = append(out.Items, publicPostToAPI(&posts[i]))
+	}
+	if next != "" {
+		out.NextCursor = &next
+	}
+	return out, nil
+}
+
+// GetPublicPost is one published post of a studio.
+func (h *Handler) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
+	post, err := h.svc.GetPublicPost(ctx, req.Slug, req.PostId)
+	switch {
+	case errors.Is(err, ErrStudioNotFound):
+		return api.GetPublicPost404JSONResponse(errStudioNotFound), nil
+	case errors.Is(err, ErrPostNotFound):
+		return api.GetPublicPost404JSONResponse(errPostNotFound), nil
+	case err != nil:
+		return nil, err
+	}
+	return api.GetPublicPost200JSONResponse(publicPostToAPI(&post)), nil
+}
+
+// GetPublicMedia streams one variant of a studio's public image; the generated response
+// closes the reader. Every refusal is the same 404, whatever its reason.
+func (h *Handler) GetPublicMedia(ctx context.Context, req api.GetPublicMediaRequestObject) (api.GetPublicMediaResponseObject, error) {
+	match := fileName.FindStringSubmatch(req.File)
+	id, ok := parseID(req.MediaId)
+	if match == nil || !ok {
+		return api.GetPublicMedia404JSONResponse(errNotFound), nil
+	}
+	width, _ := strconv.Atoi(match[1]) // at most five digits
+	ext := match[2]
+	var current func(string) bool
+	if req.Params.IfNoneMatch != nil {
+		current = func(etag string) bool { return etagMatches(*req.Params.IfNoneMatch, quoteETag(etag)) }
+	}
+	rc, obj, err := h.svc.OpenPublicMedia(ctx, req.Slug, id, width, ext, current)
+	if errors.Is(err, ErrNotFound) {
+		return api.GetPublicMedia404JSONResponse(errNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cc := publicCacheControl
+	var etag *string
+	if obj.ETag != "" {
+		e := quoteETag(obj.ETag)
+		etag = &e
+	}
+	if rc == nil {
+		return api.GetPublicMedia304Response{Headers: api.GetPublicMedia304ResponseHeaders{CacheControl: &cc, ETag: etag}}, nil
+	}
+	headers := api.GetPublicMedia200ResponseHeaders{CacheControl: &cc, ETag: etag}
+	if ext == "png" {
+		return api.GetPublicMedia200ImagepngResponse{Body: rc, Headers: headers, ContentLength: obj.Size}, nil
+	}
+	return api.GetPublicMedia200ImagejpegResponse{Body: rc, Headers: headers, ContentLength: obj.Size}, nil
+}
+
+// parseID reads a media id from a path; a malformed one is just not found.
+func parseID(s string) (uuid.UUID, bool) {
+	id, err := uuid.Parse(s)
+	return id, err == nil
+}
+
+// quoteETag is the store's ETag as an HTTP entity tag: quoted, once.
+func quoteETag(etag string) string {
+	if strings.HasPrefix(etag, `"`) && strings.HasSuffix(etag, `"`) && len(etag) >= 2 {
+		return etag
+	}
+	return `"` + etag + `"`
+}
+
+// etagMatches reports whether an If-None-Match header names etag: "*", or a list of tags
+// compared weakly (RFC 9110, 13.1.2).
+func etagMatches(header, etag string) bool {
+	for tag := range strings.SplitSeq(header, ",") {
+		tag = strings.TrimSpace(tag)
+		if tag == "*" || strings.TrimPrefix(tag, "W/") == etag {
+			return true
+		}
+	}
+	return false
+}
+
+func postToAPI(p *Post) api.Post {
+	out := api.Post{
+		Id: p.ID, Caption: p.Caption, State: api.PostState(p.State), PublishedAt: p.PublishedAt,
+		ArtistUserId: p.ArtistUserID, Media: make([]api.PostMedia, 0, len(p.Images)),
+		Title: optional(p.Title), Credit: optional(p.Credit),
+	}
+	for _, img := range p.Images {
+		pm := api.PostMedia{
+			MediaId: img.ID, Alt: optional(img.Alt), State: api.PostMediaState(img.State), Sources: consoleSources(img.Media),
+		}
+		if img.Width > 0 {
+			w, hgt := img.Width, img.Height
+			pm.Width, pm.Height = &w, &hgt
+		}
+		out.Media = append(out.Media, pm)
+	}
+	return out
+}
+
+func publicPostToAPI(p *PublicPost) api.PublicPost {
+	out := api.PublicPost{
+		Id: p.ID, Caption: p.Caption, PublishedAt: p.PublishedAt, Title: optional(p.Title), Credit: optional(p.Credit),
+		Images: make([]api.PublicImage, 0, len(p.Images)),
+	}
+	for _, img := range p.Images {
+		pi := api.PublicImage{Width: img.Width, Height: img.Height, Alt: img.Alt, Sources: make([]api.MediaSource, 0, len(img.Sources))}
+		for _, src := range img.Sources {
+			pi.Sources = append(pi.Sources, api.MediaSource{Box: src.Box, Width: src.Width, Height: src.Height, Url: src.URL})
+		}
+		out.Images = append(out.Images, pi)
+	}
+	return out
+}
+
+// optional is s, or nil when s is empty.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

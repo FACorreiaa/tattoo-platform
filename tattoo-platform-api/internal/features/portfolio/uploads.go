@@ -61,17 +61,19 @@ var (
 	ErrIncomplete = errors.New("portfolio: upload incomplete")
 )
 
-// Service holds the database runner, the blob store and the clock.
+// Service holds the database runner, the blob store, the public studio lookup and the
+// clock.
 type Service struct {
-	db    *rls.Runner
-	store storage.Store
-	now   func() time.Time
+	db      *rls.Runner
+	store   storage.Store
+	studios *tenancy.Service
+	now     func() time.Time
 }
 
-// NewService returns a Service. db must have a job inserter (rls.Runner.WithJobs): Complete
-// and the sweep enqueue.
-func NewService(db *rls.Runner, store storage.Store, now func() time.Time) *Service {
-	return &Service{db: db, store: store, now: now}
+// NewService returns a Service. db must have a job inserter (rls.Runner.WithJobs): Complete,
+// deleting a post and the sweep enqueue. studios resolves the public pages' slugs.
+func NewService(db *rls.Runner, store storage.Store, studios *tenancy.Service, now func() time.Time) *Service {
+	return &Service{db: db, store: store, studios: studios, now: now}
 }
 
 // Upload is a pending media and where its original goes.
@@ -82,8 +84,9 @@ type Upload struct {
 
 // Variant is one stored size of a ready media.
 type Variant struct {
-	Width int // the label: the width of the box it fits in
-	Ext   string
+	Box           int // the label in its key and URL: the width of the box it fits in
+	Width, Height int // its real size: a tall image's variant is narrower than its box
+	Ext           string
 }
 
 // Media is a media as the console sees it.
@@ -245,10 +248,13 @@ func toMedia(m sqlc.Media) Media {
 	if m.VariantFormat != nil {
 		ext = *m.VariantFormat
 	}
-	widths := slices.Clone(m.Widths)
-	slices.Sort(widths)
-	for _, w := range widths {
-		out.Variants = append(out.Variants, Variant{Width: int(w), Ext: ext})
+	for i, box := range m.Widths {
+		v := Variant{Box: int(box), Ext: ext}
+		if i < len(m.VariantWidths) && i < len(m.VariantHeights) {
+			v.Width, v.Height = int(m.VariantWidths[i]), int(m.VariantHeights[i])
+		}
+		out.Variants = append(out.Variants, v)
 	}
+	slices.SortFunc(out.Variants, func(a, b Variant) int { return a.Box - b.Box })
 	return out
 }

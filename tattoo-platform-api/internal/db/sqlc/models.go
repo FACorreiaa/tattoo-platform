@@ -111,20 +111,22 @@ type GuestSpot struct {
 }
 
 type Media struct {
-	TenantID      uuid.UUID
-	ID            uuid.UUID
-	Kind          string
-	ContentType   string
-	Bytes         int64
-	State         string
-	FailureReason *string
-	Width         *int32
-	Height        *int32
-	Widths        []int32
-	VariantFormat *string
-	CreatedBy     uuid.UUID
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	Kind           string
+	ContentType    string
+	Bytes          int64
+	State          string
+	FailureReason  *string
+	Width          *int32
+	Height         *int32
+	Widths         []int32
+	VariantWidths  []int32
+	VariantHeights []int32
+	VariantFormat  *string
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type Membership struct {

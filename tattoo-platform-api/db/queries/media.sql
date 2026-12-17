@@ -19,13 +19,16 @@ WHERE id = @id AND state = 'pending'
 RETURNING *;
 
 -- name: MarkMediaReady :execrows
--- The variants exist. widths holds their box labels. Zero rows: no such media, or it is
--- no longer processing (a ready or failed media is final).
+-- The variants exist. widths holds their box labels, variant_widths and variant_heights
+-- their real sizes at the same index. Zero rows: no such media, or it is no longer
+-- processing (a ready or failed media is final).
 UPDATE media
 SET state = 'ready',
     width = @width,
     height = @height,
     widths = @widths::int[],
+    variant_widths = @variant_widths::int[],
+    variant_heights = @variant_heights::int[],
     variant_format = @variant_format,
     updated_at = now()
 WHERE id = @id AND state = 'processing';

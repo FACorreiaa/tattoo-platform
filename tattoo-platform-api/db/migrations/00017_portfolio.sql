@@ -7,13 +7,16 @@
 --     t/{tenant_id}/m/{id}/…; the row says what exists there. widths holds the variant box
 --     labels (400, 800, 1600, or the one own-width label of a small image), which are the
 --     numbers in the variant keys and paths, not pixel widths; every variant of one media
---     has the extension variant_format. width and height are the oriented original's size.
+--     has the extension variant_format. width and height are the oriented original's size;
+--     variant_widths and variant_heights are each variant's real size in pixels, at the
+--     same index as its label in widths (a tall image's variant is narrower than its box).
 --     Guest stance: scoped, a guest sees the media they uploaded (created_by).
 --   * posts: a portfolio post, credited to artist_user_id, the user who made it (ruling 9).
 --     published_at is set on the first publish and kept on a re-publish. Guest stance:
 --     scoped, a guest sees their own posts (artist_user_id).
 --   * post_media: a post's images in order, positions 0 to 19. A media is in at most one
---     post. Deleting a post takes these rows with it; a media in a post cannot be deleted
+--     post. The position key is checked at the end of each statement (DEFERRABLE
+--     INITIALLY IMMEDIATE), so one UPDATE can reorder a post's images in place. Deleting a post takes these rows with it; a media in a post cannot be deleted
 --     (the post goes first). Guest stance: scoped through the post's artist_user_id; a
 --     guest's write must also link media the guest uploaded (created_by).
 --   * studio_profiles: the studio's bio, links, logo and cover, one row per studio. A studio
@@ -36,12 +39,16 @@ CREATE TABLE media (
     width          int CHECK (width > 0),
     height         int CHECK (height > 0),
     widths         int[] NOT NULL DEFAULT '{}',
+    variant_widths  int[] NOT NULL DEFAULT '{}',
+    variant_heights int[] NOT NULL DEFAULT '{}',
     variant_format text CHECK (variant_format IN ('jpg', 'png')),
     created_by     uuid NOT NULL REFERENCES users (id),
     created_at     timestamptz NOT NULL DEFAULT now(),
     updated_at     timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
     CHECK ((state = 'failed') = (failure_reason IS NOT NULL)),
+    CHECK (cardinality(variant_widths) = cardinality(widths)
+           AND cardinality(variant_heights) = cardinality(widths)),
     CHECK (state <> 'ready' OR (width IS NOT NULL AND height IS NOT NULL
                                 AND variant_format IS NOT NULL AND cardinality(widths) > 0))
 );
@@ -102,7 +109,7 @@ CREATE TABLE post_media (
     media_id  uuid NOT NULL,
     position  smallint NOT NULL CHECK (position BETWEEN 0 AND 19),
     alt       text CHECK (char_length(alt) <= 300),
-    PRIMARY KEY (tenant_id, post_id, position),
+    PRIMARY KEY (tenant_id, post_id, position) DEFERRABLE INITIALLY IMMEDIATE,
     UNIQUE (tenant_id, media_id),
     FOREIGN KEY (tenant_id, post_id) REFERENCES posts (tenant_id, id) ON DELETE CASCADE,
     FOREIGN KEY (tenant_id, media_id) REFERENCES media (tenant_id, id)

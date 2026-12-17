@@ -65,7 +65,8 @@ type Deps struct {
 	// Polls serves the polls console and the public poll routes. Nil only in tests that
 	// do not exercise them.
 	Polls *polls.Handler
-	// Portfolio serves media uploads and their variants. Nil only in tests that do not
+	// Portfolio serves media uploads and their variants, posts, and the public gallery and
+	// media. Nil only in tests that do not
 	// reach it.
 	Portfolio *portfolio.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
@@ -232,6 +233,56 @@ func (h *handlers) GetMedia(ctx context.Context, req api.GetMediaRequestObject) 
 // GetMediaFile streams one variant of a media.
 func (h *handlers) GetMediaFile(ctx context.Context, req api.GetMediaFileRequestObject) (api.GetMediaFileResponseObject, error) {
 	return h.portfolio.GetMediaFile(ctx, req)
+}
+
+// ListPosts lists the posts the caller may see.
+func (h *handlers) ListPosts(ctx context.Context, req api.ListPostsRequestObject) (api.ListPostsResponseObject, error) {
+	return h.portfolio.ListPosts(ctx, req)
+}
+
+// CreatePost creates a post.
+func (h *handlers) CreatePost(ctx context.Context, req api.CreatePostRequestObject) (api.CreatePostResponseObject, error) {
+	return h.portfolio.CreatePost(ctx, req)
+}
+
+// GetPost returns one post.
+func (h *handlers) GetPost(ctx context.Context, req api.GetPostRequestObject) (api.GetPostResponseObject, error) {
+	return h.portfolio.GetPost(ctx, req)
+}
+
+// UpdatePost changes a post's text or images.
+func (h *handlers) UpdatePost(ctx context.Context, req api.UpdatePostRequestObject) (api.UpdatePostResponseObject, error) {
+	return h.portfolio.UpdatePost(ctx, req)
+}
+
+// PublishPost publishes a post.
+func (h *handlers) PublishPost(ctx context.Context, req api.PublishPostRequestObject) (api.PublishPostResponseObject, error) {
+	return h.portfolio.PublishPost(ctx, req)
+}
+
+// UnpublishPost takes a post off the studio's page.
+func (h *handlers) UnpublishPost(ctx context.Context, req api.UnpublishPostRequestObject) (api.UnpublishPostResponseObject, error) {
+	return h.portfolio.UnpublishPost(ctx, req)
+}
+
+// DeletePost deletes a post and its images.
+func (h *handlers) DeletePost(ctx context.Context, req api.DeletePostRequestObject) (api.DeletePostResponseObject, error) {
+	return h.portfolio.DeletePost(ctx, req)
+}
+
+// ListPublicPosts lists a studio's published posts by slug.
+func (h *handlers) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRequestObject) (api.ListPublicPostsResponseObject, error) {
+	return h.portfolio.ListPublicPosts(ctx, req)
+}
+
+// GetPublicPost returns one published post of a studio by slug.
+func (h *handlers) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
+	return h.portfolio.GetPublicPost(ctx, req)
+}
+
+// GetPublicMedia streams one variant of a studio's public image.
+func (h *handlers) GetPublicMedia(ctx context.Context, req api.GetPublicMediaRequestObject) (api.GetPublicMediaResponseObject, error) {
+	return h.portfolio.GetPublicMedia(ctx, req)
 }
 
 // GetVipRanking returns the studio's top clients by score.
