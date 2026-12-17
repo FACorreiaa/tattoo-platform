@@ -98,7 +98,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
 1. **A phone photo taken in portrait** (JPEG with EXIF orientation 6 or 8) shows upright on every page, with `width`/`height` swapped accordingly. Pinned in Task 2 (`TestOrientationAll8`, `TestMakeVariantsAppliesOrientation`).
 2. **Big images.** A decompression bomb (a 20 000 × 20 000 PNG of a few KB) or a 60 MP photo fails with `too_large` without `image.Decode`; an ordinary 24 MP or 48 MP phone photo succeeds within the measured memory budget. Pinned in Task 2 (`TestMakeVariantsRefusesBeforeDecode`, `TestMakeVariantsPeakMemory`) and Task 4 (`TestVariantsJobTooLarge`).
 3. **An upload that lies:** declared 1 MB but 2 MB sent, declared JPEG but a PNG sent, or never sent at all. `complete` answers 422 `upload_incomplete` when the object is missing or its size differs; a type mismatch found by the job fails the media `upload_mismatch`; `complete` twice enqueues one job. Pinned in Task 1 (contract suite) and Task 4 (`TestCompleteUpload*`).
-4. **Private media leaks:** an original, a draft or unpublished post's image, another studio's media under this slug, or a guest attaching a staff member's media to their own post. All 404 (public) or 422 `invalid_media` (attach). Pinned in Task 5 (`TestPublicMediaOnlyWhenPublic`, `TestGuestCannotAttachOthersMedia`).
+4. **Private media leaks:** an original, a draft or unpublished post's image, another studio's media under this slug, or a guest attaching a staff member's media to their own post. All 404 (public) or 422 `media_not_found` (attach). Pinned in Task 5 (`TestPublicMediaOnlyWhenPublic`, `TestGuestCannotAttachOthersMedia`).
 5. **A guest after their spot:** their published posts stay on the studio's page with their credit; they can no longer change them; the owner can unpublish them. Pinned in Task 5 (`TestGuestPostsAfterSpot`).
 
 ---
@@ -332,7 +332,7 @@ decision, 2026-12-17; ARCHITECTURE.md, Jobs).
     - `GET /posts/{postId}`, `getPost`; `PATCH /posts/{postId}`, `updatePost` (same fields, all optional; `media` replaces the list).
     - `POST /posts/{postId}/publish`, `publishPost`; `POST /posts/{postId}/unpublish`, `unpublishPost`; `DELETE /posts/{postId}`, `deletePost` (204; enqueues `delete_media_objects` for its media and deletes those `media` rows in the same transaction).
     - `Post{id, title?, caption, credit?, state, publishedAt?, artistUserId, media: [{mediaId, alt?, state, width?, height?, sources}]}`.
-    - Errors: 422 `invalid_title`, `invalid_caption`, `invalid_credit`, `invalid_alt`, `invalid_media_count`, `invalid_media` (unknown, not visible to the caller, `kind` not `post`, or already in another post), `media_not_ready` (publishing with media not `ready`, or `updatePost` setting such media on a `published` post); 403 `not_post_artist` (ruling 10, except `unpublishPost` by the owner); 404 `post_not_found`.
+    - Errors: 422 `invalid_title`, `invalid_caption`, `invalid_credit`, `invalid_alt`, `invalid_media_count`, `media_not_found` (unknown, not visible to the caller, `kind` not `post`, or already in another post), `media_not_ready` (publishing with media not `ready`, or `updatePost` setting such media on a `published` post); 403 `not_post_artist` (ruling 10, except `unpublishPost` by the owner); 404 `post_not_found`.
   - Public operations, access `open`, not in `staleTabOps` (like `getPublicStudio`: the slug names the studio, not the session):
     - `GET /public/studios/{slug}/posts`, `listPublicPosts` (`?cursor=&limit=`) → `{items: PublicPost[], nextCursor?}`.
     - `GET /public/studios/{slug}/posts/{postId}`, `getPublicPost` → `PublicPost`, 404 `post_not_found` unless `published`.
@@ -341,10 +341,10 @@ decision, 2026-12-17; ARCHITECTURE.md, Jobs).
   - The public service resolves the slug through `tenancy.Service`'s existing lookup, then reads with `rls.System(tenantID)`. The tenant never comes from the request.
 
 - [ ] **Step 1: Write the failing tests.**
-  - `TestCreatePostValidates`: 0 or 21 media → `invalid_media_count`; a caption of 2201 runes → `invalid_caption`; a NUL in the title → `invalid_title`; a `logo` media → `invalid_media`; a media already in another post → `invalid_media`.
+  - `TestCreatePostValidates`: 0 or 21 media → `invalid_media_count`; a caption of 2201 runes → `invalid_caption`; a NUL in the title → `invalid_title`; a `logo` media → `media_not_found`; a media already in another post → `media_not_found`.
   - `TestPublishNeedsReadyMedia` → 422 `media_not_ready`; once ready → 200, `publishedAt` set; unpublish then publish keeps the first `publishedAt`; `updatePost` adding a `processing` media to the published post → 422 `media_not_ready`.
   - `TestOnlyArtistOrOwnerChangesPost`: another artist's `updatePost` → 403 `not_post_artist`; the owner's → 200.
-  - `TestGuestCannotAttachOthersMedia`: an active guest creating a post with the owner's `ready` media → 422 `invalid_media`.
+  - `TestGuestCannotAttachOthersMedia`: an active guest creating a post with the owner's `ready` media → 422 `media_not_found`.
   - `TestGuestPostsAfterSpot`: a guest publishes during the window; after it ends, `listPublicPosts` still has the post with its credit; the guest's `updatePost` → 404 `post_not_found` (they read nothing as `guest_inactive`); the owner's `unpublishPost` → 200 and the post leaves the public list.
   - `TestPublicMediaOnlyWhenPublic`: 200 for a variant of a published post's media; 404 for the same media once unpublished, for `original`, for `999.jpg`, for `400.png` when the variants are `jpg`, for a draft post's media, for that media id under another studio's slug, and for an unknown slug — all with the same body.
   - `TestPublicMediaETag`: a second request with `If-None-Match` → 304.
@@ -365,12 +365,12 @@ decision, 2026-12-17; ARCHITECTURE.md, Jobs).
 - Consumes: Task 3 queries; `media.PublicPath`; `contact.NormalizeInstagram`.
 - Produces:
   - `GET /studio/profile`, `getStudioProfile`, access `staff` → `StudioProfile{bio, links: [{kind, value}], logo?: MediaRef, cover?: MediaRef}`; `MediaRef{mediaId, width, height, sources}`.
-  - `PUT /studio/profile`, `updateStudioProfile`, access `owner`, studio-scoped, body `{bio, links, logoMediaId?, coverMediaId?}` (null clears) → 200 `StudioProfile`. Errors: 422 `invalid_bio`, `invalid_links` (more than 5), `invalid_link` (with `message` naming the index; bad kind, handle or URL), `invalid_media` (unknown, not `ready`, or `kind` other than `logo` for the logo and `cover` for the cover).
+  - `PUT /studio/profile`, `updateStudioProfile`, access `owner`, studio-scoped, body `{bio, links, logoMediaId?, coverMediaId?}` (null clears) → 200 `StudioProfile`. Errors: 422 `invalid_bio`, `invalid_links` (more than 5), `invalid_link` (with `message` naming the index; bad kind, handle or URL), `media_not_found` (unknown, not `ready`, or `kind` other than `logo` for the logo and `cover` for the cover).
   - `PublicStudio` gains `profile: {bio, links, logo?: PublicImage, cover?: PublicImage}` and `guestSpots: [{name, startsOn, endsOn}]` (from `ListAnnouncedGuestSpots`; `name` is `guest_spots.guest_name`). Both always present: a studio without a profile row returns `bio: ""`, `links: []` (ruling 2).
 
 - [ ] **Step 1: Write the failing tests.**
   - `TestPublicStudioWithoutProfileRow`: a studio made by `create-studio` (no profile row, the `loulopesbeta` case) → 200 with the empty profile and `guestSpots: []`.
-  - `TestUpdateProfile`: the owner saves bio, three links and a ready logo → the public payload has them, with the logo's sources under `/api/public/media/{slug}/…`; an artist → 403; a sixth link → `invalid_links`; `website` `http://x` → `invalid_link`; `instagram` `@Tattoo.Lou` is stored as `tattoo.lou`; a `post` media as the logo → `invalid_media`.
+  - `TestUpdateProfile`: the owner saves bio, three links and a ready logo → the public payload has them, with the logo's sources under `/api/public/media/{slug}/…`; an artist → 403; a sixth link → `invalid_links`; `website` `http://x` → `invalid_link`; `instagram` `@Tattoo.Lou` is stored as `tattoo.lou`; a `post` media as the logo → `media_not_found`.
   - `TestPublicStudioGuestSpots`: confirmed and announced → listed; not announced, cancelled, or ended yesterday in the studio's zone → not listed; the 7th is cut.
   - `TestPublicMediaServesLogo`: the logo's variant is served by `getPublicMedia` (Task 5's rule); after the owner clears the logo it is 404.
 - [ ] **Step 2: Run** `go test ./internal/features/tenancy/`. Expected: FAIL.
