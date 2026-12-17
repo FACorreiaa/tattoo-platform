@@ -116,7 +116,14 @@ func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error
 	now := s.now()
 	y, m, d := now.In(loc).Date()
 	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	// A date in the studio's zone as a time.Time at midnight UTC, the shape Activity wants.
+	// dateOnly keeps the calendar date of a stored date column, which is already the
+	// studio's day: converting it into the zone would shift it back a day west of UTC.
+	dateOnly := func(t time.Time) time.Time {
+		y, m, d := t.Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	// date turns a real instant into the studio's calendar date, at midnight UTC, the
+	// shape Activity wants.
 	date := func(t time.Time) time.Time {
 		y, m, d := t.In(loc).Date()
 		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
@@ -134,7 +141,7 @@ func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error
 			return err
 		}
 		for _, r := range sigs {
-			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: date(r.Day)})
+			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: dateOnly(r.Day)})
 		}
 		ledger, err := q.ListEngagementLedger(ctx)
 		if err != nil {

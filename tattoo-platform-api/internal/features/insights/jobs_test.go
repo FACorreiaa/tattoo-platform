@@ -94,7 +94,6 @@ func (f engFixture) event(t *testing.T, tn, c uuid.UUID, kind string, at time.Ti
 
 func (f engFixture) engagement(t *testing.T, tn, c uuid.UUID) (sqlc.ClientEngagement, bool) {
 	t.Helper()
-	ctx := context.Background()
 	var row sqlc.ClientEngagement
 	found := false
 	f.write(t, tn, func(ctx context.Context, q *sqlc.Queries) error {
@@ -107,7 +106,6 @@ func (f engFixture) engagement(t *testing.T, tn, c uuid.UUID) (sqlc.ClientEngage
 		}
 		return err
 	})
-	_ = ctx
 	return row, found
 }
 
@@ -205,6 +203,35 @@ func TestRecomputeUsesStudioTimeZone(t *testing.T) {
 	want := time.Date(2026, 12, 17, 0, 0, 0, 0, mustLoc(t, "Pacific/Auckland"))
 	if row.LastAt == nil || !row.LastAt.Equal(want) || row.Status != "new" || row.Score != 3 {
 		t.Fatalf("last %v status %s score %d, want %v new 3", row.LastAt, row.Status, row.Score, want)
+	}
+}
+
+// A zone behind UTC: client_signals.day is already the studio's date and must not be
+// converted again, or it lands a day early. A signal dated today-29 keeps a client with an
+// old first activity active, and a ledger instant is converted into the zone.
+func TestRecomputeNegativeOffsetZone(t *testing.T) {
+	f := newEngFixture(t)
+	tn := f.tenant(t, "studio-sp")
+	if _, err := f.d.Owner.Exec(context.Background(), `UPDATE tenants SET time_zone = 'America/Sao_Paulo' WHERE id = $1`, tn); err != nil {
+		t.Fatal(err)
+	}
+	sp := mustLoc(t, "America/Sao_Paulo")
+	sig, led := f.client(t, tn, "Sig"), f.client(t, tn, "Led")
+	f.event(t, tn, sig, "reply", engNow.AddDate(0, 0, -100), nil)
+	f.signal(t, tn, sig, "link_open", 29)                                            // 2026-11-18, today in Sao Paulo is 2026-12-17
+	f.event(t, tn, led, "reply", time.Date(2026, 12, 17, 1, 0, 0, 0, time.UTC), nil) // 22:00 on the 16th there
+	if err := f.svc.RecomputeTenant(context.Background(), tn); err != nil {
+		t.Fatal(err)
+	}
+	row, _ := f.engagement(t, tn, sig)
+	want := time.Date(2026, 11, 18, 0, 0, 0, 0, sp)
+	if row.Status != "active" || row.LastAt == nil || !row.LastAt.Equal(want) || row.Score != 2 {
+		t.Fatalf("signal: status %s last %v score %d, want active %v 2", row.Status, row.LastAt, row.Score, want)
+	}
+	row, _ = f.engagement(t, tn, led)
+	want = time.Date(2026, 12, 16, 0, 0, 0, 0, sp)
+	if row.Status != "new" || row.LastAt == nil || !row.LastAt.Equal(want) {
+		t.Fatalf("ledger: status %s last %v, want new %v", row.Status, row.LastAt, want)
 	}
 }
 
