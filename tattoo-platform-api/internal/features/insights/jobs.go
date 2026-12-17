@@ -104,54 +104,14 @@ func (w *engagementAllTenantsWorker) Work(ctx context.Context, _ *river.Job[Enga
 // event's occurred_at in that zone, today the clock's date in that zone. first_at and
 // last_at store the start of that day in the studio's zone, not the event's real time.
 func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error {
-	var zone string
-	if err := s.db.Global(ctx, func(q *sqlc.Queries) error {
-		var err error
-		zone, err = q.GetTenantTimeZone(ctx, tenantID)
-		return err
-	}); err != nil {
+	loc, err := s.studioZone(ctx, tenantID)
+	if err != nil {
 		return wrap("recompute engagement", err)
 	}
-	loc := loadZone(zone)
 	now := s.now()
-	y, m, d := now.In(loc).Date()
-	today := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	// dateOnly keeps the calendar date of a stored date column, which is already the
-	// studio's day: converting it into the zone would shift it back a day west of UTC.
-	dateOnly := func(t time.Time) time.Time {
-		y, m, d := t.Date()
-		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	}
-	// date turns a real instant into the studio's calendar date, at midnight UTC, the
-	// shape Activity wants.
-	date := func(t time.Time) time.Time {
-		y, m, d := t.In(loc).Date()
-		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
-	}
-
-	var clientIDs []uuid.UUID
-	acts := map[uuid.UUID][]Activity{}
-	if err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
-		var err error
-		if clientIDs, err = q.ListClientIDs(ctx); err != nil {
-			return err
-		}
-		sigs, err := q.ListEngagementSignals(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range sigs {
-			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: dateOnly(r.Day)})
-		}
-		ledger, err := q.ListEngagementLedger(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range ledger {
-			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: date(r.OccurredAt)})
-		}
-		return nil
-	}); err != nil {
+	today := studio{Loc: loc}.today(now)
+	clientIDs, acts, err := s.loadActivities(ctx, rls.System(tenantID), loc)
+	if err != nil {
 		return wrap("recompute engagement", err)
 	}
 
@@ -163,7 +123,7 @@ func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error
 		v := time.Date(y, m, d, 0, 0, 0, 0, loc)
 		return &v
 	}
-	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+	err = s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
 		for _, id := range clientIDs {
 			score, status, first, last := Engagement(acts[id], today)
 			if err := q.UpsertEngagement(ctx, sqlc.UpsertEngagementParams{
@@ -180,6 +140,63 @@ func (s *Service) RecomputeTenant(ctx context.Context, tenantID uuid.UUID) error
 	}
 	slog.InfoContext(ctx, "studio engagement recomputed", "tenant_id", tenantID, "clients", len(clientIDs))
 	return nil
+}
+
+// studioZone is the studio's time zone.
+func (s *Service) studioZone(ctx context.Context, tenantID uuid.UUID) (*time.Location, error) {
+	var zone string
+	if err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		zone, err = q.GetTenantTimeZone(ctx, tenantID)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return loadZone(zone), nil
+}
+
+// dateOnly keeps the calendar date of a stored date column, which is already the studio's
+// day: converting it into the zone would shift it back a day west of UTC.
+func dateOnly(t time.Time) time.Time {
+	y, m, d := t.Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// dateIn turns a real instant into the studio's calendar date, at midnight UTC, the shape
+// Activity wants.
+func dateIn(loc *time.Location, t time.Time) time.Time {
+	y, m, d := t.In(loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+}
+
+// loadActivities reads, in one transaction, the ids of the studio's clients and every
+// client's activities: all signals and all non-voided ledger events, as Activity days in the
+// studio's calendar.
+func (s *Service) loadActivities(ctx context.Context, scope rls.Scope, loc *time.Location) ([]uuid.UUID, map[uuid.UUID][]Activity, error) {
+	var clientIDs []uuid.UUID
+	acts := map[uuid.UUID][]Activity{}
+	err := s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+		var err error
+		if clientIDs, err = q.ListClientIDs(ctx); err != nil {
+			return err
+		}
+		sigs, err := q.ListEngagementSignals(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range sigs {
+			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: dateOnly(r.Day)})
+		}
+		ledger, err := q.ListEngagementLedger(ctx)
+		if err != nil {
+			return err
+		}
+		for _, r := range ledger {
+			acts[r.ClientID] = append(acts[r.ClientID], Activity{Kind: r.Kind, Day: dateIn(loc, r.OccurredAt)})
+		}
+		return nil
+	})
+	return clientIDs, acts, err
 }
 
 // engagementAllTenants enqueues one RecomputeTenantEngagement per studio, in the

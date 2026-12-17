@@ -94,6 +94,9 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	if err := seedDemoActivity(ctx, runner, ids["demo"]); err != nil {
 		return err
 	}
+	if err := seedDemoInsights(ctx, runner, ids["demo"]); err != nil {
+		return err
+	}
 	owners := make([]string, 0, len(studios)+1)
 	owners = append(owners, guestEmail)
 	for _, s := range studios {

@@ -557,6 +557,21 @@ func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStyle
 	return h.styles.ListPublicStyles(ctx, req)
 }
 
+// GetInsightsOverview is the studio's engagement by month and its top styles.
+func (h *handlers) GetInsightsOverview(ctx context.Context, req api.GetInsightsOverviewRequestObject) (api.GetInsightsOverviewResponseObject, error) {
+	return h.insights.GetInsightsOverview(ctx, req)
+}
+
+// ListEngagement lists clients by engagement.
+func (h *handlers) ListEngagement(ctx context.Context, req api.ListEngagementRequestObject) (api.ListEngagementResponseObject, error) {
+	return h.insights.ListEngagement(ctx, req)
+}
+
+// GetClientInsights is what one client has done.
+func (h *handlers) GetClientInsights(ctx context.Context, req api.GetClientInsightsRequestObject) (api.GetClientInsightsResponseObject, error) {
+	return h.insights.GetClientInsights(ctx, req)
+}
+
 // MintClientLink mints a personal link for a client.
 func (h *handlers) MintClientLink(ctx context.Context, req api.MintClientLinkRequestObject) (api.MintClientLinkResponseObject, error) {
 	return h.insights.MintClientLink(ctx, req)

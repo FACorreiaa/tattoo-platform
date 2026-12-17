@@ -642,3 +642,54 @@ func TestSeedAddsStyles(t *testing.T) {
 		}
 	}
 }
+
+// TestSeedEngagementSpread pins the demo studio's engagement statuses: the signals the seed
+// writes spread ten clients over new, active, fading and lost, and the ledger clients take
+// their status from their events. The clock is fixed at noon so that no event sits on a
+// day boundary.
+func TestSeedEngagementSpread(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	real := now
+	t.Cleanup(func() { now = real })
+	now = func() time.Time { return time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC) }
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := studioIDs(ctx, rls.New(d.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	byName := map[string]string{}
+	err = rls.New(d.Owner).WithTenant(ctx, rls.System(ids["demo"]), func(q *sqlc.Queries) error {
+		rows, err := q.ListEngagement(ctx, sqlc.ListEngagementParams{Sort: "score_desc", RowLimit: 100})
+		for _, r := range rows {
+			got[r.Status]++
+			byName[r.Name] = r.Status
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 10 clients from demoSignals (new 3, active 2, fading 2, lost 3), 13 from the ledger and
+	// Tiago Carvalho, who has nothing.
+	want := map[string]int{"new": 7, "active": 6, "fading": 7, "lost": 3, "never": 1}
+	if !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	if n := tenantCount(t, d, "demo", "client_signals"); n != len(demoSignals) {
+		t.Errorf("demo has %d signals after two runs, want %d", n, len(demoSignals))
+	}
+	for name, status := range map[string]string{
+		"Tiago Carvalho": "never", "Ana Ferreira": "new", "Carlos Oliveira": "active", "Gabriela Nascimento": "active",
+		"Rafael Cardoso": "fading", "Larissa Barbosa": "fading", "Emily Carter": "lost", "Javier Ortega": "lost",
+	} {
+		if byName[name] != status {
+			t.Errorf("%s is %q, want %s", name, byName[name], status)
+		}
+	}
+}

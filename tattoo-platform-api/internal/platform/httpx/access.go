@@ -96,6 +96,10 @@ var operationAccess = map[string]access{
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,
 	"RevokeClientLinks": accessStaff,
+	// The insights reads: staff only (RLS would hide the rows from a guest anyway).
+	"GetInsightsOverview": accessStaff,
+	"ListEngagement":      accessStaff,
+	"GetClientInsights":   accessStaff,
 	// The visitor routes name the studio by slug and the client by the tp_c cookie, so
 	// they are not in staleTabOps (as the unsubscribe operations).
 	"GetVisitor":         accessOpen,

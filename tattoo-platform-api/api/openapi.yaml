@@ -1422,6 +1422,142 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /insights/overview:
+    get:
+      operationId: getInsightsOverview
+      summary: The studio's engagement by month and its most viewed styles (staff only)
+      description: >-
+        months are the last 12 calendar months, oldest first, ending with the current one.
+        Each counts the studio's clients by status as of the month's last day (today for the
+        current month), from signals and non-voided ledger events, in the studio's time zone;
+        clients with no activity yet are left out. topStyles are the 10 most viewed styles of
+        the last 90 days. computedAt is when the engagement job last ran, null before it has.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightsOverview"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /insights/engagement:
+    get:
+      operationId: listEngagement
+      summary: Clients ranked by engagement (staff only)
+      description: >-
+        order=most lists the highest scores first; least the lowest first, leaving out clients
+        with no activity (status never); fading the clients whose status is fading, most
+        recently active first. limit defaults to 20.
+      parameters:
+        - name: order
+          in: query
+          required: true
+          description: most, least or fading. Any other value is a 422 invalid_order.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: 1 to 100, default 20. Any other value is a 422 invalid_limit.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The clients.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EngagementList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad order (code invalid_order) or limit (code invalid_limit).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/insights:
+    get:
+      operationId: getClientInsights
+      summary: What one client has done (staff only)
+      description: >-
+        A client with no engagement row yet reads as score 0, status never. consent is the
+        client's latest insights consent: granted, withdrawn or unasked.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The client's insights.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientInsights"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The caller sees no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /styles:
     get:
       operationId: listStyles
@@ -2894,6 +3030,121 @@ components:
         url:
           type: string
           description: The personal link, PUBLIC_BASE_URL/c/<token>.
+    EngagementStatus:
+      type: string
+      enum: [never, new, active, fading, lost]
+    InsightsMonth:
+      type: object
+      required: [month, new, active, fading, lost]
+      properties:
+        month:
+          type: string
+          description: The calendar month, YYYY-MM.
+        new: {type: integer}
+        active: {type: integer}
+        fading: {type: integer}
+        lost: {type: integer}
+    TopStyle:
+      type: object
+      required: [styleId, name, clients, attributedViews, anonymousViews]
+      properties:
+        styleId: {type: string, format: uuid}
+        name: {type: string}
+        clients:
+          type: integer
+          description: Clients with a personal link who viewed the style in the last 90 days.
+        attributedViews:
+          type: integer
+          description: >-
+            Days on which a client viewed this style, summed over clients (a client's
+            repeat views on one day count once).
+        anonymousViews:
+          type: integer
+          description: Views by visitors who are not known clients (a real count).
+    InsightsOverview:
+      type: object
+      required: [months, topStyles]
+      properties:
+        computedAt:
+          type: string
+          format: date-time
+          nullable: true
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/InsightsMonth"
+        topStyles:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopStyle"
+    EngagementItem:
+      type: object
+      required: [clientId, name, score, status]
+      properties:
+        clientId: {type: string, format: uuid}
+        name: {type: string}
+        score: {type: integer}
+        status:
+          $ref: "#/components/schemas/EngagementStatus"
+        lastAt:
+          type: string
+          format: date-time
+          nullable: true
+        tier:
+          type: string
+          nullable: true
+          description: The client's VIP tier name, absent when it has none.
+    EngagementList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EngagementItem"
+    ClientStyleViews:
+      type: object
+      required: [styleId, name, views]
+      properties:
+        styleId: {type: string, format: uuid}
+        name: {type: string}
+        views:
+          type: integer
+          description: Days on which the client viewed this style.
+    ClientSignal:
+      type: object
+      required: [kind, day]
+      properties:
+        kind: {type: string}
+        styleName:
+          type: string
+          nullable: true
+        day:
+          type: string
+          format: date
+    ClientInsights:
+      type: object
+      required: [score, status, consent, styles, recent]
+      properties:
+        score: {type: integer}
+        status:
+          $ref: "#/components/schemas/EngagementStatus"
+        lastAt:
+          type: string
+          format: date-time
+          nullable: true
+        consent:
+          type: string
+          enum: [granted, withdrawn, unasked]
+        styles:
+          type: array
+          items:
+            $ref: "#/components/schemas/ClientStyleViews"
+        recent:
+          type: array
+          description: The client's 30 latest signals.
+          items:
+            $ref: "#/components/schemas/ClientSignal"
     Style:
       type: object
       required: [id, name, position, archived]

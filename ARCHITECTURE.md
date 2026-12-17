@@ -218,6 +218,34 @@ unstripped; in dev Vite proxies `/c` as it does `/api`. Revoking
 cookie holding a revoked token resolves to no one. Both writes first check, in the caller's
 scope, that the client is visible, then go through `Global` with the caller's studio id.
 
+### The insights read model
+
+What staff see of client behaviour is derived, never read live from the signals. The nightly
+`recompute_tenant_engagement` job (Jobs, below) writes `client_engagement` (score, status,
+first and last day) for every client; three staff-only reads in `insights/read.go` serve the
+console:
+
+- `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
+  `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
+  month; `never` is left out). It runs `insights.Engagement` again per client and month over
+  the activities up to that day, signals and non-voided ledger events alike, loaded by the
+  same helper as the job, so the history is as the job would have said it then. It also
+  returns the 10 most viewed styles of the last 90 days (attributed days with a view, how
+  many clients, and anonymous views from `style_view_daily`) and `computedAt`, the newest
+  `client_engagement.computed_at`.
+- `GET /insights/engagement?order=most|least|fading&limit=`: `client_engagement` joined to
+  the client and its VIP tier name (a join in SQL; `insights` does not import `vip`). `least`
+  leaves out `never`; `fading` is status `fading`, latest activity first. `limit` is 1 to 100,
+  default 20; `invalid_order` and `invalid_limit` are 422.
+- `GET /clients/{id}/insights`: score, status, last day, the latest insights consent
+  (`granted`, `withdrawn` or `unasked`), the styles viewed and the 30 latest signals.
+
+Windows are anchored on the studio's calendar day, worked out in Go from `tenants.time_zone`
+and the service clock and passed to the query (`TopStyles`, `ListSignalDays`), never on the
+database session's `current_date`. A signal's `day` is a stored date and is read as it is; a
+ledger event's `occurred_at` is converted into the studio's zone. The demo seed deletes the
+studio's signals and writes a fixed set, dated from today, then recomputes (`cmd/seed`).
+
 ### Global tables and pre-tenant lookups
 
 `users`, `tenants`, `memberships`, `magic_links`, `sessions`, `unsubscribe_tokens` and
@@ -326,7 +354,7 @@ so there are no studio subdomains. Everything is one origin:
 | `client_events` | tenant, scoped | Append-only ledger (`app_runtime` has no `UPDATE` or `DELETE`): `kind` `session`/`booking_kept`/`shop_purchase`/`reply`/`void`, `value_cents`, `occurred_at`, `note`, `created_by`. A mistake is cancelled by a `void` row naming the event (`voids_event_id`), one per event |
 | `vip_tiers` | tenant, denied | `rank` 1 to 4, `name`, `min_score`, `discount_pct` 0 to 50, `perks`. Rank and minimum unique per studio. A tier's colour comes from its rank (1 Bronze to 4 Black: the `tier-*` tokens of DESIGN.md, `TierBadge`), not a stored badge |
 | `client_scores` | tenant, denied | `score`, `tier_id`, `components` (jsonb, what the score is made of), `computed_at`. Written only by the recompute jobs, as `system` |
-| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel |
+| `consents` | tenant, scoped | Append-only: `channel` `email`/`whatsapp`/`insights`, `status` `granted`/`withdrawn`, `proof`, `wording_version`, `recorded_by`. The current consent is the latest row per channel. `insights` is the visitor's own opt-in to be tracked through the personal link, so the staff consent reads (`CurrentClientConsents`, the consent list) filter it out; it is read through `LatestInsightsConsent` |
 | `unsubscribe_tokens` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `channel`, `used_at`. Ids only; `app_runtime` may insert and stamp `used_at`, never delete |
 | `campaigns` | tenant, denied | `kind` `promo`/`promo_reminder`/`new_post`/`guest_spot`, `channel`, `name`, `audience` (`{"tierIds", "includeUntiered"}`), `subject`, `body`, `guest_spot_id`, `link_url`, `status` `draft`/`sent` |
 | `campaign_messages` | tenant, denied | One per client a send reached, rendered at send time: `status` `queued`/`sent`/`skipped`/`failed`, `reason`, `wa_link` for WhatsApp |

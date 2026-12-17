@@ -14,11 +14,11 @@ VALUES (@tenant_id, @style_id, @day, 1)
 ON CONFLICT (tenant_id, style_id, day) DO UPDATE SET views = style_view_daily.views + 1;
 
 -- name: ListSignalDays :many
--- The days a client was active, by kind, for the last 15 months: all the engagement
--- recompute reads.
+-- The days a client was active, by kind, for the 15 months up to the today argument: the studio's
+-- calendar day, worked out by the caller (current_date is the database session's zone).
 SELECT DISTINCT kind, day
 FROM client_signals
-WHERE client_id = @client_id AND day >= (current_date - interval '15 months')::date
+WHERE client_id = @client_id AND day >= (sqlc.arg(today)::date - interval '15 months')::date
 ORDER BY day, kind;
 
 -- name: LatestInsightsConsent :one
@@ -33,3 +33,7 @@ LIMIT 1;
 -- name: GetClientName :one
 -- The client's name, for the first name the public page greets a visitor with.
 SELECT name FROM clients WHERE id = @id;
+
+-- name: DeleteClientSignals :exec
+-- Only the demo seed calls this, on the owner pool (app_runtime cannot delete signals).
+DELETE FROM client_signals;

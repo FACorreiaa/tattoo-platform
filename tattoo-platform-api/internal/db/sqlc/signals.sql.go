@@ -12,6 +12,16 @@ import (
 	"github.com/google/uuid"
 )
 
+const deleteClientSignals = `-- name: DeleteClientSignals :exec
+DELETE FROM client_signals
+`
+
+// Only the demo seed calls this, on the owner pool (app_runtime cannot delete signals).
+func (q *Queries) DeleteClientSignals(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, deleteClientSignals)
+	return err
+}
+
 const getClientName = `-- name: GetClientName :one
 SELECT name FROM clients WHERE id = $1
 `
@@ -106,19 +116,24 @@ func (q *Queries) LatestInsightsConsent(ctx context.Context, clientID uuid.UUID)
 const listSignalDays = `-- name: ListSignalDays :many
 SELECT DISTINCT kind, day
 FROM client_signals
-WHERE client_id = $1 AND day >= (current_date - interval '15 months')::date
+WHERE client_id = $1 AND day >= ($2::date - interval '15 months')::date
 ORDER BY day, kind
 `
+
+type ListSignalDaysParams struct {
+	ClientID uuid.UUID
+	Today    time.Time
+}
 
 type ListSignalDaysRow struct {
 	Kind string
 	Day  time.Time
 }
 
-// The days a client was active, by kind, for the last 15 months: all the engagement
-// recompute reads.
-func (q *Queries) ListSignalDays(ctx context.Context, clientID uuid.UUID) ([]ListSignalDaysRow, error) {
-	rows, err := q.db.Query(ctx, listSignalDays, clientID)
+// The days a client was active, by kind, for the 15 months up to the today argument: the studio's
+// calendar day, worked out by the caller (current_date is the database session's zone).
+func (q *Queries) ListSignalDays(ctx context.Context, arg ListSignalDaysParams) ([]ListSignalDaysRow, error) {
+	rows, err := q.db.Query(ctx, listSignalDays, arg.ClientID, arg.Today)
 	if err != nil {
 		return nil, err
 	}

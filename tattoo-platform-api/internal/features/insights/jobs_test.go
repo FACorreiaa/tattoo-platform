@@ -97,7 +97,7 @@ func (f engFixture) engagement(t *testing.T, tn, c uuid.UUID) (sqlc.ClientEngage
 	var row sqlc.ClientEngagement
 	found := false
 	f.write(t, tn, func(ctx context.Context, q *sqlc.Queries) error {
-		r, err := q.ListEngagement(ctx, sqlc.ListEngagementParams{RowLimit: 100})
+		r, err := q.ListEngagement(ctx, sqlc.ListEngagementParams{Sort: "score_desc", RowLimit: 100})
 		for _, e := range r {
 			if e.ClientID == c {
 				row = sqlc.ClientEngagement{ClientID: e.ClientID, Score: e.Score, Status: e.Status, FirstAt: e.FirstAt, LastAt: e.LastAt, ComputedAt: e.ComputedAt}

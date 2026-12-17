@@ -563,6 +563,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/insights/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The studio's engagement by month and its most viewed styles (staff only)
+         * @description months are the last 12 calendar months, oldest first, ending with the current one. Each counts the studio's clients by status as of the month's last day (today for the current month), from signals and non-voided ledger events, in the studio's time zone; clients with no activity yet are left out. topStyles are the 10 most viewed styles of the last 90 days. computedAt is when the engagement job last ran, null before it has.
+         */
+        get: operations["getInsightsOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/insights/engagement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clients ranked by engagement (staff only)
+         * @description order=most lists the highest scores first; least the lowest first, leaving out clients with no activity (status never); fading the clients whose status is fading, most recently active first. limit defaults to 20.
+         */
+        get: operations["listEngagement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/insights": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What one client has done (staff only)
+         * @description A client with no engagement row yet reads as score 0, status never. consent is the client's latest insights consent: granted, withdrawn or unasked.
+         */
+        get: operations["getClientInsights"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/styles": {
         parameters: {
             query?: never;
@@ -1160,6 +1220,71 @@ export interface components {
         ClientLink: {
             /** @description The personal link, PUBLIC_BASE_URL/c/<token>. */
             url: string;
+        };
+        /** @enum {string} */
+        EngagementStatus: "never" | "new" | "active" | "fading" | "lost";
+        InsightsMonth: {
+            /** @description The calendar month, YYYY-MM. */
+            month: string;
+            new: number;
+            active: number;
+            fading: number;
+            lost: number;
+        };
+        TopStyle: {
+            /** Format: uuid */
+            styleId: string;
+            name: string;
+            /** @description Clients with a personal link who viewed the style in the last 90 days. */
+            clients: number;
+            /** @description Days on which a client viewed this style, summed over clients (a client's repeat views on one day count once). */
+            attributedViews: number;
+            /** @description Views by visitors who are not known clients (a real count). */
+            anonymousViews: number;
+        };
+        InsightsOverview: {
+            /** Format: date-time */
+            computedAt?: string | null;
+            months: components["schemas"]["InsightsMonth"][];
+            topStyles: components["schemas"]["TopStyle"][];
+        };
+        EngagementItem: {
+            /** Format: uuid */
+            clientId: string;
+            name: string;
+            score: number;
+            status: components["schemas"]["EngagementStatus"];
+            /** Format: date-time */
+            lastAt?: string | null;
+            /** @description The client's VIP tier name, absent when it has none. */
+            tier?: string | null;
+        };
+        EngagementList: {
+            items: components["schemas"]["EngagementItem"][];
+        };
+        ClientStyleViews: {
+            /** Format: uuid */
+            styleId: string;
+            name: string;
+            /** @description Days on which the client viewed this style. */
+            views: number;
+        };
+        ClientSignal: {
+            kind: string;
+            styleName?: string | null;
+            /** Format: date */
+            day: string;
+        };
+        ClientInsights: {
+            score: number;
+            status: components["schemas"]["EngagementStatus"];
+            /** Format: date-time */
+            lastAt?: string | null;
+            /** @enum {string} */
+            consent: "granted" | "withdrawn" | "unasked";
+            styles: components["schemas"]["ClientStyleViews"][];
+            /** @description The client's 30 latest signals. */
+            recent: components["schemas"]["ClientSignal"][];
         };
         Style: {
             /** Format: uuid */
@@ -3275,6 +3400,172 @@ export interface operations {
                 };
             };
             /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getInsightsOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsOverview"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listEngagement: {
+        parameters: {
+            query: {
+                /** @description most, least or fading. Any other value is a 422 invalid_order. */
+                order: string;
+                /** @description 1 to 100, default 20. Any other value is a 422 invalid_limit. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The clients. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bad order (code invalid_order) or limit (code invalid_limit). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getClientInsights: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client's insights. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientInsights"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller sees no client with this id (code client_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. */
             409: {
                 headers: {
                     [name: string]: unknown;

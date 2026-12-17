@@ -31,6 +31,18 @@ func (q *Queries) GetEngagement(ctx context.Context, clientID uuid.UUID) (Client
 	return i, err
 }
 
+const latestEngagementComputedAt = `-- name: LatestEngagementComputedAt :one
+SELECT computed_at FROM client_engagement ORDER BY computed_at DESC LIMIT 1
+`
+
+// When the engagement job last wrote; no row when it never has.
+func (q *Queries) LatestEngagementComputedAt(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, latestEngagementComputedAt)
+	var computed_at time.Time
+	err := row.Scan(&computed_at)
+	return computed_at, err
+}
+
 const listClientStyleViews = `-- name: ListClientStyleViews :many
 SELECT s.id AS style_id, s.name, count(*)::bigint AS views, max(g.day)::date AS last_day
 FROM client_signals g
@@ -47,7 +59,8 @@ type ListClientStyleViewsRow struct {
 	LastDay time.Time
 }
 
-// The styles a client looked at, most viewed first.
+// The styles a client looked at, most viewed first. views counts the days with a view:
+// client_signals keeps one row per client, style and day.
 func (q *Queries) ListClientStyleViews(ctx context.Context, clientID uuid.UUID) ([]ListClientStyleViewsRow, error) {
 	rows, err := q.db.Query(ctx, listClientStyleViews, clientID)
 	if err != nil {
@@ -74,21 +87,27 @@ func (q *Queries) ListClientStyleViews(ctx context.Context, clientID uuid.UUID) 
 }
 
 const listEngagement = `-- name: ListEngagement :many
-SELECT c.id AS client_id, c.name, e.score, e.status, e.first_at, e.last_at, e.computed_at
+SELECT c.id AS client_id, c.name, e.score, e.status, e.first_at, e.last_at, e.computed_at,
+       t.name AS tier_name
 FROM client_engagement e
 JOIN clients c ON c.tenant_id = e.tenant_id AND c.id = e.client_id
+LEFT JOIN client_scores cs ON cs.tenant_id = c.tenant_id AND cs.client_id = c.id
+LEFT JOIN vip_tiers t ON t.tenant_id = cs.tenant_id AND t.id = cs.tier_id
 WHERE ($1::text = '' OR e.status = $1::text)
+  AND (NOT $2::boolean OR e.status <> 'never')
 ORDER BY
-    CASE WHEN $2::boolean THEN e.score END ASC,
-    CASE WHEN NOT $2::boolean THEN e.score END DESC,
+    CASE WHEN $3::text = 'score_asc' THEN e.score END ASC,
+    CASE WHEN $3::text = 'score_desc' THEN e.score END DESC,
+    CASE WHEN $3::text = 'last_desc' THEN e.last_at END DESC NULLS LAST,
     c.name, c.id
-LIMIT $3
+LIMIT $4
 `
 
 type ListEngagementParams struct {
-	Status    string
-	Ascending bool
-	RowLimit  int32
+	Status       string
+	ExcludeNever bool
+	Sort         string
+	RowLimit     int32
 }
 
 type ListEngagementRow struct {
@@ -99,12 +118,20 @@ type ListEngagementRow struct {
 	FirstAt    *time.Time
 	LastAt     *time.Time
 	ComputedAt time.Time
+	TierName   *string
 }
 
-// The studio's clients with their engagement, by score ascending or descending. status
-// restricts to one status ('fading' for the fading list); empty means all.
+// The studio's clients with their engagement and VIP tier name (null when untiered or not
+// scored). status restricts to one status ('fading' for the fading list); empty means all.
+// exclude_never drops clients with no activity. sort is score_desc, score_asc or last_desc
+// (latest activity first, never last).
 func (q *Queries) ListEngagement(ctx context.Context, arg ListEngagementParams) ([]ListEngagementRow, error) {
-	rows, err := q.db.Query(ctx, listEngagement, arg.Status, arg.Ascending, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listEngagement,
+		arg.Status,
+		arg.ExcludeNever,
+		arg.Sort,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -120,6 +147,7 @@ func (q *Queries) ListEngagement(ctx context.Context, arg ListEngagementParams) 
 			&i.FirstAt,
 			&i.LastAt,
 			&i.ComputedAt,
+			&i.TierName,
 		); err != nil {
 			return nil, err
 		}
@@ -245,18 +273,19 @@ func (q *Queries) ListRecentSignals(ctx context.Context, arg ListRecentSignalsPa
 const topStyles = `-- name: TopStyles :many
 SELECT s.id AS style_id, s.name, s.archived_at,
        coalesce(a.n, 0)::bigint AS attributed,
+       coalesce(a.clients, 0)::bigint AS clients,
        coalesce(d.n, 0)::bigint AS anonymous
 FROM styles s
 LEFT JOIN (
-    SELECT tenant_id, style_id, count(*) AS n
+    SELECT tenant_id, style_id, count(*) AS n, count(DISTINCT client_id) AS clients
     FROM client_signals
-    WHERE kind = 'style_view' AND day >= current_date - 90
+    WHERE kind = 'style_view' AND day >= $1::date - 90
     GROUP BY tenant_id, style_id
 ) a ON a.tenant_id = s.tenant_id AND a.style_id = s.id
 LEFT JOIN (
     SELECT tenant_id, style_id, sum(views) AS n
     FROM style_view_daily
-    WHERE day >= current_date - 90
+    WHERE day >= $1::date - 90
     GROUP BY tenant_id, style_id
 ) d ON d.tenant_id = s.tenant_id AND d.style_id = s.id
 WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
@@ -268,13 +297,15 @@ type TopStylesRow struct {
 	Name       string
 	ArchivedAt *time.Time
 	Attributed int64
+	Clients    int64
 	Anonymous  int64
 }
 
-// Views per style over the last 90 days: attributed (a client's own link) and anonymous
-// (style_view_daily), most viewed first. Styles with no view are left out.
-func (q *Queries) TopStyles(ctx context.Context) ([]TopStylesRow, error) {
-	rows, err := q.db.Query(ctx, topStyles)
+// Views per style over the 90 days up to the today argument (the studio's calendar day, worked out by
+// the caller): attributed (a client's own link: days with a view, and how many clients) and
+// anonymous (style_view_daily), most viewed first. Styles with no view are left out.
+func (q *Queries) TopStyles(ctx context.Context, today time.Time) ([]TopStylesRow, error) {
+	rows, err := q.db.Query(ctx, topStyles, today)
 	if err != nil {
 		return nil, err
 	}
@@ -287,6 +318,7 @@ func (q *Queries) TopStyles(ctx context.Context) ([]TopStylesRow, error) {
 			&i.Name,
 			&i.ArchivedAt,
 			&i.Attributed,
+			&i.Clients,
 			&i.Anonymous,
 		); err != nil {
 			return nil, err
