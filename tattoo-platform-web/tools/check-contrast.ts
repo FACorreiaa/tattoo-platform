@@ -227,15 +227,45 @@ function checkMode(label: string, variables: Variables, rows: string[]): string[
   return failures;
 }
 
+// The default theme is also on `:root` and `:root.dark`, and `:root.dark` outranks a preset's light
+// selector. So a preset sets, in each block, every variable the default sets there, or the default's
+// value shows through.
+const DEFAULT_THEME = "studio-ink.css";
+
+/** The variables `blockVariables` lacks that the default theme sets in the same block, labelled `where`. */
+function missing(where: string, blockVariables: Variables, defaultVariables: Variables): string[] {
+  return [...defaultVariables.keys()]
+    .filter((name) => !blockVariables.has(name))
+    .map((name) => `${where}\t--${name} is not set, so the default theme's value shows through`);
+}
+
 const rows: string[] = [];
 const problems: string[] = [];
 const files = readdirSync(THEMES_DIRECTORY).filter((file) => file.endsWith(".css"));
 
+function readTheme(file: string): string {
+  return readFileSync(fileURLToPath(new URL(file, THEMES_DIRECTORY)), "utf8").replaceAll(COMMENT_PATTERN, "");
+}
+
+const defaultCss = files.includes(DEFAULT_THEME) ? readTheme(DEFAULT_THEME) : "";
+const defaultLight = collect(defaultCss, (selector) => !selector.includes(".dark"));
+const defaultDark = collect(defaultCss, (selector) => selector.includes(".dark"));
+
 for (const file of files.toSorted()) {
-  const css = readFileSync(fileURLToPath(new URL(file, THEMES_DIRECTORY)), "utf8").replaceAll(COMMENT_PATTERN, "");
-  const light = collect(css, (selector) => !selector.includes(".dark"));
-  const dark = new Map([...light, ...collect(css, (selector) => selector.includes(".dark"))]);
-  problems.push(...checkMode(`${file}\tlight`, light, rows), ...checkMode(`${file}\tdark`, dark, rows));
+  const css = readTheme(file);
+  const ownLight = collect(css, (selector) => !selector.includes(".dark"));
+  const ownDark = collect(css, (selector) => selector.includes(".dark"));
+  const dark = new Map([...ownLight, ...ownDark]);
+  problems.push(...checkMode(`${file}\tlight`, ownLight, rows), ...checkMode(`${file}\tdark`, dark, rows));
+  if (file !== DEFAULT_THEME) {
+    problems.push(
+      ...missing(`${file}\tlight`, ownLight, defaultLight),
+      ...missing(`${file}\tdark`, ownDark, defaultDark),
+    );
+  }
+}
+if (!files.includes(DEFAULT_THEME)) {
+  problems.push(`${DEFAULT_THEME}, the default theme, is missing`);
 }
 
 if (process.argv.includes("--table")) {

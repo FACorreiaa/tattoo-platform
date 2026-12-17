@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -153,5 +154,28 @@ func TestLoadRejectsBadPoolSizeAndCampaignPace(t *testing.T) {
 				t.Error("err = nil, want an error")
 			}
 		})
+	}
+}
+
+// WEB_THEME names a file in packages/ui-tokens/themes; unset keeps the build's own theme.
+func TestLoadWebTheme(t *testing.T) {
+	t.Setenv("ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x")
+
+	t.Setenv("WEB_THEME", "")
+	os.Unsetenv("WEB_THEME") // t.Setenv restores the original value afterwards
+	if cfg, err := config.Load(); err != nil || cfg.WebTheme != "" {
+		t.Fatalf("WebTheme = %q (%v) with WEB_THEME unset, want empty", cfg.WebTheme, err)
+	}
+	t.Setenv("WEB_THEME", "cyberpunk")
+	if cfg, err := config.Load(); err != nil || cfg.WebTheme != "cyberpunk" {
+		t.Fatalf("WebTheme = %q (%v), want cyberpunk", cfg.WebTheme, err)
+	}
+	// It goes into an HTML attribute: only a slug.
+	for _, bad := range []string{`ink" onload="x`, "Studio Ink", "-ink", "ink-", "a", strings.Repeat("a", 41)} {
+		t.Setenv("WEB_THEME", bad)
+		if _, err := config.Load(); err == nil {
+			t.Errorf("WEB_THEME=%q: err = nil, want an error", bad)
+		}
 	}
 }

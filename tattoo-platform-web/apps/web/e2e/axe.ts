@@ -1,6 +1,9 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
+import type { Theme } from "../src/ui/themes.ts";
+import { THEMES } from "../src/ui/themes.ts";
+
 // The accessibility gate of the e2e suite (DESIGN.md section 11), imported by the specs.
 
 /**
@@ -24,8 +27,11 @@ const COLOR_SCHEMES = ["dark", "light"] as const;
 /** How many failing nodes a violation names. */
 const NODES_SHOWN = 4;
 
-/** The serious and critical violations with the page in `colorScheme`. */
-async function violationsIn(page: Page, colorScheme: (typeof COLOR_SCHEMES)[number]): Promise<string[]> {
+/** The serious and critical violations with the page in `theme` and `colorScheme`. */
+async function violationsIn(page: Page, theme: Theme, colorScheme: (typeof COLOR_SCHEMES)[number]): Promise<string[]> {
+  await page.evaluate((name) => {
+    document.documentElement.dataset["theme"] = name;
+  }, theme);
   await page.emulateMedia({ colorScheme });
   // The class follows the media query a task later.
   await page.waitForFunction(
@@ -42,13 +48,13 @@ async function violationsIn(page: Page, colorScheme: (typeof COLOR_SCHEMES)[numb
       const nodes = violation.nodes
         .slice(0, NODES_SHOWN)
         .map((node) => `${node.target.join(" ")}: ${node.any[0]?.message ?? node.failureSummary ?? ""}`);
-      return `${colorScheme}: ${violation.id}: ${violation.help} (${violation.nodes.length} nodes)\n    ${nodes.join("\n    ")}`;
+      return `${theme} ${colorScheme}: ${violation.id}: ${violation.help} (${violation.nodes.length} nodes)\n    ${nodes.join("\n    ")}`;
     });
 }
 
 /**
- * Serious and critical axe violations against WCAG 2.2 A and AA, as `scheme: id: help (n nodes)`, in
- * both colour schemes (DESIGN.md section 3: both modes are release requirements). The page follows the
+ * Serious and critical axe violations against WCAG 2.2 A and AA, as `theme scheme: id: help (n nodes)`,
+ * in every theme of src/ui/themes.ts and both colour schemes (DESIGN.md section 3: both modes are release requirements). The page follows the
  * system while no mode is stored, so emulating the scheme switches it in place, with no reload and no
  * second sign-in. It is left in dark, the suite's default.
  */
@@ -58,10 +64,16 @@ async function seriousViolations(page: Page): Promise<string[]> {
   // between the two modes. Transitions stay off while axe reads the page, and come back afterwards.
   const noTransitions = await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
   const found: string[] = [];
-  for (const colorScheme of COLOR_SCHEMES) {
-    // oxlint-disable-next-line no-await-in-loop -- one scheme at a time: axe reads the page as it is
-    found.push(...(await violationsIn(page, colorScheme)));
+  const shipped = await page.evaluate(() => document.documentElement.dataset["theme"] ?? "");
+  for (const theme of THEMES) {
+    for (const colorScheme of COLOR_SCHEMES) {
+      // oxlint-disable-next-line no-await-in-loop -- one look at a time: axe reads the page as it is
+      found.push(...(await violationsIn(page, theme, colorScheme)));
+    }
   }
+  await page.evaluate((name) => {
+    document.documentElement.dataset["theme"] = name;
+  }, shipped);
   await noTransitions.evaluate((style) => {
     if (style instanceof HTMLStyleElement) {
       style.remove();

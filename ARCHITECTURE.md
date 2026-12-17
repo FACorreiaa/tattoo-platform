@@ -75,7 +75,9 @@ Solid lines exist in Phase 0; dotted lines are planned. Browser and API share on
 origin: the web app calls `/api/...`, and the prefix is stripped before the request
 reaches the API's routes. The Vite dev server does this locally. In production `cmd/server`
 does it itself: with `WEB_DIR` set, `internal/platform/webapp` sends `/api/...` and
-`/healthz` to the API and answers everything else from the web build.
+`/healthz` to the API and answers everything else from the web build. `WEB_THEME`
+(optional, a theme name such as `cyberpunk`) replaces the shell's `data-theme` once at boot, so
+one image serves any theme (DESIGN.md section 3).
 
 ## Tenancy and RLS
 

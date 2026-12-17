@@ -14,6 +14,7 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -25,6 +26,10 @@ const (
 	indexFile    = "index.html"
 	assetsPrefix = "assets/" // Vite puts a content hash in every name below it
 )
+
+// buildTheme is the attribute the web build writes on <html>, from VITE_THEME (studio-ink unless
+// the build said otherwise).
+var buildTheme = regexp.MustCompile(`data-theme="[a-z0-9-]*"`)
 
 // file is one built file, ready to send. gzipped is nil when compression does not help.
 type file struct {
@@ -38,9 +43,11 @@ type file struct {
 // answers everything else from files, the output of the web build. A path that is no file is
 // a page of the single-page app and gets index.html.
 //
-// The files are read once, here: a request can only name something already in memory.
-func New(api http.Handler, files fs.FS) (http.Handler, error) {
-	site, err := load(files)
+// The files are read once, here: a request can only name something already in memory. A
+// theme, when given, replaces the build's own on the shell's <html data-theme> (config
+// checks that it is a slug); a shell without that attribute is refused.
+func New(api http.Handler, files fs.FS, theme string) (http.Handler, error) {
+	site, err := load(files, theme)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +70,7 @@ func New(api http.Handler, files fs.FS) (http.Handler, error) {
 
 type site map[string]file
 
-func load(files fs.FS) (site, error) {
+func load(files fs.FS, theme string) (site, error) {
 	s := site{}
 	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -72,6 +79,11 @@ func load(files fs.FS) (site, error) {
 		b, err := fs.ReadFile(files, name)
 		if err != nil {
 			return err
+		}
+		if name == indexFile && theme != "" {
+			if b, err = withTheme(b, theme); err != nil {
+				return err
+			}
 		}
 		f, err := newFile(name, b)
 		if err != nil {
@@ -87,6 +99,14 @@ func load(files fs.FS) (site, error) {
 		return nil, errors.New("webapp: the web build has no " + indexFile)
 	}
 	return s, nil
+}
+
+// withTheme sets the shell's theme, once, at boot.
+func withTheme(shell []byte, theme string) ([]byte, error) {
+	if len(buildTheme.FindAllIndex(shell, 2)) != 1 {
+		return nil, errors.New("webapp: " + indexFile + " has no single data-theme attribute to set WEB_THEME on")
+	}
+	return buildTheme.ReplaceAllLiteral(shell, []byte(`data-theme="`+theme+`"`)), nil
 }
 
 func newFile(name string, b []byte) (file, error) {

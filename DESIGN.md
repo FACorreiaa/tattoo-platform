@@ -153,19 +153,37 @@ is the same studio on warm paper. Ratios are against `background` / `card` / `mu
 
 Bone on vermilion is 2.94:1 and fails, so the label on the ink is near-black in both modes.
 
+### Choosing a theme, and the cyberpunk preset
+
+`<html data-theme>` picks the theme. The build writes `VITE_THEME` (default `studio-ink`; try one
+with `VITE_THEME=cyberpunk vp run web#dev`), and in production `WEB_THEME` on `cmd/server` writes
+over it once at boot, so one image serves every look. `src/ui/themes.ts` lists the names; a later
+per-studio theme sets the same attribute from studio data, with no CSS change.
+
+**Cyberpunk** (`themes/cyberpunk.css`) is a preset, not the default: tweakcn's cyberpunk with its AA
+failures fixed. Labels on magenta and on red are the dark background (white on magenta was 3.45:1),
+`input` is far stronger than `border`, mint is only the dark focus ring and a chart colour, and in
+light mode magenta reaches text only as the darker `primary-text`. Type stays Hanken Grotesk. It
+sets every variable in both blocks, because `:root` carries Studio Ink and anything left out would
+show through. A mistyped theme name renders Studio Ink.
+
 ### Adding a theme
 
 1. Build it in tweakcn (or by hand) and copy its CSS variables into
    `packages/ui-tokens/themes/<name>.css`, scoped `[data-theme="<name>"]` for light and
    `[data-theme="<name>"].dark` for dark. Never under bare `:root`: that belongs to Studio Ink.
-2. Import it in `apps/web/src/styles/app.css`, outside any `@layer`.
+2. Import it in `apps/web/src/styles/app.css`, outside any `@layer` and after Studio Ink.
 3. Add the extensions where the fallbacks are not good enough (usually `primary-text`,
    `subtle-foreground`, `success`, `warning`, the tier set).
 4. Self-host its fonts (section 4): no font CDN.
 5. Run `node tools/check-contrast.ts --table` and fix every failure. A tweakcn theme usually needs a
    darker `primary-foreground`, an `input` far stronger than its `border`, and a lighter
    `muted-foreground`.
-6. Add the name to `src/ui/themes.ts` and run the axe e2e suite with it.
+6. Set every variable Studio Ink sets, in both blocks, not only the ones tweakcn exports: Studio
+   Ink is also on `:root` and `:root.dark`, and `:root.dark` outranks a preset's light block, so
+   anything left out shows Studio Ink through. `check-contrast` fails on a missing one.
+7. Add the name to `src/ui/themes.ts` (a unit test fails until it matches the theme files). The axe
+   e2e suite then checks it in light and dark on every page it covers.
 
 ## 4. Typography
 

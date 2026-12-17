@@ -33,7 +33,7 @@ var echoPath = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 func serve(t *testing.T, method, target string, header ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	h, err := webapp.New(echoPath, build())
+	h, err := webapp.New(echoPath, build(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,8 +163,54 @@ func TestPagesAreReadOnly(t *testing.T) {
 }
 
 func TestNewNeedsAnIndex(t *testing.T) {
-	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}); err == nil {
+	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}, ""); err == nil {
 		t.Fatal("New accepted a directory with no index.html")
+	}
+}
+
+// Whatever theme the build wrote (VITE_THEME), WEB_THEME replaces it.
+func TestThemeIsSetInTheShellAtBoot(t *testing.T) {
+	for _, built := range []string{"studio-ink", "neon-2"} {
+		files := build()
+		files["index.html"] = &fstest.MapFile{Data: []byte(`<!doctype html><html lang="pt-PT" data-theme="` + built + `"><div id=root></div>`)}
+		h, err := webapp.New(echoPath, files, "cyberpunk")
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/casa-negra", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if body := rec.Body.String(); !strings.Contains(body, `data-theme="cyberpunk"`) || strings.Contains(body, built) {
+			t.Errorf("built %s: shell = %q, want data-theme=\"cyberpunk\" only", built, body)
+		}
+	}
+}
+
+// A build whose shell has no theme attribute to set is a build of another shape: refuse it at boot
+// rather than serve a theme nobody asked for.
+func TestThemeNeedsTheAttribute(t *testing.T) {
+	if _, err := webapp.New(echoPath, build(), "cyberpunk"); err == nil {
+		t.Error("a shell without data-theme was accepted with a theme")
+	}
+	files := build()
+	files["index.html"] = &fstest.MapFile{Data: []byte(`<html data-theme="a"><body data-theme="b">`)}
+	if _, err := webapp.New(echoPath, files, "cyberpunk"); err == nil {
+		t.Error("a shell with two data-theme attributes was accepted")
+	}
+}
+
+// Without WEB_THEME the shell is served as built.
+func TestNoThemeKeepsTheBuild(t *testing.T) {
+	files := build()
+	files["index.html"] = &fstest.MapFile{Data: []byte(`<html data-theme="studio-ink">`)}
+	h, err := webapp.New(echoPath, files, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	if got := rec.Body.String(); got != `<html data-theme="studio-ink">` {
+		t.Errorf("shell = %q, want it unchanged", got)
 	}
 }
 
