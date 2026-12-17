@@ -31,4 +31,8 @@ describe("route precedence", () => {
   it("sends any other single segment to the studio page", () => {
     expect(routeIdFor("/demo")).toBe(STUDIO_PAGE);
   });
+
+  it("sends a studio's /p/{id} to its post page", () => {
+    expect(routeIdFor("/demo/p/40000000-0000-4000-8000-000000000001")).toBe("/$slug/p/$postId");
+  });
 });

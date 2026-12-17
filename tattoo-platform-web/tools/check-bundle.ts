@@ -17,7 +17,8 @@ import { gzipSync } from "node:zlib";
  * studio footer's language and appearance pickers are shadcn's native-select, whose `cn` brings
  * tailwind-merge (about 10 KiB) into the shared entry. Measured 111.4, rounded up to the next 5. Every
  * shadcn component on a public page needs it. Lower it as the stack allows; never raise it again
- * without a decision.
+ * without a decision. Phase 2a, Task 8: 113.1 with the hero, bio, links and guest spots; the gallery and
+ * its "Ver mais" button are a lazy chunk fetched after the hero, outside this first load.
  */
 const PUBLIC_BUDGET_KIB = 115;
 /** The console's first load: the `/app` layout and its index page. */
@@ -28,6 +29,12 @@ const CONSOLE_BUDGET_KIB = 200;
  * 115.7, so the gate is lowered to the next 5 KiB.
  */
 const UNSUBSCRIBE_BUDGET_KIB = 120;
+/**
+ * A studio's post page, `/$slug/p/$postId`: public, opened from the gallery and shared on its own.
+ * Phase 2a gates it at its measured first load (112.7 KiB, Task 8) rounded up to the next 5 KiB
+ * (ruling C25).
+ */
+const POST_BUDGET_KIB = 115;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
@@ -48,6 +55,7 @@ interface Route {
 
 const ROUTES: Route[] = [
   { name: "/$slug (public)", sources: ["src/routes/$slug.index.tsx"], budgetKiB: PUBLIC_BUDGET_KIB },
+  { name: "/$slug/p/$postId (public)", sources: ["src/routes/$slug.p.$postId.tsx"], budgetKiB: POST_BUDGET_KIB },
   {
     name: "/app (console)",
     sources: ["src/routes/app.tsx", "src/routes/app.index.tsx"],

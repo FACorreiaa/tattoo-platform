@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { lazy, Suspense } from "react";
 
 import { MessagePage } from "@/features/public/MessagePage.tsx";
 import { Preferences } from "@/features/theme/Preferences.tsx";
@@ -6,49 +7,44 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
-import type { StudioLookup } from "./loadStudio.ts";
+import { GuestSpots } from "./GuestSpots.tsx";
+import type { PublicPostList, PublicStudio, StudioPageLookup } from "./loadStudio.ts";
+import { StudioHero } from "./StudioHero.tsx";
+import { StudioLinks } from "./StudioLinks.tsx";
 
-/**
- * Where the first tattoo will go, until studios can upload one: a full-bleed `card` field with the
- * studio's initial set large in the display face, one tone up. Typographic, no stock image, no
- * illustration (DESIGN.md section 9). The canvas fade at its foot keeps the name readable (section 6).
- */
-function HeroPlaceholder({ name }: { name: string }): ReactElement {
-  const initial = name.trim().charAt(0).toLocaleUpperCase();
-  return (
-    <div
-      aria-hidden="true"
-      className="relative aspect-4/5 w-full overflow-hidden bg-card sm:aspect-video lg:aspect-21/9"
-    >
-      <svg
-        className="absolute inset-0 size-full font-serif text-border"
-        viewBox="0 0 100 100"
-        preserveAspectRatio="xMidYMid meet"
-      >
-        <text x="50" y="46" fill="currentColor" fontSize="80" textAnchor="middle" dominantBaseline="central">
-          {initial}
-        </text>
-      </svg>
-      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-background to-transparent" />
-    </div>
-  );
-}
+// Its own chunk, fetched once the hero is on screen: the page's first load stays within its budget
+// (tools/check-bundle.ts), and the "Ver mais" button's code is not paid for up front.
+const Gallery = lazy(async () => {
+  const module = await import("./Gallery.tsx");
+  return { default: module.Gallery };
+});
 
 /** `/{slug}`: the studio's public page. Phone first; visitors arrive from an Instagram bio link. */
-function StudioPage({ name }: { name: string }): ReactElement {
-  useDocumentTitle(name);
+function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPostList }): ReactElement {
+  useDocumentTitle(studio.name);
+  const { bio, links, cover, logo } = studio.profile;
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <main id={MAIN_ID} className="flex-1">
         <section aria-labelledby="studio-name">
-          <HeroPlaceholder name={name} />
-          <div className="relative mx-auto -mt-24 flex w-full max-w-page flex-col gap-4 px-4 sm:px-6 lg:-mt-32">
-            <h1 id="studio-name" className="font-serif text-4xl font-normal tracking-display text-balance md:text-5xl">
-              {name}
-            </h1>
-            <p className="max-w-(--container-prose) text-lg text-muted-foreground">{m.studio_portfolio_soon()}</p>
+          <StudioHero name={studio.name} cover={cover} logo={logo} />
+          <div className="mx-auto flex w-full max-w-page flex-col gap-12 px-4 pt-6 sm:px-6">
+            {(bio !== "" || links.length > 0) && (
+              <div className="flex max-w-(--container-prose) flex-col gap-4">
+                {bio !== "" && <p className="text-lg whitespace-pre-line">{bio}</p>}
+                <StudioLinks links={links} />
+              </div>
+            )}
+            <GuestSpots spots={studio.guestSpots} />
           </div>
         </section>
+        {posts.items.length > 0 && (
+          <div className="mx-auto w-full max-w-page px-4 pt-16 sm:px-6">
+            <Suspense>
+              <Gallery slug={studio.slug} initial={posts} />
+            </Suspense>
+          </div>
+        )}
       </main>
       <footer className="mx-auto flex w-full max-w-page justify-end px-4 pt-24 pb-8 sm:px-6">
         <Preferences />
@@ -57,12 +53,12 @@ function StudioPage({ name }: { name: string }): ReactElement {
   );
 }
 
-/** The loader's answer: the studio, or a localized "not found" for an unknown slug. */
-function StudioRoute({ lookup }: { lookup: StudioLookup }): ReactElement {
+/** The loader's answer: the studio with its first posts, or a localized "not found" for an unknown slug. */
+function StudioRoute({ lookup }: { lookup: StudioPageLookup }): ReactElement {
   if (!lookup.found) {
     return <MessagePage title={m.studio_not_found_title()} body={m.studio_not_found_body()} />;
   }
-  return <StudioPage name={lookup.studio.name} />;
+  return <StudioPage studio={lookup.studio} posts={lookup.posts} />;
 }
 
 export { StudioRoute };

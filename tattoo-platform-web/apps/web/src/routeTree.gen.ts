@@ -18,6 +18,7 @@ import { Route as AppGuestsRouteImport } from './routes/app.guests'
 import { Route as AppVipRouteImport } from './routes/app.vip'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as UTokenRouteImport } from './routes/u.$token'
+import { Route as SlugPPostIdRouteImport } from './routes/$slug.p.$postId'
 import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
@@ -70,6 +71,11 @@ const UTokenRoute = UTokenRouteImport.update({
   path: '/u/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SlugPPostIdRoute = SlugPPostIdRouteImport.update({
+  id: '/$slug/p/$postId',
+  path: '/$slug/p/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppCampaignsIndexRoute = AppCampaignsIndexRouteImport.update({
   id: '/campaigns/',
   path: '/campaigns/',
@@ -113,6 +119,7 @@ export interface FileRoutesByFullPath {
   '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/u/$token': typeof UTokenRoute
   '/$slug': typeof SlugIndexRoute
   '/app': typeof AppIndexRoute
+  '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
+  '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/u/$token'
     | '/$slug/'
     | '/app/'
+    | '/$slug/p/$postId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -182,6 +192,7 @@ export interface FileRouteTypes {
     | '/u/$token'
     | '/$slug'
     | '/app'
+    | '/$slug/p/$postId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -199,6 +210,7 @@ export interface FileRouteTypes {
     | '/u/$token'
     | '/$slug/'
     | '/app/'
+    | '/$slug/p/$postId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -214,6 +226,7 @@ export interface RootRouteChildren {
   AuthVerifyRoute: typeof AuthVerifyRoute
   UTokenRoute: typeof UTokenRoute
   SlugIndexRoute: typeof SlugIndexRoute
+  SlugPPostIdRoute: typeof SlugPPostIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -279,6 +292,13 @@ declare module '@tanstack/react-router' {
       path: '/u/$token'
       fullPath: '/u/$token'
       preLoaderRoute: typeof UTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/p/$postId': {
+      id: '/$slug/p/$postId'
+      path: '/$slug/p/$postId'
+      fullPath: '/$slug/p/$postId'
+      preLoaderRoute: typeof SlugPPostIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/campaigns/': {
@@ -359,6 +379,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthVerifyRoute: AuthVerifyRoute,
   UTokenRoute: UTokenRoute,
   SlugIndexRoute: SlugIndexRoute,
+  SlugPPostIdRoute: SlugPPostIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
