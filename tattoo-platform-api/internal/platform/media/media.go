@@ -5,6 +5,7 @@ package media
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -50,6 +51,30 @@ const (
 // and makes one variant at the image's own size, labelled with its own width, when it
 // fits inside all of them.
 var Widths = []int{400, 800, 1600}
+
+// Variant is one stored size of a ready media.
+type Variant struct {
+	Box           int // the label in its key and URL: the width of the box it fits in
+	Width, Height int // its real size: a tall image's variant is narrower than its box
+	Ext           string
+}
+
+// Variants are a ready media's variants, smallest box first: each box label in boxes
+// with its real size at the same index of widths and heights (the media row's widths,
+// variant_widths and variant_heights), all with extension ext. A label with no size at
+// its index gets a zero size. Nil when boxes is empty.
+func Variants(boxes, widths, heights []int32, ext string) []Variant {
+	var out []Variant
+	for i, box := range boxes {
+		v := Variant{Box: int(box), Ext: ext}
+		if i < len(widths) && i < len(heights) {
+			v.Width, v.Height = int(widths[i]), int(heights[i])
+		}
+		out = append(out, v)
+	}
+	slices.SortFunc(out, func(a, b Variant) int { return a.Box - b.Box })
+	return out
+}
 
 // AllowedType reports whether an upload of this content type is accepted.
 func AllowedType(contentType string) bool {

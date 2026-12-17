@@ -326,18 +326,31 @@ func TestUpdateProfile(t *testing.T) {
 		{"website", "http://x"},
 		{"website", "https://"},
 		{"website", "https://" + strings.Repeat("a", 190) + ".example"},
+		{"website", ""},
+		// Each of these passes every website check but one: https only, no user info, a
+		// dotted host.
+		{"website", "http://lou.example"},
+		{"website", "javascript://lou.example/%0Aalert(1)"},
+		{"website", "https://user:pw@lou.example"},
+		{"website", "https://localhost"},
 		{"instagram", "not a handle"},
+		{"instagram", "javascript:alert(1)"},
+		{"instagram", "https://instagram.com/lou"},
 		{"tiktok", "@a"},
 		{"tiktok", "@" + strings.Repeat("a", 25)},
+		{"tiktok", "javascript:alert(1)"},
+		{"tiktok", "https://www.tiktok.com/@lou"},
 		{"email", "nobody"},
 		{"facebook", "lou"},
-		{"website", ""},
 	} {
-		rec := put("", []link{{"instagram", "ok"}, bad}, nil)
-		wantCode(t, rec, http.StatusUnprocessableEntity, "invalid_link")
-		if msg := decode[struct{ Message string }](t, rec).Message; !strings.Contains(msg, "links[1]") {
-			t.Fatalf("%v: message %q does not name the index", bad, msg)
-		}
+		t.Run(bad.Kind+" "+bad.Value, func(t *testing.T) {
+			rec := s.call(t, http.MethodPut, "/studio/profile", s.owner,
+				map[string]any{"bio": "", "links": []link{{"instagram", "ok"}, bad}})
+			wantCode(t, rec, http.StatusUnprocessableEntity, "invalid_link")
+			if msg := decode[struct{ Message string }](t, rec).Message; !strings.Contains(msg, "links[1]") {
+				t.Fatalf("message %q does not name the index", msg)
+			}
+		})
 	}
 
 	// The logo must be a ready media of kind logo of this studio.

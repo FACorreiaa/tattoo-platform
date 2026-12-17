@@ -82,13 +82,6 @@ type Upload struct {
 	storage.Upload
 }
 
-// Variant is one stored size of a ready media.
-type Variant struct {
-	Box           int // the label in its key and URL: the width of the box it fits in
-	Width, Height int // its real size: a tall image's variant is narrower than its box
-	Ext           string
-}
-
 // Media is a media as the console sees it.
 type Media struct {
 	ID            uuid.UUID
@@ -96,7 +89,7 @@ type Media struct {
 	State         string
 	FailureReason string // empty unless failed
 	Width, Height int    // the upright original's size, once ready
-	Variants      []Variant
+	Variants      []media.Variant
 }
 
 // CreateUpload creates a pending media for the caller and presigns the PUT of its
@@ -248,13 +241,6 @@ func toMedia(m sqlc.Media) Media {
 	if m.VariantFormat != nil {
 		ext = *m.VariantFormat
 	}
-	for i, box := range m.Widths {
-		v := Variant{Box: int(box), Ext: ext}
-		if i < len(m.VariantWidths) && i < len(m.VariantHeights) {
-			v.Width, v.Height = int(m.VariantWidths[i]), int(m.VariantHeights[i])
-		}
-		out.Variants = append(out.Variants, v)
-	}
-	slices.SortFunc(out.Variants, func(a, b Variant) int { return a.Box - b.Box })
+	out.Variants = media.Variants(m.Widths, m.VariantWidths, m.VariantHeights, ext)
 	return out
 }

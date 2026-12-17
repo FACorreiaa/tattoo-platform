@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -18,6 +17,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/contact"
+	"tt-platform-api/internal/platform/media"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -68,18 +68,11 @@ type Link struct {
 	Value string `json:"value"`
 }
 
-// Variant is one stored size of a ready image.
-type Variant struct {
-	Box           int // the label in its key and URL: the width of the box it fits in
-	Width, Height int // its real size
-	Ext           string
-}
-
 // Image is the studio's logo or cover: a ready media and its variants, smallest first.
 type Image struct {
 	MediaID       uuid.UUID
 	Width, Height int // the upright original's size
-	Variants      []Variant
+	Variants      []media.Variant
 }
 
 // Profile is the studio's public profile. A studio that never saved one has the empty
@@ -256,16 +249,10 @@ func readImage(ctx context.Context, q *sqlc.Queries, id *uuid.UUID) (*Image, err
 	if m.State != mediaStateReady || m.Width == nil || m.Height == nil || m.VariantFormat == nil || len(m.Widths) == 0 {
 		return nil, nil //nolint:nilnil // nothing to show
 	}
-	img := &Image{MediaID: m.ID, Width: int(*m.Width), Height: int(*m.Height)}
-	for i, box := range m.Widths {
-		v := Variant{Box: int(box), Ext: *m.VariantFormat}
-		if i < len(m.VariantWidths) && i < len(m.VariantHeights) {
-			v.Width, v.Height = int(m.VariantWidths[i]), int(m.VariantHeights[i])
-		}
-		img.Variants = append(img.Variants, v)
-	}
-	slices.SortFunc(img.Variants, func(a, b Variant) int { return a.Box - b.Box })
-	return img, nil
+	return &Image{
+		MediaID: m.ID, Width: int(*m.Width), Height: int(*m.Height),
+		Variants: media.Variants(m.Widths, m.VariantWidths, m.VariantHeights, *m.VariantFormat),
+	}, nil
 }
 
 // normalizeBio trims bio and turns CRLF into LF. It is at most 600 characters of valid
