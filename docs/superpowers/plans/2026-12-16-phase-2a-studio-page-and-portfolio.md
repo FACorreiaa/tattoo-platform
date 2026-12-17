@@ -91,7 +91,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
 - Profile limits: `bio` ≤ 600 characters; at most 5 links; link kinds `instagram` (a handle through `contact.NormalizeInstagram`), `tiktok` (a handle: leading `@` dropped, lowercased, `^[a-z0-9._]{2,24}$`), `website` (`https://` only, ≤ 200 characters), `email` (the same check as client emails).
 - Public lists: newest `published_at` first, ties by `id` descending; `limit` default 12, maximum 24; an opaque `cursor`.
 - Sweep (daily at 03:00 UTC, fanned out per tenant): `pending` media older than 24 h; `failed` media older than 7 days; `ready` media in no post and not the logo or cover, older than 7 days. Each goes with its objects.
-- Every new public route gets its own entry in `tools/check-bundle.ts`, budgeted at its measured first load rounded up to the next 5 KiB (Phase 1b ruling C25). `/$slug` stays at 102 KiB: measure, and move code out of the first load rather than raise the gate.
+- Every new public route gets its own entry in `tools/check-bundle.ts`, budgeted at its measured first load rounded up to the next 5 KiB (Phase 1b ruling C25). `/$slug` stays at 115 KiB (raised by the theme PRs; ruling T6): measure, and move code out of the first load rather than raise the gate.
 
 ## Review Focus
 
@@ -287,7 +287,7 @@ platform/infra (separate repo, Task 11):
     - `GET /media/{mediaId}/{file}`, `getMediaFile`, `file` matching `^(\d+)\.(jpg|png)$` → 200 the variant streamed from the store, `Cache-Control: private, max-age=3600`; 404 `media_not_found` for anything not `ready`, another width or extension, or media RLS hides.
   - `jobs.QueueMedia = "media"`, in `jobs.Queues()` with `MaxWorkers: 1`.
   - `portfolio.MakeVariantsArgs{TenantID, MediaID uuid.UUID}`, kind `make_media_variants`, queue `media`. Its worker opens `rls.System(args.TenantID)`, reads the original (`Open`, at most `media.MaxBytes`+1 bytes), checks the decoded format matches `content_type` (else `upload_mismatch`), runs `MakeVariants`, `Put`s each variant, then `MarkMediaReady` with `widths`, `width`, `height` and `variant_format`. Insert opts: `MaxAttempts: 3`. `ErrTooLarge` → `too_large`; `ErrUnsupported` → `unsupported`; a failure state is final (the job returns nil, so River does not retry it). A storage error is returned, so River retries.
-  - `portfolio.DeleteObjectsArgs{TenantID uuid.UUID; Keys []string}`, kind `delete_media_objects`, queue `media`.
+  - `portfolio.DeleteObjectsArgs{TenantID uuid.UUID; Keys []string}`, kind `delete_media_objects`, queue `default` (ruling T9: no decode, so not the `media` queue).
   - `portfolio.SweepMediaArgs{TenantID}` and `portfolio.SweepAllTenantsArgs{}` (periodic, `jobs.DailyAt(3, time.UTC)`, fan-out as `vip.ScoreAllTenants`), and `portfolio.PeriodicJobs()`.
 
 - [x] **Step 1: Write the failing tests** (`testdb.New`, the disk store in a `t.TempDir()`, `jobstest`; assert how many jobs were worked):
@@ -336,7 +336,7 @@ decision, 2026-12-17; ARCHITECTURE.md, Jobs).
   - Public operations, access `open`, not in `staleTabOps` (like `getPublicStudio`: the slug names the studio, not the session):
     - `GET /public/studios/{slug}/posts`, `listPublicPosts` (`?cursor=&limit=`) → `{items: PublicPost[], nextCursor?}`.
     - `GET /public/studios/{slug}/posts/{postId}`, `getPublicPost` → `PublicPost`, 404 `post_not_found` unless `published`.
-    - `PublicImage{width, height, alt, sources: [{width, url}]}` and `PublicPost{id, title?, caption, credit?, publishedAt, images: PublicImage[]}`. `alt` falls back to `title`, then to the studio's name (DESIGN.md §9: never a filename).
+    - `PublicImage{width, height, alt, sources: [{box, width, height, url}]}` (ruling T2: `box` is the URL label, `width`/`height` the real pixels for `srcset`) and `PublicPost{id, title?, caption, credit?, publishedAt, images: PublicImage[]}`. `alt` falls back to `title`, then to the studio's name (DESIGN.md §9: never a filename).
     - `GET /public/media/{slug}/{mediaId}/{file}`, `getPublicMedia`, `file` matching `^(\d+)\.(jpg|png)$` → 200 streamed from the store with its content type, `Cache-Control: public, max-age=86400`, `ETag` from the store; `If-None-Match` → 304. Anything else → 404 `media_not_found` (Global Constraints).
   - The public service resolves the slug through `tenancy.Service`'s existing lookup, then reads with `rls.System(tenantID)`. The tenant never comes from the request.
 
@@ -418,6 +418,8 @@ The original task is kept below for the record.
 
 ### Task 8: The public studio page and post page
 
+> **Takeover rulings (2026-12-17, T2/T6):** the `Preferences` footer now in `StudioPage.tsx` stays; colours only from the theme contract (`card`, `text-primary-text`), both light and dark; `srcset` uses each source's real `width`, the URL its `box` label.
+
 **Files:**
 - Create: `src/features/studio/{StudioHero,StudioLinks,GuestSpots,Gallery,PostPage}.tsx`, `src/routes/$slug.p.$postId.tsx`, `e2e/studio-page.spec.ts`, `e2e/fixtures/images.ts`
 - Modify: `src/features/studio/{StudioPage.tsx,loadStudio.ts}`, `src/routes/$slug.index.tsx`, `messages/{pt-PT,en,es}.json`, `tools/check-bundle.ts`, `DESIGN.md` (§8: Gallery and post page, only what this task decides)
@@ -426,12 +428,12 @@ The original task is kept below for the record.
 - Consumes: `PublicStudio` (Task 6), `listPublicPosts` and `getPublicPost` (Task 5), through `@tp/api-client`.
 - Produces: the showcase register of DESIGN.md §1, phone first (390 px):
   - **Hero:** the cover edge to edge, `fetchpriority="high"`, not lazy, with the §6 hero fade; the logo and the studio name in the serif display over the fade's end. No cover → the name alone on `surface`, no placeholder image.
-  - **Bio and links:** bio in `container-prose`; links as text links in `accent-text` (Instagram as `@handle`, website as its host, email as the address).
+  - **Bio and links:** bio in `container-prose`; links as text links in `text-primary-text` (Instagram as `@handle`, website as its host, email as the address).
   - **Guest spots:** "Guest: {name}, {12–20 Jan}" lines, dates through `Intl.DateTimeFormat` in the page locale, no time zone shift (decision 16).
   - **Gallery:** two columns on phones, three from `md`, in `container-page`; each tile is a post's first image at its own aspect ratio (no crop), `<img srcset sizes width height loading="lazy">`, linking to `/{slug}/p/{postId}`; "Ver mais" loads the next page. Empty gallery: no section at all on the public page (an empty state is for the owner, not the visitor).
   - **Post page:** every image full width in order, then title (serif), caption with line breaks kept, credit, and a back link to the studio.
   - The loader fetches the studio and the first page of posts in parallel. Only the hero image is preloaded.
-  - `check-bundle.ts`: a new entry `/$slug/p/$postId (public)`, budget = measured, rounded up to the next 5 KiB. `/$slug` stays ≤ 102 KiB; if the gallery pushes it over, the gallery moves to a lazy chunk rendered after the hero.
+  - `check-bundle.ts`: a new entry `/$slug/p/$postId (public)`, budget = measured, rounded up to the next 5 KiB. `/$slug` stays ≤ 115 KiB (111.4 measured before Task 8), so plan the gallery as a lazy chunk from the start (ruling T6); the gallery is a lazy chunk rendered after the hero.
 - [ ] **Step 1: Write the failing tests.**
   - Vitest: `Gallery` renders `srcset` from `sources` and `width`/`height` from the image; `alt` comes from the API; no `<img>` has an empty `alt`.
   - Playwright `studio-page.spec.ts` at 390×844, seeded demo studio with posts made through the API from `fixtures/images.ts` (generated JPEGs, one portrait with orientation 6):
@@ -447,6 +449,8 @@ The original task is kept below for the record.
 - [ ] **Step 5: Commit** `feat(web): the studio's public page with its gallery and post pages`.
 
 ### Task 9: Portfolio and studio profile in the console
+
+> **Takeover rulings (2026-12-17, T6/T10):** controls only from `@/ui` / `@/components/ui` (shadcn; file picker is `input type="file"`, progress is shadcn `progress` added by the `--view` copy). "Retry" on a media stuck in `processing` is not offered: the daily sweep fails it after an hour, and the artist re-uploads. Image edits are a diff (T10).
 
 **Files:**
 - Create: `src/features/portfolio/{useUpload.ts,MediaUploader.tsx,PostEditor.tsx,PortfolioList.tsx}`, `src/features/profile/ProfileForm.tsx`, `src/routes/{app.portfolio.index.tsx,app.portfolio.new.tsx,app.portfolio.$postId.tsx,app.studio.tsx}`, `e2e/portfolio.spec.ts`
@@ -470,6 +474,8 @@ The original task is kept below for the record.
 
 ### Task 10: Console home and navigation — a draft for the owner's verdict
 
+> **Takeover note (2026-12-17):** read the rebuilt `Shell.tsx` first. This task is supply-side polish while the strangers count is 0: keep it minimal, and flag it to the owner.
+
 **Files:**
 - Create: `src/features/home/HomePage.tsx`
 - Modify: `src/routes/app.index.tsx`, `src/ui/Shell.tsx` (navigation order only), `messages/{pt-PT,en,es}.json`, `cmd/seed/main.go` (profile for the demo studio; `-media-dir`, ruling 11)
@@ -486,6 +492,8 @@ The original task is kept below for the record.
 - [ ] **Step 5: Commit** `feat(web): console home leads with the portfolio (draft for review)`. The PR description shows the screenshots and asks the owner for a verdict on the home and the navigation order before merge.
 
 ### Task 11: Infra — R2 bucket, sealed settings, memory (in `platform/infra`, separate PR)
+
+> **Ruling R2i:** also set `GOMEMLIMIT` to about 80% of the pod memory limit.
 
 **Files (in `~/Work/production/platform/infra`, a branch from its `main`):**
 - Create: `secrets/tattoo/seal-r2.sh` (copy `seal-mail.sh`: prompts for the access key id and secret, `--merge-into tattoo-env.yaml`, refuses an empty value)
@@ -504,6 +512,8 @@ The original task is kept below for the record.
 - [ ] **Step 5:** Record the R2 bucket and token owner in `platform/infra/docs` next to Postitheka's R2 notes.
 
 ### Task 12: Docs and the MVP checklist
+
+> **Takeover note (2026-12-17):** add `portfolio` (and `storage`, `imaging`, `media`) to AGENTS.md §4.
 
 **Files:**
 - Modify: `ARCHITECTURE.md` (decision log: 24 storage port with a disabled adapter, ruling 3; 25 same-origin media, ruling 4; 26 phase split, ruling 1), `AGENTS.md` (§6 pitfalls: "Decoding before checking the pixel count", "Serving an original"), `MVP.md`
