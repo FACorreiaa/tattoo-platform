@@ -2,6 +2,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { ModeSwitcher } from "@/features/theme/ModeSwitcher.tsx";
 import { cn } from "@/lib/cn.ts";
 import type { MemberRole } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
@@ -96,11 +97,12 @@ function ConsoleNav({ role, gated }: ConsoleNavProps): ReactElement {
   );
 }
 
-/** Below the navigation: the locale switcher, then sign-out. */
+/** Below the navigation: the language and appearance pickers, then sign-out. */
 function ConsoleUtilities(): ReactElement {
   return (
     <>
       <LocaleSwitcher />
+      <ModeSwitcher />
       <SignOutButton className="w-full" />
     </>
   );

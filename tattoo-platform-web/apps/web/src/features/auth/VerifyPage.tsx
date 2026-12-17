@@ -2,7 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useCallback, useState } from "react";
 
-import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { Preferences } from "@/features/theme/Preferences.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -105,7 +105,7 @@ function VerifyPage(): ReactElement {
   }, [signIn]);
 
   return (
-    <CenteredPage corner={LocaleSwitcher}>
+    <CenteredPage corner={Preferences}>
       <VerifyStep shown={shown} onSignIn={press} />
     </CenteredPage>
   );

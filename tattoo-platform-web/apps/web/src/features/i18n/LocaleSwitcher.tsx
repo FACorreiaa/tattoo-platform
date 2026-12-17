@@ -1,6 +1,7 @@
 import type { ChangeEvent, ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select.tsx";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
@@ -23,26 +24,8 @@ function choose(event: ChangeEvent<HTMLSelectElement>): void {
   }
 }
 
-/** A 20 px, 1.5 px-stroke chevron in `currentColor`, the same drawing language as the other icons. */
-function Chevron(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted-foreground"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <path d="m5.5 7.75 4.5 4.5 4.5-4.5" />
-    </svg>
-  );
-}
-
 /**
- * The language picker: a native `select` styled as a TextField (`muted`, `input` border,
+ * The language picker: shadcn's native-select, styled as a TextField (`muted`, `input` border,
  * 44 px, the shared focus ring), so phones get their own picker and no menu code ships. Options are
  * endonyms, so each language names itself and is never translated; the label is.
  */
@@ -56,24 +39,17 @@ function LocaleSwitcher(): ReactElement {
     }
   }, []);
   return (
-    <div className="relative">
+    <div>
       <label className="sr-only" htmlFor={SWITCHER_ID}>
         {m.locale_switcher_label()}
       </label>
-      <select
-        className="min-h-11 w-full appearance-none rounded-md border border-input bg-muted py-0 pr-10 pl-3 text-base text-foreground transition-colors duration-fast ease-out"
-        id={SWITCHER_ID}
-        onChange={choose}
-        ref={select}
-        value={locale}
-      >
+      <NativeSelect id={SWITCHER_ID} onChange={choose} ref={select} value={locale}>
         {LOCALES.map((id) => (
-          <option key={id} value={id}>
+          <NativeSelectOption key={id} value={id}>
             {ENDONYMS[id]}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
-      <Chevron />
+      </NativeSelect>
     </div>
   );
 }

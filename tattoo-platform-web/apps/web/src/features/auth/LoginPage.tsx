@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { Preferences } from "@/features/theme/Preferences.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -48,7 +48,7 @@ function LoginPage(): ReactElement {
     setSent(true);
   }, []);
   return (
-    <CenteredPage corner={LocaleSwitcher}>
+    <CenteredPage corner={Preferences}>
       {sent ? (
         <Sent email={email.trim()} onBack={showForm} />
       ) : (
