@@ -11,7 +11,7 @@ this file disagree, the spec wins: fix this file in the same change.
 **MVP = 8 features + the pilot launch.** Done: 2 of 8 (Phase 1). Status on 2026-12-17. Feature 8 and the
 lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
-**Phase 2 is planned as three plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split".
+**Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.
 
 ## Phase 0: Foundation ✅
 
