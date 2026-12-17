@@ -43,7 +43,7 @@ function CommandInputBare({ className, ...props }: React.ComponentProps<typeof C
     <CommandPrimitive.Input
       data-slot="command-input"
       className={cn(
-        "min-h-11 w-full min-w-0 rounded-md border border-input bg-muted px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:text-subtle-foreground aria-invalid:border-destructive",
+        "min-h-11 w-full min-w-0 rounded-md border border-input bg-field px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground disabled:cursor-not-allowed disabled:text-subtle-foreground aria-invalid:border-destructive",
         className,
       )}
       {...props}

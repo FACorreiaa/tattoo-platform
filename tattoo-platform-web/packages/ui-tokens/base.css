@@ -107,6 +107,7 @@
   --color-primary-text: var(--primary-text, var(--primary));
   --color-destructive-foreground: var(--destructive-foreground, var(--primary-foreground));
   --color-subtle-foreground: var(--subtle-foreground, var(--muted-foreground));
+  --color-field: var(--field, var(--muted));
   --color-success: var(--success, var(--foreground));
   --color-warning: var(--warning, var(--foreground));
   --color-tier-bronze: var(--tier-bronze, var(--muted));

@@ -86,6 +86,7 @@ tweakcn renders before it sets them; the contrast check uses the same fallbacks.
 | `primary-text` | `primary` | The ink as text: links, the active nav item | 4.5 on the four surfaces |
 | `destructive-foreground` | `primary-foreground` | Text on a `destructive` fill | 4.5 |
 | `subtle-foreground` | `muted-foreground` | Placeholders, timestamps, captions | 4.5 on the four surfaces |
+| `field` | `muted` | Fill of inputs, selects and checks; must not read as a disabled (`muted`) button | `foreground` and `subtle-foreground` 4.5 on it |
 | `success`, `warning` | `foreground` | Status text and icons | 4.5 on the four surfaces |
 | `tier-bronze`, `tier-silver`, `tier-gold`, `tier-black` | `muted` | VIP tier fills | |
 | `tier-foreground`, `tier-black-foreground` | `primary-foreground`, `foreground` | Tier labels | 4.5 on their fills |
@@ -133,6 +134,7 @@ is the same studio on warm paper. Ratios are against `background` / `card` / `mu
 | `foreground` | `#1A1612` | 15.86 / 14.51 / 13.22 / 16.98 | `#F2ECE2` | 16.51 / 15.48 / 14.25 / 12.75 |
 | `muted-foreground` | `#554B40` | 7.50 / 6.87 / 6.26 / 8.04 | `#B8AD9E` | 8.78 / 8.23 / 7.58 / 6.78 |
 | `subtle-foreground` | `#6B6053` | 5.41 / 4.95 / 4.51 / 5.79 | `#978C7D` | 5.88 / 5.51 / 5.07 / 4.54 |
+| `field` | `#FBF8F3` | text 16.98, placeholder 5.79 | `#211D19` | text 14.25, placeholder 5.07 |
 | `input` | `#857A6B` | 3.71 / 3.39 / 3.09 / 3.97 | `#7A7063` | 3.99 / 3.75 / 3.45 / 3.09 |
 | `border` | `#D8CEBF` | decorative | `#322C26` | decorative |
 | `ring` | `#1A1612` | as `foreground` | `#F2ECE2` | as `foreground` |
@@ -303,8 +305,8 @@ One primary button per view. Disabled: `subtle-foreground` label on `muted`, no 
 
 ### TextField
 
-Label above the field in `muted-foreground` at `text-sm`, weight 500. Field: `muted`
-fill, 1 px `input` border, `radius-md`, `min-h-11`, `text-base` (16 px also stops
+Label above the field in `muted-foreground` at `text-sm`, weight 500. Field: `field`
+fill (selects and checks too), 1 px `input` border, `radius-md`, `min-h-11`, `text-base` (16 px also stops
 iOS zooming on focus). Placeholder in `subtle-foreground`, and never a replacement for the label.
 Invalid: `destructive` border, and below the field a `destructive` icon with the message in
 `destructive` at `text-sm`, linked with `aria-describedby`. Help text sits in the same place
@@ -313,8 +315,8 @@ in `muted-foreground`.
 ### Badge
 
 `text-xs`, weight 600, `tracking-caps`, uppercase, `radius-sm`, padding 2 px by 8 px.
-With a `tier`, colours come from the tier variables. Without one: `popover` fill and
-`muted-foreground` label. Badges are not interactive.
+With a `tier`, colours come from the tier variables. Without one: `muted` fill and
+`muted-foreground` label (`popover` is lighter than the page in light mode, and the badge vanished). Badges are not interactive.
 
 ### Shell
 
