@@ -6,7 +6,7 @@ import { useCallback } from "react";
 import { apiClient } from "@/lib/api.ts";
 
 type Me = components["schemas"]["Me"];
-type Studio = components["schemas"]["PublicStudio"];
+type Studio = components["schemas"]["StudioSummary"];
 
 /** A 401 is an answer, not a failure: the visitor is signed out. Anything else unexpected throws. */
 type SessionState = { status: "signed-out" } | { status: "signed-in"; me: Me };

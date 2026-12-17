@@ -38,17 +38,20 @@ const (
 // request with no principal, or none active, still reaches the handler, which must answer
 // 401 or 403 itself.
 var operationAccess = map[string]access{
-	"GetHealth":        accessOpen,
-	"GetPublicStudio":  accessOpen,
-	"RequestMagicLink": accessOpen,
-	"VerifyMagicLink":  accessOpen,
-	"Logout":           accessOpen,
-	"GetMe":            accessOpen,
-	"SetActiveTenant":  accessOpen,
-	"ListClients":      accessMember,
-	"CreateClient":     accessMember,
-	"GetClient":        accessMember,
-	"UpdateClient":     accessMember,
+	"GetHealth":       accessOpen,
+	"GetPublicStudio": accessOpen,
+	// The studio's public profile: staff read it, the owner changes it.
+	"GetStudioProfile":    accessStaff,
+	"UpdateStudioProfile": accessOwner,
+	"RequestMagicLink":    accessOpen,
+	"VerifyMagicLink":     accessOpen,
+	"Logout":              accessOpen,
+	"GetMe":               accessOpen,
+	"SetActiveTenant":     accessOpen,
+	"ListClients":         accessMember,
+	"CreateClient":        accessMember,
+	"GetClient":           accessMember,
+	"UpdateClient":        accessMember,
 	// Staff only: a guest cannot change who a client is assigned to, and the member list
 	// reads global tables (users, memberships) that no policy guards.
 	"AssignClientArtist":   accessStaff,

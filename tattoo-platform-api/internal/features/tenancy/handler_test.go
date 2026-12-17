@@ -37,7 +37,8 @@ func TestGetPublicStudio(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d, body %s", path, rec.Code, rec.Body)
 		}
-		want := `{"defaultLocale":"pt-PT","name":"Demo Ink","slug":"demo"}`
+		// No profile row and no guest spots: the empty profile, never null (ruling 2).
+		want := `{"defaultLocale":"pt-PT","guestSpots":[],"name":"Demo Ink","profile":{"bio":"","links":[]},"slug":"demo"}`
 		if got := strings.TrimSpace(rec.Body.String()); got != want {
 			t.Fatalf("%s: body = %s, want %s", path, got, want)
 		}

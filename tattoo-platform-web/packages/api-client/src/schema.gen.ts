@@ -526,6 +526,30 @@ export interface paths {
         patch: operations["updateStudioSettings"];
         trace?: never;
     };
+    "/studio/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active studio's public profile, as the console edits it (staff only)
+         * @description A studio that never saved one has the empty profile: bio "" and no links, logo or cover.
+         */
+        get: operations["getStudioProfile"];
+        /**
+         * Replace the active studio's public profile (owner only)
+         * @description Replaces the whole profile: a logo or cover left out or null is cleared. The first save creates it. Send X-Tp-Tenant.
+         */
+        put: operations["updateStudioProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vip/ranking": {
         parameters: {
             query?: never;
@@ -1581,10 +1605,79 @@ export interface components {
             /** @enum {string} */
             status: "ok";
         };
+        /** @description A studio as a membership names it. */
+        StudioSummary: {
+            slug: string;
+            name: string;
+            defaultLocale: string;
+        };
+        /** @description The public studio page's payload. Public and unauthenticated: it carries nothing beyond these fields. */
         PublicStudio: {
             slug: string;
             name: string;
             defaultLocale: string;
+            profile: components["schemas"]["PublicProfile"];
+            /** @description Confirmed spots the studio chose to announce that are not yet over in the studio's time zone, soonest first, at most six. Empty when none. */
+            guestSpots: components["schemas"]["PublicGuestSpot"][];
+        };
+        PublicProfile: {
+            /** @description Empty when the studio has none; line breaks are kept. */
+            bio: string;
+            links: components["schemas"]["StudioLink"][];
+            logo?: components["schemas"]["PublicImage"];
+            cover?: components["schemas"]["PublicImage"];
+        };
+        PublicGuestSpot: {
+            /** @description The guest's name as the spot gives it. */
+            name: string;
+            /**
+             * Format: date
+             * @description First day, inclusive, in the studio's calendar.
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @description Last day, inclusive.
+             */
+            endsOn: string;
+        };
+        StudioLink: {
+            /** @enum {string} */
+            kind: "instagram" | "tiktok" | "website" | "email";
+            /** @description Stored form: an Instagram or TikTok handle without the @, lowercased; a website as an https:// address of at most 200 characters; an email lowercased. */
+            value: string;
+        };
+        StudioProfile: {
+            bio: string;
+            links: components["schemas"]["StudioLink"][];
+            logo?: components["schemas"]["MediaRef"];
+            cover?: components["schemas"]["MediaRef"];
+        };
+        /** @description A ready image the profile uses, with its console URLs. */
+        MediaRef: {
+            /** Format: uuid */
+            mediaId: string;
+            /** @description The upright original's width. */
+            width: number;
+            height: number;
+            /** @description The console URLs of the variants, smallest first. */
+            sources: components["schemas"]["MediaSource"][];
+        };
+        StudioProfileInput: {
+            /** @description At most 600 characters; line breaks are kept. */
+            bio: string;
+            /** @description At most 5, in the order shown. */
+            links: components["schemas"]["StudioLink"][];
+            /**
+             * Format: uuid
+             * @description A ready media of kind logo; null or left out clears the logo.
+             */
+            logoMediaId?: string | null;
+            /**
+             * Format: uuid
+             * @description A ready media of kind cover; null or left out clears the cover.
+             */
+            coverMediaId?: string | null;
         };
         MagicLinkRequest: {
             email: string;
@@ -1597,7 +1690,7 @@ export interface components {
             slug: string;
         };
         Membership: {
-            tenant: components["schemas"]["PublicStudio"];
+            tenant: components["schemas"]["StudioSummary"];
             /** @enum {string} */
             role: "owner" | "artist" | "assistant" | "guest";
             guestSpot?: components["schemas"]["GuestSpotSummary"];
@@ -1640,7 +1733,7 @@ export interface components {
             email: string;
             /** @description The user's stored locale preference; null when unset. */
             locale: string | null;
-            activeTenant: components["schemas"]["PublicStudio"] | null;
+            activeTenant: components["schemas"]["StudioSummary"] | null;
             /**
              * Format: uuid
              * @description The active studio's id, null when none. Web clients send it as X-Tp-Tenant on every request, so a tab left on another studio is refused (409 studio_changed). It is required on writes to studio data and optional on reads; GET /me, logout and switching studio never check it.
@@ -3902,6 +3995,122 @@ export interface operations {
                 };
             };
             /** @description A day count missing, null or outside 0 to 60, or a time zone missing or not an IANA name such as Europe/Lisbon (code invalid_settings). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStudioProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfile"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStudioProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioProfileInput"];
+            };
+        };
+        responses: {
+            /** @description The profile as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfile"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bio over 600 characters or with a control character other than a line break (code invalid_bio); more than 5 links (invalid_links); a link of an unknown kind or whose value is not a handle, an https:// address or an email of that kind (invalid_link, the message names it as links[i]); or a logo or cover that is not a ready image uploaded as this studio's logo or cover (media_not_found). */
             422: {
                 headers: {
                     [name: string]: unknown;

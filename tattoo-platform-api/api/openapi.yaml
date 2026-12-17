@@ -1343,6 +1343,98 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /studio/profile:
+    get:
+      operationId: getStudioProfile
+      summary: The active studio's public profile, as the console edits it (staff only)
+      description: >-
+        A studio that never saved one has the empty profile: bio "" and no links, logo or
+        cover.
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioProfile"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a
+            guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateStudioProfile
+      summary: Replace the active studio's public profile (owner only)
+      description: >-
+        Replaces the whole profile: a logo or cover left out or null is cleared. The first
+        save creates it. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudioProfileInput"
+      responses:
+        "200":
+          description: The profile as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioProfile"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest
+            whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A bio over 600 characters or with a control character other than a line break
+            (code invalid_bio); more than 5 links (invalid_links); a link of an unknown kind
+            or whose value is not a handle, an https:// address or an email of that kind
+            (invalid_link, the message names it as links[i]); or a logo or cover that is not
+            a ready image uploaded as this studio's logo or cover (media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /vip/ranking:
     get:
       operationId: getVipRanking
@@ -4135,8 +4227,9 @@ components:
         status:
           type: string
           enum: [ok]
-    PublicStudio:
+    StudioSummary:
       type: object
+      description: A studio as a membership names it.
       required: [slug, name, defaultLocale]
       properties:
         slug:
@@ -4145,6 +4238,124 @@ components:
           type: string
         defaultLocale:
           type: string
+    PublicStudio:
+      type: object
+      description: >-
+        The public studio page's payload. Public and unauthenticated: it carries nothing
+        beyond these fields.
+      required: [slug, name, defaultLocale, profile, guestSpots]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        defaultLocale:
+          type: string
+        profile:
+          $ref: "#/components/schemas/PublicProfile"
+        guestSpots:
+          type: array
+          description: >-
+            Confirmed spots the studio chose to announce that are not yet over in the
+            studio's time zone, soonest first, at most six. Empty when none.
+          items:
+            $ref: "#/components/schemas/PublicGuestSpot"
+    PublicProfile:
+      type: object
+      required: [bio, links]
+      properties:
+        bio:
+          type: string
+          description: Empty when the studio has none; line breaks are kept.
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudioLink"
+        logo:
+          $ref: "#/components/schemas/PublicImage"
+        cover:
+          $ref: "#/components/schemas/PublicImage"
+    PublicGuestSpot:
+      type: object
+      required: [name, startsOn, endsOn]
+      properties:
+        name:
+          type: string
+          description: The guest's name as the spot gives it.
+        startsOn:
+          type: string
+          format: date
+          description: First day, inclusive, in the studio's calendar.
+        endsOn:
+          type: string
+          format: date
+          description: Last day, inclusive.
+    StudioLink:
+      type: object
+      required: [kind, value]
+      properties:
+        kind:
+          type: string
+          enum: [instagram, tiktok, website, email]
+        value:
+          type: string
+          description: >-
+            Stored form: an Instagram or TikTok handle without the @, lowercased; a website
+            as an https:// address of at most 200 characters; an email lowercased.
+    StudioProfile:
+      type: object
+      required: [bio, links]
+      properties:
+        bio:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/StudioLink"
+        logo:
+          $ref: "#/components/schemas/MediaRef"
+        cover:
+          $ref: "#/components/schemas/MediaRef"
+    MediaRef:
+      type: object
+      description: A ready image the profile uses, with its console URLs.
+      required: [mediaId, width, height, sources]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        width:
+          type: integer
+          description: The upright original's width.
+        height:
+          type: integer
+        sources:
+          type: array
+          description: The console URLs of the variants, smallest first.
+          items:
+            $ref: "#/components/schemas/MediaSource"
+    StudioProfileInput:
+      type: object
+      required: [bio, links]
+      properties:
+        bio:
+          type: string
+          description: At most 600 characters; line breaks are kept.
+        links:
+          type: array
+          description: At most 5, in the order shown.
+          items:
+            $ref: "#/components/schemas/StudioLink"
+        logoMediaId:
+          type: string
+          format: uuid
+          nullable: true
+          description: A ready media of kind logo; null or left out clears the logo.
+        coverMediaId:
+          type: string
+          format: uuid
+          nullable: true
+          description: A ready media of kind cover; null or left out clears the cover.
     MagicLinkRequest:
       type: object
       required: [email]
@@ -4172,7 +4383,7 @@ components:
       required: [tenant, role]
       properties:
         tenant:
-          $ref: "#/components/schemas/PublicStudio"
+          $ref: "#/components/schemas/StudioSummary"
         role:
           type: string
           enum: [owner, artist, assistant, guest]
@@ -4235,7 +4446,7 @@ components:
         activeTenant:
           nullable: true
           allOf:
-            - $ref: "#/components/schemas/PublicStudio"
+            - $ref: "#/components/schemas/StudioSummary"
         activeTenantId:
           type: string
           format: uuid

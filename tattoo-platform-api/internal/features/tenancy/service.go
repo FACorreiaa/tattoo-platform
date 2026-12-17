@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,14 +23,23 @@ type Studio struct {
 	DefaultLocale string
 }
 
-// Service resolves studios. tenants is a global table, so it reads through rls.Global.
+// Service resolves studios and keeps their profile. tenants is a global table, so the
+// lookup reads through rls.Global; the profile and the guest spots are tenant tables.
 type Service struct {
-	db *rls.Runner
+	db  *rls.Runner
+	now func() time.Time
 }
 
-// NewService returns a Service on db.
+// NewService returns a Service on db, on the wall clock.
 func NewService(db *rls.Runner) *Service {
-	return &Service{db: db}
+	return &Service{db: db, now: time.Now}
+}
+
+// WithClock sets the clock that decides which guest spots are over, and returns s. Call it
+// before s serves anything.
+func (s *Service) WithClock(now func() time.Time) *Service {
+	s.now = now
+	return s
 }
 
 // PublicStudio finds a studio by slug, case-insensitively.

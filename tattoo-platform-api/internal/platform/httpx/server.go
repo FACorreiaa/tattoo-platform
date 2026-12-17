@@ -195,6 +195,16 @@ func (h *handlers) UpdateStudioSettings(ctx context.Context, req api.UpdateStudi
 	return h.guests.UpdateStudioSettings(ctx, req)
 }
 
+// GetStudioProfile returns the studio's public profile.
+func (h *handlers) GetStudioProfile(ctx context.Context, req api.GetStudioProfileRequestObject) (api.GetStudioProfileResponseObject, error) {
+	return h.tenancy.GetStudioProfile(ctx, req)
+}
+
+// UpdateStudioProfile replaces the studio's public profile.
+func (h *handlers) UpdateStudioProfile(ctx context.Context, req api.UpdateStudioProfileRequestObject) (api.UpdateStudioProfileResponseObject, error) {
+	return h.tenancy.UpdateStudioProfile(ctx, req)
+}
+
 // ListClientEvents lists a client's activity ledger.
 func (h *handlers) ListClientEvents(ctx context.Context, req api.ListClientEventsRequestObject) (api.ListClientEventsResponseObject, error) {
 	return h.vip.ListClientEvents(ctx, req)

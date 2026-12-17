@@ -164,6 +164,6 @@ func (h *Handler) SetActiveTenant(ctx context.Context, req api.SetActiveTenantRe
 	return api.SetActiveTenant204Response{}, nil
 }
 
-func publicStudio(s Studio) api.PublicStudio {
-	return api.PublicStudio{Slug: s.Slug, Name: s.Name, DefaultLocale: s.DefaultLocale}
+func publicStudio(s Studio) api.StudioSummary {
+	return api.StudioSummary{Slug: s.Slug, Name: s.Name, DefaultLocale: s.DefaultLocale}
 }

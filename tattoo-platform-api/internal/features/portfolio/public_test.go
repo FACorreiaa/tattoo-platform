@@ -371,3 +371,37 @@ func TestGuestPublishesWithHiddenStaffImage(t *testing.T) {
 	}
 	wantError(t, s.get(t, publicFile("alpha", staff, "400.jpg"), nil), http.StatusNotFound, "media_not_found")
 }
+
+// TestPublicMediaServesLogo pins the logo and cover branch of PublicMediaVisible end to
+// end: a ready logo is not public until the owner sets it on the studio profile
+// (tenancy's PUT /studio/profile), is served while it is the logo, and is 404 again once
+// the owner clears it.
+func TestPublicMediaServesLogo(t *testing.T) {
+	s := newStudio(t)
+	logo := s.upload(t, s.owner, portfolio.KindLogo, "image/jpeg", photo(t, 900, 600))
+	s.work(t, 1)
+	file := publicFile("alpha", logo, "400.jpg")
+	wantError(t, s.get(t, file, nil), http.StatusNotFound, "media_not_found")
+
+	profile := func(logoID any) {
+		t.Helper()
+		rec := s.call(t, http.MethodPut, "/studio/profile", s.owner, s.a.ID,
+			map[string]any{"bio": "", "links": []any{}, "logoMediaId": logoID})
+		wantOK(t, rec, http.StatusOK)
+	}
+	profile(logo)
+	ok := s.get(t, file, nil)
+	wantOK(t, ok, http.StatusOK)
+	if cfg, err := jpeg.DecodeConfig(ok.Body); err != nil || cfg.Width != 400 {
+		t.Fatalf("logo variant %+v %v", cfg, err)
+	}
+	// Only under its own studio's slug.
+	wantError(t, s.get(t, publicFile("bravo", logo, "400.jpg"), nil), http.StatusNotFound, "media_not_found")
+	// Another studio's ready logo is not one alpha can use.
+	bravoLogo := s.mediaRow(t, s.b.ID, s.ownerBID, portfolio.KindLogo, "ready")
+	wantError(t, s.call(t, http.MethodPut, "/studio/profile", s.owner, s.a.ID,
+		map[string]any{"bio": "", "links": []any{}, "logoMediaId": bravoLogo}), http.StatusUnprocessableEntity, "media_not_found")
+
+	profile(nil)
+	wantError(t, s.get(t, file, nil), http.StatusNotFound, "media_not_found")
+}
