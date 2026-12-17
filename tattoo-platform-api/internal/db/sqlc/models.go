@@ -42,6 +42,16 @@ type Client struct {
 	UpdatedAt          time.Time
 }
 
+type ClientEngagement struct {
+	TenantID   uuid.UUID
+	ClientID   uuid.UUID
+	Score      int32
+	Status     string
+	FirstAt    *time.Time
+	LastAt     *time.Time
+	ComputedAt time.Time
+}
+
 type ClientEvent struct {
 	TenantID     uuid.UUID
 	ID           uuid.UUID
@@ -62,6 +72,17 @@ type ClientScore struct {
 	TierID     *uuid.UUID
 	Components json.RawMessage
 	ComputedAt time.Time
+}
+
+type ClientSignal struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	ClientID   uuid.UUID
+	Kind       string
+	StyleID    *uuid.UUID
+	SubjectID  *uuid.UUID
+	Day        time.Time
+	OccurredAt time.Time
 }
 
 type Consent struct {
@@ -94,6 +115,16 @@ type Membership struct {
 	TenantID  uuid.UUID
 	Role      string
 	CreatedAt time.Time
+}
+
+type Style struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	Position   int16
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Tenant struct {

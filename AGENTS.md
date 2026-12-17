@@ -58,6 +58,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   lookups go through a global table of ids (section 6).*
   *Phase 1b: the global tables are `users`, `tenants`, `memberships`, `magic_links`, `sessions`
   and `unsubscribe_tokens` (the first such id table), plus River's own `river_*` tables.*
+  *Phase 2d: `client_links` joins them, a client's personal link, the second id table.*
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
 - Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
@@ -105,7 +106,7 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
   42501. These are `SECURITY INVOKER` triggers, never definer functions.
 - `Global` is for the global tables only: `users`, `tenants`, `memberships`, `magic_links`,
-  `sessions` and `unsubscribe_tokens` (River reaches its own `river_*` tables itself). Never
+  `sessions`, `unsubscribe_tokens` and `client_links` (River reaches its own `river_*` tables itself). Never
   use it on a table with an RLS policy.
 - Every new tenant table gets a `fixture` entry, with its stance, in
   `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist

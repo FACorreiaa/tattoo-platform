@@ -221,6 +221,66 @@ var fixtures = []fixture{
 			})
 		},
 	},
+	{
+		table:  "styles",
+		stance: denied, // the studio's style list; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return fixtureStyle(ctx, q, tenantID)
+		},
+	},
+	{
+		table:      "client_signals",
+		stance:     denied, // what a client did with their link; guests see none
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// The client comes first, so a refused write of this fixture is refused by
+			// clients' policy; the signals policy itself is proved by the cross-tenant
+			// INSERT in assertAppendOnly.
+			client, err := fixtureClient(ctx, q, tenantID, uuid.Nil)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			_, err = q.InsertSignal(ctx, sqlc.InsertSignalParams{
+				TenantID: tenantID, ClientID: client, Kind: "link_open", Day: time.Now(),
+			})
+			return client, err
+		},
+		idColumn: "client_id",
+	},
+	{
+		table:    "client_engagement",
+		stance:   denied, // engagement ranks the studio's clients; guests see none
+		idColumn: "client_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			client, err := fixtureClient(ctx, q, tenantID, uuid.Nil)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			err = q.UpsertEngagement(ctx, sqlc.UpsertEngagementParams{
+				TenantID: tenantID, ClientID: client, Score: 1, Status: "never", ComputedAt: time.Now(),
+			})
+			return client, err
+		},
+	},
+	{
+		table:    "style_view_daily",
+		stance:   denied, // anonymous view counts per style; guests see none
+		idColumn: "style_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			style, err := fixtureStyle(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			err = q.IncrementStyleView(ctx, sqlc.IncrementStyleViewParams{TenantID: tenantID, StyleID: style, Day: time.Now()})
+			return style, err
+		},
+	},
+}
+
+// fixtureStyle creates a style named uniquely, as (tenant, lower(name)) is unique.
+func fixtureStyle(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+	s, err := q.CreateStyle(ctx, sqlc.CreateStyleParams{TenantID: tenantID, Name: "Style " + uuid.NewString()[:8], Position: 1})
+	return s.ID, err
 }
 
 // fixtureCampaign creates a draft email campaign for tenantID with an untiered audience.
@@ -261,9 +321,10 @@ func userOrStranger(ctx context.Context, q *sqlc.Queries, assignee uuid.UUID) (u
 // read before a tenant is known.
 //
 // Other global tables that name a studio call the column something else, so this list
-// never grows: sessions.active_tenant_id, and unsubscribe_tokens.studio_id (an id-only
+// never grows: sessions.active_tenant_id, unsubscribe_tokens.studio_id (an id-only
 // table read before the tenant is known; TestUnsubscribeTokensPrivileges pins what
-// app_runtime may do to it).
+// app_runtime may do to it) and client_links.studio_id (the same, for a client's personal
+// link; TestClientLinksPrivileges).
 //
 // Adding a tenant-owned table to this list is forbidden. It is not a way to make the
 // meta-test pass: it would switch off the only check that the table is isolated. A new

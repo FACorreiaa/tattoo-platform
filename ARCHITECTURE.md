@@ -205,11 +205,12 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
 
 ### Global tables and pre-tenant lookups
 
-`users`, `tenants`, `memberships`, `magic_links`, `sessions` and `unsubscribe_tokens`
-have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
+`users`, `tenants`, `memberships`, `magic_links`, `sessions`, `unsubscribe_tokens` and
+`client_links` have no RLS policy. They are read through `Global`. River's own `river_*` tables are global
 too; River reaches them itself. (`memberships` has a `tenant_id` column because it links
-users to studios, but it is not a tenant table; `unsubscribe_tokens` names its studio
-`studio_id`, so the RLS meta-test does not take it for one.) Resolving a slug to a studio is
+users to studios, but it is not a tenant table; `unsubscribe_tokens` and
+`client_links` name their studio `studio_id`, so the RLS meta-test does not take them for
+one.) Resolving a slug to a studio is
 a plain query on `tenants`.
 
 Some later lookups must reach *into* tenant data before a tenant is known: an unsubscribe
@@ -221,7 +222,9 @@ transaction. Such lookups go through a global table that holds only ids, after w
 caller enters `WithTenant`. The first is `unsubscribe_tokens` (Phase 1b ruling 6): the
 public `/public/unsubscribe/{token}` hashes the raw token, resolves the hash with `Global`
 to studio, client and channel, then reads and writes consent in
-`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws.
+`WithTenant(rls.System(studio))`. `GET` only reads; only `POST` withdraws. `client_links`
+(Phase 2d) is the second: a client's personal link, resolved the same way, to studio and
+client.
 
 ### Request flow
 
@@ -313,6 +316,18 @@ so there are no studio subdomains. Everything is one origin:
 | `campaigns` | tenant, denied | `kind` `promo`/`promo_reminder`/`new_post`/`guest_spot`, `channel`, `name`, `audience` (`{"tierIds", "includeUntiered"}`), `subject`, `body`, `guest_spot_id`, `link_url`, `status` `draft`/`sent` |
 | `campaign_messages` | tenant, denied | One per client a send reached, rendered at send time: `status` `queued`/`sent`/`skipped`/`failed`, `reason`, `wa_link` for WhatsApp |
 | `river_*` | global | River's job tables, migrated by `rivermigrate` |
+
+**Phase 2d (migration 00015, pilot feedback):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `styles` | tenant, denied | The studio's own tattoo styles: `name` (1 to 40 characters, unique per studio ignoring case), `position`, `archived_at`. Archived, never deleted |
+| `client_signals` | tenant, denied | Append-only: what a client did through their link. `kind` `link_open`/`style_view`/`post_view`/`poll_vote`/`intake`, `style_id` (style views only), `subject_id` (post views and poll votes only), `day`. One row per client, kind, subject and day (`UNIQUE NULLS NOT DISTINCT`); a repeat is ignored |
+| `client_engagement` | tenant, denied | `score`, `status` `never`/`new`/`active`/`fading`/`lost`, `first_at`, `last_at`, `computed_at`. Written by the engagement recompute |
+| `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day |
+| `client_links` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `revoked_at`. Ids only; `app_runtime` may insert and stamp `revoked_at`, never delete |
+
+`consents.channel` also accepts `insights`, the opt-in to be tracked through the personal link.
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
