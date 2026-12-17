@@ -13,13 +13,11 @@ INSERT INTO style_view_daily (tenant_id, style_id, day, views)
 VALUES (@tenant_id, @style_id, @day, 1)
 ON CONFLICT (tenant_id, style_id, day) DO UPDATE SET views = style_view_daily.views + 1;
 
--- name: ListSignalDays :many
--- The days a client was active, by kind, for the 15 months up to the today argument: the studio's
--- calendar day, worked out by the caller (current_date is the database session's zone).
-SELECT DISTINCT kind, day
-FROM client_signals
-WHERE client_id = @client_id AND day >= (sqlc.arg(today)::date - interval '15 months')::date
-ORDER BY day, kind;
+-- name: IncrementStyleViewBy :exec
+-- Only the demo seed calls this, to give the anonymous counters more than one view.
+INSERT INTO style_view_daily (tenant_id, style_id, day, views)
+VALUES (@tenant_id, @style_id, @day, @views)
+ON CONFLICT (tenant_id, style_id, day) DO UPDATE SET views = style_view_daily.views + EXCLUDED.views;
 
 -- name: LatestInsightsConsent :one
 -- The client's current insights consent: its latest row, as CurrentClientConsent. No row
@@ -36,4 +34,13 @@ SELECT name FROM clients WHERE id = @id;
 
 -- name: DeleteClientSignals :exec
 -- Only the demo seed calls this, on the owner pool (app_runtime cannot delete signals).
-DELETE FROM client_signals;
+DELETE FROM client_signals WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: DeleteInsightsConsents :exec
+-- Only the demo seed calls this, on the owner pool (app_runtime cannot delete consents).
+-- Email and whatsapp consents stay.
+DELETE FROM consents WHERE tenant_id = sqlc.arg(tenant_id) AND channel = 'insights';
+
+-- name: DeleteStyleViewDaily :exec
+-- Only the demo seed calls this, to write its anonymous views again.
+DELETE FROM style_view_daily WHERE tenant_id = sqlc.arg(tenant_id);

@@ -13,12 +13,33 @@ import (
 )
 
 const deleteClientSignals = `-- name: DeleteClientSignals :exec
-DELETE FROM client_signals
+DELETE FROM client_signals WHERE tenant_id = $1
 `
 
 // Only the demo seed calls this, on the owner pool (app_runtime cannot delete signals).
-func (q *Queries) DeleteClientSignals(ctx context.Context) error {
-	_, err := q.db.Exec(ctx, deleteClientSignals)
+func (q *Queries) DeleteClientSignals(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteClientSignals, tenantID)
+	return err
+}
+
+const deleteInsightsConsents = `-- name: DeleteInsightsConsents :exec
+DELETE FROM consents WHERE tenant_id = $1 AND channel = 'insights'
+`
+
+// Only the demo seed calls this, on the owner pool (app_runtime cannot delete consents).
+// Email and whatsapp consents stay.
+func (q *Queries) DeleteInsightsConsents(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteInsightsConsents, tenantID)
+	return err
+}
+
+const deleteStyleViewDaily = `-- name: DeleteStyleViewDaily :exec
+DELETE FROM style_view_daily WHERE tenant_id = $1
+`
+
+// Only the demo seed calls this, to write its anonymous views again.
+func (q *Queries) DeleteStyleViewDaily(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteStyleViewDaily, tenantID)
 	return err
 }
 
@@ -48,6 +69,30 @@ type IncrementStyleViewParams struct {
 
 func (q *Queries) IncrementStyleView(ctx context.Context, arg IncrementStyleViewParams) error {
 	_, err := q.db.Exec(ctx, incrementStyleView, arg.TenantID, arg.StyleID, arg.Day)
+	return err
+}
+
+const incrementStyleViewBy = `-- name: IncrementStyleViewBy :exec
+INSERT INTO style_view_daily (tenant_id, style_id, day, views)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id, style_id, day) DO UPDATE SET views = style_view_daily.views + EXCLUDED.views
+`
+
+type IncrementStyleViewByParams struct {
+	TenantID uuid.UUID
+	StyleID  uuid.UUID
+	Day      time.Time
+	Views    int64
+}
+
+// Only the demo seed calls this, to give the anonymous counters more than one view.
+func (q *Queries) IncrementStyleViewBy(ctx context.Context, arg IncrementStyleViewByParams) error {
+	_, err := q.db.Exec(ctx, incrementStyleViewBy,
+		arg.TenantID,
+		arg.StyleID,
+		arg.Day,
+		arg.Views,
+	)
 	return err
 }
 
@@ -111,43 +156,4 @@ func (q *Queries) LatestInsightsConsent(ctx context.Context, clientID uuid.UUID)
 		&i.CreatedAt,
 	)
 	return i, err
-}
-
-const listSignalDays = `-- name: ListSignalDays :many
-SELECT DISTINCT kind, day
-FROM client_signals
-WHERE client_id = $1 AND day >= ($2::date - interval '15 months')::date
-ORDER BY day, kind
-`
-
-type ListSignalDaysParams struct {
-	ClientID uuid.UUID
-	Today    time.Time
-}
-
-type ListSignalDaysRow struct {
-	Kind string
-	Day  time.Time
-}
-
-// The days a client was active, by kind, for the 15 months up to the today argument: the studio's
-// calendar day, worked out by the caller (current_date is the database session's zone).
-func (q *Queries) ListSignalDays(ctx context.Context, arg ListSignalDaysParams) ([]ListSignalDaysRow, error) {
-	rows, err := q.db.Query(ctx, listSignalDays, arg.ClientID, arg.Today)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListSignalDaysRow{}
-	for rows.Next() {
-		var i ListSignalDaysRow
-		if err := rows.Scan(&i.Kind, &i.Day); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }

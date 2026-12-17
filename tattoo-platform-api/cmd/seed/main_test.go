@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
@@ -683,6 +684,64 @@ func TestSeedEngagementSpread(t *testing.T) {
 	}
 	if n := tenantCount(t, d, "demo", "client_signals"); n != len(demoSignals) {
 		t.Errorf("demo has %d signals after two runs, want %d", n, len(demoSignals))
+	}
+	// Consent beside signals: every client with signals granted, the withdrawn one has
+	// withdrawn since, and no signal is dated after that.
+	today, err := studioToday()
+	if err != nil {
+		t.Fatal(err)
+	}
+	consentOf := map[string]string{}
+	var anon, topWithAnon int
+	err = rls.New(d.Owner).WithTenant(ctx, rls.System(ids["demo"]), func(q *sqlc.Queries) error {
+		cs, err := q.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range cs {
+			c, err := q.LatestInsightsConsent(ctx, cs[i].ID)
+			if err == nil {
+				consentOf[cs[i].Name] = c.Status
+				if c.Proof == "" || c.WordingVersion != insights.NoticeVersion {
+					t.Errorf("%s: odd consent %+v", cs[i].Name, c)
+				}
+			}
+		}
+		top, err := q.TopStyles(ctx, today)
+		for _, s := range top {
+			anon += int(s.Anonymous)
+			if s.Anonymous > 0 {
+				topWithAnon++
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(consentOf) != 10 {
+		t.Errorf("%d clients have an insights consent, want the 10 with signals: %v", len(consentOf), consentOf)
+	}
+	for name, st := range consentOf {
+		want := "granted"
+		if name == "Oliver Bennett" {
+			want = "withdrawn"
+		}
+		if st != want {
+			t.Errorf("insights consent of %s is %s, want %s", name, st, want)
+		}
+	}
+	if topWithAnon == 0 || anon == 0 {
+		t.Errorf("no anonymous views in the top styles")
+	}
+	if n := tenantCountWhere(t, d, "demo", "style_view_daily", "true"); n != len(demoStyleViews) {
+		t.Errorf("style_view_daily has %d rows after two runs, want %d", n, len(demoStyleViews))
+	}
+	if n := tenantCountWhere(t, d, "demo", "consents", "channel = 'insights'"); n != 11 {
+		t.Errorf("%d insights consent rows after two runs, want 11 (10 grants and 1 withdrawal)", n)
+	}
+	if n := tenantCountWhere(t, d, "demo", "consents", "channel = 'email'"); n == 0 {
+		t.Errorf("email consents were lost")
 	}
 	for name, status := range map[string]string{
 		"Tiago Carvalho": "never", "Ana Ferreira": "new", "Carlos Oliveira": "active", "Gabriela Nascimento": "active",
