@@ -9,7 +9,7 @@ import { MAIN_ID } from "@/ui/mainId.ts";
 import type { StudioLookup } from "./loadStudio.ts";
 
 /**
- * Where the first tattoo will go, until studios can upload one: a full-bleed `surface` field with the
+ * Where the first tattoo will go, until studios can upload one: a full-bleed `card` field with the
  * studio's initial set large in the display face, one tone up. Typographic, no stock image, no
  * illustration (DESIGN.md section 9). The canvas fade at its foot keeps the name readable (section 6).
  */
@@ -18,10 +18,10 @@ function HeroPlaceholder({ name }: { name: string }): ReactElement {
   return (
     <div
       aria-hidden="true"
-      className="relative aspect-4/5 w-full overflow-hidden bg-surface sm:aspect-video lg:aspect-21/9"
+      className="relative aspect-4/5 w-full overflow-hidden bg-card sm:aspect-video lg:aspect-21/9"
     >
       <svg
-        className="absolute inset-0 size-full font-display text-line"
+        className="absolute inset-0 size-full font-serif text-border"
         viewBox="0 0 100 100"
         preserveAspectRatio="xMidYMid meet"
       >
@@ -29,7 +29,7 @@ function HeroPlaceholder({ name }: { name: string }): ReactElement {
           {initial}
         </text>
       </svg>
-      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-canvas to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-background to-transparent" />
     </div>
   );
 }
@@ -38,18 +38,15 @@ function HeroPlaceholder({ name }: { name: string }): ReactElement {
 function StudioPage({ name }: { name: string }): ReactElement {
   useDocumentTitle(name);
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <main id={MAIN_ID} className="flex-1">
         <section aria-labelledby="studio-name">
           <HeroPlaceholder name={name} />
           <div className="relative mx-auto -mt-24 flex w-full max-w-page flex-col gap-4 px-4 sm:px-6 lg:-mt-32">
-            <h1
-              id="studio-name"
-              className="font-display text-4xl font-normal tracking-display text-balance md:text-5xl"
-            >
+            <h1 id="studio-name" className="font-serif text-4xl font-normal tracking-display text-balance md:text-5xl">
               {name}
             </h1>
-            <p className="max-w-(--container-prose) text-lg text-fg-muted">{m.studio_portfolio_soon()}</p>
+            <p className="max-w-(--container-prose) text-lg text-muted-foreground">{m.studio_portfolio_soon()}</p>
           </div>
         </section>
       </main>

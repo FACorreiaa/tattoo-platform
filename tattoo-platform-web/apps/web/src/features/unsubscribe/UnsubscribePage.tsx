@@ -53,7 +53,7 @@ function Message({ title, body, children }: { title: string; body?: string; chil
     <>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{title}</h1>
-        {body === undefined ? undefined : <p className="text-base text-fg-muted">{body}</p>}
+        {body === undefined ? undefined : <p className="text-base text-muted-foreground">{body}</p>}
       </div>
       {children}
     </>
@@ -121,7 +121,9 @@ function UnsubscribePage({ token }: { token: string }): ReactElement {
   useDocumentTitle(title);
   return (
     <CenteredPage corner={LocaleSwitcher}>
-      {step.kind === "loading" ? <output className="text-lg text-fg-muted">{m.common_loading()}</output> : undefined}
+      {step.kind === "loading" ? (
+        <output className="text-lg text-muted-foreground">{m.common_loading()}</output>
+      ) : undefined}
       {step.kind === "ready" ? (
         <Message title={title} body={m.unsubscribe_question_body()}>
           {sendFailed ? <ErrorNote>{m.unsubscribe_send_failed()}</ErrorNote> : undefined}

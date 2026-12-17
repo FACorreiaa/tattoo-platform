@@ -10,11 +10,11 @@ function ClientListHeader({ total }: { total: number | undefined }): ReactElemen
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-col gap-2">
-        <h1 id="clients-title" className="font-display text-2xl font-medium tracking-display">
+        <h1 id="clients-title" className="font-serif text-2xl font-medium tracking-display">
           {m.clients_title()}
         </h1>
         {total === undefined ? undefined : (
-          <p className="text-sm text-fg-muted tabular-nums">
+          <p className="text-sm text-muted-foreground tabular-nums">
             {m.clients_total({ count: new Intl.NumberFormat(getLocale()).format(total) })}
           </p>
         )}

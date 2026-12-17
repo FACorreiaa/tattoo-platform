@@ -1,0 +1,179 @@
+/*
+ * The theme contract as a Tailwind v4 theme (DESIGN.md sections 3 and 13). Themes in `themes/*.css` set
+ * the shadcn CSS variables (`--background`, `--primary`…) and our extensions; this file maps them to
+ * utilities (`bg-background`, `text-primary`) and holds everything that does not change with the theme:
+ * the type scale, spacing, motion and the focus ring. Components use these utilities only.
+ *
+ * Each namespace DESIGN.md defines as a closed set starts from `initial`, so Tailwind's default palette,
+ * radii, shadows, weights and tracking do not exist as utilities (no `bg-blue-500`, no `rounded-2xl`).
+ * Breakpoints, spacing and the container widths DESIGN.md does not list keep Tailwind's defaults.
+ *
+ * Trap: shadcn's `accent` is a quiet hover surface, not a brand colour. The theme's ink is `primary`.
+ *
+ * One more: Tailwind's built-in `max-w-prose` is a fixed 65ch and wins over `--container-prose`.
+ * Use `max-w-(--container-prose)`; `max-w-page` reads `--container-page` as expected.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-*: initial;
+  --font-*: initial;
+  --text-*: initial;
+  --font-weight-*: initial;
+  --tracking-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+
+  /* Type: the scale is the same in every theme; the families come from the theme. */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.25rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-4xl: 3rem;
+  --text-4xl--line-height: 3.25rem;
+  --text-5xl: 4rem;
+  --text-5xl--line-height: 4.125rem;
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --tracking-display: -0.01em;
+  --tracking-caps: 0.08em;
+
+  /* Space and size */
+  --spacing: 0.25rem;
+  --container-prose: 42rem;
+  --container-page: 72rem;
+
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 320ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* The contract, read at use time so a theme or `.dark` switches every utility at once. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /*
+   * Extensions shadcn lacks (DESIGN.md section 3). Each falls back to a shadcn variable, so a theme pasted
+   * from tweakcn without them still renders, and `tools/check-contrast.ts` checks it with the same
+   * fallbacks.
+   */
+  --color-primary-hover: var(--primary-hover, var(--primary));
+  --color-primary-pressed: var(--primary-pressed, var(--primary));
+  --color-primary-text: var(--primary-text, var(--primary));
+  --color-destructive-foreground: var(--destructive-foreground, var(--primary-foreground));
+  --color-subtle-foreground: var(--subtle-foreground, var(--muted-foreground));
+  --color-success: var(--success, var(--foreground));
+  --color-warning: var(--warning, var(--foreground));
+  --color-tier-bronze: var(--tier-bronze, var(--muted));
+  --color-tier-silver: var(--tier-silver, var(--muted));
+  --color-tier-gold: var(--tier-gold, var(--muted));
+  --color-tier-black: var(--tier-black, var(--muted));
+  --color-tier-foreground: var(--tier-foreground, var(--primary-foreground));
+  --color-tier-black-foreground: var(--tier-black-foreground, var(--foreground));
+  --color-scrim: var(--scrim, rgb(0 0 0 / 0.6));
+
+  /*
+   * Same names as the theme's own variables, as shadcn and tweakcn write them. Tailwind emits these into
+   * `@layer theme`, where they would be cycles, but the theme files are unlayered and always win. Keep
+   * `themes/*.css` imported outside any `@layer`.
+   */
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
+
+  /* One theme value, three steps: 0.5rem gives 2, 4 and 8 px. Nothing is rounder than `lg` (section 7). */
+  --radius-sm: calc(var(--radius) * 0.25);
+  --radius-md: calc(var(--radius) * 0.5);
+  --radius-lg: var(--radius);
+  --radius-full: 9999px;
+
+  --shadow-2xs: var(--shadow-2xs);
+  --shadow-xs: var(--shadow-xs);
+  --shadow-sm: var(--shadow-sm);
+  --shadow: var(--shadow);
+  --shadow-md: var(--shadow-md);
+  --shadow-lg: var(--shadow-lg);
+  --shadow-xl: var(--shadow-xl);
+  --shadow-2xl: var(--shadow-2xl);
+}
+
+/* Every duration token becomes 0ms (DESIGN.md section 10). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
+}
+
+/*
+ * Tailwind's `duration-*` utility reads `--transition-duration-*`, not `--duration-*`. These keep the
+ * DESIGN.md token names and give components `duration-fast`, `duration-base` and `duration-slow`.
+ */
+@utility duration-fast {
+  --tw-duration: var(--duration-fast);
+  transition-duration: var(--duration-fast);
+}
+
+@utility duration-base {
+  --tw-duration: var(--duration-base);
+  transition-duration: var(--duration-base);
+}
+
+@utility duration-slow {
+  --tw-duration: var(--duration-slow);
+  transition-duration: var(--duration-slow);
+}
+
+/* The one shared focus ring (DESIGN.md sections 11 and 13). The 2px gap keeps it visible on any fill. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}

@@ -21,16 +21,18 @@ function RankingRow({ entry }: { entry: VipRankingEntry }): ReactElement {
     entry.lastActivity === null ? m.vip_no_activity() : m.vip_last_activity({ ago: formatAgo(entry.lastActivity) });
   return (
     <li className="flex min-h-14 items-center gap-4 py-2">
-      <span className="w-6 shrink-0 text-right text-sm text-fg-subtle tabular-nums">{formatNumber(entry.rank)}</span>
+      <span className="w-6 shrink-0 text-right text-sm text-subtle-foreground tabular-nums">
+        {formatNumber(entry.rank)}
+      </span>
       <div className="flex min-w-0 flex-1 flex-col">
         <Link
           to="/app/clients/$clientId"
           params={params}
-          className="inline-flex min-h-11 items-center self-start text-base break-words text-fg underline-offset-4 hover:underline"
+          className="inline-flex min-h-11 items-center self-start text-base break-words text-foreground underline-offset-4 hover:underline"
         >
           {entry.client.name}
         </Link>
-        <span className="flex flex-wrap gap-x-4 text-sm text-fg-muted tabular-nums">
+        <span className="flex flex-wrap gap-x-4 text-sm text-muted-foreground tabular-nums">
           <span>{points}</span>
           <span>{activity}</span>
         </span>

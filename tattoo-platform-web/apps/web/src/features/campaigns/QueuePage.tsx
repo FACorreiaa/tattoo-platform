@@ -22,7 +22,7 @@ function Queue({ studio, campaignId }: QueueProps): ReactElement {
       <Link
         to="/app/campaigns/$campaignId"
         params={params}
-        className="inline-flex min-h-11 items-center self-start font-medium text-accent-text underline-offset-4 transition-colors duration-fast ease-out hover:underline"
+        className="inline-flex min-h-11 items-center self-start font-medium text-primary-text underline-offset-4 transition-colors duration-fast ease-out hover:underline"
       >
         {m.queue_back()}
       </Link>
@@ -30,7 +30,7 @@ function Queue({ studio, campaignId }: QueueProps): ReactElement {
         <h1 id="queue-title" className={CONSOLE_TITLE}>
           {m.queue_title()}
         </h1>
-        <p className="text-base text-fg-muted">{m.queue_lead()}</p>
+        <p className="text-base text-muted-foreground">{m.queue_lead()}</p>
       </div>
       <WhatsAppQueue studioSlug={studio.slug} campaignId={campaignId} />
     </section>

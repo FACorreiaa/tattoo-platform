@@ -23,7 +23,7 @@ function CampaignGate({ children }: CampaignGateProps): ReactElement {
         <h1 id="campaigns-title" className={CONSOLE_TITLE}>
           {m.campaigns_title()}
         </h1>
-        <p className="max-w-(--container-prose) text-base text-fg-muted">{m.forbidden_for_guest()}</p>
+        <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.forbidden_for_guest()}</p>
       </section>
     );
   }

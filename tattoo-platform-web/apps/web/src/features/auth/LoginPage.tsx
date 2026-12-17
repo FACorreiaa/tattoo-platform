@@ -25,7 +25,7 @@ function Sent({ email, onBack }: { email: string; onBack: () => void }): ReactEl
         <h1 ref={heading} tabIndex={-1} className={PAGE_TITLE}>
           {m.login_sent_title()}
         </h1>
-        <p className="text-base break-words text-fg-muted">{m.login_sent_body({ email })}</p>
+        <p className="text-base break-words text-muted-foreground">{m.login_sent_body({ email })}</p>
       </div>
       <div>
         <Button variant="ghost" onPress={onBack}>
@@ -55,7 +55,7 @@ function LoginPage(): ReactElement {
         <>
           <div className="flex flex-col gap-4">
             <h1 className={PAGE_TITLE}>{m.login_title()}</h1>
-            <p className="text-base text-fg-muted">{m.login_lead()}</p>
+            <p className="text-base text-muted-foreground">{m.login_lead()}</p>
           </div>
           <LoginForm email={email} onEmail={setEmail} onSent={showSent} />
         </>

@@ -91,7 +91,7 @@ describe(ConsoleLayout, () => {
     const text = await screen.findByText(m.studio_changed());
     const notice = text.closest("output");
 
-    // An `output` is a polite live region (role status), where ErrorNote is an alert in `danger`.
+    // An `output` is a polite live region (role status), where ErrorNote is an alert in `destructive`.
     expect(notice).not.toBeNull();
     expect(notice?.className).not.toContain("danger");
     expect(screen.queryByRole("alert")).toBeNull();

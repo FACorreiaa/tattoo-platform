@@ -28,7 +28,7 @@ function Chevron(): ReactElement {
   return (
     <svg
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-fg-muted"
+      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted-foreground"
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -42,7 +42,7 @@ function Chevron(): ReactElement {
 }
 
 /**
- * The language picker: a native `select` styled as a TextField (`surface-raised`, `line-strong` border,
+ * The language picker: a native `select` styled as a TextField (`muted`, `input` border,
  * 44 px, the shared focus ring), so phones get their own picker and no menu code ships. Options are
  * endonyms, so each language names itself and is never translated; the label is.
  */
@@ -61,7 +61,7 @@ function LocaleSwitcher(): ReactElement {
         {m.locale_switcher_label()}
       </label>
       <select
-        className="min-h-11 w-full appearance-none rounded-md border border-line-strong bg-surface-raised py-0 pr-10 pl-3 text-base text-fg transition-colors duration-fast ease-out"
+        className="min-h-11 w-full appearance-none rounded-md border border-input bg-muted py-0 pr-10 pl-3 text-base text-foreground transition-colors duration-fast ease-out"
         id={SWITCHER_ID}
         onChange={choose}
         ref={select}

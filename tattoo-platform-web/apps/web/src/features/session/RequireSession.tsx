@@ -21,7 +21,7 @@ interface ActiveSession {
 
 function SessionLoading(): ReactElement {
   return (
-    <div aria-busy="true" className="min-h-dvh bg-canvas">
+    <div aria-busy="true" className="min-h-dvh bg-background">
       <output className="sr-only">{m.common_loading()}</output>
     </div>
   );
@@ -32,7 +32,7 @@ function SessionFailed({ onRetry }: { onRetry: () => void }): ReactElement {
     <CenteredPage corner={LocaleSwitcher}>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{m.session_failed_title()}</h1>
-        <p className="text-base text-fg-muted">{m.session_failed_body()}</p>
+        <p className="text-base text-muted-foreground">{m.session_failed_body()}</p>
       </div>
       <div>
         <Button variant="primary" onPress={onRetry}>

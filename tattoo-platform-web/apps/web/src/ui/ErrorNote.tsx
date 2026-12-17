@@ -21,12 +21,12 @@ function ErrorIcon(): ReactElement {
 }
 
 /**
- * A failure said in words next to where it happened: the danger icon and `danger` text, never a red
+ * A failure said in words next to where it happened: the danger icon and `destructive` text, never a red
  * fill (DESIGN.md section 3). It is an `alert`, so it is announced when it appears.
  */
 function ErrorNote({ children, className }: { children: string; className?: string | undefined }): ReactElement {
   return (
-    <p role="alert" className={cn("flex items-start gap-2 text-sm text-danger", className)}>
+    <p role="alert" className={cn("flex items-start gap-2 text-sm text-destructive", className)}>
       <ErrorIcon />
       <span>{children}</span>
     </p>

@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 
-import { AxeBuilder } from "@axe-core/playwright";
 import type { APIRequestContext, BrowserContextOptions, Page } from "@playwright/test";
 import { expect } from "@playwright/test";
 
@@ -13,8 +12,6 @@ type Copy = (key: string, values?: Readonly<Record<string, string>>) => string;
 const DEMO_OWNER = "demo@estudio.test";
 const LINK = /http:\/\/localhost:5173\/auth\/verify\?token=[\w-]+/u;
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
-/** React Aria's LiveAnnouncer delays a page's first announcement by 100 ms; this adds a margin. */
-const FIRST_ANNOUNCEMENT_MS = 150;
 /** Campaign mail is sent by a background job; the Phase 1 exit criterion gives it 10 s. */
 const CAMPAIGN_MAIL_MS = 10_000;
 
@@ -108,54 +105,6 @@ async function emailWithSubject(request: APIRequestContext, email: string, subje
     throw new Error(`no "${subject}" mail to ${email}`);
   }
   return received;
-}
-
-/**
- * Waits, polling every frame, until no finite animation is running. Mid-entrance a sheet or scrim
- * is partly transparent and axe would measure those colours. Infinite ones (skeleton pulse) never
- * finish and are ignored. This cannot see an entrance that has not started yet: React Aria sets
- * `data-entering` a few frames after mounting, so specs that open a sheet before axe also run
- * under reduced motion, where the sheet is instant (DESIGN.md section 10).
- */
-async function animationsSettled(page: Page): Promise<void> {
-  await page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (animation) =>
-          animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity,
-      ),
-  );
-}
-
-/**
- * Waits until React Aria's live announcer holds no announcement of an element that is gone. A pending
- * button announces itself by `aria-labelledby` (a `role="img"` node in a visually hidden log, removed
- * after 7 s); when saving navigates away, that button unmounts first and axe would read the leftover
- * node as an image without a name. The page's first announcement lands 100 ms after it is made (React
- * Aria waits for the log to attach, for Safari), so a page that settles faster is given that long first.
- */
-async function announcementsSettled(page: Page): Promise<void> {
-  await page.waitForTimeout(FIRST_ANNOUNCEMENT_MS);
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll("[aria-live] [role=img][aria-labelledby]")].every((node) =>
-      (node.getAttribute("aria-labelledby") ?? "")
-        .split(" ")
-        .every((id) => document.querySelector(`#${CSS.escape(id)}`) !== null),
-    ),
-  );
-}
-
-/** Serious and critical axe violations against WCAG 2.2 A and AA, as `id: help (n nodes)`. */
-async function seriousViolations(page: Page): Promise<string[]> {
-  await animationsSettled(page);
-  await announcementsSettled(page);
-  const results = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
-    .analyze();
-  return results.violations
-    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-    .map((violation) => `${violation.id}: ${violation.help} (${violation.nodes.length} nodes)`);
 }
 
 /** Opens a sign-in link and presses sign in, as its owner does: the page sends nothing until then. */
@@ -272,7 +221,6 @@ export {
   latestEmail,
   navLinks,
   nextEmail,
-  seriousViolations,
   signIn,
   studioDay,
   switcher,

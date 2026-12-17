@@ -20,9 +20,9 @@ const VIEW_LABELS: Readonly<Record<RankingView, () => string>> = {
 };
 const SKELETON_WIDTHS = ["w-40", "w-56", "w-48", "w-36", "w-52"] as const;
 
-// The nav's active look for the chosen view: `accent-text` at weight 600 on `surface-raised`.
+// The nav's active look for the chosen view: `primary-text` at weight 600 on `muted`.
 const TOGGLE =
-  "inline-flex min-h-11 items-center justify-center rounded-md border border-line-strong px-4 text-base font-medium text-fg-muted transition-colors duration-fast ease-out data-hovered:text-fg data-selected:bg-surface-raised data-selected:font-semibold data-selected:text-accent-text";
+  "inline-flex min-h-11 items-center justify-center rounded-md border border-input px-4 text-base font-medium text-muted-foreground transition-colors duration-fast ease-out data-hovered:text-foreground data-selected:bg-muted data-selected:font-semibold data-selected:text-primary-text";
 
 function isView(key: Key | undefined): key is RankingView {
   return VIEWS.some((view) => view === key);
@@ -61,11 +61,11 @@ function SkeletonRows(): ReactElement {
   return (
     <div aria-busy="true">
       <output className="sr-only">{m.common_loading()}</output>
-      <ul aria-hidden="true" className="divide-y divide-line">
+      <ul aria-hidden="true" className="divide-y divide-border">
         {SKELETON_WIDTHS.map((width) => (
           <li key={width} className="flex min-h-14 flex-col justify-center gap-2 py-3 pl-10">
-            <span className={`h-4 rounded-sm bg-surface-raised motion-safe:animate-pulse ${width}`} />
-            <span className="h-3 w-32 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+            <span className={`h-4 rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
+            <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
           </li>
         ))}
       </ul>
@@ -76,13 +76,13 @@ function SkeletonRows(): ReactElement {
 function Rows({ entries, view }: { entries: VipRankingEntry[]; view: RankingView }): ReactElement {
   if (entries.length === 0) {
     return (
-      <p className="max-w-(--container-prose) text-base text-fg-muted">
+      <p className="max-w-(--container-prose) text-base text-muted-foreground">
         {view === "active" ? m.vip_ranking_empty_active() : m.vip_ranking_empty_tattooed()}
       </p>
     );
   }
   return (
-    <ol className="divide-y divide-line border-y border-line">
+    <ol className="divide-y divide-border border-y border-border">
       {entries.map((entry) => (
         <RankingRow key={entry.client.id} entry={entry} />
       ))}

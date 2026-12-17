@@ -19,7 +19,7 @@ function Message({ title, body, children }: { title: string; body: string; child
     <>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{title}</h1>
-        <p className="text-base text-fg-muted">{body}</p>
+        <p className="text-base text-muted-foreground">{body}</p>
       </div>
       {children}
     </>
@@ -45,7 +45,7 @@ function VerifyStep({ shown, onSignIn }: { shown: Shown; onSignIn: () => void })
     );
   }
   if (shown === "pending") {
-    return <output className="text-lg text-fg-muted">{m.verify_pending()}</output>;
+    return <output className="text-lg text-muted-foreground">{m.verify_pending()}</output>;
   }
   if (shown === "invalid") {
     return (

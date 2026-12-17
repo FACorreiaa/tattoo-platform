@@ -47,7 +47,7 @@ describe(ReferrerField, () => {
     });
 
     expect(screen.getByRole("option", { name: BEA.name }).className).toMatch(
-      /data-focus-visible:outline-2 .*data-focus-visible:outline-focus data-focus-visible:outline-solid/u,
+      /data-focus-visible:outline-2 .*data-focus-visible:outline-ring data-focus-visible:outline-solid/u,
     );
   });
 });

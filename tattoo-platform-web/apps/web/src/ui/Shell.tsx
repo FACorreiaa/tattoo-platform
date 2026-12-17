@@ -27,7 +27,7 @@ function SkipLink(): ReactElement {
   return (
     <a
       href={`#${MAIN_ID}`}
-      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-30 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-surface-overlay focus:px-4 focus:text-base focus:font-medium focus:text-fg"
+      className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-30 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-md focus:bg-popover focus:px-4 focus:text-base focus:font-medium focus:text-foreground"
     >
       {m.shell_skip_to_content()}
     </a>
@@ -68,7 +68,7 @@ function SheetContent({ nav, utilities, close }: SheetProps & { close: () => voi
         </Button>
       </div>
       <nav aria-label={m.shell_nav_label()}>{nav}</nav>
-      <div className="flex flex-col gap-3 border-t border-line pt-6">{utilities}</div>
+      <div className="flex flex-col gap-3 border-t border-border pt-6">{utilities}</div>
     </>
   );
 }
@@ -89,7 +89,7 @@ function MenuSheet({ nav, utilities, openOnMount }: SheetProps & { openOnMount: 
         isDismissable
         className="fixed inset-0 z-20 flex items-end bg-scrim data-entering:animate-fade-in data-exiting:animate-fade-out"
       >
-        <Modal className="max-h-dvh w-full overflow-y-auto rounded-t-lg border-t border-line-strong bg-surface-overlay shadow-overlay data-entering:animate-sheet-in data-exiting:animate-sheet-out">
+        <Modal className="max-h-dvh w-full overflow-y-auto rounded-t-lg border-t border-input bg-popover shadow-lg data-entering:animate-sheet-in data-exiting:animate-sheet-out">
           <Dialog className="flex flex-col gap-6 px-4 pt-3 pb-8">{content}</Dialog>
         </Modal>
       </ModalOverlay>
@@ -109,16 +109,16 @@ function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: She
     <main
       id={MAIN_ID}
       tabIndex={-1}
-      className="min-w-0 flex-1 px-4 py-8 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus focus-visible:outline-solid lg:px-12 lg:py-12"
+      className="min-w-0 flex-1 px-4 py-8 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid lg:px-12 lg:py-12"
     >
       <div className="mx-auto w-full max-w-page">{children}</div>
     </main>
   );
   if (desktop) {
     return (
-      <div className="flex min-h-dvh bg-canvas text-fg">
+      <div className="flex min-h-dvh bg-background text-foreground">
         <SkipLink />
-        <header className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col gap-8 overflow-y-auto bg-surface px-4 py-6">
+        <header className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col gap-8 overflow-y-auto bg-card px-4 py-6">
           <div className="px-3">{brand}</div>
           <nav aria-label={m.shell_nav_label()}>{nav}</nav>
           <div className="mt-auto flex flex-col gap-3">{utilities}</div>
@@ -128,9 +128,9 @@ function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: She
     );
   }
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SkipLink />
-      <header className="flex items-center justify-between gap-4 bg-surface py-2 pr-2 pl-4">
+      <header className="flex items-center justify-between gap-4 bg-card py-2 pr-2 pl-4">
         <div className="min-w-0">{brand}</div>
         <MenuSheet nav={nav} utilities={utilities} openOnMount={menuOpenOnMount} />
       </header>

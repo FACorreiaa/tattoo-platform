@@ -23,11 +23,11 @@ const badge = cva(
   {
     variants: {
       tier: {
-        none: "border-transparent bg-surface-overlay text-fg-muted",
-        bronze: "border-transparent bg-tier-bronze text-on-accent",
-        silver: "border-transparent bg-tier-silver text-on-accent",
-        gold: "border-transparent bg-tier-gold text-on-accent",
-        black: "border-line-strong bg-tier-black text-fg",
+        none: "border-transparent bg-popover text-muted-foreground",
+        bronze: "border-transparent bg-tier-bronze text-tier-foreground",
+        silver: "border-transparent bg-tier-silver text-tier-foreground",
+        gold: "border-transparent bg-tier-gold text-tier-foreground",
+        black: "border-input bg-tier-black text-tier-black-foreground",
       },
     },
   },

@@ -18,16 +18,16 @@ const SKELETON_WIDTHS = ["w-40", "w-56", "w-48", "w-36", "w-52", "w-44"] as cons
 /** How long the search waits after the last keystroke before it asks (and before it changes the address). */
 const SEARCH_DELAY_MS = 250;
 
-/** Rows shaped like the real ones, in `surface-raised`, pulsing only when motion is welcome. */
+/** Rows shaped like the real ones, in `muted`, pulsing only when motion is welcome. */
 function SkeletonRows(): ReactElement {
   return (
     <div aria-busy="true">
       <output className="sr-only">{m.common_loading()}</output>
-      <ul aria-hidden="true" className="divide-y divide-line">
+      <ul aria-hidden="true" className="divide-y divide-border">
         {SKELETON_WIDTHS.map((width) => (
           <li key={width} data-testid="client-skeleton" className="flex min-h-14 flex-col justify-center gap-2 py-3">
-            <span className={`h-4 rounded-sm bg-surface-raised motion-safe:animate-pulse ${width}`} />
-            <span className="h-3 w-32 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+            <span className={`h-4 rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
+            <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
           </li>
         ))}
       </ul>
@@ -36,8 +36,8 @@ function SkeletonRows(): ReactElement {
 }
 
 /**
- * A row: the whole row is the link to the client. The name in `fg`; email and Instagram (with its @),
- * when known, in `fg-muted`; the tier badge at the trailing edge. At least 56 px tall. On a phone the
+ * A row: the whole row is the link to the client. The name in `foreground`; email and Instagram (with its @),
+ * when known, in `muted-foreground`; the tier badge at the trailing edge. At least 56 px tall. On a phone the
  * facts sit under the name; from `md` up the three line up in columns, so the eye does not cross the
  * whole page from a name to its email.
  */
@@ -48,11 +48,11 @@ function ClientRow({ client }: { client: Client }): ReactElement {
       <Link
         to="/app/clients/$clientId"
         params={params}
-        className="-mx-3 flex min-h-14 items-center gap-4 rounded-md px-3 py-3 transition-colors duration-fast ease-out hover:bg-surface"
+        className="-mx-3 flex min-h-14 items-center gap-4 rounded-md px-3 py-3 transition-colors duration-fast ease-out hover:bg-card"
       >
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-1 md:grid md:grid-cols-3 md:items-center md:gap-6">
-          <span className="text-base break-words text-fg">{client.name}</span>
-          <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted md:contents">
+          <span className="text-base break-words text-foreground">{client.name}</span>
+          <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground md:contents">
             {client.email === undefined ? undefined : <span className="break-all">{client.email}</span>}
             {client.instagramHandle === undefined ? undefined : (
               <span className="break-all">{atHandle(client.instagramHandle)}</span>
@@ -68,13 +68,13 @@ function ClientRow({ client }: { client: Client }): ReactElement {
 function Rows({ page, query }: { page: ClientPage; query: string }): ReactElement {
   if (page.items.length === 0) {
     return (
-      <p className="max-w-(--container-prose) text-base text-fg-muted">
+      <p className="max-w-(--container-prose) text-base text-muted-foreground">
         {query.trim() === "" ? m.clients_empty() : m.clients_no_match({ query: query.trim() })}
       </p>
     );
   }
   return (
-    <ul className="divide-y divide-line border-y border-line">
+    <ul className="divide-y divide-border border-y border-border">
       {page.items.map((client) => (
         <ClientRow key={client.id} client={client} />
       ))}

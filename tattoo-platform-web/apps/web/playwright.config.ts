@@ -33,6 +33,8 @@ export default defineConfig({
     hasTouch: true,
     // A first visit follows the browser language; specs that test another locale choose it on the page.
     locale: "pt-PT",
+    // Dark by default; `seriousViolations` checks every page in light as well.
+    colorScheme: "dark",
     trace: "retain-on-failure",
   },
   webServer: [

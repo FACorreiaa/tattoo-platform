@@ -12,8 +12,8 @@ interface ModalDialogProps {
 }
 
 /**
- * A React Aria modal dialog (DESIGN.md sections 6 and 11): `surface-overlay`, a 1 px `line-strong`
- * border, `shadow-overlay` and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press
+ * A React Aria modal dialog (DESIGN.md sections 6 and 11): `popover`, a 1 px `input`
+ * border, `shadow-lg` and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press
  * outside, and gives focus back to what opened it. On a phone it sits at the bottom, within thumb reach.
  */
 function ModalDialog({ title, children, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
@@ -24,7 +24,7 @@ function ModalDialog({ title, children, isOpen, onOpenChange }: ModalDialogProps
       {...(onOpenChange === undefined ? {} : { onOpenChange })}
       className="fixed inset-0 z-30 flex items-end justify-center bg-scrim p-4 data-entering:animate-fade-in data-exiting:animate-fade-out sm:items-center"
     >
-      <Modal className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-line-strong bg-surface-overlay text-fg shadow-overlay">
+      <Modal className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-input bg-popover text-foreground shadow-lg">
         <Dialog className="flex flex-col gap-6 p-6">
           {({ close }) => (
             <>

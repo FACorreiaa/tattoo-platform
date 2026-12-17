@@ -1,0 +1,121 @@
+/*
+ * Studio Ink, the default theme (DESIGN.md section 3): a printed portfolio. Warm neutrals, one vermilion
+ * ink. Dark is the original Phase 0 palette, unchanged; light is the same studio on warm paper.
+ *
+ * `:root` carries this theme too, so a page whose `data-theme` names no known theme still renders it.
+ * Change DESIGN.md first, then this file, then run `node tools/check-contrast.ts --table`.
+ */
+:root,
+[data-theme="studio-ink"] {
+  --background: #f5f0e8;
+  --foreground: #1a1612;
+  --card: #ede6db;
+  --card-foreground: #1a1612;
+  --popover: #fbf8f3;
+  --popover-foreground: #1a1612;
+  --primary: #ec5a33;
+  --primary-foreground: #0f0d0b;
+  --secondary: #e4dccf;
+  --secondary-foreground: #1a1612;
+  --muted: #e4dccf;
+  --muted-foreground: #554b40;
+  --accent: #e4dccf;
+  --accent-foreground: #1a1612;
+  --destructive: #a8243b;
+  --border: #d8cebf;
+  --input: #857a6b;
+  --ring: #1a1612;
+  --chart-1: #ec5a33;
+  --chart-2: #c58f62;
+  --chart-3: #bcc0c4;
+  --chart-4: #ddb95e;
+  --chart-5: #554b40;
+  --sidebar: #ede6db;
+  --sidebar-foreground: #1a1612;
+  --sidebar-primary: #ec5a33;
+  --sidebar-primary-foreground: #0f0d0b;
+  --sidebar-accent: #e4dccf;
+  --sidebar-accent-foreground: #1a1612;
+  --sidebar-border: #d8cebf;
+  --sidebar-ring: #1a1612;
+
+  --radius: 0.5rem;
+  --font-sans: "Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-serif: "Bodoni Moda", "Bodoni 72", Didot, "Bodoni MT", Georgia, "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Depth comes from surface steps (DESIGN.md section 6): only floating layers cast a shadow. */
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: none;
+  --shadow-lg: 0 16px 48px rgb(26 22 18 / 0.18);
+  --shadow-xl: 0 16px 48px rgb(26 22 18 / 0.18);
+  --shadow-2xl: 0 16px 48px rgb(26 22 18 / 0.18);
+
+  /* Extensions to the shadcn contract (DESIGN.md section 3). */
+  --primary-hover: #f27550;
+  --primary-pressed: #dc5230;
+  --primary-text: #a83a17;
+  --destructive-foreground: #fbf8f3;
+  --subtle-foreground: #6b6053;
+  --success: #2e6b3d;
+  --warning: #85560a;
+  --tier-bronze: #c58f62;
+  --tier-silver: #bcc0c4;
+  --tier-gold: #ddb95e;
+  --tier-black: #050403;
+  --tier-foreground: #0f0d0b;
+  --tier-black-foreground: #f2ece2;
+  --scrim: rgb(26 22 18 / 0.48);
+}
+
+:root.dark,
+[data-theme="studio-ink"].dark {
+  --background: #0f0d0b;
+  --foreground: #f2ece2;
+  --card: #181512;
+  --card-foreground: #f2ece2;
+  --popover: #2b2621;
+  --popover-foreground: #f2ece2;
+  --primary: #ec5a33;
+  --primary-foreground: #0f0d0b;
+  --secondary: #211d19;
+  --secondary-foreground: #f2ece2;
+  --muted: #211d19;
+  --muted-foreground: #b8ad9e;
+  --accent: #211d19;
+  --accent-foreground: #f2ece2;
+  --destructive: #f58a93;
+  --border: #322c26;
+  --input: #7a7063;
+  --ring: #f2ece2;
+  --chart-1: #ec5a33;
+  --chart-2: #c58f62;
+  --chart-3: #bcc0c4;
+  --chart-4: #ddb95e;
+  --chart-5: #b8ad9e;
+  --sidebar: #181512;
+  --sidebar-foreground: #f2ece2;
+  --sidebar-primary: #ec5a33;
+  --sidebar-primary-foreground: #0f0d0b;
+  --sidebar-accent: #211d19;
+  --sidebar-accent-foreground: #f2ece2;
+  --sidebar-border: #322c26;
+  --sidebar-ring: #f2ece2;
+
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-xl: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 16px 48px rgb(0 0 0 / 0.5);
+
+  --primary-hover: #f27550;
+  --primary-pressed: #dc5230;
+  --primary-text: #f27550;
+  --destructive-foreground: #0f0d0b;
+  --subtle-foreground: #978c7d;
+  --success: #86bc91;
+  --warning: #e5a54b;
+  --tier-black-foreground: #f2ece2;
+  --scrim: rgb(15 13 11 / 0.72);
+}

@@ -21,8 +21,8 @@ function CampaignCounts({ counts, dense = false }: { counts: Counts; dense?: boo
     <dl className={cn("flex flex-wrap gap-x-6 gap-y-2", dense ? "text-sm" : "text-base")}>
       {ROWS.map(({ key, label }) => (
         <div key={key} className={cn("flex gap-2", dense ? "" : "flex-col")}>
-          <dt className="text-fg-muted">{label()}</dt>
-          <dd className={cn("tabular-nums", dense ? "text-fg-muted" : "text-xl font-semibold")}>
+          <dt className="text-muted-foreground">{label()}</dt>
+          <dd className={cn("tabular-nums", dense ? "text-muted-foreground" : "text-xl font-semibold")}>
             {formatNumber(counts[key])}
           </dd>
         </div>

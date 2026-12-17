@@ -4,13 +4,13 @@ import { extendTailwindMerge } from "tailwind-merge";
 
 /**
  * tailwind-merge only knows Tailwind's default scale. These are the token names it would otherwise
- * misread (`shadow-overlay` as a shadow colour) or not group at all (`duration-fast`), so a later
- * class would not replace an earlier one.
+ * not group at all (`duration-fast`, `tracking-caps`), so a later class would not replace an earlier one.
+ * Colours need no entry: tailwind-merge reads any unknown `bg-`/`text-` value (`text-subtle-foreground`)
+ * as a colour, and the shadows are Tailwind's own names.
  */
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      shadow: ["overlay"],
       tracking: ["display", "caps"],
       container: ["page"],
     },

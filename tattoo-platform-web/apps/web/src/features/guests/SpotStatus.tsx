@@ -13,7 +13,7 @@ import { CONSOLE_TITLE } from "@/ui/typography.ts";
 import type { GuestSpotSummary } from "./guestQueries.ts";
 import { acceptSpot, formatOpensAt, guestFailureMessage } from "./guestQueries.ts";
 
-const LINE = "text-base text-fg-muted";
+const LINE = "text-base text-muted-foreground";
 
 /** "Aceitar": confirms the spot, then reloads `/me`, which opens the console once the window is open. */
 function Invitation({ spotId }: { spotId: string }): ReactElement {
@@ -79,7 +79,7 @@ function SpotStatus({ studioName, spot }: SpotStatusProps): ReactElement {
         <h1 id="spot-status-title" className={CONSOLE_TITLE}>
           {studioName}
         </h1>
-        {spot === undefined ? undefined : <p className="text-lg text-fg">{formatSpotDates(spot)}</p>}
+        {spot === undefined ? undefined : <p className="text-lg text-foreground">{formatSpotDates(spot)}</p>}
       </div>
       <StatusLine spot={spot} />
     </section>

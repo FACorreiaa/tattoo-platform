@@ -19,7 +19,7 @@ function OwnerOnly(): ReactElement {
       <h1 id="guests-title" className={CONSOLE_TITLE}>
         {m.guests_owner_only_title()}
       </h1>
-      <p className="text-base text-fg-muted">{m.guests_owner_only_body()}</p>
+      <p className="text-base text-muted-foreground">{m.guests_owner_only_body()}</p>
     </section>
   );
 }
@@ -56,7 +56,7 @@ function GuestsPage(): ReactElement {
           <h2 id="window-title" className={SECTION_TITLE}>
             {m.window_title()}
           </h2>
-          <p className="text-base text-fg-muted">{m.window_lead()}</p>
+          <p className="text-base text-muted-foreground">{m.window_lead()}</p>
         </div>
         <GuestWindowSettings studioSlug={studio.slug} />
       </section>

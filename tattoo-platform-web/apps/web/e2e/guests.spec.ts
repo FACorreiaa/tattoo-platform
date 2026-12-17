@@ -3,18 +3,9 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
-import {
-  contextOptions,
-  copy,
-  navLinks,
-  seriousViolations,
-  signIn,
-  studioDay,
-  switcher,
-  switchStudio,
-  typeDate,
-} from "./support.ts";
+import { contextOptions, copy, navLinks, signIn, studioDay, switcher, switchStudio, typeDate } from "./support.ts";
 
 const say = copy("pt-PT");
 const GUEST = "guest@estudio.test";

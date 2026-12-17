@@ -9,8 +9,8 @@ import { m } from "@/paraglide/messages.js";
 import { SignOutButton } from "./SignOutButton.tsx";
 
 const ITEM = "flex min-h-11 items-center rounded-md px-3 text-base transition-colors duration-fast ease-out";
-const ACTIVE = "bg-surface-raised font-semibold text-accent-text";
-const INACTIVE = "font-medium text-fg-muted hover:text-fg";
+const ACTIVE = "bg-muted font-semibold text-primary-text";
+const INACTIVE = "font-medium text-muted-foreground hover:text-foreground";
 // The router marks a link current only on its exact path (any search); `Item.current` adds the pages under it.
 const EXACT = { exact: true, includeSearch: false };
 const NO_ROUTER_STYLES = {};
@@ -69,8 +69,8 @@ interface ConsoleNavProps {
 }
 
 /**
- * The items the role may open. The current one has an `accent-text` label at weight 600 on
- * `surface-raised`, and `aria-current="page"`, on its own path and on the pages under it.
+ * The items the role may open. The current one has an `primary-text` label at weight 600 on
+ * `muted`, and `aria-current="page"`, on its own path and on the pages under it.
  */
 function ConsoleNav({ role, gated }: ConsoleNavProps): ReactElement {
   const pathname = useLocation({ select: (location) => location.pathname });

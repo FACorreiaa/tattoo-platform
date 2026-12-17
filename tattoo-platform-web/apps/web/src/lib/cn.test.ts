@@ -6,14 +6,15 @@ describe(cn, () => {
   it("lets a later token class replace an earlier one in its group", () => {
     expect(cn("duration-fast", "duration-slow")).toBe("duration-slow");
     expect(cn("tracking-caps", "tracking-display")).toBe("tracking-display");
-    expect(cn("bg-accent", "bg-surface-raised")).toBe("bg-surface-raised");
+    expect(cn("bg-primary", "bg-muted")).toBe("bg-muted");
   });
 
   it("keeps a text size and a text colour together", () => {
-    expect(cn("text-sm text-fg-muted", "text-danger")).toBe("text-sm text-danger");
+    expect(cn("text-sm text-muted-foreground", "text-destructive")).toBe("text-sm text-destructive");
   });
 
-  it("reads shadow-overlay as a shadow, not a shadow colour", () => {
-    expect(cn("shadow-overlay", "shadow-none")).toBe("shadow-none");
+  it("reads the extension colours as colours", () => {
+    expect(cn("text-sm text-subtle-foreground", "text-primary-text")).toBe("text-sm text-primary-text");
+    expect(cn("shadow-lg", "shadow-none")).toBe("shadow-none");
   });
 });

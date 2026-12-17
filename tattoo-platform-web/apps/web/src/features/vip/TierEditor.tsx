@@ -106,11 +106,11 @@ function TierRow({ row, rank, errors, canRemove, onChange, onRemove }: TierRowPr
   // The badge as it will look once saved; none while the name is blank.
   const preview = useMemo(() => (name === "" ? undefined : { rank, name }), [name, rank]);
   return (
-    <fieldset className="flex flex-col gap-4 border-t border-line pt-6">
+    <fieldset className="flex flex-col gap-4 border-t border-border pt-6">
       <legend className="sr-only">{legend}</legend>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <span aria-hidden="true" className="text-base font-semibold text-fg">
+          <span aria-hidden="true" className="text-base font-semibold text-foreground">
             {legend}
           </span>
           <TierBadge tier={preview} />
@@ -217,11 +217,11 @@ function TierForm({ studioSlug, tiers }: { studioSlug: string; tiers: readonly V
           onRemove={remove}
         />
       ))}
-      <div className="flex flex-col items-start gap-2 border-t border-line pt-6">
+      <div className="flex flex-col items-start gap-2 border-t border-border pt-6">
         <Button variant="ghost" isDisabled={rows.length >= MAX_TIERS} onPress={add}>
           {m.tiers_add()}
         </Button>
-        {rows.length >= MAX_TIERS ? <p className="text-sm text-fg-muted">{m.tiers_max()}</p> : undefined}
+        {rows.length >= MAX_TIERS ? <p className="text-sm text-muted-foreground">{m.tiers_max()}</p> : undefined}
       </div>
       {error === null || isStudioSwitch(error) ? undefined : (
         <ErrorNote>{vipFailureMessage(error, () => m.tiers_failed())}</ErrorNote>
@@ -230,7 +230,7 @@ function TierForm({ studioSlug, tiers }: { studioSlug: string; tiers: readonly V
         <Button type="submit" variant="primary" isPending={isPending}>
           {m.tiers_save()}
         </Button>
-        {isSuccess ? <output className="text-sm text-fg-muted">{m.tiers_saved()}</output> : undefined}
+        {isSuccess ? <output className="text-sm text-muted-foreground">{m.tiers_saved()}</output> : undefined}
       </div>
     </form>
   );

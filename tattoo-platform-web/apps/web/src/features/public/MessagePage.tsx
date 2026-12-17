@@ -12,7 +12,7 @@ function MessagePage({ title, body, children }: { title: string; body: string; c
     <CenteredPage corner={LocaleSwitcher}>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{title}</h1>
-        <p className="text-base text-fg-muted">{body}</p>
+        <p className="text-base text-muted-foreground">{body}</p>
       </div>
       {children}
     </CenteredPage>

@@ -68,21 +68,21 @@ function recencyLine(parts: ScoreComponents): string {
     : m.score_recency({ ago: formatAgo(parts.lastActivity), factor: formatFactor(parts.recency) });
 }
 
-/** The formula lines in `fg-muted`, the sum, the recency, and the total in `fg` at weight 600. */
+/** The formula lines in `muted-foreground`, the sum, the recency, and the total in `foreground` at weight 600. */
 function Breakdown({ parts }: { parts: ScoreComponents }): ReactElement {
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-4">
-      <ul className="flex flex-col gap-1 text-base text-fg-muted tabular-nums">
+      <ul className="flex flex-col gap-1 text-base text-muted-foreground tabular-nums">
         {lines(parts).map((line) => (
           <li key={line}>{line}</li>
         ))}
       </ul>
-      <div className="flex flex-col gap-1 border-t border-line pt-4 text-base tabular-nums">
-        <p className="text-fg-muted">{m.score_raw({ points: formatNumber(parts.raw) })}</p>
-        <p className="text-fg-muted">{recencyLine(parts)}</p>
-        <p className="text-lg font-semibold text-fg">{m.score_total({ score: formatNumber(parts.score) })}</p>
+      <div className="flex flex-col gap-1 border-t border-border pt-4 text-base tabular-nums">
+        <p className="text-muted-foreground">{m.score_raw({ points: formatNumber(parts.raw) })}</p>
+        <p className="text-muted-foreground">{recencyLine(parts)}</p>
+        <p className="text-lg font-semibold text-foreground">{m.score_total({ score: formatNumber(parts.score) })}</p>
       </div>
-      <p className="text-sm text-fg-subtle">{m.score_window()}</p>
+      <p className="text-sm text-subtle-foreground">{m.score_window()}</p>
     </div>
   );
 }
@@ -102,8 +102,8 @@ function ScoreBreakdown({ studioSlug, clientId }: ScoreBreakdownProps): ReactEle
     return (
       <div aria-busy="true" className="flex flex-col gap-2">
         <output className="sr-only">{m.common_loading()}</output>
-        <span aria-hidden="true" className="h-4 w-64 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
-        <span aria-hidden="true" className="h-4 w-56 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+        <span aria-hidden="true" className="h-4 w-64 rounded-sm bg-muted motion-safe:animate-pulse" />
+        <span aria-hidden="true" className="h-4 w-56 rounded-sm bg-muted motion-safe:animate-pulse" />
       </div>
     );
   }
@@ -113,7 +113,7 @@ function ScoreBreakdown({ studioSlug, clientId }: ScoreBreakdownProps): ReactEle
     );
   }
   if (score.data.computedAt === null) {
-    return <p className="max-w-(--container-prose) text-base text-fg-muted">{m.score_not_yet()}</p>;
+    return <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.score_not_yet()}</p>;
   }
   return <Breakdown parts={score.data.components} />;
 }
