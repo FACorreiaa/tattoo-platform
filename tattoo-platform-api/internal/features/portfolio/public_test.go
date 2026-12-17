@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -302,4 +303,71 @@ func TestPublicMediaStoreErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// plant stores data at a variant key of alpha's media id, as if the job had made it.
+func (s studio) plant(t *testing.T, id uuid.UUID, file string) {
+	t.Helper()
+	box, ext, _ := strings.Cut(file, ".")
+	width, err := strconv.Atoi(box)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := photo(t, 40, 30)
+	ct := "image/jpeg"
+	if ext == "png" {
+		data, ct = pngImage(t, 40, 30), "image/png"
+	}
+	if err := s.store.Put(context.Background(), media.VariantKey(s.a.ID, id, width, ext), bytes.NewReader(data), int64(len(data)), ct); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestPublicMediaGuardsWithFiles: PublicMediaVisible's own checks refuse a file that
+// does exist in the store: one of a media that is not ready, at a width the media does
+// not list, or in a format other than its own. Without the planted files these cases
+// would pass on the missing object alone.
+func TestPublicMediaGuardsWithFiles(t *testing.T) {
+	s := newStudio(t)
+	m := s.ready(t, s.artistID) // widths 400 and 800, jpg
+	s.newPost(t, s.artist, true, m)
+	for _, f := range []string{"400.jpg", "800.jpg", "999.jpg", "1600.jpg", "400.png"} {
+		s.plant(t, m, f)
+	}
+	wantOK(t, s.get(t, publicFile("alpha", m, "400.jpg"), nil), http.StatusOK)
+	wantOK(t, s.get(t, publicFile("alpha", m, "800.jpg"), nil), http.StatusOK)
+	for _, f := range []string{"999.jpg", "1600.jpg", "400.png"} {
+		t.Run(f, func(t *testing.T) {
+			wantError(t, s.get(t, publicFile("alpha", m, f), nil), http.StatusNotFound, "media_not_found")
+		})
+	}
+
+	// The same media, no longer ready (widths and format kept), with its files in place.
+	s.asSystem(t, s.a.ID, `UPDATE media SET state = 'processing' WHERE id = $1`, m)
+	wantError(t, s.get(t, publicFile("alpha", m, "400.jpg"), nil), http.StatusNotFound, "media_not_found")
+}
+
+// TestGuestPublishesWithHiddenStaffImage (ruling T15): the owner puts a staff image that
+// is not ready into a guest's draft. The guest cannot see it, so publishing does not
+// check it; the public side must leave it out, and its URL is 404.
+func TestGuestPublishesWithHiddenStaffImage(t *testing.T) {
+	s := newStudio(t)
+	g := s.ready(t, s.guestID)
+	staff := s.mediaRow(t, s.a.ID, s.ownerID, portfolio.KindPost, "processing")
+	s.plant(t, staff, "400.jpg")
+	p := s.newPost(t, s.guest, false, g)
+	wantOK(t, s.patchPost(t, s.owner, p.ID, map[string]any{"media": images(g, staff)}), http.StatusOK)
+
+	wantOK(t, s.postAction(t, s.guest, p.ID, "publish"), http.StatusOK)
+
+	rec := s.get(t, "/public/studios/alpha/posts/"+p.ID.String(), nil)
+	wantOK(t, rec, http.StatusOK)
+	if got := decodeJSON[publicPost](t, rec); len(got.Images) != 1 || !strings.Contains(got.Images[0].Sources[0].URL, g.String()) {
+		t.Fatalf("public post images %+v", got.Images)
+	}
+	list := s.publicPosts(t, "alpha", "")
+	if len(list.Items) != 1 || len(list.Items[0].Images) != 1 {
+		t.Fatalf("gallery %+v", list.Items)
+	}
+	wantError(t, s.get(t, publicFile("alpha", staff, "400.jpg"), nil), http.StatusNotFound, "media_not_found")
 }

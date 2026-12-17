@@ -479,3 +479,18 @@ func TestDeletePostRemovesMedia(t *testing.T) {
 		}
 	}
 }
+
+// TestInactiveGuestUpdateIsNotFound: an inactive guest is told their post is not found
+// before anything about their request is judged, so an invalid image list is 404, not 422.
+func TestInactiveGuestUpdateIsNotFound(t *testing.T) {
+	s := newStudio(t)
+	p := s.newPost(t, s.guest, false, s.ready(t, s.guestID))
+	s.asSystem(t, s.a.ID, `UPDATE guest_spots SET starts_on = current_date - 60, ends_on = current_date - 40 WHERE user_id = $1`, s.guestID)
+	for _, body := range []map[string]any{
+		{"media": []imageIn{}},
+		{"media": images(make([]uuid.UUID, 21)...)},
+		{"title": "a\x00b"},
+	} {
+		wantError(t, s.patchPost(t, s.guest, p.ID, body), http.StatusNotFound, "post_not_found")
+	}
+}

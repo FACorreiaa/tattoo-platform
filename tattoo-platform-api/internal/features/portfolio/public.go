@@ -101,8 +101,9 @@ func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor string, limi
 			next = encodeCursor(*last.PublishedAt, last.ID)
 		}
 		posts, err = publicPosts(ctx, q, st, rows)
-		// A post with no ready image has nothing to show. Publishing needs every image
-		// ready, so this is only a guard.
+		// A post with no ready image has nothing to show. This can happen: a guest's
+		// publish checks only the images the guest can see, not a staff image the owner
+		// placed in their post (ruling T15).
 		posts = slices.DeleteFunc(posts, func(p PublicPost) bool { return len(p.Images) == 0 })
 		return err
 	})
@@ -131,6 +132,7 @@ func (s *Service) GetPublicPost(ctx context.Context, slug string, id uuid.UUID) 
 		if err != nil {
 			return err
 		}
+		// As in ListPublicPosts: a post whose images are none of them ready shows nothing.
 		if len(posts[0].Images) == 0 {
 			return ErrPostNotFound
 		}
@@ -213,6 +215,9 @@ func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows [
 			pp.PublishedAt = *p.PublishedAt
 		}
 		for _, img := range p.Images {
+			// Not a guard: a published post can hold an image that is not ready, a staff
+			// image the owner placed in a guest's post that the guest's publish could not
+			// check (ruling T15). Its file is not served either (PublicMediaVisible).
 			if img.State != stateReady || len(img.Variants) == 0 {
 				continue
 			}

@@ -165,18 +165,20 @@ func (s *Service) CreatePost(ctx context.Context, p tenancy.Principal, in PostIn
 	return out, wrap("create post", err)
 }
 
-// UpdatePost changes a post's text or images, as its artist or the owner.
+// UpdatePost changes a post's text or images, as its artist or the owner. The post is
+// found first: a caller who may not change it (another artist, or a guest who cannot see
+// it) learns nothing about whether the rest of the request was valid.
 func (s *Service) UpdatePost(ctx context.Context, p tenancy.Principal, id uuid.UUID, in PostInput) (Post, error) {
-	if in.Images != nil {
-		if err := validateImages(*in.Images); err != nil {
-			return Post{}, err
-		}
-	}
 	var out Post
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		row, err := s.changeable(ctx, q, p, id)
 		if err != nil {
 			return err
+		}
+		if in.Images != nil {
+			if err := validateImages(*in.Images); err != nil {
+				return err
+			}
 		}
 		f, err := validate(keep(in.Title, row.Title), keep(in.Caption, &row.Caption), keep(in.Credit, row.Credit))
 		if err != nil {
