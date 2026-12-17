@@ -85,6 +85,39 @@ var operationAccess = map[string]access{
 	"SendCampaign":        accessStaff,
 	"GetCampaignQueue":    accessStaff,
 	"MarkCampaignMessage": accessStaff,
+	"OpenCampaignMessage": accessStaff,
+	// The style catalogue: staff read it, the owner changes it. The public list names its
+	// studio by slug, so it is not in staleTabOps.
+	"ListStyles":       accessStaff,
+	"CreateStyle":      accessOwner,
+	"UpdateStyle":      accessOwner,
+	"ArchiveStyle":     accessOwner,
+	"ListPublicStyles": accessOpen,
+	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
+	// plain route, not an operation.
+	"MintClientLink":    accessStaff,
+	"RevokeClientLinks": accessStaff,
+	// The insights reads: staff only (RLS would hide the rows from a guest anyway).
+	"GetInsightsOverview": accessStaff,
+	"ListEngagement":      accessStaff,
+	"GetClientInsights":   accessStaff,
+	// The visitor routes name the studio by slug and the client by the tp_c cookie, so
+	// they are not in staleTabOps (as the unsubscribe operations).
+	"GetVisitor":         accessOpen,
+	"SetInsightsConsent": accessOpen,
+	"RecordSignal":       accessOpen,
+	// Polls and their results name the studio's clients and followers: staff only. The
+	// public poll operations name the studio by slug and the visitor by the tp_c cookie, so
+	// they are not in staleTabOps (as the visitor operations).
+	"ListPolls":        accessStaff,
+	"CreatePoll":       accessStaff,
+	"UpdatePoll":       accessStaff,
+	"OpenPoll":         accessStaff,
+	"ClosePoll":        accessStaff,
+	"GetPollResults":   accessStaff,
+	"AddVoterAsClient": accessStaff,
+	"GetPublicPoll":    accessOpen,
+	"VotePublicPoll":   accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

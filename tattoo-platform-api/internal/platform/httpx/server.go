@@ -20,6 +20,9 @@ import (
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/polls"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/clientip"
@@ -51,6 +54,15 @@ type Deps struct {
 	// Campaigns serves campaigns, their preview and send, and the WhatsApp queue. Nil only
 	// in tests that do not reach it.
 	Campaigns *campaigns.Handler
+	// Styles serves the studio's style catalogue and its public list. Nil only in tests
+	// that do not reach it.
+	Styles *styles.Handler
+	// Insights serves personal client links and the public GET /c/:token route. Nil only
+	// in tests that do not reach it.
+	Insights *insights.Handler
+	// Polls serves the polls console and the public poll routes. Nil only in tests that
+	// do not exercise them.
+	Polls *polls.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -65,6 +77,9 @@ type handlers struct {
 	vip       *vip.Handler
 	consent   *consent.Handler
 	campaigns *campaigns.Handler
+	styles    *styles.Handler
+	insights  *insights.Handler
+	polls     *polls.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -269,6 +284,11 @@ func (h *handlers) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueu
 	return h.campaigns.GetCampaignQueue(ctx, req)
 }
 
+// OpenCampaignMessage returns a queued WhatsApp message's wa.me link with a fresh personal link.
+func (h *handlers) OpenCampaignMessage(ctx context.Context, req api.OpenCampaignMessageRequestObject) (api.OpenCampaignMessageResponseObject, error) {
+	return h.campaigns.OpenCampaignMessage(ctx, req)
+}
+
 // MarkCampaignMessage marks a queued WhatsApp message sent or skipped.
 func (h *handlers) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignMessageRequestObject) (api.MarkCampaignMessageResponseObject, error) {
 	return h.campaigns.MarkCampaignMessage(ctx, req)
@@ -325,8 +345,21 @@ func NewServer(deps Deps) *echo.Echo {
 		vip:       deps.VIP,
 		consent:   deps.Consent,
 		campaigns: deps.Campaigns,
+		styles:    deps.Styles,
+		insights:  deps.Insights,
+		polls:     deps.Polls,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
+
+	// The personal link: a cookie and a redirect, not JSON, so not in the OpenAPI contract.
+	// Slugs have 3 characters or more, so "c" shadows no studio.
+	if deps.Insights != nil {
+		e.GET("/c/:token", deps.Insights.Follow)
+		e.HEAD("/c/:token", deps.Insights.Follow) // a link preview gets the same 303
+		// A bare /c/ has an empty token: the same answer as a malformed one.
+		e.GET("/c/", deps.Insights.Follow)
+		e.HEAD("/c/", deps.Insights.Follow)
+	}
 
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {
@@ -508,4 +541,114 @@ func redactPath(route, path string) string {
 		}
 	}
 	return strings.Join(pathSegs, "/")
+}
+
+// ListStyles lists the studio's styles.
+func (h *handlers) ListStyles(ctx context.Context, req api.ListStylesRequestObject) (api.ListStylesResponseObject, error) {
+	return h.styles.ListStyles(ctx, req)
+}
+
+// CreateStyle adds a style.
+func (h *handlers) CreateStyle(ctx context.Context, req api.CreateStyleRequestObject) (api.CreateStyleResponseObject, error) {
+	return h.styles.CreateStyle(ctx, req)
+}
+
+// UpdateStyle renames or moves a style.
+func (h *handlers) UpdateStyle(ctx context.Context, req api.UpdateStyleRequestObject) (api.UpdateStyleResponseObject, error) {
+	return h.styles.UpdateStyle(ctx, req)
+}
+
+// ArchiveStyle archives a style.
+func (h *handlers) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequestObject) (api.ArchiveStyleResponseObject, error) {
+	return h.styles.ArchiveStyle(ctx, req)
+}
+
+// ListPublicStyles lists a studio's active styles by slug.
+func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStylesRequestObject) (api.ListPublicStylesResponseObject, error) {
+	return h.styles.ListPublicStyles(ctx, req)
+}
+
+// GetInsightsOverview is the studio's engagement by month and its top styles.
+func (h *handlers) GetInsightsOverview(ctx context.Context, req api.GetInsightsOverviewRequestObject) (api.GetInsightsOverviewResponseObject, error) {
+	return h.insights.GetInsightsOverview(ctx, req)
+}
+
+// ListEngagement lists clients by engagement.
+func (h *handlers) ListEngagement(ctx context.Context, req api.ListEngagementRequestObject) (api.ListEngagementResponseObject, error) {
+	return h.insights.ListEngagement(ctx, req)
+}
+
+// GetClientInsights is what one client has done.
+func (h *handlers) GetClientInsights(ctx context.Context, req api.GetClientInsightsRequestObject) (api.GetClientInsightsResponseObject, error) {
+	return h.insights.GetClientInsights(ctx, req)
+}
+
+// MintClientLink mints a personal link for a client.
+func (h *handlers) MintClientLink(ctx context.Context, req api.MintClientLinkRequestObject) (api.MintClientLinkResponseObject, error) {
+	return h.insights.MintClientLink(ctx, req)
+}
+
+// GetVisitor says whom the tp_c cookie stands for at a studio.
+func (h *handlers) GetVisitor(ctx context.Context, req api.GetVisitorRequestObject) (api.GetVisitorResponseObject, error) {
+	return h.insights.GetVisitor(ctx, req)
+}
+
+// SetInsightsConsent records a visitor's insights consent.
+func (h *handlers) SetInsightsConsent(ctx context.Context, req api.SetInsightsConsentRequestObject) (api.SetInsightsConsentResponseObject, error) {
+	return h.insights.SetInsightsConsent(ctx, req)
+}
+
+// RecordSignal records a view beacon.
+func (h *handlers) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
+	return h.insights.RecordSignal(ctx, req)
+}
+
+// RevokeClientLinks revokes a client's personal links.
+func (h *handlers) RevokeClientLinks(ctx context.Context, req api.RevokeClientLinksRequestObject) (api.RevokeClientLinksResponseObject, error) {
+	return h.insights.RevokeClientLinks(ctx, req)
+}
+
+// ListPolls list the studio's polls.
+func (h *handlers) ListPolls(ctx context.Context, req api.ListPollsRequestObject) (api.ListPollsResponseObject, error) {
+	return h.polls.ListPolls(ctx, req)
+}
+
+// CreatePoll create a draft poll.
+func (h *handlers) CreatePoll(ctx context.Context, req api.CreatePollRequestObject) (api.CreatePollResponseObject, error) {
+	return h.polls.CreatePoll(ctx, req)
+}
+
+// UpdatePoll replace a draft poll.
+func (h *handlers) UpdatePoll(ctx context.Context, req api.UpdatePollRequestObject) (api.UpdatePollResponseObject, error) {
+	return h.polls.UpdatePoll(ctx, req)
+}
+
+// OpenPoll open a draft poll.
+func (h *handlers) OpenPoll(ctx context.Context, req api.OpenPollRequestObject) (api.OpenPollResponseObject, error) {
+	return h.polls.OpenPoll(ctx, req)
+}
+
+// ClosePoll close an open poll.
+func (h *handlers) ClosePoll(ctx context.Context, req api.ClosePollRequestObject) (api.ClosePollResponseObject, error) {
+	return h.polls.ClosePoll(ctx, req)
+}
+
+// GetPollResults return a poll's counts and voters.
+func (h *handlers) GetPollResults(ctx context.Context, req api.GetPollResultsRequestObject) (api.GetPollResultsResponseObject, error) {
+	return h.polls.GetPollResults(ctx, req)
+}
+
+// AddVoterAsClient make a voter a client.
+func (h *handlers) AddVoterAsClient(ctx context.Context, req api.AddVoterAsClientRequestObject) (api.AddVoterAsClientResponseObject, error) {
+	return h.polls.AddVoterAsClient(ctx, req)
+}
+
+// GetPublicPoll show a poll by studio slug.
+func (h *handlers) GetPublicPoll(ctx context.Context, req api.GetPublicPollRequestObject) (api.GetPublicPollResponseObject, error) {
+	return h.polls.GetPublicPoll(ctx, req)
+}
+
+// VotePublicPoll record a vote by studio slug.
+func (h *handlers) VotePublicPoll(ctx context.Context, req api.VotePublicPollRequestObject) (api.VotePublicPollResponseObject, error) {
+	return h.polls.VotePublicPoll(ctx, req)
 }

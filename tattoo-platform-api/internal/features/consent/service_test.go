@@ -460,3 +460,33 @@ func TestMintUnsubscribeRefusesAnotherStudiosClient(t *testing.T) {
 		t.Fatal("minted a bravo token for an alpha client, want an error")
 	}
 }
+
+// An insights consent row (the visitor's own, written by the insights feature) is not the
+// consent feature's: its staff lists name email and whatsapp only, as the API enum does.
+func TestInsightsConsentNotListed(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha")
+	owner := f.member(t, a, "owner")
+	c := f.client(t, a, uuid.Nil)
+	if _, err := f.svc.Record(ctx, owner, c, "email", "granted", "Paper form, 10/12"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.sys.WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
+		_, err := q.InsertConsent(ctx, sqlc.InsertConsentParams{
+			TenantID: a, ClientID: c, Channel: "insights", Status: "granted",
+			Proof: "personal link of 2026-12-17, notice insights-v1, 2026-12-17T10:00:00Z", WordingVersion: "insights-v1",
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cur, err := f.svc.Current(ctx, owner, c)
+	if err != nil || len(cur) != 1 || cur[consent.ChannelEmail].Status != consent.StatusGranted {
+		t.Fatalf("current = %+v, err %v; want email only", cur, err)
+	}
+	h, err := f.svc.History(ctx, owner, c)
+	if err != nil || len(h) != 1 || h[0].Channel != consent.ChannelEmail {
+		t.Fatalf("history = %+v, err %v; want the email record only", h, err)
+	}
+}

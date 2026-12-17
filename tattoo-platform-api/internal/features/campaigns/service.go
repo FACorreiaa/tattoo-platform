@@ -35,6 +35,8 @@ import (
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
+	// Aliased: this package's placeholder pattern is already called token.
+	tokens "tt-platform-api/internal/platform/token"
 )
 
 // Kind is what a campaign is for.
@@ -443,6 +445,9 @@ func (s *Service) Preview(ctx context.Context, p tenancy.Principal, id uuid.UUID
 					if err != nil {
 						return err
 					}
+					if usesPage(m.Body) {
+						m.WaLink = ""
+					}
 					out.Sample = &m
 				}
 			}
@@ -543,7 +548,7 @@ func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 				continue
 			}
 			m := Message{ID: r.ID, ClientID: r.ClientID, ClientName: r.ClientName, Status: r.Status, Body: r.Body}
-			if r.WaLink != nil {
+			if r.WaLink != nil && !usesPage(r.Body) {
 				m.WaLink = *r.WaLink
 			}
 			out = append(out, m)
@@ -586,6 +591,52 @@ func (s *Service) MarkMessage(ctx context.Context, p tenancy.Principal, messageI
 		return notFound(err, ErrMessageNotQueued)
 	})
 	return wrap("mark message", err)
+}
+
+// OpenMessage mints a fresh personal link for the client of a queued WhatsApp message and
+// returns the wa.me link with the body typed in, {page} replaced by it. It does so on
+// every call; the stored message keeps {page}, so no token is stored. A campaign the studio
+// does not have is ErrNotFound; a message the studio does not have, or that belongs to
+// another campaign, ErrMessageNotFound; one that is not a queued WhatsApp message
+// ErrMessageNotQueued, and one whose client no longer has current granted WhatsApp
+// consent ErrConsentWithdrawn. The last three mint nothing.
+func (s *Service) OpenMessage(ctx context.Context, p tenancy.Principal, campaignID, messageID uuid.UUID) (string, error) {
+	var link string
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		if _, err := q.GetCampaign(ctx, campaignID); err != nil {
+			return notFound(err, ErrNotFound)
+		}
+		m, err := q.GetCampaignMessageToOpen(ctx, sqlc.GetCampaignMessageToOpenParams{ID: messageID, CampaignID: campaignID})
+		if err != nil {
+			return notFound(err, ErrMessageNotFound)
+		}
+		if Channel(m.Channel) != ChannelWhatsApp || m.Status != "queued" || m.PhoneE164 == nil || *m.PhoneE164 == "" {
+			return ErrMessageNotQueued
+		}
+		ok, err := consented(ctx, q, m.ClientID, ChannelWhatsApp)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return ErrConsentWithdrawn
+		}
+		body := m.Body
+		if usesPage(body) {
+			// The message was read in this studio's scope, so the client is its own; the
+			// client_links foreign key would refuse any other.
+			raw, hash := tokens.New()
+			if err := q.InsertClientLink(ctx, sqlc.InsertClientLinkParams{TokenHash: hash, StudioID: p.TenantID, ClientID: m.ClientID}); err != nil {
+				return err
+			}
+			body = renderPage(body, s.cfg.PublicBaseURL+"/c/"+raw)
+		}
+		link = whatsAppLink(*m.PhoneE164, body)
+		return nil
+	})
+	if err != nil {
+		return "", wrap("open message", err)
+	}
+	return link, nil
 }
 
 // consented reports whether a client's current consent for ch is granted, by the shared
@@ -753,7 +804,7 @@ func newRenderer(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, c *Ca
 	if err != nil {
 		return renderer{}, err
 	}
-	r := renderer{c: c, base: Vars{Studio: st.Name, Link: c.LinkURL}}
+	r := renderer{c: c, base: Vars{Studio: st.Name, Link: c.LinkURL, Page: pageKeep}}
 	if c.Spot != nil {
 		r.base.Guest = c.Spot.GuestName
 		if r.base.Dates, err = formatDates(st.DefaultLocale, c.Spot.StartsOn, c.Spot.EndsOn); err != nil {
@@ -783,6 +834,8 @@ func (r renderer) render(cl *sqlc.CampaignAudienceRow) (RenderedMessage, error) 
 	if m.Body, err = Render(r.c.Body, v); err != nil {
 		return RenderedMessage{}, err
 	}
+	// The column requires a link for WhatsApp. For a body with {page} it is a placeholder:
+	// Queue and Preview leave it out, and openCampaignMessage builds the real one.
 	if r.c.Channel == ChannelWhatsApp {
 		m.WaLink = whatsAppLink(*cl.PhoneE164, m.Body)
 	}

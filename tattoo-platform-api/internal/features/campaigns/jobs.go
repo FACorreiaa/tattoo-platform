@@ -62,7 +62,8 @@ func (w *sendCampaignEmailWorker) Work(ctx context.Context, job *river.Job[SendC
 // A message that is gone or no longer queued sends nothing, so a repeated job is harmless.
 // A send error goes back to River, which retries with a fresh token; the token of a failed
 // attempt stays stored, held by no one, because app_runtime cannot delete tokens. On the
-// final attempt the message is marked failed. A rate limit is not a failure: the job
+// final attempt the message is marked failed. A body or subject with {page} also gets a
+// personal link (client_links), stored in the same transaction and kept the same way. A rate limit is not a failure: the job
 // snoozes for the mailer's Retry-After, spending no attempt, and the message stays queued
 // (its token stays behind too). Logs carry ids only: never the subject, the
 // body, the token or the address.
@@ -137,16 +138,28 @@ func (s *Service) prepareEmail(ctx context.Context, a SendCampaignEmailArgs) (ms
 		if m.Locale != nil && *m.Locale != "" {
 			locale = *m.Locale
 		}
+		var subject string
+		if m.Subject != nil {
+			subject = *m.Subject
+		}
+		body := m.Body
+		if usesPage(body, subject) {
+			// The client's personal link, stored before the send like the unsubscribe token
+			// and kept if the send fails: app_runtime cannot delete it. The message keeps
+			// {page}; only this email carries the raw token.
+			pageRaw, pageHash := tokens.New()
+			if err := q.InsertClientLink(ctx, sqlc.InsertClientLinkParams{TokenHash: pageHash, StudioID: a.TenantID, ClientID: m.ClientID}); err != nil {
+				return err
+			}
+			page := s.cfg.PublicBaseURL + "/c/" + pageRaw
+			body, subject = renderPage(body, page), renderPage(subject, page)
+		}
 		text, html, err := i18n.RenderBody(locale, campaignEmailTemplate, i18n.CampaignEmailData{
-			Body: m.Body, Paragraphs: paragraphs(m.Body), StudioName: st.Name,
+			Body: body, Paragraphs: paragraphs(body), StudioName: st.Name,
 			UnsubscribeURL: s.cfg.PublicBaseURL + "/u/" + raw,
 		})
 		if err != nil {
 			return err
-		}
-		var subject string
-		if m.Subject != nil {
-			subject = *m.Subject
 		}
 		msg = mailer.Message{
 			To: *m.Email, Subject: headerText(subject), Text: text, HTML: html,

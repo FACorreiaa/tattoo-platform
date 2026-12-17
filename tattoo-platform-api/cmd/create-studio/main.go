@@ -1,5 +1,5 @@
 // Command create-studio sets up a new studio: the studio itself, its owner's account and
-// the default VIP tiers. An operator runs it; nothing in the API creates studios. It
+// the default VIP tiers and styles. An operator runs it; nothing in the API creates studios. It
 // connects as app_runtime (DATABASE_URL), so it runs wherever the server does.
 //
 //	create-studio -slug casa-negra -name "Casa Negra" -owner owner@example.com
@@ -9,7 +9,9 @@
 //
 // It sends no email: the owner signs in by asking for a link with that address. A run that
 // failed half way is finished by running it again with the same slug and owner. It never
-// changes a studio that already exists, beyond giving it the default tiers if it has none.
+// changes a studio that already exists, beyond giving it the default tiers and styles if it has none.
+// After a deploy that adds a default set (styles came with migration 00015), run it once for
+// each studio that is already live to give it that set.
 package main
 
 import (
@@ -30,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/contact"
@@ -100,14 +103,14 @@ func run(ctx context.Context, in studio) error {
 	}
 	msg := "studio created"
 	if !got.Created {
-		msg = "studio already existed; only missing default tiers were added"
+		msg = "studio already existed; only missing default tiers and styles were added"
 	}
 	slog.Info(msg, "id", got.ID, "slug", got.Slug, "owner", got.Owner)
 	slog.Info("no email was sent: tell the owner to ask for a sign-in link with that address")
 	return nil
 }
 
-// create makes the studio in, its owner and its default tiers. The studio and its owner
+// create makes the studio in, its owner, its default tiers and its default styles. The studio and its owner
 // are one transaction; the tiers are a second, because tenants is a global table and
 // vip_tiers is not. Both steps can be repeated.
 func create(ctx context.Context, r *rls.Runner, in studio) (result, error) {
@@ -121,6 +124,9 @@ func create(ctx context.Context, r *rls.Runner, in studio) (result, error) {
 	}
 	if err := vip.NewService(r, time.Now).EnsureDefaultTiers(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its tiers failed; run this again: %w", out.Slug, err)
+	}
+	if err := styles.NewService(r).EnsureDefaultStyles(ctx, out.ID, out.Locale); err != nil {
+		return result{}, fmt.Errorf("studio %s exists, but its styles failed; run this again: %w", out.Slug, err)
 	}
 	return out, nil
 }
