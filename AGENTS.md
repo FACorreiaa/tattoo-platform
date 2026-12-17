@@ -64,6 +64,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - No Anthropic/LLM code in Phase 0.
 - Performance budget: public studio page (`/$slug`) first-load JS ≤ 100 KiB gz, `/app` initial ≤ 200 KiB gz, enforced in CI by `tools/check-bundle.ts`. The spec's target is 90; React and TanStack Router alone measure 91.5 KiB, so the gate is the measured 99.3 rounded up. Lower it when the stack allows; never raise it without a decision.
   *Phase 1b (ruling C25): raised to 102 KiB by that decision, in its own commit: every route adds its stub to the shared entry, and the five Phase 1b routes pushed `/$slug` past 100 KiB. `/u/$token` is gated too, at 130 KiB (measured 125.0, rounded up to the next 5).*
+  *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
