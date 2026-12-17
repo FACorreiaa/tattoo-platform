@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useCallback } from "react";
-import { DialogTrigger } from "react-aria-components";
+import { useCallback, useMemo } from "react";
 
 import { formatNumber, plural } from "@/features/vip/vipFormat.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
@@ -73,13 +72,18 @@ function SendDialog({ studioSlug, campaignId, eligible, isDisabled = false, onSe
     ),
     [studioSlug, campaignId, onSent],
   );
-  return (
-    <DialogTrigger>
+  const trigger = useMemo(
+    () => (
       <Button variant="primary" isDisabled={isDisabled}>
         {m.campaign_send()}
       </Button>
-      <ModalDialog title={title}>{content}</ModalDialog>
-    </DialogTrigger>
+    ),
+    [isDisabled],
+  );
+  return (
+    <ModalDialog title={title} trigger={trigger}>
+      {content}
+    </ModalDialog>
   );
 }
 

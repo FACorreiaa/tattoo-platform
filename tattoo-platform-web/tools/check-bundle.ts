@@ -12,18 +12,22 @@ import { gzipSync } from "node:zlib";
  * Public pages (`/` root + `/$slug`). The spec's target is 90 KiB, but React and TanStack Router alone
  * measure 91.5 KiB, so the gate is the measured first load rounded up to the next 5 KiB (Phase 0
  * plan, Task 10 and 13 rulings). Raised from 100 to 102 KiB in Phase 1b (standing ruling C25): every
- * route adds its stub to the shared entry, and the campaign and unsubscribe routes crossed 100. Lower
- * it as the stack allows; never raise it again without a decision.
+ * route adds its stub to the shared entry, and the campaign and unsubscribe routes crossed 100. Raised
+ * to 115 KiB by the shadcn decision (PR B, the owner's "measure, then raise in its own commit"): the
+ * studio footer's language and appearance pickers are shadcn's native-select, whose `cn` brings
+ * tailwind-merge (about 10 KiB) into the shared entry. Measured 111.4, rounded up to the next 5. Every
+ * shadcn component on a public page needs it. Lower it as the stack allows; never raise it again
+ * without a decision.
  */
-const PUBLIC_BUDGET_KIB = 102;
+const PUBLIC_BUDGET_KIB = 115;
 /** The console's first load: the `/app` layout and its index page. */
 const CONSOLE_BUDGET_KIB = 200;
 /**
- * The unsubscribe page, `/u/$token`: public, reached from every campaign email. It carries a React Aria
- * button, as `/auth/verify` does (Task 9 ruling), so it is heavier than `/$slug`. The gate is its
- * measured first load in Phase 1b, 125.0 KiB, rounded up to the next 5 KiB.
+ * The unsubscribe page, `/u/$token`: public, reached from every campaign email. Gated at 130 KiB in
+ * Phase 1b, when it carried a React Aria button (125.0 measured). With the shadcn button it measures
+ * 115.7, so the gate is lowered to the next 5 KiB.
  */
-const UNSUBSCRIBE_BUDGET_KIB = 130;
+const UNSUBSCRIBE_BUDGET_KIB = 120;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {

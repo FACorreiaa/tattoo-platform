@@ -1,5 +1,5 @@
 import type { RouteComponent } from "@tanstack/react-router";
-import { cleanup } from "@testing-library/react";
+import { cleanup, fireEvent } from "@testing-library/react";
 import { vi } from "vite-plus/test";
 
 import { ConsoleLayout } from "@/features/session/ConsoleLayout.tsx";
@@ -25,4 +25,9 @@ function resetConsole(): void {
   vi.unstubAllGlobals();
 }
 
-export { renderConsole, resetConsole };
+/** Radix opens a menu on the primary button's pointerdown (or Enter, Space, ArrowDown), not on click. */
+function openMenu(trigger: HTMLElement): void {
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+}
+
+export { openMenu, renderConsole, resetConsole };

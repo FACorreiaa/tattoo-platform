@@ -133,16 +133,9 @@ function studioDay(offset: number): string {
   return new Date(Date.parse(`${today}T00:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
 }
 
-/** Types an ISO date into a React Aria date field, segment by segment, in whatever order the locale shows them. */
+/** Fills the native date input labelled `label` with an ISO day (`2027-01-12`), as the browser's picker does. */
 async function typeDate(page: Page, label: string, iso: string): Promise<void> {
-  const [year = "", month = "", day = ""] = iso.split("-");
-  const parts: Readonly<Record<string, string>> = { year, month, day };
-  const segments = await page.getByRole("group", { name: label }).getByRole("spinbutton").all();
-  const types = await Promise.all(segments.map(async (segment) => (await segment.getAttribute("data-type")) ?? ""));
-  for (const [index, segment] of segments.entries()) {
-    // oxlint-disable-next-line eslint/no-await-in-loop -- keystrokes reach one segment at a time, in order
-    await segment.pressSequentially(parts[types[index] ?? ""] ?? "");
-  }
+  await page.getByLabel(label, { exact: true }).fill(iso);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

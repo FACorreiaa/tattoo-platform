@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useCallback } from "react";
 
-import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { Preferences } from "@/features/theme/Preferences.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { CenteredPage } from "@/ui/CenteredPage.tsx";
@@ -47,7 +47,7 @@ function StudioChooser({ me }: { me: Me }): ReactElement {
     [mutate],
   );
   return (
-    <CenteredPage corner={LocaleSwitcher}>
+    <CenteredPage corner={Preferences}>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{m.chooser_title()}</h1>
         <p className="text-base text-muted-foreground">{m.chooser_lead()}</p>

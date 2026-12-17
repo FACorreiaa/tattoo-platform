@@ -23,10 +23,13 @@
     "@tp/ui-tokens": "workspace:*",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
+    "cmdk": "catalog:",
+    "lucide-react": "catalog:",
+    "radix-ui": "catalog:",
     "react": "19.3.1",
-    "react-aria-components": "1.23.0",
     "react-dom": "19.3.1",
-    "tailwind-merge": "3.7.0"
+    "tailwind-merge": "3.7.0",
+    "tw-animate-css": "catalog:"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",

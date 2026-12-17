@@ -6,6 +6,8 @@ const generated = ["**/dist/**", "**/*.gen.*", "**/routeTree.gen.ts", "**/paragl
 // Vite+ manages its block in these; tattoo-platform-web/AGENTS.md says not to edit it.
 const agentDocs = ["AGENTS.md", "CLAUDE.md", "GEMINI.md"];
 const testFiles = ["**/*.test.{ts,tsx}"];
+const REACT_ARIA = "React Aria is replaced by shadcn/ui (Radix): use the components in @/ui or @/components/ui.";
+const VENDORED_ONLY = "Import Radix and cmdk only in src/components/ui; elsewhere use @/ui or @/components/ui.";
 
 export default defineConfig({
   // Not wired to a git hook: the git root is the outer repo, which also holds the Go API, and
@@ -122,6 +124,17 @@ export default defineConfig({
       "unicorn/prefer-export-from": ["error", { checkUsedVariables: false }],
       // A file may keep small presentational helpers next to the component it exports.
       "react/no-multi-comp": ["error", { ignoreStateless: true }],
+      // UI comes only from shadcn/ui (AGENTS.md, Web): React Aria is gone, and Radix and cmdk are reached
+      // through the vendored components in src/components/ui, which alone may import them.
+      "eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            { group: ["react-aria", "react-aria-components", "@react-aria/*", "react-stately"], message: REACT_ARIA },
+            { group: ["radix-ui", "@radix-ui/*", "cmdk"], message: VENDORED_ONLY },
+          ],
+        },
+      ],
     },
     overrides: [
       {
@@ -147,10 +160,48 @@ export default defineConfig({
         rules: { "react/only-export-components": "off" },
       },
       {
-        // The primitives wrap React Aria Components and forward every prop by design, the button's
-        // `type` included (React Aria sets it).
+        // The primitives wrap shadcn/ui components (and, until they are all moved, React Aria) and
+        // forward every prop by design, the button's `type` included (the caller or the wrapper sets it).
         files: ["apps/web/src/ui/**"],
         rules: { "react/jsx-props-no-spreading": "off", "react/button-has-type": "off" },
+      },
+      {
+        // shadcn/ui source, vendored by `shadcn add` (AGENTS.md, Web). It stays close to upstream so
+        // `shadcn add --diff` shows only our changes; these rules contradict its house style and are
+        // off here only. Correctness rules stay on, and the tokens, Paraglide and 44 px rules apply.
+        files: ["apps/web/src/components/ui/**"],
+        rules: {
+          // Every component forwards its props to the Radix part it wraps.
+          "react/jsx-props-no-spreading": "off",
+          // Component types are inferred from the Radix parts they wrap (React.ComponentProps<…>).
+          "typescript/explicit-function-return-type": "off",
+          "typescript/explicit-module-boundary-types": "off",
+          // `import * as React` and `import { Dialog as DialogPrimitive } from "radix-ui"` are upstream's.
+          "import/no-namespace": "off",
+          // A component file exports its cva variants next to the component (buttonVariants).
+          "react/only-export-components": "off",
+          // Compound components (Dialog, DialogContent, DialogTitle…) live in one file.
+          "react/no-multi-comp": "off",
+          "import/max-dependencies": "off",
+          "eslint/max-lines": "off",
+          "eslint/max-lines-per-function": "off",
+          // Upstream's arrow bodies and `function` components, kept for a clean diff.
+          "eslint/arrow-body-style": "off",
+          "eslint/func-style": "off",
+          "typescript/consistent-type-definitions": "off",
+          // Radix and cmdk are what these files wrap; React Aria stays banned.
+          "eslint/no-restricted-imports": [
+            "error",
+            {
+              patterns: [
+                {
+                  group: ["react-aria", "react-aria-components", "@react-aria/*", "react-stately"],
+                  message: REACT_ARIA,
+                },
+              ],
+            },
+          ],
+        },
       },
       {
         // Vitest rules apply to Vitest files only.

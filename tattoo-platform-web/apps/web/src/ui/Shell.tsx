@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
-import { useCallback } from "react";
-import { Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { useState } from "react";
 
+import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet.tsx";
 import { m } from "@/paraglide/messages.js";
 
 import { Button } from "./Button.tsx";
@@ -56,44 +56,31 @@ interface SheetProps {
   utilities: ReactNode;
 }
 
-function SheetContent({ nav, utilities, close }: SheetProps & { close: () => void }): ReactElement {
-  return (
-    <>
-      <div className="flex items-center justify-between gap-4">
-        <Heading slot="title" className="text-xl font-semibold">
-          {m.shell_menu_open()}
-        </Heading>
-        <Button variant="ghost" aria-label={m.shell_menu_close()} onPress={close} className="px-3">
-          <MenuIcon open />
-        </Button>
-      </div>
-      <nav aria-label={m.shell_nav_label()}>{nav}</nav>
-      <div className="flex flex-col gap-3 border-t border-border pt-6">{utilities}</div>
-    </>
-  );
-}
-
-/** Below `lg`: the navigation, locale switcher and sign-out in a sheet that rises from the bottom edge. */
+/** Below `lg`: the navigation, locale switcher and sign-out in the shadcn sheet, rising from the bottom edge. */
 function MenuSheet({ nav, utilities, openOnMount }: SheetProps & { openOnMount: boolean }): ReactElement {
-  const content = useCallback(
-    ({ close }: { close: () => void }) => <SheetContent nav={nav} utilities={utilities} close={close} />,
-    [nav, utilities],
-  );
+  const [isOpen, setIsOpen] = useState(openOnMount);
   return (
-    <DialogTrigger defaultOpen={openOnMount}>
-      <Button variant="ghost">
-        <MenuIcon open={false} />
-        {m.shell_menu_open()}
-      </Button>
-      <ModalOverlay
-        isDismissable
-        className="fixed inset-0 z-20 flex items-end bg-scrim data-entering:animate-fade-in data-exiting:animate-fade-out"
-      >
-        <Modal className="max-h-dvh w-full overflow-y-auto rounded-t-lg border-t border-input bg-popover shadow-lg data-entering:animate-sheet-in data-exiting:animate-sheet-out">
-          <Dialog className="flex flex-col gap-6 px-4 pt-3 pb-8">{content}</Dialog>
-        </Modal>
-      </ModalOverlay>
-    </DialogTrigger>
+    <Sheet open={isOpen} onOpenChange={setIsOpen}>
+      <SheetTrigger asChild>
+        <Button variant="ghost">
+          <MenuIcon open={false} />
+          {m.shell_menu_open()}
+        </Button>
+      </SheetTrigger>
+      {/* The title names the sheet; its links say the rest, so there is no separate description. */}
+      <SheetContent side="bottom" aria-describedby={undefined} className="gap-6 px-4 pt-3 pb-8">
+        <div className="flex items-center justify-between gap-4">
+          <SheetTitle>{m.shell_menu_open()}</SheetTitle>
+          <SheetClose asChild>
+            <Button variant="ghost" aria-label={m.shell_menu_close()} className="px-3">
+              <MenuIcon open />
+            </Button>
+          </SheetClose>
+        </div>
+        <nav aria-label={m.shell_nav_label()}>{nav}</nav>
+        <div className="flex flex-col gap-3 border-t border-border pt-6">{utilities}</div>
+      </SheetContent>
+    </Sheet>
   );
 }
 

@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { Preferences } from "@/features/theme/Preferences.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -120,7 +120,7 @@ function UnsubscribePage({ token }: { token: string }): ReactElement {
   const title = titleOf(step);
   useDocumentTitle(title);
   return (
-    <CenteredPage corner={LocaleSwitcher}>
+    <CenteredPage corner={Preferences}>
       {step.kind === "loading" ? (
         <output className="text-lg text-muted-foreground">{m.common_loading()}</output>
       ) : undefined}

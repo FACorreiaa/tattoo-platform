@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { Disclosure, DisclosurePanel, Heading } from "react-aria-components";
 
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible.tsx";
 import { formatDay } from "@/features/vip/vipFormat.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
@@ -88,13 +88,13 @@ function ChannelRow({
 
 function History({ records }: { records: ConsentRecord[] }): ReactElement {
   return (
-    <Disclosure className="flex flex-col gap-3">
-      <Heading level={3} className="text-base font-semibold">
-        <Button slot="trigger" variant="ghost">
-          {m.consent_history({ count: String(records.length) })}
-        </Button>
-      </Heading>
-      <DisclosurePanel>
+    <Collapsible className="flex flex-col gap-3">
+      <h3 className="text-base font-semibold">
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost">{m.consent_history({ count: String(records.length) })}</Button>
+        </CollapsibleTrigger>
+      </h3>
+      <CollapsibleContent>
         <ol className="divide-y divide-border">
           {records.map((record) => (
             <li key={record.id} className="flex flex-col gap-1 py-3 text-sm text-muted-foreground">
@@ -110,8 +110,8 @@ function History({ records }: { records: ConsentRecord[] }): ReactElement {
             </li>
           ))}
         </ol>
-      </DisclosurePanel>
-    </Disclosure>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
 

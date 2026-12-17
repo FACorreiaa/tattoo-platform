@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
-import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
 import { MessagePage } from "@/features/public/MessagePage.tsx";
+import { Preferences } from "@/features/theme/Preferences.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
@@ -51,7 +51,7 @@ function StudioPage({ name }: { name: string }): ReactElement {
         </section>
       </main>
       <footer className="mx-auto flex w-full max-w-page justify-end px-4 pt-24 pb-8 sm:px-6">
-        <LocaleSwitcher />
+        <Preferences />
       </footer>
     </div>
   );

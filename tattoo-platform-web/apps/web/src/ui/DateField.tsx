@@ -1,26 +1,21 @@
-import type { ReactElement } from "react";
-import type { DateValue } from "react-aria-components";
-import {
-  DateField as AriaDateField,
-  DateInput,
-  DateSegment,
-  FieldError,
-  I18nProvider,
-  Label,
-  Text,
-} from "react-aria-components";
+import type { CalendarDate } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
+import type { ChangeEvent, ReactElement } from "react";
+import { useCallback } from "react";
 
+import { Input } from "@/components/ui/input.tsx";
+import { Label } from "@/components/ui/label.tsx";
 import { cn } from "@/lib/cn.ts";
-import { getLocale } from "@/paraglide/runtime.js";
 
-import { ErrorIcon } from "./ErrorNote.tsx";
+import { errorText, useFieldMessageIds } from "./fieldMessage.ts";
+import { FieldMessage } from "./FieldMessage.tsx";
 
 interface DateFieldProps {
   /** Always visible above the field. */
   label: string;
   /** The day, or null while the field is empty or only part-typed. */
-  value: DateValue | null;
-  onChange: (value: DateValue | null) => void;
+  value: CalendarDate | null;
+  onChange: (value: CalendarDate | null) => void;
   /** Marks the field invalid and shows this message below it, linked with `aria-describedby`. */
   error?: string | undefined;
   description?: string | undefined;
@@ -29,10 +24,24 @@ interface DateFieldProps {
   className?: string | undefined;
 }
 
+/** The input's `YYYY-MM-DD`, or null while it is empty or not a whole day. */
+function toDate(text: string): CalendarDate | null {
+  if (text === "") {
+    // oxlint-disable-next-line unicorn/no-null -- the field's contract: null is "no day"
+    return null;
+  }
+  try {
+    return parseDate(text);
+  } catch {
+    // oxlint-disable-next-line unicorn/no-null -- the field's contract: null is "no day"
+    return null;
+  }
+}
+
 /**
- * A labelled React Aria date field, styled as a TextField: `muted`, a `input` border,
- * 44 px. Each part (day, month, year) is typed or stepped with the arrow keys, in the order of the
- * active language, and takes the shared focus ring. Invalid shows a danger border, icon and message.
+ * A labelled native date input on the shadcn Input: `muted`, an `input` border, 44 px. The browser draws
+ * its own parts and picker, in the visitor's locale, and a phone opens its own date wheel. Invalid shows
+ * a `destructive` border, icon and message.
  */
 function DateField({
   label,
@@ -41,49 +50,33 @@ function DateField({
   error,
   description,
   name,
-  isRequired,
+  isRequired = false,
   className,
 }: DateFieldProps): ReactElement {
-  const message = error === "" ? undefined : error;
+  const message = errorText(error);
+  const ids = useFieldMessageIds(message, description);
+  const change = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onChange(toDate(event.target.value));
+    },
+    [onChange],
+  );
   return (
-    <I18nProvider locale={getLocale()}>
-      <AriaDateField
-        value={value}
-        onChange={onChange}
-        granularity="day"
-        {...(name === undefined ? {} : { name })}
-        {...(isRequired === undefined ? {} : { isRequired })}
-        {...(message === undefined ? {} : { isInvalid: true })}
-        className={cn("flex flex-col gap-2", className)}
-      >
-        {({ isInvalid }) => (
-          <>
-            <Label className="text-sm font-medium text-muted-foreground">{label}</Label>
-            <DateInput className="flex min-h-11 w-full items-center rounded-md border border-input bg-muted px-3 text-base text-foreground tabular-nums transition-colors duration-fast ease-out data-invalid:border-destructive">
-              {(segment) => (
-                <DateSegment
-                  segment={segment}
-                  className="rounded-sm px-0.5 data-focused:bg-popover data-placeholder:text-subtle-foreground"
-                />
-              )}
-            </DateInput>
-            <FieldError className="flex items-start gap-2 text-sm text-destructive">
-              {({ validationErrors }) => (
-                <>
-                  <ErrorIcon />
-                  <span>{message ?? validationErrors.join(" ")}</span>
-                </>
-              )}
-            </FieldError>
-            {isInvalid || description === undefined ? undefined : (
-              <Text slot="description" className="text-sm text-muted-foreground">
-                {description}
-              </Text>
-            )}
-          </>
-        )}
-      </AriaDateField>
-    </I18nProvider>
+    <div className={cn("flex flex-col gap-2", className)}>
+      <Label htmlFor={ids.control}>{label}</Label>
+      <Input
+        id={ids.control}
+        type="date"
+        name={name}
+        value={value === null ? "" : value.toString()}
+        onChange={change}
+        required={isRequired}
+        aria-invalid={message === undefined ? undefined : true}
+        aria-describedby={ids.describedBy}
+        className="tabular-nums"
+      />
+      <FieldMessage ids={ids} error={message} description={description} />
+    </div>
   );
 }
 

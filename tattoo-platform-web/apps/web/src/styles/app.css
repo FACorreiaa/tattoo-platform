@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* The enter and exit animations shadcn components use. Our `duration-*` utilities set `--tw-duration`, which
+   it reads, so every animation follows the motion tokens and stops under reduced motion. */
+@import "tw-animate-css";
 @import "@tp/ui-tokens/base.css";
 @import "@tp/ui-tokens/themes/studio-ink.css";
 @import "./fonts.css";
@@ -22,38 +25,5 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-  }
-}
-
-/*
- * Sheet and scrim motion (DESIGN.md section 10), built from the duration and easing tokens: a sheet
- * enters at `duration-slow` and leaves faster, at `duration-fast`. Under reduced motion the tokens are
- * 0ms, so both are instant. Only `transform` and `opacity` move.
- */
-@theme {
-  --animate-sheet-in: sheet-in var(--duration-slow) var(--ease-out);
-  --animate-sheet-out: sheet-out var(--duration-fast) var(--ease-in-out);
-  --animate-fade-in: fade-in var(--duration-slow) var(--ease-out);
-  --animate-fade-out: fade-out var(--duration-fast) var(--ease-in-out);
-
-  @keyframes sheet-in {
-    from {
-      transform: translateY(100%);
-    }
-  }
-  @keyframes sheet-out {
-    to {
-      transform: translateY(100%);
-    }
-  }
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
-  }
-  @keyframes fade-out {
-    to {
-      opacity: 0;
-    }
   }
 }
