@@ -220,10 +220,12 @@ scope, that the client is visible, then go through `Global` with the caller's st
 
 ### The insights read model
 
-What staff see of client behaviour is derived, never read live from the signals. The nightly
+The engagement lists are derived, not read live from the signals. The nightly
 `recompute_tenant_engagement` job (Jobs, below) writes `client_engagement` (score, status,
-first and last day) for every client; three staff-only reads in `insights/read.go` serve the
-console:
+first and last day) for every client, and the engagement lists read that table. The overview's
+months, the top styles, a client's styles and the recent signals are read live from the
+signals and the ledger. `computedAt` describes the lists only: when the job last wrote. Three
+staff-only reads in `insights/read.go` serve the console:
 
 - `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
   `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
@@ -241,7 +243,7 @@ console:
   (`granted`, `withdrawn` or `unasked`), the styles viewed and the 30 latest signals.
 
 Windows are anchored on the studio's calendar day, worked out in Go from `tenants.time_zone`
-and the service clock and passed to the query (`TopStyles`, `ListSignalDays`), never on the
+and the service clock and passed to the query (`TopStyles`), never on the
 database session's `current_date`. A signal's `day` is a stored date and is read as it is; a
 ledger event's `occurred_at` is converted into the studio's zone. The demo seed deletes the
 studio's signals and writes a fixed set, dated from today, then recomputes (`cmd/seed`).
@@ -578,6 +580,11 @@ Nothing deploys from this repo by itself. Manifests live in
   real domain is still to be chosen, and links to this one break when it comes.
 - The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
   build. One pod serves everything, because the node has few pod slots. The seed is not in it.
+- **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table
+  empty, and only `create-studio` and the seed write the ten default styles. Run
+  `task studio -- -slug <live slug> -name … -owner …` once, with the studio's own slug and
+  owner, to give an existing studio its default styles. It changes nothing else about a
+  studio that exists.
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only

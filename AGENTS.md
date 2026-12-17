@@ -209,15 +209,17 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
   internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
-                                     contact (email, phone, Instagram normalisers),
+                                     ratelimit, contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
-  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns
+  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
+                                     styles, insights
                                      (one package per feature); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the
-                                     send_campaign_email job; identity/identitytest signs users
+                                     send_campaign_email job, insights the signals and the
+                                     engagement job; identity/identitytest signs users
                                      in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -321,7 +323,7 @@ llm, imaging); do not create them before a task needs them.
 task db:up      # Postgres 18 + roles
 task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
-task studio -- -slug … -name … -owner …   # a real studio, its owner and default tiers
+task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers and styles; run again to add what a release added
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
 task dev:api    # api only

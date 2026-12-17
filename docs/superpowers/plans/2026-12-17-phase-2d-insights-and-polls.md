@@ -319,6 +319,7 @@ tattoo-platform-web/apps/web/src/
 - The email job mints a link with `InsertClientLink` in its own transaction, beside the unsubscribe token. `campaigns` cannot import `insights`, so the email job calls `InsertClientLink` and `token.New` itself, as it does for unsubscribe.
 - A WhatsApp message keeps `{page}` unrendered.
 - `POST /campaigns/{campaignId}/messages/{messageId}/open` `openCampaignMessage` (staff) → `{waLink}`, rendered with a fresh link (ruling 9).
+- Decide in this task whether link-preview fetches (messenger and mail-scanner user agents) record `link_open`. Today a preview of an already-consented client's link counts as an open; skip known preview user agents, or say in the wording that it can.
 
 - [ ] **Steps 1–5:**
   - Tests: `TestEmailPageLinkMinted` (the link in the body resolves to the client); `TestWhatsAppBodyKeepsPlaceholder`; `TestOpenMessageMintsEachTime`; `TestNoRawTokenInJobArgs` (inspect `river_job.args`).
@@ -334,6 +335,7 @@ tattoo-platform-web/apps/web/src/
 - `PublicPost.styles: [{id, name}]`; `listPublicPosts?style=<id>`.
 - `recordSignal` accepts `{kind: "post_view", postId}`. With consent it inserts the signal plus one `style_view` per tag; otherwise it increments `post_view_daily` and the style counters. Only published posts.
 - `getInsightsOverview.topPosts` (last 90 days, top 10).
+- `post_view` goes through the same limiter `Allow` as `style_view`, so a public caller cannot inflate `post_view_daily` or the style counters past it.
 
 - [ ] **Steps 1–5:**
   - Tests: `TestPostStylesValidate`; `TestGalleryStyleFilter`; `TestPostViewAttributedAndAnonymous`; `TestDraftPostViewDropped`.
@@ -350,6 +352,7 @@ tattoo-platform-web/apps/web/src/
 - `useVisitor(slug)` uses TanStack Query on `getVisitor`, run after first paint.
 - `ConsentNotice` is loaded with `import()` only when `known && consent === "unasked"`. It uses shadcn `Alert` and `Button`: "Aceitar" / "Agora não", the latter remembered in `sessionStorage`. Its copy names the studio and says what is seen (styles and work viewed) and how to stop.
 - `beacon(slug, body)` is `navigator.sendBeacon` with a JSON `Blob`, no library.
+  - The body must be `new Blob([JSON.stringify(body)], {type: "application/json"})`: Echo answers 415 to `text/plain`, and `sendBeacon` with a plain string sends `text/plain`.
 - The footer has a "Deixar de partilhar" link when consent is granted.
 - The poll page is mobile-first, built from shadcn `RadioGroup`, `Input` (handle, with an `@` prefix), `Input` (name), `Button`. A known visitor sees "A votar como Ana" and no fields. Below the handle it shows "O estúdio vê o teu voto e o teu @". After voting it shows a thank-you and the studio link.
 
@@ -369,6 +372,7 @@ tattoo-platform-web/apps/web/src/
 
 **Interfaces:**
 - `vp dlx shadcn@latest add chart table`. Recharts lands only in the lazy `app.insights` chunk.
+- Add a `restoreStyle` operation (owner) to the API and the styles screen: archiving keeps the name reserved and there is no unarchive, so an archived style could never come back.
 - Insights screen:
   - a stacked bar chart of clients by status per month;
   - a "A perder atenção" table (fading, with last seen and a "Copiar link pessoal" action);

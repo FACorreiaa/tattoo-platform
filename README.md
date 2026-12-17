@@ -123,7 +123,7 @@ From the repo root:
 | `task db:up` | Start Postgres 18 and run `tattoo-platform-api/db/bootstrap/roles.sql` |
 | `task migrate` | Apply goose migrations as `app_owner` |
 | `task seed` | Create or refresh the demo studio |
-| `task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com` | Create a real studio with its owner and the default VIP tiers (`-locale`, `-time-zone` optional). Check the address first: whoever reads that mailbox owns the studio, and the command cannot change the owner. It sends no email, so tell the owner to ask for a sign-in link. Running it again with the same slug and owner is safe |
+| `task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com` | Create a real studio with its owner and the default VIP tiers and styles (`-locale`, `-time-zone` optional). Check the address first: whoever reads that mailbox owns the studio, and the command cannot change the owner. It sends no email, so tell the owner to ask for a sign-in link. Running it again with the same slug and owner is safe, and it is how a studio that is already live gets default tiers or styles added by a later release (after the styles release, run it once per live studio) |
 | `task gen` | Regenerate sqlc code, the Go server from OpenAPI, and the TypeScript API client |
 | `task dev` | Run API and web together |
 | `task dev:api` | Run the API only |

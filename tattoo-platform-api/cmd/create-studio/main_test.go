@@ -222,3 +222,50 @@ func TestCreateStudioAddsStyles(t *testing.T) {
 		}
 	}
 }
+
+// A studio that exists from before the styles feature (migration 00015) gets its ten defaults
+// when the operator runs create-studio again with its slug and owner.
+func TestCreateAgainGivesAnExistingStudioItsStyles(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	r := rls.New(d.Runtime)
+	first, err := create(ctx, r, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Back to how the studio was before the styles existed, on the owner pool: app_runtime
+	// may not delete styles.
+	tx, err := d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, first.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM styles`); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := create(ctx, r, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Created || got.ID != first.ID {
+		t.Fatalf("second run = %+v, want the same studio, not created", got)
+	}
+	var n int
+	err = r.WithTenant(ctx, rls.System(got.ID), func(q *sqlc.Queries) error {
+		rows, err := q.ListStyles(ctx)
+		n = len(rows)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 10 {
+		t.Errorf("%d styles after the second run, want the ten defaults", n)
+	}
+}
