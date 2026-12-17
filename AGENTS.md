@@ -192,11 +192,15 @@ Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provide
 - **UI comes only from shadcn/ui (Radix).** Add components with the shadcn CLI (through `vp dlx`)
   into `apps/web/src/components/ui/`; the primitives in `apps/web/src/ui/` wrap them and keep their
   names and props. Feature code imports from `@/ui/*` (or `@/components/ui/*`) only: never
-  `radix-ui`, `@radix-ui/*` or `react-aria-components` directly, and never a control built from
-  scratch. If shadcn lacks something, add the nearest shadcn component or compose shadcn components
-  in `src/ui/`. Every control is at least 44 px tall, with the focus ring from DESIGN.md, and
-  shadcn's built-in English goes through Paraglide. *Until PR B of the theme work lands, the
-  primitives are still React Aria; don't add new React Aria code.*
+  `radix-ui`, `@radix-ui/*` or `cmdk` (only `src/components/ui/` may), never React Aria (removed),
+  and never a control built from scratch; lint enforces the imports. If shadcn lacks something, add
+  the nearest shadcn component or compose shadcn components in `src/ui/` (`Combobox` is popover +
+  command). Every control is at least 44 px tall, with the focus ring from DESIGN.md, and shadcn's
+  built-in English goes through Paraglide (the overlays take a `closeLabel`).
+- **Adding a shadcn component.** `vp dlx shadcn@<pinned> add <name> --view <path>` and copy the file;
+  never a real `add`: the `utils` alias makes it install a bogus `cn` package and rewrite `app.css`.
+  Restyle it to DESIGN.md (44 px, the shared focus ring, contract colours, no `dark:`, motion
+  tokens) and mark each change with an `// Ours:` comment.
 - **Colours come from the theme contract only** (DESIGN.md §3): `bg-background`, `text-foreground`,
   `bg-primary`, `border-input`, `text-primary-text`… Raw colour values live only in
   `packages/ui-tokens/themes/*.css`. shadcn's `accent` is a hover surface; the ink is `primary`.
@@ -233,7 +237,9 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
   apps/web/src/routes/               TanStack Router, file-based
   apps/web/src/features/             feature code (session, clients, guests, vip, consent,
                                      campaigns, unsubscribe, i18n, theme)
-  apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
+  apps/web/src/components/ui/        vendored shadcn/ui (Radix) components, restyled to DESIGN.md
+  apps/web/src/ui/                   primitives wrapping them: Button, TextField, Select, DateField,
+                                     ModalDialog, Combobox, Badge, Shell…
   apps/web/messages/                 pt-PT.json, en.json, es.json
   apps/web/e2e/                      Playwright
   packages/api-client/               @tp/api-client, generated

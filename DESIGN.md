@@ -34,7 +34,7 @@ software.
 | Console | `/app/...`, `/login` | Scanning and finishing a task. Grotesque throughout, dense rows, serif only for the page title. |
 
 Every theme has a light and a dark mode. The page follows the visitor's system setting until they
-choose Light, Dark or System in the mode toggle; the choice is kept in the browser
+choose Light, Dark or System in the appearance picker (beside the language picker); the choice is kept in the browser
 ([section 3](#light-and-dark)).
 
 ## 2. Voice
@@ -265,7 +265,11 @@ the shared focus ring, the pending button below, error text linked with `aria-de
 labels and screen-reader text from Paraglide, never shadcn's built-in English. If shadcn has no
 component for a job, compose shadcn components in `src/ui/`; never build a control from scratch.
 
-*Until the shadcn migration (PR B) lands, the primitives are still React Aria Components.*
+Where we chose a native element over a shadcn widget: **Select** and the language and appearance
+pickers are shadcn's `native-select`, and **DateField** is a native `type="date"` on shadcn's Input.
+Phones then open their own picker, and no menu or calendar code ships. The date's parts and picker
+follow the browser's locale, not the page's. There is no shadcn sidebar: the Shell is our own frame
+with a shadcn Sheet on phones.
 
 ### Button
 
@@ -297,7 +301,7 @@ With a `tier`, colours come from the tier variables. Without one: `popover` fill
 ### Shell
 
 The console frame: `nav` and `children`. Shows the studio name, the navigation, the
-locale switcher, the mode toggle and sign-out. The active nav item has a `primary-text` label at weight 600 on a
+language picker, the appearance picker (light, dark or the system's) and sign-out. The active nav item has a `primary-text` label at weight 600 on a
 `muted` fill, and `aria-current="page"`. The first focusable element is a "skip to content" link.
 Landmarks: `header`, `nav`, `main`.
 
