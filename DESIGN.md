@@ -164,7 +164,8 @@ per-studio theme sets the same attribute from studio data, with no CSS change.
 failures fixed. Labels on magenta and on red are the dark background (white on magenta was 3.45:1),
 `input` is far stronger than `border`, mint is only the dark focus ring and a chart colour, and in
 light mode magenta reaches text only as the darker `primary-text`. Type stays Hanken Grotesk. It
-sets every variable, because `:root` carries Studio Ink and anything left out would show through.
+sets every variable in both blocks, because `:root` carries Studio Ink and anything left out would
+show through. A mistyped theme name renders Studio Ink.
 
 ### Adding a theme
 
@@ -178,8 +179,9 @@ sets every variable, because `:root` carries Studio Ink and anything left out wo
 5. Run `node tools/check-contrast.ts --table` and fix every failure. A tweakcn theme usually needs a
    darker `primary-foreground`, an `input` far stronger than its `border`, and a lighter
    `muted-foreground`.
-6. Set every contract variable and extension, not only the ones tweakcn exports: anything left out
-   shows Studio Ink through from `:root`.
+6. Set every variable Studio Ink sets, in both blocks, not only the ones tweakcn exports: Studio
+   Ink is also on `:root` and `:root.dark`, and `:root.dark` outranks a preset's light block, so
+   anything left out shows Studio Ink through. `check-contrast` fails on a missing one.
 7. Add the name to `src/ui/themes.ts` (a unit test fails until it matches the theme files). The axe
    e2e suite then checks it in light and dark on every page it covers.
 
