@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { expect, test } from "@playwright/test";
 
+import { animationsSettled } from "./axe.ts";
 import { copy, signIn } from "./support.ts";
 
 // Design review only: `TP_SCREENS_DIR=/abs/dir vp exec playwright test screenshots` writes the pages
@@ -29,8 +30,8 @@ test("design review screenshots", async ({ page }) => {
 
   await page.getByRole("button", { name: say("shell_menu_open") }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  // React Aria marks the sheet `data-entering` while it rises; shoot once it has settled.
-  await expect(page.locator("[data-entering]")).toHaveCount(0);
+  // The sheet rises over `duration-slow`; shoot once no animation is running.
+  await animationsSettled(page);
   await page.screenshot({ path: path.join(directory, "app-mobile-menu.png") });
   await page.keyboard.press("Escape");
 

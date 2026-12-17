@@ -102,8 +102,8 @@ test("signs out from the menu sheet on a phone", async ({ page }) => {
   await signIn(page, say);
   await page.waitForURL("**/app");
 
-  // Instant sheet: React Aria starts the entrance a few frames after mounting, and axe must not
-  // measure a half-transparent title (see animationsSettled in axe.ts).
+  // Instant sheet, so axe never measures a half-transparent title mid-entrance (DESIGN.md section 10:
+  // every duration is 0 ms under reduced motion).
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: say("shell_menu_open") }).click();
   const sheet = page.getByRole("dialog");

@@ -3,15 +3,11 @@ import type { Page } from "@playwright/test";
 
 // The accessibility gate of the e2e suite (DESIGN.md section 11), imported by the specs.
 
-/** React Aria's LiveAnnouncer delays a page's first announcement by 100 ms; this adds a margin. */
-const FIRST_ANNOUNCEMENT_MS = 150;
-
 /**
  * Waits, polling every frame, until no finite animation is running. Mid-entrance a sheet or scrim
  * is partly transparent and axe would measure those colours. Infinite ones (skeleton pulse) never
- * finish and are ignored. This cannot see an entrance that has not started yet: React Aria sets
- * `data-entering` a few frames after mounting, so specs that open a sheet before axe also run
- * under reduced motion, where the sheet is instant (DESIGN.md section 10).
+ * finish and are ignored. A Radix dialog or sheet starts its entrance as it mounts, so a spec that waits
+ * for it to be visible and then calls this sees the animation running.
  */
 async function animationsSettled(page: Page): Promise<void> {
   await page.waitForFunction(() =>
@@ -21,24 +17,6 @@ async function animationsSettled(page: Page): Promise<void> {
         (animation) =>
           animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity,
       ),
-  );
-}
-
-/**
- * Waits until React Aria's live announcer holds no announcement of an element that is gone. A pending
- * button announces itself by `aria-labelledby` (a `role="img"` node in a visually hidden log, removed
- * after 7 s); when saving navigates away, that button unmounts first and axe would read the leftover
- * node as an image without a name. The page's first announcement lands 100 ms after it is made (React
- * Aria waits for the log to attach, for Safari), so a page that settles faster is given that long first.
- */
-async function announcementsSettled(page: Page): Promise<void> {
-  await page.waitForTimeout(FIRST_ANNOUNCEMENT_MS);
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll("[aria-live] [role=img][aria-labelledby]")].every((node) =>
-      (node.getAttribute("aria-labelledby") ?? "")
-        .split(" ")
-        .every((id) => document.querySelector(`#${CSS.escape(id)}`) !== null),
-    ),
   );
 }
 
@@ -76,7 +54,6 @@ async function violationsIn(page: Page, colorScheme: (typeof COLOR_SCHEMES)[numb
  */
 async function seriousViolations(page: Page): Promise<string[]> {
   await animationsSettled(page);
-  await announcementsSettled(page);
   // Switching the scheme would fire every `transition-colors` and axe would measure the colours halfway
   // between the two modes. Transitions stay off while axe reads the page, and come back afterwards.
   const noTransitions = await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
@@ -93,4 +70,4 @@ async function seriousViolations(page: Page): Promise<string[]> {
   return found;
 }
 
-export { seriousViolations };
+export { animationsSettled, seriousViolations };

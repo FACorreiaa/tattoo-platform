@@ -1,5 +1,5 @@
 import type { ReactElement, RefObject } from "react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { Command, CommandEmpty, CommandInputBare, CommandItem, CommandList } from "@/components/ui/command.tsx";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover.tsx";
@@ -100,6 +100,13 @@ function Combobox<Option extends ComboboxOption>({
     onInputChange,
     onSelect,
   });
+  // oxlint-disable-next-line unicorn/no-null -- React's ref contract: null until the element mounts
+  const input = useRef<HTMLInputElement>(null);
+  // cmdk always renders `aria-expanded="true"` and React never rewrites an unchanged prop, so the real
+  // state is set on the element itself.
+  useLayoutEffect(() => {
+    input.current?.setAttribute("aria-expanded", String(isOpen));
+  }, [isOpen]);
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <span aria-hidden="true" className="text-sm font-medium text-muted-foreground">
@@ -110,6 +117,7 @@ function Combobox<Option extends ComboboxOption>({
           <PopoverAnchor asChild>
             <div ref={anchor}>
               <CommandInputBare
+                ref={input}
                 value={inputValue}
                 onValueChange={type}
                 aria-invalid={message === undefined ? undefined : true}
@@ -117,7 +125,10 @@ function Combobox<Option extends ComboboxOption>({
               />
             </div>
           </PopoverAnchor>
+          {/* Mounted while closed (and hidden), so the field's `aria-controls` always names a list. */}
           <PopoverContent
+            forceMount
+            hidden={!isOpen}
             align="start"
             onOpenAutoFocus={keepFocus}
             onInteractOutside={outside}

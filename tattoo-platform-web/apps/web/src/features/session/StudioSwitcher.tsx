@@ -83,7 +83,8 @@ function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElemen
   );
   return (
     <div className="flex flex-col gap-2">
-      <DropdownMenu>
+      {/* Not modal: the page stays readable around the menu (Radix would aria-hide it with its links still focusable). */}
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             aria-label={m.switcher_trigger({ studio: studio.name })}
