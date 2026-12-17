@@ -66,7 +66,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
 11. **The seed adds a profile but no photos.** DESIGN.md forbids stock and decorative images, and drawn stand-ins would look like fake tattoos in a sales demo. `task seed -- -media-dir <dir>` publishes one post per image in that folder, for a demo with the pilot artist's permission. Playwright generates its own test images.
 12. **The console home is a draft for the owner's verdict** (DESIGN.md: agents draft, the owner decides). Task 10 reorders the navigation to lead with the portfolio and draws a home page. Phase 1 screens keep their layout; only their components change, in Task 7.
 
-13. **Components are shadcn/ui** (the owner's call, 2026-12-16: "use shadcn for the components"). shadcn/ui on Radix, its default, replaces React Aria Components. The `src/ui` primitives keep their names and props and are rebuilt on shadcn, so the Phase 1 screens get the new look without per-screen changes. shadcn's theme variables are set from the DESIGN.md tokens; the palette and type stay. AGENTS.md's web rule and DESIGN.md §8 change in the same task.
+13. **Components are shadcn/ui** (the owner's call, 2026-12-16: "use shadcn for the components"). shadcn/ui on Radix, its default, replaces React Aria Components. The `src/ui` primitives keep their names and props and are rebuilt on shadcn, so the Phase 1 screens get the new look without per-screen changes. shadcn's theme variables are set from the DESIGN.md tokens; the palette and type stay. AGENTS.md's web rule and DESIGN.md §8 change in the same task. *Delivered outside this plan by PRs #9–#12 (2026-12-17); Task 7 is superseded.*
    - Cost if wrong: one task of restyling, which the owner's verdict on the screenshots can redirect.
 
 ## Global Constraints
@@ -124,7 +124,7 @@ tattoo-platform-web/apps/web/
   src/features/portfolio/{PortfolioList,PostEditor,MediaUploader,useUpload}.ts(x)
   src/features/profile/ProfileForm.tsx
   src/features/home/HomePage.tsx
-  src/components/ui/*  src/lib/utils.ts  components.json      # Task 7, shadcn/ui
+  src/components/ui/*  components.json                       # Task 7, superseded: delivered by PRs #9-#12
   src/routes/{$slug.index.tsx,$slug.p.$postId.tsx,app.index.tsx,app.portfolio.index.tsx,app.portfolio.new.tsx,app.portfolio.$postId.tsx,app.studio.tsx}
   e2e/{portfolio.spec.ts,studio-page.spec.ts,fixtures/images.ts}
   tools/check-bundle.ts
@@ -366,7 +366,26 @@ platform/infra (separate repo, Task 11):
 - [ ] **Step 4: Run** `task gen && task test && task lint`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): studio profile and announced guest spots on the public studio`.
 
-### Task 7: shadcn/ui foundation — the console's components (owner's request)
+### Task 7: shadcn/ui foundation — the console's components (owner's request) — SUPERSEDED, skip
+
+**Superseded (2026-12-17, owner's call): skip this task.** The shadcn-themes session delivered it as
+PRs #9 (theme contract, light/dark), #10 (shadcn on Radix, React Aria removed), #11 (theme registry,
+`VITE_THEME`/`WEB_THEME`, cyberpunk preset) and #12 (polish); this branch is rebased onto them. What
+the later tasks must know:
+
+- shadcn files are in `apps/web/src/components/ui/`; the `src/ui` primitives wrap them with the old
+  names and props. Lint bans `radix-ui`, `@radix-ui/*` and `cmdk` outside `components/ui`, and React
+  Aria everywhere. Add a component with `vp dlx shadcn@<pin> add <name> --view` and copy it in: a real
+  `add` installs a bogus `cn` package (AGENTS.md §3 Web).
+- Colours are the theme contract (DESIGN.md §3): `bg-background`, `bg-card`, `bg-muted`, `bg-popover`,
+  `text-foreground`, `text-muted-foreground`, `bg-primary`, `text-primary-text`, `border-input`,
+  `bg-field`. The old `canvas`, `surface`, `surface-raised`, `fg`, `line`, `accent` tokens are gone:
+  where Task 8 says `surface`, read `card`. shadcn's `accent` is a hover surface; the ink is `primary`.
+- Every screen works in light and dark; the axe e2e specs run every theme of `src/ui/themes.ts` in both.
+- `/$slug` is gated at 115 KiB now (ruling in `tools/check-bundle.ts`), not 102: measure after Task 8.
+
+The original task is kept below for the record.
+
 
 **Files:**
 - Create: `tattoo-platform-web/apps/web/components.json`, `src/components/ui/*` (the shadcn components the primitives need: button, input, textarea, label, select, checkbox, radio-group, dialog, badge, popover, calendar if `DateField` needs it), `src/lib/utils.ts` (`cn`)
