@@ -110,7 +110,8 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Consent per channel with proof; no consent → excluded from audience. Email carries List-Unsubscribe + tokenised link. *(Phase 1b: the token's hash resolves through `unsubscribe_tokens`, a global table of ids only, before the studio is known; opening the link only reads, the page's button or the one-click `POST` withdraws.)* GDPR: studio = controller, platform = processor; export + erase per client ship in MVP.
 
 **AI intake + croqui**
-- Public `/{slug}/intake` chat, AI disclosure upfront. Tools: `submit_intake` (referral, source, idea, size cm, placement, references, budget range, availability), `request_croqui`. Studio locale + FAQ in system prompt. No health questions.
+- Public `/{slug}/intake` chat, AI disclosure upfront. Tools: `submit_intake` (referral, source, idea, size cm, placement, references, budget range, availability), `request_croqui`. Studio locale + FAQ in system prompt. No health questions. *(2026-12-17: still true for the intake and anything the LLM sees; health questions move to the pre-appointment form, see "Pilot feedback", ruling 8.)*
+- *(2026-12-17)* Before the idea step, the client picks a style from the studio's catalogue and sees the studio's posts in that style, then confirms "this is what I want" (or picks another). A visitor who arrives through a personal link is a known client and is prefilled. See "Pilot feedback".
 - Flow in four steps (2026-12-12): (1) idea and triage in the chat; (2) croqui placement; (3) size and budget: the croqui's estimate in cm, checked against the studio's minimum session price; (4) contact details (name, WhatsApp or Instagram, preferred days) and submit. The client sees a summary before sending.
 - Hybrid chat. Short questions with quick-reply chips (source: Instagram, referral, walk-in…, the values of `clients.source`), because typing everything is slow on a phone. Extra fields: style, cover-up yes/no, first tattoo or returning client (a flag, not a source), budget acknowledged.
 - **Hard no's.** Each studio lists styles and placements it does not do (cover-ups, fingers…) and its minimum session price. They go into the system prompt, and the server also checks the submitted fields. A request for something on the list gets a polite decline before the client invests any time; no lead is created and the conversation is not kept (its `llm_usage` row is).
@@ -130,6 +131,7 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Availability rules, appointments, optional Stripe deposit; public booking request confirmed by artist.
 - Google: push events to chosen calendar (store event id); periodic River job reads free/busy into `busy_blocks`. Each side owns its own truth — no merge logic.
 - Reminders 48h/24h: email + assisted-WhatsApp card.
+- *(2026-12-17)* Pre-appointment form: once an appointment is confirmed, the client fills in details, budget, placement, the final design and health questions, and acknowledges the studio's pre-care and aftercare text, so the session day is only tattooing. See "Pilot feedback", ruling 8.
 
 **Portfolio**
 - Posts with 1–20 media; direct-to-R2 presigned PUT; River job makes variants.
@@ -157,6 +159,51 @@ Each integration = port in its feature package + **fake** (demo tenant, tests) +
 - Leaving: nothing moves. Clients, leads, bookings stay with the studio. Posts made during the spot stay on the studio gallery credited to the guest; the studio can unpublish. The guest's own studio is untouched; no cross-studio copy of clients.
 - Public: `/{slug}` lists upcoming announced spots ("Guest: @artist, 12–20 Jan") with booking/intake routed to that guest (Phase 2). Campaign kind "guest spot announcement" to studio clients, consent rules as any campaign (Phase 1).
 - Money (MVP): deposits for guest bookings go to the studio's Stripe account; studio settles with the guest outside the platform. Guest clients' activity counts toward the studio's VIP scores.
+
+## Pilot feedback (2026-12-17)
+
+The pilot artist reviewed the product. In their words, the asks were: one platform for photos, calendar and clients; data on **which client sees what** ("this client sees more of this, that one more of that"); a catalogue of **styles** (freestyle, Greek mythology, Roman…) to query who looks at which; a **participation metric** that shows who takes part most and least, and **when a regular is losing interest**; **polls** on the platform, because names from Instagram story polls are copied by hand today; **AI pre-scheduling** that asks where the client came from, who referred them, what tattoo and style, and makes them **look at the work first** (many Instagram messages come from people who have never seen it); and a **pre-booking quiz** (name, date, budget, placement, which tattoo, pre- and post-care) so the client arrives and is tattooed, with everything else already filled in.
+
+Owner decisions on the same day: viewers are identified by **personal links with opt-in consent** (client login stays open, question 15); **health questions are allowed** in the pre-appointment form; and all UI is **shadcn/ui on Radix** (AGENTS.md §3 Web holds the rule).
+
+| Ask | Status | Lands in |
+|---|---|---|
+| Photos and calendar in one place | Already planned | 2a portfolio, 2c agenda |
+| Style catalogue | New | 2d taxonomy; post tags and a gallery filter once 2a's posts exist; intake style step (2b); shop designs (3) |
+| Who sees what, per client and per style | New | 2d: personal links, consent, view signals |
+| Participation metric, losing-attention graph | New | 2d: engagement score and status, insights screen |
+| Polls with named voters | New | 2d |
+| Pre-scheduling: source, referrer, idea, style, see the work first | Mostly in the intake (2b) | 2b adds the style step with the studio's posts |
+| Pre-booking quiz, pre/post-care, health | New | Pre-appointment form, with the agenda (2c) |
+
+**Rulings**
+
+1. **One style taxonomy.** `styles` is a tenant table used by post tags, shop designs, the intake (`intake_rules.styles_offered` and `excluded_styles` hold style ids) and the insights. Each studio starts with a default set (fineline, blackwork, realism, old school, neo-traditional, Japanese, Greek mythology, Roman, freestyle, lettering) that the owner edits. *Cost if wrong:* separate lists to merge later.
+2. **Engagement is not the VIP ledger.** Views are high-volume and say nothing about value, so they stay out of `client_events` and the VIP score. `client_signals` is append-only, at most one row per client, kind, subject and day, and feeds `client_engagement`. The engagement recompute also reads `client_events` (sessions, replies). *Cost if wrong:* the two scores can be merged later; unpicking a merged ledger would be harder.
+3. **Personal links follow `unsubscribe_tokens`.** `client_links` is a global table of ids only (`token_hash`, `studio_id`, `client_id`, `created_at`, `revoked_at`; `studio_id`, like `unsubscribe_tokens`, so it is not taken for a tenant table): the hash only, no `SECURITY DEFINER`. The raw token never sits in job arguments or in `campaign_messages`: the email job mints it at send time, and the WhatsApp queue when a card opens. `GET /c/{token}` sets an HttpOnly cookie `tp_c` (SameSite=Lax, 180 days) and redirects to the clean `/{slug}`, with `Referrer-Policy: same-origin`. Staff copy a fresh link from the client page and can revoke all of a client's links.
+4. **Consent before attribution.** `consents.channel` gains `insights`. The first visit through a personal link shows a notice; until the client accepts, nothing is attributed to them. Withdrawal is one link in the footer. *Cost if wrong:* if counsel says legitimate interest is enough (question 17), the data of people who ignored the notice is lost.
+5. **Anonymous visitors are counted, not tracked.** day counters only, `style_view_daily(tenant, style_id, day, views)` and, once posts exist, `post_view_daily(tenant, post_id, day, views)`: no cookie, no IP stored, a per-IP rate limit on the endpoint.
+6. **Engagement score and status**, recomputed nightly (views are high-volume; a day-old status is fine). Score: points from the last 90 days (poll vote 5, intake 20, link open 2 once a day, post view 1 up to 10 a day, reply 3, session 10). Status: `new` (first signal under 30 days ago), `active` (a signal in the last 30 days), `fading` (last signal 30–90 days ago after an active period), `lost` (nothing for 90 days, something before), `never`. The insights screen shows most and least engaged clients, the fading list, a monthly graph of clients by status, and each client's style interest.
+7. **Poll voters without a link.** Voters from an Instagram story arrive with no token, so the public poll page asks for an Instagram handle (required) and a name. The handle goes through `contact.NormalizeInstagram` and matches an existing client; otherwise the vote keeps `voter_handle` and `voter_name` and the console offers "add as client". Polls never create clients on their own. Rate limited per IP.
+8. **Health questions in the pre-appointment form**, built with appointments (2c), never in the intake:
+   - a plain form only: never in the LLM chat, a transcript, an `llm_usage` row or job arguments;
+   - separate explicit consent with proof and a wording version;
+   - its own tenant table under FORCE RLS, read by the owner and the appointment's artist; a guest is scoped to their own appointments; every read is audited;
+   - retention per studio, default 24 months after the last appointment, with a purge job; covered by the GDPR export and erase;
+   - the studio's pre-care and aftercare text, which the client acknowledges, and aftercare reminders;
+   - wording, retention and the DPIA are question 16.
+9. **Budgets.** Tracking adds no library to the first load of `/$slug`, only a `sendBeacon` call. The chart library (Recharts, through shadcn's chart) loads only in the lazy `/app` insights chunk.
+10. **New dependencies are vetted** before the pilot (MVP.md, "Before the pilot").
+11. **Migrations follow Phase 2a's.** 2a takes `00014`; 2d starts at `00015` and merges after 2a, or renumbers.
+
+**Concept reference (owner, 2026-12-17).** The owner shared a booking-marketplace studio page as a concept for the public `/{slug}` page. The screenshot is not kept in the repo because it shows a real studio and person. Take its ideas, not its look; DESIGN.md governs the look:
+- photos first: a cover image, a strip of recent work with "+N" and "show all photos" (2a gallery);
+- name, address and the studio's badges, then a **policies and safety** entry: deposit, cancellation, age, pre-care and aftercare, the same studio text the pre-appointment form uses (ruling 8);
+- sections as tabs: services, portfolio, reviews, details;
+- **services with a price and duration and a "book" button**, including a paid consultation or deposit. This is the agenda's public booking request (2c): `services(name, description, price_cents or "from", duration_minutes, deposit_cents)` per studio, and a booking request names a service. Fixed-price small pieces (a word, a symbol up to 5 cm) are bookable directly; custom work goes through the intake. Decided in the 2c plan;
+- **reviews** with a star rating: new, open question 18.
+
+The task-level plan is `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 ## Cross-cutting
 
@@ -188,6 +235,7 @@ Read as: after approval, Fable 5.2 agents (Agent tool, `model: fable`) write the
 | 0 Foundation | Docs, skeletons, tenancy + RLS, auth, i18n, tokens, CI, `cmd/seed` demo studio | Log in to seeded studio in pt-PT/EN/ES; RLS suite green |
 | 1 CRM + VIP + guests | Clients, event ledger, score, tiers, ranking, campaigns, consent, unsubscribe; guest role, invites, `guest_spots`, access window, guest RLS scoping, guest-spot announcement | Tiered promo sent by email; WhatsApp queue worked through; invited guest sees only their own clients during the spot and nothing after it |
 | 2 Intake, agenda, portfolio | Chat + form fallback, hard no's (`intake_rules`), croqui, lead card with `wa.me` quote, studio profile (logo, cover, bio, links), inbox, appointments, Google sync, reminders, IG cross-post; booking/intake with a guest, guest spots on public page, guest posts credited | Phone visitor completes intake → lead → appointment in Google Calendar; post lands on test IG account |
+| 2d Insights + polls (2026-12-17) | Style catalogue, personal client links with consent, view signals, engagement score and status, insights screen (who sees what, who is fading), polls with named voters, post style tags. The pre-appointment form ships with the agenda (2c). Phase 2 is split into 2a–2c in the Phase 2a plan | The artist sees which styles a named client looks at, who is fading, and an Instagram-story poll's voters by name with no typing |
 | 3 Shop | Connect onboarding, watermark job, checkout, exclusivity, downloads, certificate of authenticity, shop design as croqui artwork | Test-mode exclusive purchase retires design; two concurrent buyers → one winner |
 | 4 Pilot | Infra, backups, live Stripe, GDPR export/erase, load + a11y pass | One real artist live in production |
 
@@ -238,7 +286,7 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 | Google OAuth verification | Test users for pilot; start verification Phase 2 |
 | $20 shared LLM cap | Budgets, turn caps, form fallback, fake for demo |
 | RLS mistakes | Single DB entry point, FORCE RLS, fail-closed policy, meta-test, runtime role owns nothing |
-| GDPR (EU/PT) | Consent with proof, DPA template, export/erase, no health data in intake |
+| GDPR (EU/PT) | Consent with proof, DPA template, export/erase, no health data in intake. *(2026-12-17: health data is collected in the pre-appointment form only, under ruling 8 of "Pilot feedback": explicit consent, restricted reads, audit, retention purge; open question 16.)* |
 | Multibanco delay | Excluded from exclusive purchases by default |
 | Guest sees studio data | Restrictive guest policies in Postgres (fail closed on unset role), access window checked per request, isolation-suite guest cases |
 
@@ -257,6 +305,10 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 12. Sell designs to buyers abroad, outside the studio's own clients? Brings VAT (OSS) and merchant-of-record questions [studio's own market first].
 13. Who carries Stripe fees and disputes on destination charges, and do fees cover them [decide before live payments]. Also check which name buyers see on Stripe receipts and card statements (unverified for Connect).
 14. A per-studio accent colour? [no: logo, cover, bio and links only; DESIGN.md unchanged]. Test with the founding artists instead of deciding blind: build each one's `/{slug}` by hand with their logo, cover and work in the shared theme, show it on their phone, note unprompted reactions, and count who puts the link in their bio. Reopen only if at least 2 name colour, unprompted, as a reason not to use it; if reopened, weigh a few pre-verified accent presets (each a full token set plus `on-accent`), never free hex.
+15. Client login (2026-12-17)? [no; clients are identified by personal tokenised links, ruling 3 of "Pilot feedback"]. A magic-link client sign-in would let a client see their own bookings, votes and VIP tier, but it is the "client accounts" non-goal. Reopen if the founding artists ask for it.
+16. Health form (2026-12-17): its wording, the retention period [24 months after the last appointment, editable per studio], and whether a DPIA is needed [ask the same PT lawyer as questions 3 and 10, before the form reaches a real client].
+17. Legal basis for attributing views to a named client (2026-12-17) [explicit opt-in consent, `consents.channel = 'insights'`]. If counsel says legitimate interest is enough, the consent notice can become an information notice with an opt-out.
+18. Client reviews on `/{slug}` (2026-12-17, from the owner's concept page)? [later; only from clients with a kept appointment, through a personal link, studio may reply but not delete, no reviews from strangers]. Reviews are supply-side social proof (scope warning), so they wait until bookings run on the platform.
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.

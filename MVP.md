@@ -8,7 +8,8 @@ tracks it.
 tests, and write the PR beside it. Do not tick partial work; split the line instead. If the spec and
 this file disagree, the spec wins: fix this file in the same change.
 
-**MVP = 7 features + the pilot launch.** Done: 2 of 7 (Phase 1). Status on 2026-12-14.
+**MVP = 8 features + the pilot launch.** Done: 2 of 8 (Phase 1). Status on 2026-12-17. Feature 8 and the
+lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
 ## Phase 0: Foundation ✅
 
@@ -41,18 +42,36 @@ this file disagree, the spec wins: fix this file in the same change.
 - [ ] Croqui canvas: body views, zones, move/scale/rotate, size estimate in cm, own chunk and budget
 - [ ] Cost and abuse limits, budget from `llm_usage`; plain-form fallback with the same fields
 - [ ] Lead card with prefilled `wa.me` quote; inbox new → replied → booked → archived; lead → client
+- [ ] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
 
 **Feature 4: agenda**
 - [ ] Availability rules, appointments, public booking request confirmed by the artist
 - [ ] Google Calendar: push events, free/busy job into `busy_blocks`
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
+- [ ] *(feedback)* Services with price, duration and deposit; a booking request names a service (concept page)
+- [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
+- [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
 
 **Feature 5: portfolio**
 - [ ] Posts with 1–20 media, R2 uploads, variants job, public gallery on `/{slug}`
 - [ ] Instagram cross-post, token refresh job
+- [ ] *(feedback)* Posts tagged with styles; style filter on the public gallery
 
 **Feature 6: studio profile**
 - [ ] Logo, cover, bio, social links, delivered with the public studio data (set up by the platform team in the pilot)
+
+## Phase 2d: insights and polls (pilot feedback, 2026-12-17)
+
+Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
+
+**Feature 8: insights and polls**
+- [ ] Style catalogue per studio, default set, owner edits
+- [ ] Personal client links (hash only, global id table), revoke; minted by the campaign email job and the WhatsApp queue
+- [ ] Insights consent (`consents.channel = 'insights'`), notice on the first visit, withdraw link
+- [ ] View signals: attributed with consent, anonymous counts per post and style otherwise
+- [ ] Engagement score and status (new, active, fading, lost), daily recompute
+- [ ] Insights screen: who sees what, most and least engaged, fading list, monthly graph
+- [ ] Polls: public poll page, named voters by link or Instagram handle, "add as client", results in the console
 
 ## Phase 3: design shop
 
@@ -77,7 +96,7 @@ this file disagree, the spec wins: fix this file in the same change.
 
 - [ ] Confirm before cancelling a guest spot (cancelling cannot be undone)
 - [ ] Production database collation is not `C` (accent-insensitive client search)
-- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down)
+- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); also Recharts (shadcn chart, Phase 2d)
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 

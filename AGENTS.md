@@ -24,7 +24,10 @@ database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 Phase 4; the tenant's locale column is `default_locale`; the global-table list is
 the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
 spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
-(not `starts_at`/`ends_at`).
+(not `starts_at`/`ends_at`). From the pilot feedback of 2026-12-17 (spec, "Pilot feedback"):
+health questions are allowed, but only in the pre-appointment form, never in the intake, an LLM
+prompt, a transcript or job arguments; and a client is identified by a personal tokenised link
+with opt-in consent (`client_links`, `consents.channel = 'insights'`), not by an account.
 
 ## 2. What we are building
 
