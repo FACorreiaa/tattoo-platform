@@ -109,6 +109,29 @@ func consentOf(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID) (string
 	return consentWithdrawn, nil
 }
 
+// firstName is the first word of a client's name, for greeting a visitor.
+func firstName(name string) string {
+	if f := strings.Fields(name); len(f) > 0 {
+		return f[0]
+	}
+	return ""
+}
+
+// stateOf reads the first name and the insights consent of a visitor of st.
+func (s *Service) stateOf(ctx context.Context, st studio, v Visitor) (State, error) {
+	out := State{Known: true}
+	err := s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
+		name, err := q.GetClientName(ctx, v.ClientID)
+		if err != nil {
+			return err
+		}
+		out.FirstName = firstName(name)
+		out.Consent, err = consentOf(ctx, q, v.ClientID)
+		return err
+	})
+	return out, wrap("visitor state", err)
+}
+
 // StateFor says whom the cookie stands for at the studio named by slug.
 func (s *Service) StateFor(ctx context.Context, slug, cookie string) (State, error) {
 	st, err := s.publicStudio(ctx, slug)
@@ -119,19 +142,25 @@ func (s *Service) StateFor(ctx context.Context, slug, cookie string) (State, err
 	if err != nil || !ok {
 		return State{Consent: consentUnasked}, err
 	}
-	out := State{Known: true}
-	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
-		name, err := q.GetClientName(ctx, v.ClientID)
-		if err != nil {
-			return err
-		}
-		if f := strings.Fields(name); len(f) > 0 {
-			out.FirstName = f[0]
-		}
-		out.Consent, err = consentOf(ctx, q, v.ClientID)
-		return err
-	})
-	return out, wrap("visitor state", err)
+	return s.stateOf(ctx, st, v)
+}
+
+// Known says whom the cookie stands for at the studio with this id, for a caller that has
+// already resolved the studio (the polls feature). It is StateFor with the same studio
+// match and the same revoked-link rule: known is true only when the cookie resolves to a
+// live personal link of this studio, and the other results are zero otherwise. consented is
+// true when the client's latest insights consent is granted.
+func (s *Service) Known(ctx context.Context, studioID uuid.UUID, cookie string) (clientID uuid.UUID, firstName string, known, consented bool, err error) {
+	st := studio{ID: studioID}
+	v, ok, err := s.visitor(ctx, st, cookie)
+	if err != nil || !ok {
+		return uuid.Nil, "", false, false, err
+	}
+	state, err := s.stateOf(ctx, st, v)
+	if err != nil {
+		return uuid.Nil, "", false, false, err
+	}
+	return v.ClientID, state.FirstName, true, state.Consent == consentGranted, nil
 }
 
 // proof is the consent proof: the link's creation date in the studio's calendar, the

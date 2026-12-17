@@ -215,11 +215,13 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights
+                                     styles, insights, polls
                                      (one package per feature); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the
                                      send_campaign_email job, insights the signals and the
-                                     engagement job; identity/identitytest signs users
+                                     engagement job, polls the polls and their votes (it reaches
+                                     insights only through its small `Visitors` port, wired in
+                                     `httpx`/`cmd/server`); identity/identitytest signs users
                                      in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp

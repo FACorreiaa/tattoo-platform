@@ -136,6 +136,98 @@ paths:
       responses:
         "204":
           description: Accepted, or dropped.
+  /public/studios/{slug}/polls/{pollId}:
+    get:
+      operationId: getPublicPoll
+      summary: A poll, for the public page
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. A draft poll, or a
+        poll of another studio, is poll_not_found. A closed poll (state closed, or open with
+        closes_at in the past) is still shown, with state closed. visitor says whom the tp_c
+        cookie stands for, as getVisitor.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/PollId"
+        - $ref: "#/components/parameters/VisitorCookie"
+      responses:
+        "200":
+          description: The poll.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicPoll"
+        "404":
+          description: No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/polls/{pollId}/vote:
+    post:
+      operationId: votePublicPoll
+      summary: Vote in a poll; a repeat replaces the vote
+      description: >-
+        Public: the studio comes from the slug. A visitor with a live personal link of this
+        studio needs no handle (a handle sent anyway is ignored). Anyone else must send an
+        Instagram handle, normalised as a client's (a leading @ and case are ignored), and
+        is matched to the studio's client with that handle if there is one. One vote per
+        client, or per handle, per poll: a second vote replaces the first. A vote by a
+        visitor whose link is live and whose insights consent is granted, or by a voter
+        matched to a client by handle, records a poll_vote signal; a vote by a known visitor
+        with no consent is stored with no signal. Polls never create clients. At most 20
+        votes an hour per caller.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/PollId"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollVoteInput"
+      responses:
+        "200":
+          description: The vote was stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollVoteResult"
+        "400":
+          description: >-
+            A body that does not bind (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is closed (code poll_closed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            No usable Instagram handle (code invalid_instagram), an option the poll does not have (invalid_option), or a name over 80 characters (invalid_voter_name).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            More than 20 votes an hour from this caller (code too_many_votes).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /public/unsubscribe/{token}:
     get:
       operationId: getUnsubscribe
@@ -1558,6 +1650,368 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /polls:
+    get:
+      operationId: listPolls
+      summary: The studio's polls, newest first (staff only)
+      responses:
+        "200":
+          description: The polls.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createPoll
+      summary: Create a draft poll (staff only)
+      description: >-
+        A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the
+        order given. An option may name one of the studio's styles. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollInput"
+      responses:
+        "201":
+          description: The poll, as a draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}:
+    put:
+      operationId: updatePoll
+      summary: Replace a draft poll's question, options and closing time (staff only)
+      description: >-
+        Replaces all three; an absent closesAt clears it. Only a draft can be edited. Send
+        X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PollInput"
+      responses:
+        "200":
+          description: The poll as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not a draft (code poll_not_draft), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/open:
+    post:
+      operationId: openPoll
+      summary: Open a draft poll for voting (staff only)
+      description: Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The poll, open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not a draft (code invalid_poll_state), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/close:
+    post:
+      operationId: closePoll
+      summary: Close an open poll (staff only)
+      description: Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The poll, closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Poll"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The poll is not open (code invalid_poll_state), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/results:
+    get:
+      operationId: getPollResults
+      summary: Votes per option and who voted (staff only)
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+      responses:
+        "200":
+          description: The results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PollResults"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed). The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /polls/{pollId}/voters/{handle}/client:
+    post:
+      operationId: addVoterAsClient
+      summary: Make a voter who gave only a handle a client (staff only)
+      description: >-
+        The handle is normalised as a client's. It must have voted in this poll
+        (voter_not_found otherwise). If the studio already has a client with this handle,
+        no client is created: that client is returned with 200. Otherwise a client is created
+        with source instagram, named as the voter named themselves (the handle when they gave
+        no name), and answered with 201. Either way every unlinked vote with this handle, in
+        any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PollId"
+        - name: handle
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The studio already had a client with this handle; the votes were linked to it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "201":
+          description: The client created from the voter.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no poll with this id (code poll_not_found), or no voter with this handle voted in it (voter_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Not an Instagram handle (code invalid_instagram).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /styles:
     get:
       operationId: listStyles
@@ -2359,6 +2813,13 @@ components:
       schema:
         type: string
         format: uuid
+    PollId:
+      name: pollId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     StyleId:
       name: styleId
       in: path
@@ -2426,6 +2887,173 @@ components:
           x-omitempty: false
           allOf:
             - $ref: "#/components/schemas/TierRef"
+    PollState:
+      type: string
+      enum: [draft, open, closed]
+    PollOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        styleId:
+          type: string
+          format: uuid
+    PollOptionInput:
+      type: object
+      required: [label]
+      properties:
+        label:
+          type: string
+          description: 1 to 80 characters after trimming.
+        styleId:
+          type: string
+          format: uuid
+          description: One of the studio's styles this option stands for.
+    PollInput:
+      type: object
+      required: [question, options]
+      properties:
+        question:
+          type: string
+          description: 1 to 200 characters after trimming.
+        options:
+          type: array
+          description: 2 to 6 options, in order.
+          items:
+            $ref: "#/components/schemas/PollOptionInput"
+        closesAt:
+          type: string
+          format: date-time
+    Poll:
+      type: object
+      required: [id, question, state, options, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+        state:
+          $ref: "#/components/schemas/PollState"
+        closesAt:
+          type: string
+          format: date-time
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollOption"
+        createdAt:
+          type: string
+          format: date-time
+    PollList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Poll"
+    PublicPollOption:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+    PollVisitor:
+      type: object
+      required: [known]
+      properties:
+        known:
+          type: boolean
+        firstName:
+          type: string
+    PublicPoll:
+      type: object
+      required: [question, options, state, visitor]
+      properties:
+        question:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicPollOption"
+        state:
+          type: string
+          enum: [open, closed]
+        closesAt:
+          type: string
+          format: date-time
+        visitor:
+          $ref: "#/components/schemas/PollVisitor"
+    PollVoteInput:
+      type: object
+      required: [optionId]
+      properties:
+        optionId:
+          type: string
+          format: uuid
+        handle:
+          type: string
+          description: Instagram handle; required unless the visitor has a live personal link.
+        name:
+          type: string
+          description: Optional, at most 80 characters.
+    PollVoteResult:
+      type: object
+      required: [optionId, replaced]
+      properties:
+        optionId:
+          type: string
+          format: uuid
+        replaced:
+          type: boolean
+          description: True when this vote replaced an earlier one.
+    PollOptionResult:
+      type: object
+      required: [id, label, votes]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: string
+        votes:
+          type: integer
+          format: int64
+    PollVoter:
+      type: object
+      required: [name, optionId]
+      properties:
+        name:
+          type: string
+          description: The name the voter gave, else their client's name, else their handle.
+        handle:
+          type: string
+        clientId:
+          type: string
+          format: uuid
+        optionId:
+          type: string
+          format: uuid
+    PollResults:
+      type: object
+      required: [options, voters]
+      properties:
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollOptionResult"
+        voters:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollVoter"
     ClientLocale:
       type: string
       description: The language to write to the client in.

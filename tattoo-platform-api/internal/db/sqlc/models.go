@@ -117,6 +117,26 @@ type Membership struct {
 	CreatedAt time.Time
 }
 
+type Poll struct {
+	TenantID  uuid.UUID
+	ID        uuid.UUID
+	Question  string
+	State     string
+	ClosesAt  *time.Time
+	CreatedBy uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type PollOption struct {
+	TenantID uuid.UUID
+	PollID   uuid.UUID
+	ID       uuid.UUID
+	Label    string
+	Position int16
+	StyleID  *uuid.UUID
+}
+
 type Style struct {
 	TenantID   uuid.UUID
 	ID         uuid.UUID

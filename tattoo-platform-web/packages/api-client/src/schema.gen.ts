@@ -118,6 +118,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/studios/{slug}/polls/{pollId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A poll, for the public page
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. A draft poll, or a poll of another studio, is poll_not_found. A closed poll (state closed, or open with closes_at in the past) is still shown, with state closed. visitor says whom the tp_c cookie stands for, as getVisitor.
+         */
+        get: operations["getPublicPoll"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/polls/{pollId}/vote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Vote in a poll; a repeat replaces the vote
+         * @description Public: the studio comes from the slug. A visitor with a live personal link of this studio needs no handle (a handle sent anyway is ignored). Anyone else must send an Instagram handle, normalised as a client's (a leading @ and case are ignored), and is matched to the studio's client with that handle if there is one. One vote per client, or per handle, per poll: a second vote replaces the first. A vote by a visitor whose link is live and whose insights consent is granted, or by a voter matched to a client by handle, records a poll_vote signal; a vote by a known visitor with no consent is stored with no signal. Polls never create clients. At most 20 votes an hour per caller.
+         */
+        post: operations["votePublicPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/unsubscribe/{token}": {
         parameters: {
             query?: never;
@@ -623,6 +663,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/polls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The studio's polls, newest first (staff only) */
+        get: operations["listPolls"];
+        put?: never;
+        /**
+         * Create a draft poll (staff only)
+         * @description A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the order given. An option may name one of the studio's styles. Send X-Tp-Tenant.
+         */
+        post: operations["createPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a draft poll's question, options and closing time (staff only)
+         * @description Replaces all three; an absent closesAt clears it. Only a draft can be edited. Send X-Tp-Tenant.
+         */
+        put: operations["updatePoll"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a draft poll for voting (staff only)
+         * @description Send X-Tp-Tenant.
+         */
+        post: operations["openPoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close an open poll (staff only)
+         * @description Send X-Tp-Tenant.
+         */
+        post: operations["closePoll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Votes per option and who voted (staff only) */
+        get: operations["getPollResults"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/polls/{pollId}/voters/{handle}/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a voter who gave only a handle a client (staff only)
+         * @description The handle is normalised as a client's. It must have voted in this poll (voter_not_found otherwise). If the studio already has a client with this handle, no client is created: that client is returned with 200. Otherwise a client is created with source instagram, named as the voter named themselves (the handle when they gave no name), and answered with 201. Either way every unlinked vote with this handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+         */
+        post: operations["addVoterAsClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/styles": {
         parameters: {
             query?: never;
@@ -876,6 +1034,98 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             tier: components["schemas"]["TierRef"] | null;
+        };
+        /** @enum {string} */
+        PollState: "draft" | "open" | "closed";
+        PollOption: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** Format: uuid */
+            styleId?: string;
+        };
+        PollOptionInput: {
+            /** @description 1 to 80 characters after trimming. */
+            label: string;
+            /**
+             * Format: uuid
+             * @description One of the studio's styles this option stands for.
+             */
+            styleId?: string;
+        };
+        PollInput: {
+            /** @description 1 to 200 characters after trimming. */
+            question: string;
+            /** @description 2 to 6 options, in order. */
+            options: components["schemas"]["PollOptionInput"][];
+            /** Format: date-time */
+            closesAt?: string;
+        };
+        Poll: {
+            /** Format: uuid */
+            id: string;
+            question: string;
+            state: components["schemas"]["PollState"];
+            /** Format: date-time */
+            closesAt?: string;
+            options: components["schemas"]["PollOption"][];
+            /** Format: date-time */
+            createdAt: string;
+        };
+        PollList: {
+            items: components["schemas"]["Poll"][];
+        };
+        PublicPollOption: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+        };
+        PollVisitor: {
+            known: boolean;
+            firstName?: string;
+        };
+        PublicPoll: {
+            question: string;
+            options: components["schemas"]["PublicPollOption"][];
+            /** @enum {string} */
+            state: "open" | "closed";
+            /** Format: date-time */
+            closesAt?: string;
+            visitor: components["schemas"]["PollVisitor"];
+        };
+        PollVoteInput: {
+            /** Format: uuid */
+            optionId: string;
+            /** @description Instagram handle; required unless the visitor has a live personal link. */
+            handle?: string;
+            /** @description Optional, at most 80 characters. */
+            name?: string;
+        };
+        PollVoteResult: {
+            /** Format: uuid */
+            optionId: string;
+            /** @description True when this vote replaced an earlier one. */
+            replaced: boolean;
+        };
+        PollOptionResult: {
+            /** Format: uuid */
+            id: string;
+            label: string;
+            /** Format: int64 */
+            votes: number;
+        };
+        PollVoter: {
+            /** @description The name the voter gave, else their client's name, else their handle. */
+            name: string;
+            handle?: string;
+            /** Format: uuid */
+            clientId?: string;
+            /** Format: uuid */
+            optionId: string;
+        };
+        PollResults: {
+            options: components["schemas"]["PollOptionResult"][];
+            voters: components["schemas"]["PollVoter"][];
         };
         /**
          * @description The language to write to the client in.
@@ -1518,6 +1768,7 @@ export interface components {
         VisitorCookie: string;
         ClientId: string;
         UserId: string;
+        PollId: string;
         StyleId: string;
         SpotId: string;
         EventId: string;
@@ -1707,6 +1958,116 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getPublicPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The poll. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPoll"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    votePublicPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollVoteInput"];
+            };
+        };
+        responses: {
+            /** @description The vote was stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollVoteResult"];
+                };
+            };
+            /** @description A body that does not bind (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found), or no visible poll has this id (poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The poll is closed (code poll_closed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No usable Instagram handle (code invalid_instagram), an option the poll does not have (invalid_option), or a name over 80 characters (invalid_voter_name). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 20 votes an hour from this caller (code too_many_votes). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
@@ -3567,6 +3928,480 @@ export interface operations {
             };
             /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPolls: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The polls. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollInput"];
+            };
+        };
+        responses: {
+            /** @description The poll, as a draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Poll"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updatePoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PollInput"];
+            };
+        };
+        responses: {
+            /** @description The poll as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Poll"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no poll with this id (code poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The poll is not a draft (code poll_not_draft), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openPoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The poll, open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Poll"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no poll with this id (code poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The poll is not a draft (code invalid_poll_state), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    closePoll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The poll, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Poll"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no poll with this id (code poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The poll is not open (code invalid_poll_state), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPollResults: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: components["parameters"]["PollId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The results. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PollResults"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no poll with this id (code poll_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    addVoterAsClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pollId: components["parameters"]["PollId"];
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The studio already had a client with this handle; the votes were linked to it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            /** @description The client created from the voter. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no poll with this id (code poll_not_found), or no voter with this handle voted in it (voter_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not an Instagram handle (code invalid_instagram). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

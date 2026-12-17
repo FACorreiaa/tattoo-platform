@@ -275,6 +275,59 @@ var fixtures = []fixture{
 			return style, err
 		},
 	},
+	{
+		table:  "polls",
+		stance: denied, // a poll and its results name the studio's clients; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			poll, _, err := fixturePoll(ctx, q, tenantID)
+			return poll, err
+		},
+	},
+	{
+		table:  "poll_options",
+		stance: denied, // the options of a poll; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			_, option, err := fixturePoll(ctx, q, tenantID)
+			return option, err
+		},
+	},
+	{
+		table:  "poll_votes",
+		stance: denied, // who voted for what, by name or handle; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			poll, option, err := fixturePoll(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			handle := "voter." + uuid.NewString()[:8]
+			// idColumn is poll_id: one vote per fixture poll, so it names the row.
+			return poll, q.InsertPollVote(ctx, sqlc.InsertPollVoteParams{
+				TenantID: tenantID, PollID: poll, OptionID: option, VoterHandle: &handle,
+			})
+		},
+		idColumn: "poll_id",
+	},
+}
+
+// fixturePoll creates a draft poll with one option for tenantID, as a user nobody is signed
+// in as, and returns the poll's and the option's ids.
+func fixturePoll(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (poll, option uuid.UUID, err error) {
+	user, err := userOrStranger(ctx, q, uuid.Nil)
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	p, err := q.InsertPoll(ctx, sqlc.InsertPollParams{TenantID: tenantID, Question: "Fixture?", CreatedBy: user})
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	if err := q.InsertPollOption(ctx, sqlc.InsertPollOptionParams{TenantID: tenantID, PollID: p.ID, Label: "Fixture", Position: 1}); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	opts, err := q.ListPollOptions(ctx, p.ID)
+	if err != nil || len(opts) == 0 {
+		return uuid.Nil, uuid.Nil, err
+	}
+	return p.ID, opts[0].ID, nil
 }
 
 // fixtureStyle creates a style named uniquely, as (tenant, lower(name)) is unique.

@@ -24,6 +24,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -123,6 +124,7 @@ func run() error {
 		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Styles:         styles.NewHandler(styles.NewService(runner), tenSvc),
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
+		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Outbox:         outbox,
 	})
 	handler, err := rootHandler(e, cfg.WebDir)

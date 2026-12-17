@@ -21,7 +21,7 @@
   - the theme work's PR B (shadcn/ui components, session `shadcn-themes-light-dark`, branch `feat/theme-contract`);
   - Phase 2a merged (`posts`, the public gallery).
 
-  Slice 2's migration is `00016`.
+  Slice 2's migrations are `00016` (polls, Task 7) and `00017` (post styles and post views, Task 9, after Phase 2a merges).
 
 ## Rulings made while planning
 
@@ -78,7 +78,8 @@
 ```
 tattoo-platform-api/
   db/migrations/00015_styles_and_signals.sql          # Task 1
-  db/migrations/00016_polls_and_post_styles.sql       # Task 7
+  db/migrations/00016_polls.sql                       # Task 7
+  db/migrations/00017_post_styles.sql                 # Task 9 (post_styles, post_view_daily; needs Phase 2a's posts)
   db/queries/{styles,links,signals,engagement,polls}.sql
   internal/platform/ratelimit/{ratelimit.go,ratelimit_test.go}       # Task 4
   internal/features/styles/{service.go,handler.go,defaults.go,*_test.go}   # Task 2
@@ -274,7 +275,7 @@ tattoo-platform-web/apps/web/src/
 ### Task 7: Polls API
 
 **Files:**
-- Create: `db/migrations/00016_polls_and_post_styles.sql`, `db/queries/polls.sql`, `internal/features/polls/*`
+- Create: `db/migrations/00016_polls.sql`, `db/queries/polls.sql`, `internal/features/polls/*`
 - Modify: `internal/rlstest/isolation_test.go`, `api/openapi.yaml`, `httpx`
 
 **Interfaces:**
@@ -295,7 +296,7 @@ tattoo-platform-web/apps/web/src/
     - 409 `poll_closed`; 429 `too_many_votes` (20 an hour per bucket);
     - a matched or known client gets a `poll_vote` signal (`subject_id` = the poll).
   - Polls never create clients (spec ruling 7).
-- The same migration adds `post_styles(tenant_id, post_id, style_id)` and `post_view_daily(tenant_id, post_id, day, views)` for Task 9, with fixtures: `post_styles` scoped like `post_media`, `post_view_daily` denied.
+- Not in this migration: `post_styles(tenant_id, post_id, style_id)` and `post_view_daily(tenant_id, post_id, day, views)` reference Phase 2a's `posts`, so Task 9 adds them in `00017_post_styles.sql`, with fixtures: `post_styles` scoped like `post_media`, `post_view_daily` denied.
 
 - [ ] **Step 1: Write the failing tests:**
   - `TestVoteHandleNormalised` (Review Focus 4);

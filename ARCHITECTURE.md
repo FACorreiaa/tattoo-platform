@@ -370,6 +370,9 @@ so there are no studio subdomains. Everything is one origin:
 | `client_signals` | tenant, denied | Append-only: what a client did through their link. `kind` `link_open`/`style_view`/`post_view`/`poll_vote`/`intake`, `style_id` (style views only), `subject_id` (post views and poll votes only), `day`. One row per client, kind, subject and day (`UNIQUE NULLS NOT DISTINCT`); a repeat is ignored |
 | `client_engagement` | tenant, denied | `score`, `status` `never`/`new`/`active`/`fading`/`lost`, `first_at`, `last_at`, `computed_at`. Written by the engagement recompute |
 | `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day |
+| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited |
+| `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
+| `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. Cascades with the client and the poll |
 | `client_links` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `revoked_at`. Ids only; `app_runtime` may insert and stamp `revoked_at`, never delete |
 
 `consents.channel` also accepts `insights`, the opt-in to be tracked through the personal link.

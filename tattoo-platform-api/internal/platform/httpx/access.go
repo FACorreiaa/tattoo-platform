@@ -105,6 +105,18 @@ var operationAccess = map[string]access{
 	"GetVisitor":         accessOpen,
 	"SetInsightsConsent": accessOpen,
 	"RecordSignal":       accessOpen,
+	// Polls and their results name the studio's clients and followers: staff only. The
+	// public poll operations name the studio by slug and the visitor by the tp_c cookie, so
+	// they are not in staleTabOps (as the visitor operations).
+	"ListPolls":        accessStaff,
+	"CreatePoll":       accessStaff,
+	"UpdatePoll":       accessStaff,
+	"OpenPoll":         accessStaff,
+	"ClosePoll":        accessStaff,
+	"GetPollResults":   accessStaff,
+	"AddVoterAsClient": accessStaff,
+	"GetPublicPoll":    accessOpen,
+	"VotePublicPoll":   accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

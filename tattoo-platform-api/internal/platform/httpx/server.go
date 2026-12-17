@@ -21,6 +21,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -59,6 +60,9 @@ type Deps struct {
 	// Insights serves personal client links and the public GET /c/:token route. Nil only
 	// in tests that do not reach it.
 	Insights *insights.Handler
+	// Polls serves the polls console and the public poll routes. Nil only in tests that
+	// do not exercise them.
+	Polls *polls.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -75,6 +79,7 @@ type handlers struct {
 	campaigns *campaigns.Handler
 	styles    *styles.Handler
 	insights  *insights.Handler
+	polls     *polls.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -337,6 +342,7 @@ func NewServer(deps Deps) *echo.Echo {
 		campaigns: deps.Campaigns,
 		styles:    deps.Styles,
 		insights:  deps.Insights,
+		polls:     deps.Polls,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
@@ -595,4 +601,49 @@ func (h *handlers) RecordSignal(ctx context.Context, req api.RecordSignalRequest
 // RevokeClientLinks revokes a client's personal links.
 func (h *handlers) RevokeClientLinks(ctx context.Context, req api.RevokeClientLinksRequestObject) (api.RevokeClientLinksResponseObject, error) {
 	return h.insights.RevokeClientLinks(ctx, req)
+}
+
+// ListPolls list the studio's polls.
+func (h *handlers) ListPolls(ctx context.Context, req api.ListPollsRequestObject) (api.ListPollsResponseObject, error) {
+	return h.polls.ListPolls(ctx, req)
+}
+
+// CreatePoll create a draft poll.
+func (h *handlers) CreatePoll(ctx context.Context, req api.CreatePollRequestObject) (api.CreatePollResponseObject, error) {
+	return h.polls.CreatePoll(ctx, req)
+}
+
+// UpdatePoll replace a draft poll.
+func (h *handlers) UpdatePoll(ctx context.Context, req api.UpdatePollRequestObject) (api.UpdatePollResponseObject, error) {
+	return h.polls.UpdatePoll(ctx, req)
+}
+
+// OpenPoll open a draft poll.
+func (h *handlers) OpenPoll(ctx context.Context, req api.OpenPollRequestObject) (api.OpenPollResponseObject, error) {
+	return h.polls.OpenPoll(ctx, req)
+}
+
+// ClosePoll close an open poll.
+func (h *handlers) ClosePoll(ctx context.Context, req api.ClosePollRequestObject) (api.ClosePollResponseObject, error) {
+	return h.polls.ClosePoll(ctx, req)
+}
+
+// GetPollResults return a poll's counts and voters.
+func (h *handlers) GetPollResults(ctx context.Context, req api.GetPollResultsRequestObject) (api.GetPollResultsResponseObject, error) {
+	return h.polls.GetPollResults(ctx, req)
+}
+
+// AddVoterAsClient make a voter a client.
+func (h *handlers) AddVoterAsClient(ctx context.Context, req api.AddVoterAsClientRequestObject) (api.AddVoterAsClientResponseObject, error) {
+	return h.polls.AddVoterAsClient(ctx, req)
+}
+
+// GetPublicPoll show a poll by studio slug.
+func (h *handlers) GetPublicPoll(ctx context.Context, req api.GetPublicPollRequestObject) (api.GetPublicPollResponseObject, error) {
+	return h.polls.GetPublicPoll(ctx, req)
+}
+
+// VotePublicPoll record a vote by studio slug.
+func (h *handlers) VotePublicPoll(ctx context.Context, req api.VotePublicPollRequestObject) (api.VotePublicPollResponseObject, error) {
+	return h.polls.VotePublicPoll(ctx, req)
 }
