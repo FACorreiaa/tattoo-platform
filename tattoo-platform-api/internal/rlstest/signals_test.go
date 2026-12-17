@@ -2,12 +2,14 @@ package rlstest
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/rls"
@@ -45,10 +47,12 @@ func TestClientLinksPrivileges(t *testing.T) {
 		}
 	}
 	// The link must name a client of its studio.
-	if _, err := w.d.Runtime.Exec(ctx,
+	_, err := w.d.Runtime.Exec(ctx,
 		`INSERT INTO client_links (token_hash, studio_id, client_id) VALUES ($1, $2, $3)`,
-		append(make([]byte, 31), 2), other, w.client); err == nil {
-		t.Error("a link naming another studio's client was inserted, want a foreign key error")
+		append(make([]byte, 31), 2), other, w.client)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+		t.Errorf("a link naming another studio's client: err = %v, want SQLSTATE 23503", err)
 	}
 	var n int
 	if err := w.d.Runtime.QueryRow(ctx, `SELECT count(*) FROM client_links WHERE revoked_at IS NOT NULL`).Scan(&n); err != nil || n != 1 {

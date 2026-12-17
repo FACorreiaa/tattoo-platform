@@ -172,8 +172,26 @@ ALTER TABLE consents ADD CONSTRAINT consents_channel_check
     CHECK (channel IN ('email', 'whatsapp', 'insights'));
 
 -- +goose Down
--- Dev only: a rollback deletes the 'insights' consents it can no longer hold.
-DELETE FROM consents WHERE channel = 'insights';
+-- Dev only: a rollback deletes the 'insights' consents it can no longer hold. consents is
+-- FORCE row-level security, which binds app_owner too, so the DELETE runs once per tenant
+-- as the system scope (as 00008). set_config(..., true) is local to the transaction.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    t uuid;
+BEGIN
+    FOR t IN SELECT id FROM tenants LOOP
+        PERFORM set_config('app.tenant_id', t::text, true),
+                set_config('app.user_id', '', true),
+                set_config('app.role', 'system', true);
+        DELETE FROM consents WHERE channel = 'insights';
+    END LOOP;
+    PERFORM set_config('app.tenant_id', '', true),
+            set_config('app.user_id', '', true),
+            set_config('app.role', '', true);
+END
+$$;
+-- +goose StatementEnd
 ALTER TABLE consents DROP CONSTRAINT consents_channel_check;
 ALTER TABLE consents ADD CONSTRAINT consents_channel_check
     CHECK (channel IN ('email', 'whatsapp'));
