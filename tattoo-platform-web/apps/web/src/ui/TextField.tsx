@@ -22,7 +22,7 @@ interface TextFieldProps extends Omit<AriaTextFieldProps, "children" | "classNam
 /** The danger icon and message: the `error` prop if given, else React Aria's own validation messages. */
 function ErrorMessage({ error }: { error: string | undefined }): ReactElement {
   return (
-    <FieldError className="flex items-start gap-2 text-sm text-danger">
+    <FieldError className="flex items-start gap-2 text-sm text-destructive">
       {({ validationErrors }) => (
         <>
           <ErrorIcon />
@@ -56,15 +56,15 @@ function TextField({
     >
       {({ isInvalid }) => (
         <>
-          <Label className="text-sm font-medium text-fg-muted">{label}</Label>
+          <Label className="text-sm font-medium text-muted-foreground">{label}</Label>
           <Input
             {...(placeholder === undefined ? {} : { placeholder })}
             ref={inputRef}
-            className="min-h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-base text-fg transition-colors duration-fast ease-out placeholder:text-fg-subtle data-disabled:cursor-not-allowed data-disabled:text-fg-subtle data-invalid:border-danger"
+            className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground data-disabled:cursor-not-allowed data-disabled:text-subtle-foreground data-invalid:border-destructive"
           />
           <ErrorMessage error={message} />
           {isInvalid || description === undefined ? undefined : (
-            <Text slot="description" className="text-sm text-fg-muted">
+            <Text slot="description" className="text-sm text-muted-foreground">
               {description}
             </Text>
           )}

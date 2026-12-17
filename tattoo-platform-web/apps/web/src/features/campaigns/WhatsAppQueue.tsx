@@ -55,12 +55,12 @@ function MessageCard({ message, studioSlug, headingRef, onHandled }: CardProps):
   const phone = phoneOf(message.waLink);
   const refused = markRefusal(mark.error);
   return (
-    <article aria-labelledby={`message-${message.id}`} className="flex flex-col gap-4 border-y border-line py-6">
+    <article aria-labelledby={`message-${message.id}`} className="flex flex-col gap-4 border-y border-border py-6">
       <div className="flex flex-col gap-1">
         <h2 id={`message-${message.id}`} ref={headingRef} tabIndex={-1} className={HEADING}>
           {message.clientName}
         </h2>
-        {phone === undefined ? undefined : <p className="text-base text-fg-muted tabular-nums">{phone}</p>}
+        {phone === undefined ? undefined : <p className="text-base text-muted-foreground tabular-nums">{phone}</p>}
       </div>
       <p className="text-base break-words whitespace-pre-wrap">{message.body}</p>
       {refused === undefined ? undefined : <ErrorNote>{refused}</ErrorNote>}
@@ -91,11 +91,11 @@ function MessageCard({ message, studioSlug, headingRef, onHandled }: CardProps):
 
 function Done({ headingRef }: { headingRef: RefObject<HTMLHeadingElement | null> }): ReactElement {
   return (
-    <div className="flex flex-col gap-2 border-y border-line py-6">
+    <div className="flex flex-col gap-2 border-y border-border py-6">
       <h2 ref={headingRef} tabIndex={-1} className={HEADING}>
         {m.queue_done()}
       </h2>
-      <p className="text-base text-fg-muted">{m.queue_done_body()}</p>
+      <p className="text-base text-muted-foreground">{m.queue_done_body()}</p>
     </div>
   );
 }
@@ -128,13 +128,13 @@ function WhatsAppQueue({ studioSlug, campaignId }: WhatsAppQueueProps): ReactEle
   }
   const items = queue.data;
   if (items.length === 0) {
-    return <p className="text-base text-fg-muted">{m.queue_empty()}</p>;
+    return <p className="text-base text-muted-foreground">{m.queue_empty()}</p>;
   }
   const current = items.find(({ id }) => !handled.has(id));
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-4">
       {current === undefined ? undefined : (
-        <p className="text-sm text-fg-muted tabular-nums">
+        <p className="text-sm text-muted-foreground tabular-nums">
           {m.queue_progress({ index: formatNumber(handled.size + 1), total: formatNumber(items.length) })}
         </p>
       )}

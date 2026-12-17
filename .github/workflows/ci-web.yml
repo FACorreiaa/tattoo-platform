@@ -75,6 +75,8 @@ jobs:
           working-directory: tattoo-platform-web
           cache: true
       - run: vp run check:i18n
+      # Every theme, light and dark, meets the contrast pairs of DESIGN.md section 3.
+      - run: vp run check:contrast
 
   # Generated code matches its source: the API client and tattoo-platform-api/api/openapi.yaml.
   generated:

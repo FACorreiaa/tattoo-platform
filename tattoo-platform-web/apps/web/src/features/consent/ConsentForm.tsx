@@ -81,7 +81,9 @@ function ConsentForm({ studioSlug, clientId, channel, close }: ConsentFormProps)
     <form noValidate onSubmit={submit} className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <p className="text-base">{WORDING[channel]()}</p>
-        <p className="text-sm text-fg-muted">{m.consent_wording_version({ version: CONSENT_WORDING_VERSION })}</p>
+        <p className="text-sm text-muted-foreground">
+          {m.consent_wording_version({ version: CONSENT_WORDING_VERSION })}
+        </p>
       </div>
       <RadioGroup
         label={m.consent_status_label()}

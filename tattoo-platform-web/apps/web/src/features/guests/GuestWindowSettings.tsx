@@ -82,7 +82,7 @@ function WindowForm({ studioSlug, settings }: { studioSlug: string; settings: St
         <Button type="submit" isPending={isPending}>
           {m.window_save()}
         </Button>
-        {isSuccess ? <output className="text-sm text-fg-muted">{m.window_saved()}</output> : undefined}
+        {isSuccess ? <output className="text-sm text-muted-foreground">{m.window_saved()}</output> : undefined}
       </div>
     </form>
   );

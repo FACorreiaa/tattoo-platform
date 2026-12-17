@@ -71,7 +71,7 @@ function RecordActivityForm({ studioSlug, clientId }: RecordActivityFormProps): 
         <Button type="submit" variant="primary" isPending={record.isPending}>
           {m.record_submit()}
         </Button>
-        {record.isSuccess ? <output className="text-sm text-fg-muted">{m.record_saved()}</output> : undefined}
+        {record.isSuccess ? <output className="text-sm text-muted-foreground">{m.record_saved()}</output> : undefined}
       </div>
     </form>
   );

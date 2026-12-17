@@ -48,7 +48,7 @@ describe(TierDistribution, () => {
       "bg-tier-gold",
       "bg-tier-black",
     ]);
-    expect(bars[3]?.className).toContain("border-line-strong");
+    expect(bars[3]?.className).toContain("border-input");
   });
 
   it("puts the same counts, and the clients with no tier, in a table", async () => {

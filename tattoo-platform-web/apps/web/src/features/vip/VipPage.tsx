@@ -30,7 +30,7 @@ function VipPage(): ReactElement {
           {m.vip_title()}
         </h1>
         {role === "guest" ? (
-          <p className="max-w-(--container-prose) text-base text-fg-muted">{m.forbidden_for_guest()}</p>
+          <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.forbidden_for_guest()}</p>
         ) : (
           <div className="flex flex-col gap-6">
             <h2 className={SECTION_TITLE}>{m.vip_ranking_title()}</h2>
@@ -52,7 +52,7 @@ function VipPage(): ReactElement {
             <h2 id="tiers-title" className={SECTION_TITLE}>
               {m.tiers_title()}
             </h2>
-            <p className="text-base text-fg-muted">{m.tiers_lead()}</p>
+            <p className="text-base text-muted-foreground">{m.tiers_lead()}</p>
           </div>
           <TierEditor studioSlug={studio.slug} />
         </section>

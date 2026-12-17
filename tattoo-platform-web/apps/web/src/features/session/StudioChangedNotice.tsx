@@ -35,7 +35,7 @@ function StudioChangedNotice({ session }: { session: ActiveSession }): ReactElem
   const refused = useStudioChanged();
   const shown = refused || switched;
   return (
-    <output className={shown ? "mb-6 flex items-start gap-2 text-sm text-fg-muted" : undefined}>
+    <output className={shown ? "mb-6 flex items-start gap-2 text-sm text-muted-foreground" : undefined}>
       {shown ? (
         <>
           <InfoIcon />

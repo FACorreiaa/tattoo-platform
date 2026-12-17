@@ -27,7 +27,7 @@ interface ReferrerFieldProps {
 }
 
 function EmptyState(): ReactElement {
-  return <p className="px-3 py-3 text-sm text-fg-muted">{m.client_referrer_none()}</p>;
+  return <p className="px-3 py-3 text-sm text-muted-foreground">{m.client_referrer_none()}</p>;
 }
 
 /** The clients matching what is typed, from the same query as the list; the current choice stays findable. */
@@ -93,33 +93,33 @@ function ReferrerField({ studioSlug, value, onChange, excludeId, error }: Referr
       allowsEmptyCollection
       isInvalid={message !== undefined}
     >
-      <Label className="text-sm font-medium text-fg-muted">{m.client_referrer_label()}</Label>
+      <Label className="text-sm font-medium text-muted-foreground">{m.client_referrer_label()}</Label>
       <Input
         autoComplete="off"
-        className="min-h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 text-base text-fg transition-colors duration-fast ease-out placeholder:text-fg-subtle data-invalid:border-danger"
+        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-base text-foreground transition-colors duration-fast ease-out placeholder:text-subtle-foreground data-invalid:border-destructive"
       />
-      <FieldError className="flex items-start gap-2 text-sm text-danger">
+      <FieldError className="flex items-start gap-2 text-sm text-destructive">
         <ErrorIcon />
         <span>{message}</span>
       </FieldError>
       {message === undefined ? (
-        <Text slot="description" className="text-sm text-fg-muted">
+        <Text slot="description" className="text-sm text-muted-foreground">
           {m.client_referrer_description()}
         </Text>
       ) : undefined}
       <Popover
         offset={4}
-        className="w-(--trigger-width) overflow-auto rounded-lg border border-line-strong bg-surface-overlay shadow-overlay"
+        className="w-(--trigger-width) overflow-auto rounded-lg border border-input bg-popover shadow-lg"
       >
         <ListBox<ClientRef>
-          className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid"
+          className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid"
           renderEmptyState={EmptyState}
         >
           {(client) => (
             <ListBoxItem
               id={client.id}
               textValue={client.name}
-              className="flex min-h-11 cursor-default items-center px-3 text-base text-fg outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid data-focused:bg-surface-raised data-selected:font-semibold data-selected:text-accent-text"
+              className="flex min-h-11 cursor-default items-center px-3 text-base text-foreground outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid data-focused:bg-muted data-selected:font-semibold data-selected:text-primary-text"
             >
               {client.name}
             </ListBoxItem>

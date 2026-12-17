@@ -24,8 +24,8 @@ function Loading(): ReactElement {
   return (
     <div aria-busy="true" className="flex flex-col gap-6">
       <output className="sr-only">{m.common_loading()}</output>
-      <span aria-hidden="true" className="h-8 w-56 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
-      <span aria-hidden="true" className="h-40 w-full rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+      <span aria-hidden="true" className="h-8 w-56 rounded-sm bg-muted motion-safe:animate-pulse" />
+      <span aria-hidden="true" className="h-40 w-full rounded-sm bg-muted motion-safe:animate-pulse" />
     </div>
   );
 }

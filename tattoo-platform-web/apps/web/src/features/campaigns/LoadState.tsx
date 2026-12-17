@@ -21,7 +21,7 @@ interface LoadStateProps {
 function LoadState({ isPending, error, failed }: LoadStateProps): ReactElement | undefined {
   useRecheckWhenLost(error);
   if (isPending && (error === null || error === undefined)) {
-    return <output className="text-base text-fg-muted">{m.common_loading()}</output>;
+    return <output className="text-base text-muted-foreground">{m.common_loading()}</output>;
   }
   if (error !== null && error !== undefined && !isStudioSwitch(error)) {
     return <ErrorNote>{campaignFailureMessage(error, failed)}</ErrorNote>;

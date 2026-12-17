@@ -28,7 +28,7 @@ function Chevron(): ReactElement {
   return (
     <svg
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-fg-muted"
+      className="pointer-events-none absolute top-1/2 right-3 size-5 -translate-y-1/2 text-muted-foreground"
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -42,7 +42,7 @@ function Chevron(): ReactElement {
 }
 
 /**
- * A labelled native `select`, styled as a TextField (`surface-raised`, `line-strong` border, 44 px, the
+ * A labelled native `select`, styled as a TextField (`muted`, `input` border, 44 px, the
  * shared focus ring), as the locale switcher is: phones get their own picker and no menu code ships.
  * Invalid shows a danger border, icon and message below, as a TextField does.
  */
@@ -58,7 +58,7 @@ function Select({ label, value, onChange, options, error, name, isDisabled, clas
   const invalid = error !== undefined && error !== "";
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <label htmlFor={id} className="text-sm font-medium text-fg-muted">
+      <label htmlFor={id} className="text-sm font-medium text-muted-foreground">
         {label}
       </label>
       <div className="relative">
@@ -71,8 +71,8 @@ function Select({ label, value, onChange, options, error, name, isDisabled, clas
           aria-invalid={invalid || undefined}
           aria-describedby={invalid ? errorId : undefined}
           className={cn(
-            "min-h-11 w-full appearance-none rounded-md border border-line-strong bg-surface-raised py-0 pr-10 pl-3 text-base text-fg transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-fg-subtle",
-            invalid && "border-danger",
+            "min-h-11 w-full appearance-none rounded-md border border-input bg-muted py-0 pr-10 pl-3 text-base text-foreground transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-subtle-foreground",
+            invalid && "border-destructive",
           )}
         >
           {options.map((option) => (
@@ -84,7 +84,7 @@ function Select({ label, value, onChange, options, error, name, isDisabled, clas
         <Chevron />
       </div>
       {invalid ? (
-        <p id={errorId} className="flex items-start gap-2 text-sm text-danger">
+        <p id={errorId} className="flex items-start gap-2 text-sm text-destructive">
           <ErrorIcon />
           <span>{error}</span>
         </p>

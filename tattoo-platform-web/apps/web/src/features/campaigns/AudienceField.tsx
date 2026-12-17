@@ -57,15 +57,15 @@ function AudienceField({ studioSlug, tierIds, includeUntiered, onChange, error }
   const invalid = error !== undefined && error !== "";
   return (
     <fieldset aria-describedby={invalid ? errorId : undefined} className="flex flex-col gap-1">
-      <legend className="pb-2 text-sm font-medium text-fg-muted">{m.campaign_audience_label()}</legend>
-      {tiers.isPending ? <output className="text-sm text-fg-muted">{m.common_loading()}</output> : undefined}
+      <legend className="pb-2 text-sm font-medium text-muted-foreground">{m.campaign_audience_label()}</legend>
+      {tiers.isPending ? <output className="text-sm text-muted-foreground">{m.common_loading()}</output> : undefined}
       {tiers.isError ? <ErrorNote>{m.campaign_tiers_failed()}</ErrorNote> : undefined}
       {tiers.data?.map((tier) => (
         <TierOption key={tier.id} tier={tier} isSelected={tierIds.includes(tier.id)} onToggle={toggle} />
       ))}
       <Checkbox label={m.campaign_audience_untiered()} isSelected={includeUntiered} onChange={untiered} />
       {invalid ? (
-        <p id={errorId} className="flex items-start gap-2 text-sm text-danger">
+        <p id={errorId} className="flex items-start gap-2 text-sm text-destructive">
           <ErrorIcon />
           <span>{error}</span>
         </p>

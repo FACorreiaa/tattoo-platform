@@ -69,13 +69,13 @@ function BodyField({ value, onChange, kind, error }: BodyFieldProps): ReactEleme
     <div className="flex flex-col gap-3">
       <TextArea label={m.campaign_body_label()} value={value} onChange={onChange} error={error} textAreaRef={area} />
       <fieldset aria-describedby={hintId} className="flex flex-col gap-2">
-        <legend className="pb-2 text-sm font-medium text-fg-muted">{m.campaign_placeholders_label()}</legend>
+        <legend className="pb-2 text-sm font-medium text-muted-foreground">{m.campaign_placeholders_label()}</legend>
         <div className="flex flex-wrap gap-2">
           {placeholdersFor(kind).map((token) => (
             <Chip key={token} token={token} onInsert={insert} />
           ))}
         </div>
-        <p id={hintId} className="text-sm text-fg-muted">
+        <p id={hintId} className="text-sm text-muted-foreground">
           {m.campaign_placeholders_hint()}
         </p>
       </fieldset>

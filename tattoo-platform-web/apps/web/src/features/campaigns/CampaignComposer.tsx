@@ -38,7 +38,7 @@ function CampaignComposer({ studioSlug, campaign, onSaved, onSent }: CampaignCom
             {m.campaign_save()}
           </Button>
           {savedId !== undefined && dirty ? (
-            <p className="text-sm text-fg-muted">{m.campaign_preview_stale()}</p>
+            <p className="text-sm text-muted-foreground">{m.campaign_preview_stale()}</p>
           ) : undefined}
         </div>
       </form>

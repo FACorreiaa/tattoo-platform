@@ -21,7 +21,7 @@ function CampaignSummary({ campaign }: { campaign: Campaign }): ReactElement {
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <h1 className={CONSOLE_TITLE}>{campaign.name}</h1>
-        <p className="text-base text-fg-muted">
+        <p className="text-base text-muted-foreground">
           {m.campaign_row_meta({
             kind: KIND_LABELS[campaign.kind](),
             channel: CHANNEL_LABELS[campaign.channel](),
@@ -40,7 +40,7 @@ function CampaignSummary({ campaign }: { campaign: Campaign }): ReactElement {
       </section>
       {campaign.channel === "whatsapp" ? (
         <div className="flex flex-col items-start gap-3">
-          <p className="max-w-(--container-prose) text-base text-fg-muted">{m.campaign_queue_lead()}</p>
+          <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.campaign_queue_lead()}</p>
           <Link to="/app/campaigns/$campaignId/queue" params={params} className={linkButtonStyles("primary")}>
             {m.campaign_open_queue()}
           </Link>

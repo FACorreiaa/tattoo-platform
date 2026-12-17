@@ -24,13 +24,13 @@ interface Change {
   assigned: boolean;
 }
 
-/** An assigned artist: email in `fg`, role (and a guest's spot days) in `fg-muted`. */
+/** An assigned artist: email in `foreground`, role (and a guest's spot days) in `muted-foreground`. */
 function ArtistRow({ artist, children }: { artist: StudioMember; children?: ReactElement | undefined }): ReactElement {
   return (
     <li className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
       <span className="flex flex-col gap-1">
-        <span className="text-base break-all text-fg">{artist.email}</span>
-        <span className="text-sm text-fg-muted">{describeMember(artist)}</span>
+        <span className="text-base break-all text-foreground">{artist.email}</span>
+        <span className="text-sm text-muted-foreground">{describeMember(artist)}</span>
       </span>
       {children}
     </li>
@@ -40,10 +40,10 @@ function ArtistRow({ artist, children }: { artist: StudioMember; children?: Reac
 /** The artists assigned to a client, as a guest sees them: nothing to change. */
 function ArtistList({ artists }: { artists: readonly StudioMember[] }): ReactElement {
   if (artists.length === 0) {
-    return <p className="text-base text-fg-muted">{m.client_artists_empty()}</p>;
+    return <p className="text-base text-muted-foreground">{m.client_artists_empty()}</p>;
   }
   return (
-    <ul className="divide-y divide-line border-y border-line">
+    <ul className="divide-y divide-border border-y border-border">
       {artists.map((artist) => (
         <ArtistRow key={artist.userId} artist={artist} />
       ))}
@@ -133,7 +133,7 @@ function AddArtist({ members, assigned, pending, onAssign }: AddProps): ReactEle
     setChosen("");
   }, [chosen, onAssign]);
   if (options.length === 0) {
-    return <p className="text-sm text-fg-muted">{m.client_all_assigned()}</p>;
+    return <p className="text-sm text-muted-foreground">{m.client_all_assigned()}</p>;
   }
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -168,9 +168,9 @@ function AssignArtists(props: AssignArtistsProps): ReactElement {
   return (
     <div className="flex flex-col gap-6">
       {artists.length === 0 ? (
-        <p className="text-base text-fg-muted">{m.client_artists_empty()}</p>
+        <p className="text-base text-muted-foreground">{m.client_artists_empty()}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="divide-y divide-border border-y border-border">
           {artists.map((artist) => (
             <ArtistRow key={artist.userId} artist={artist}>
               <RemoveButton

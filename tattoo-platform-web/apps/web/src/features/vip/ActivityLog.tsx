@@ -50,7 +50,7 @@ function VoidControl({ event, onVoid }: EventRowProps): ReactElement {
   }
   return (
     <div className="flex flex-col gap-2">
-      <p className="text-sm text-fg-muted">{m.activity_void_question()}</p>
+      <p className="text-sm text-muted-foreground">{m.activity_void_question()}</p>
       <div className="flex flex-wrap gap-2">
         <Button variant="ghost" isPending={pending} onPress={confirm}>
           {m.activity_void_confirm()}
@@ -70,15 +70,20 @@ function EventRow({ event, onVoid }: EventRowProps): ReactElement {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span
-            className={cn("flex flex-wrap gap-x-3 text-base text-fg", event.voided && "text-fg-subtle line-through")}
+            className={cn(
+              "flex flex-wrap gap-x-3 text-base text-foreground",
+              event.voided && "text-subtle-foreground line-through",
+            )}
           >
             <span>{KIND_LABELS[event.kind]()}</span>
             {event.valueCents > 0 ? <span className="tabular-nums">{formatEuros(event.valueCents)}</span> : undefined}
           </span>
           {event.voided ? <Badge>{m.activity_voided()}</Badge> : undefined}
         </div>
-        <span className="text-sm text-fg-muted tabular-nums">{formatDay(event.occurredAt)}</span>
-        {event.note === undefined ? undefined : <p className="text-sm break-words text-fg-muted">{event.note}</p>}
+        <span className="text-sm text-muted-foreground tabular-nums">{formatDay(event.occurredAt)}</span>
+        {event.note === undefined ? undefined : (
+          <p className="text-sm break-words text-muted-foreground">{event.note}</p>
+        )}
       </div>
       {event.voided ? undefined : <VoidControl event={event} onVoid={onVoid} />}
     </li>
@@ -119,7 +124,7 @@ function ActivityLog({ studioSlug, clientId }: ActivityLogProps): ReactElement |
     return (
       <div aria-busy="true">
         <output className="sr-only">{m.common_loading()}</output>
-        <span aria-hidden="true" className="block h-14 w-full rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+        <span aria-hidden="true" className="block h-14 w-full rounded-sm bg-muted motion-safe:animate-pulse" />
       </div>
     );
   }
@@ -134,9 +139,9 @@ function ActivityLog({ studioSlug, clientId }: ActivityLogProps): ReactElement |
         <ErrorNote>{vipFailureMessage(voiding.error, () => m.activity_void_failed())}</ErrorNote>
       )}
       {events.data.items.length === 0 ? (
-        <p className="max-w-(--container-prose) text-base text-fg-muted">{m.activity_empty()}</p>
+        <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.activity_empty()}</p>
       ) : (
-        <ul className="divide-y divide-line border-y border-line">
+        <ul className="divide-y divide-border border-y border-border">
           {events.data.items.map((event) => (
             <EventRow key={event.id} event={event} onVoid={onVoid} />
           ))}

@@ -40,13 +40,13 @@ function TextArea({
     >
       {({ isInvalid }) => (
         <>
-          <Label className="text-sm font-medium text-fg-muted">{label}</Label>
+          <Label className="text-sm font-medium text-muted-foreground">{label}</Label>
           <AriaTextArea
             ref={textAreaRef}
             rows={rows}
-            className="min-h-11 w-full rounded-md border border-line-strong bg-surface-raised px-3 py-2 text-base text-fg transition-colors duration-fast ease-out data-disabled:cursor-not-allowed data-disabled:text-fg-subtle data-invalid:border-danger"
+            className="min-h-11 w-full rounded-md border border-input bg-muted px-3 py-2 text-base text-foreground transition-colors duration-fast ease-out data-disabled:cursor-not-allowed data-disabled:text-subtle-foreground data-invalid:border-destructive"
           />
-          <FieldError className="flex items-start gap-2 text-sm text-danger">
+          <FieldError className="flex items-start gap-2 text-sm text-destructive">
             {({ validationErrors }) => (
               <>
                 <ErrorIcon />
@@ -55,7 +55,7 @@ function TextArea({
             )}
           </FieldError>
           {isInvalid || description === undefined ? undefined : (
-            <Text slot="description" className="text-sm text-fg-muted">
+            <Text slot="description" className="text-sm text-muted-foreground">
               {description}
             </Text>
           )}

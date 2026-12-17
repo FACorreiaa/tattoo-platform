@@ -24,7 +24,7 @@ function Chevron(): ReactElement {
   return (
     <svg
       aria-hidden="true"
-      className="size-5 shrink-0 text-fg-muted"
+      className="size-5 shrink-0 text-muted-foreground"
       fill="none"
       stroke="currentColor"
       strokeLinecap="round"
@@ -61,7 +61,7 @@ function StudioItem({ membership }: { membership: Membership }): ReactElement {
     <MenuItem
       id={tenant.slug}
       textValue={tenant.name}
-      className="flex min-h-11 cursor-default items-start gap-3 px-3 py-2 text-fg outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid data-focused:bg-surface-raised data-selected:text-accent-text"
+      className="flex min-h-11 cursor-default items-start gap-3 px-3 py-2 text-foreground outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid data-focused:bg-muted data-selected:text-primary-text"
     >
       {({ isSelected }) => (
         <>
@@ -70,7 +70,7 @@ function StudioItem({ membership }: { membership: Membership }): ReactElement {
             <Text slot="label" className={isSelected ? "text-base font-semibold break-words" : "text-base break-words"}>
               {tenant.name}
             </Text>
-            <Text slot="description" className="text-sm text-fg-muted">
+            <Text slot="description" className="text-sm text-muted-foreground">
               {describe(membership)}
             </Text>
           </span>
@@ -110,14 +110,14 @@ function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElemen
         </Button>
         <Popover
           placement="bottom start"
-          className="max-w-(--container-prose) min-w-(--trigger-width) overflow-auto rounded-lg border border-line-strong bg-surface-overlay shadow-overlay"
+          className="max-w-(--container-prose) min-w-(--trigger-width) overflow-auto rounded-lg border border-input bg-popover shadow-lg"
         >
           <Menu
             aria-label={m.switcher_label()}
             selectionMode="single"
             selectedKeys={selected}
             onSelectionChange={choose}
-            className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-focus data-focus-visible:outline-solid"
+            className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid"
           >
             {me.memberships.map((membership) => (
               <StudioItem key={membership.tenant.slug} membership={membership} />
@@ -135,7 +135,7 @@ function StudioBrand({ session }: { session: ActiveSession }): ReactElement {
   return session.me.memberships.length > 1 ? (
     <StudioSwitcher me={session.me} studio={session.studio} />
   ) : (
-    <p className="text-base font-semibold break-words text-fg lg:text-lg">{session.studio.name}</p>
+    <p className="text-base font-semibold break-words text-foreground lg:text-lg">{session.studio.name}</p>
   );
 }
 

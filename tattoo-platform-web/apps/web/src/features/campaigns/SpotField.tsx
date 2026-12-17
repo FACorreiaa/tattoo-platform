@@ -33,7 +33,7 @@ function SpotField({ studioSlug, value, onChange, error }: SpotFieldProps): Reac
   return (
     <div className="flex flex-col gap-2">
       <Select label={m.campaign_spot_label()} value={value} onChange={onChange} options={options} error={error} />
-      {none ? <p className="text-sm text-fg-muted">{m.campaign_spot_none()}</p> : undefined}
+      {none ? <p className="text-sm text-muted-foreground">{m.campaign_spot_none()}</p> : undefined}
     </div>
   );
 }

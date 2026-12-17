@@ -43,7 +43,7 @@ function ConfirmSend({ studioSlug, campaignId, onSent, close }: ConfirmSendProps
   }, [mutate]);
   return (
     <>
-      <p className="text-base text-fg-muted">{m.campaign_send_confirm_body()}</p>
+      <p className="text-base text-muted-foreground">{m.campaign_send_confirm_body()}</p>
       {send.isError && !isStudioSwitch(send.error) ? (
         <ErrorNote>{campaignFailureMessage(send.error, () => m.campaign_send_failed())}</ErrorNote>
       ) : undefined}

@@ -50,7 +50,7 @@ function StudioChooser({ me }: { me: Me }): ReactElement {
     <CenteredPage corner={LocaleSwitcher}>
       <div className="flex flex-col gap-4">
         <h1 className={PAGE_TITLE}>{m.chooser_title()}</h1>
-        <p className="text-base text-fg-muted">{m.chooser_lead()}</p>
+        <p className="text-base text-muted-foreground">{m.chooser_lead()}</p>
       </div>
       {isError ? <ErrorNote>{m.chooser_failed()}</ErrorNote> : undefined}
       <ul className="flex flex-col gap-3">
@@ -63,8 +63,8 @@ function StudioChooser({ me }: { me: Me }): ReactElement {
           />
         ))}
       </ul>
-      <div className="flex flex-col items-start gap-3 border-t border-line pt-6">
-        <p className="text-sm break-words text-fg-subtle">{m.session_signed_in_as({ email: me.email })}</p>
+      <div className="flex flex-col items-start gap-3 border-t border-border pt-6">
+        <p className="text-sm break-words text-subtle-foreground">{m.session_signed_in_as({ email: me.email })}</p>
         <SignOutButton />
       </div>
     </CenteredPage>

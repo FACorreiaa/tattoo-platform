@@ -1,17 +1,25 @@
 @import "tailwindcss";
-@import "@tp/ui-tokens/theme.css";
+@import "@tp/ui-tokens/base.css";
+@import "@tp/ui-tokens/themes/studio-ink.css";
 @import "./fonts.css";
 
-/* One theme, and it is dark (DESIGN.md section 1). */
+/*
+ * Light or dark follows the visitor's system until they choose; the inline script in index.html sets
+ * `.dark` on <html> before first paint (DESIGN.md section 3, "Light and dark").
+ */
 :root {
+  color-scheme: light;
+}
+
+:root.dark {
   color-scheme: dark;
 }
 
 @layer base {
   html {
-    background-color: var(--color-canvas);
-    color: var(--color-fg);
-    font-family: var(--font-ui);
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

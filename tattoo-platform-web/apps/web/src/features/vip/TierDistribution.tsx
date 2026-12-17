@@ -16,13 +16,13 @@ const PERCENT = 100;
 
 /**
  * Each rank's bar fill. Tier colours are for badges and this chart only (DESIGN.md section 3); Black
- * carries the badge's `line-strong` border, or it would vanish on `canvas`.
+ * carries the badge's `input` border, or it would vanish on `background`.
  */
 const BAR_BY_RANK: Readonly<Record<number, string>> = {
   1: "bg-tier-bronze",
   2: "bg-tier-silver",
   3: "bg-tier-gold",
-  4: "border border-line-strong bg-tier-black",
+  4: "border border-input bg-tier-black",
 };
 
 function Bar({ count, max, rank }: { count: number; max: number; rank: number }): ReactElement {
@@ -36,7 +36,7 @@ function Bar({ count, max, rank }: { count: number; max: number; rank: number })
         data-testid="tier-bar"
         style={width}
         // An empty bar draws nothing, not even Black's border.
-        className={cn("h-full rounded-sm", BAR_BY_RANK[rank] ?? "bg-surface-overlay", count === 0 && "invisible")}
+        className={cn("h-full rounded-sm", BAR_BY_RANK[rank] ?? "bg-popover", count === 0 && "invisible")}
       />
     </div>
   );
@@ -51,12 +51,12 @@ function Bars({ distribution }: { distribution: VipDistribution }): ReactElement
         <div key={tier.rank} className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-4">
             <TierBadge tier={tier} />
-            <span className="text-base text-fg tabular-nums">{formatNumber(count)}</span>
+            <span className="text-base text-foreground tabular-nums">{formatNumber(count)}</span>
           </div>
           <Bar count={count} max={max} rank={tier.rank} />
         </div>
       ))}
-      <p className="text-sm text-fg-muted tabular-nums">
+      <p className="text-sm text-muted-foreground tabular-nums">
         {m.distribution_untiered_line({ count: formatNumber(distribution.untiered) })}
       </p>
     </div>
@@ -100,7 +100,7 @@ function TierDistribution({ studioSlug }: { studioSlug: string }): ReactElement 
     return (
       <div aria-busy="true">
         <output className="sr-only">{m.common_loading()}</output>
-        <span aria-hidden="true" className="block h-32 w-full rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+        <span aria-hidden="true" className="block h-32 w-full rounded-sm bg-muted motion-safe:animate-pulse" />
       </div>
     );
   }

@@ -14,7 +14,7 @@ interface CenteredPageProps {
  */
 function CenteredPage({ corner: Corner, children }: CenteredPageProps): ReactElement {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-fg">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <header className="flex justify-end px-4 py-3 sm:px-6 sm:py-4">
         <Corner />
       </header>

@@ -26,11 +26,11 @@ function CampaignRow({ campaign }: { campaign: Campaign }): ReactElement {
       <Link
         to="/app/campaigns/$campaignId"
         params={params}
-        className="self-start text-base font-semibold break-words text-fg hover:text-accent-text"
+        className="self-start text-base font-semibold break-words text-foreground hover:text-primary-text"
       >
         {campaign.name}
       </Link>
-      <p className="text-sm text-fg-muted">
+      <p className="text-sm text-muted-foreground">
         {m.campaign_row_meta({
           kind: KIND_LABELS[campaign.kind](),
           channel: CHANNEL_LABELS[campaign.channel](),
@@ -46,11 +46,11 @@ function SkeletonRows(): ReactElement {
   return (
     <div aria-busy="true">
       <output className="sr-only">{m.common_loading()}</output>
-      <ul aria-hidden="true" className="divide-y divide-line">
+      <ul aria-hidden="true" className="divide-y divide-border">
         {SKELETON_WIDTHS.map((width) => (
           <li key={width} className="flex min-h-14 flex-col justify-center gap-2 py-4">
-            <span className={`h-4 rounded-sm bg-surface-raised motion-safe:animate-pulse ${width}`} />
-            <span className="h-3 w-32 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+            <span className={`h-4 rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
+            <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
           </li>
         ))}
       </ul>
@@ -68,10 +68,10 @@ function CampaignList({ studioSlug }: { studioSlug: string }): ReactElement {
     return <SkeletonRows />;
   }
   if (campaigns.data.length === 0) {
-    return <p className="max-w-(--container-prose) text-base text-fg-muted">{m.campaigns_empty()}</p>;
+    return <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.campaigns_empty()}</p>;
   }
   return (
-    <ul className="divide-y divide-line border-y border-line">
+    <ul className="divide-y divide-border border-y border-border">
       {campaigns.data.map((campaign) => (
         <CampaignRow key={campaign.id} campaign={campaign} />
       ))}

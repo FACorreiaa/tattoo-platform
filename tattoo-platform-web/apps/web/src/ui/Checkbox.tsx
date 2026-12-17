@@ -32,7 +32,7 @@ function Tick(): ReactElement {
 
 /**
  * A React Aria checkbox. The whole row (box and label) is the 44 px target. The box is `radius-sm`
- * with a `line-strong` border on `surface-raised`; checked, it shows a tick in `fg`. The ink stays for
+ * with a `input` border on `muted`; checked, it shows a tick in `foreground`. The ink stays for
  * the page's primary action. The input itself is hidden, so the shared focus ring is drawn on the box.
  */
 function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProps): ReactElement {
@@ -43,10 +43,10 @@ function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProp
       {...(name === undefined ? {} : { name })}
       className={cn("flex flex-col", className)}
     >
-      <CheckboxButton className="group flex min-h-11 cursor-default items-center gap-3 text-base text-fg">
+      <CheckboxButton className="group flex min-h-11 cursor-default items-center gap-3 text-base text-foreground">
         {({ isSelected: checked }) => (
           <>
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-line-strong bg-surface-raised text-fg group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-focus group-data-focus-visible:outline-solid">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-muted text-foreground group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-ring group-data-focus-visible:outline-solid">
               {checked ? <Tick /> : undefined}
             </span>
             <span>{label}</span>

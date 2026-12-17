@@ -46,15 +46,15 @@ function CancelSpot({ spot, studioSlug, onSessionLost }: Omit<RowProps, "cancell
   );
 }
 
-/** A row: the guest's name in `fg`; email and days in `fg-muted`; the status badge and "Cancelar" trailing. */
+/** A row: the guest's name in `foreground`; email and days in `muted-foreground`; the status badge and "Cancelar" trailing. */
 function SpotRow({ spot, studioSlug, cancellable, onSessionLost }: RowProps): ReactElement {
   return (
     <li className="flex min-h-14 flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
       <div className="flex min-w-0 flex-col gap-1">
-        <span data-slot="guest-name" className="text-base break-words text-fg">
+        <span data-slot="guest-name" className="text-base break-words text-foreground">
           {spot.guestName}
         </span>
-        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-fg-muted">
+        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span className="tabular-nums">{formatSpotDates(spot)}</span>
           <span className="break-all">{spot.email}</span>
           {spot.announce ? <span>{m.guest_announced()}</span> : undefined}
@@ -83,7 +83,7 @@ function SpotGroup({ title, spots, studioSlug, cancellable, onSessionLost }: Gro
       <h2 id={id} className="text-xl font-semibold">
         {title}
       </h2>
-      <ul className="divide-y divide-line border-y border-line">
+      <ul className="divide-y divide-border border-y border-border">
         {spots.map((spot) => (
           <SpotRow
             key={spot.id}
@@ -102,11 +102,11 @@ function Skeleton(): ReactElement {
   return (
     <div aria-busy="true">
       <output className="sr-only">{m.common_loading()}</output>
-      <ul aria-hidden="true" className="divide-y divide-line">
+      <ul aria-hidden="true" className="divide-y divide-border">
         {["w-40", "w-56", "w-48"].map((width) => (
           <li key={width} className="flex min-h-14 flex-col justify-center gap-2 py-3">
-            <span className={`h-4 rounded-sm bg-surface-raised motion-safe:animate-pulse ${width}`} />
-            <span className="h-3 w-32 rounded-sm bg-surface-raised motion-safe:animate-pulse" />
+            <span className={`h-4 rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
+            <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
           </li>
         ))}
       </ul>
@@ -154,7 +154,7 @@ function GuestSpots({ studioSlug, onSessionLost }: GuestSpotsProps): ReactElemen
     );
   }
   if (spots.data.length === 0) {
-    return <p className="max-w-(--container-prose) text-base text-fg-muted">{m.guests_empty()}</p>;
+    return <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.guests_empty()}</p>;
   }
   const { active, upcoming, past } = groupSpots(spots.data);
   return (

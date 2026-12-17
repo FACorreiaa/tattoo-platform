@@ -27,7 +27,7 @@ describe(Badge, () => {
     const { container } = render(<Badge>Demo</Badge>);
 
     expect(container.textContent).toBe("Demo");
-    expect(screen.getByText("Demo").classList.contains("bg-surface-overlay")).toBe(true);
+    expect(screen.getByText("Demo").classList.contains("bg-popover")).toBe(true);
   });
 
   it("types a tier badge without children and a plain badge with them", () => {

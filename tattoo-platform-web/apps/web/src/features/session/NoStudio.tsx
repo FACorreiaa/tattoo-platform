@@ -16,8 +16,8 @@ function NoStudio({ email }: { email: string }): ReactElement {
           <h1 id="no-studio-title" className={PAGE_TITLE}>
             {m.no_studio_title()}
           </h1>
-          <p className="text-base text-fg-muted">{m.no_studio_body()}</p>
-          <p className="text-sm break-words text-fg-subtle">{m.session_signed_in_as({ email })}</p>
+          <p className="text-base text-muted-foreground">{m.no_studio_body()}</p>
+          <p className="text-sm break-words text-subtle-foreground">{m.session_signed_in_as({ email })}</p>
         </div>
         <div>
           <SignOutButton />

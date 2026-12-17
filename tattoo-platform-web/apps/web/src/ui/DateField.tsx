@@ -30,7 +30,7 @@ interface DateFieldProps {
 }
 
 /**
- * A labelled React Aria date field, styled as a TextField: `surface-raised`, a `line-strong` border,
+ * A labelled React Aria date field, styled as a TextField: `muted`, a `input` border,
  * 44 px. Each part (day, month, year) is typed or stepped with the arrow keys, in the order of the
  * active language, and takes the shared focus ring. Invalid shows a danger border, icon and message.
  */
@@ -58,16 +58,16 @@ function DateField({
       >
         {({ isInvalid }) => (
           <>
-            <Label className="text-sm font-medium text-fg-muted">{label}</Label>
-            <DateInput className="flex min-h-11 w-full items-center rounded-md border border-line-strong bg-surface-raised px-3 text-base text-fg tabular-nums transition-colors duration-fast ease-out data-invalid:border-danger">
+            <Label className="text-sm font-medium text-muted-foreground">{label}</Label>
+            <DateInput className="flex min-h-11 w-full items-center rounded-md border border-input bg-muted px-3 text-base text-foreground tabular-nums transition-colors duration-fast ease-out data-invalid:border-destructive">
               {(segment) => (
                 <DateSegment
                   segment={segment}
-                  className="rounded-sm px-0.5 data-focused:bg-surface-overlay data-placeholder:text-fg-subtle"
+                  className="rounded-sm px-0.5 data-focused:bg-popover data-placeholder:text-subtle-foreground"
                 />
               )}
             </DateInput>
-            <FieldError className="flex items-start gap-2 text-sm text-danger">
+            <FieldError className="flex items-start gap-2 text-sm text-destructive">
               {({ validationErrors }) => (
                 <>
                   <ErrorIcon />
@@ -76,7 +76,7 @@ function DateField({
               )}
             </FieldError>
             {isInvalid || description === undefined ? undefined : (
-              <Text slot="description" className="text-sm text-fg-muted">
+              <Text slot="description" className="text-sm text-muted-foreground">
                 {description}
               </Text>
             )}

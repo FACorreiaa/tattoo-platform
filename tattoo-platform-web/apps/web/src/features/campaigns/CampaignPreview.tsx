@@ -39,7 +39,7 @@ function Counts({ preview }: { preview: Preview }): ReactElement {
           () => m.campaign_preview_eligible_other({ count: eligible }),
         )}
       </p>
-      <dl className="flex flex-col gap-1 text-sm text-fg-muted">
+      <dl className="flex flex-col gap-1 text-sm text-muted-foreground">
         <div className="flex gap-2">
           <dt>{m.campaign_preview_no_consent()}</dt>
           <dd className="tabular-nums">{formatNumber(preview.excluded.noConsent)}</dd>
@@ -61,10 +61,10 @@ function Counts({ preview }: { preview: Preview }): ReactElement {
 
 function Sample({ sample }: { sample: NonNullable<Preview["sample"]> }): ReactElement {
   return (
-    <div className="flex flex-col gap-2 rounded-md bg-surface p-4">
+    <div className="flex flex-col gap-2 rounded-md bg-card p-4">
       <h3 className="text-base font-semibold">{m.campaign_preview_sample({ name: sample.clientName })}</h3>
       {sample.subject === undefined ? undefined : (
-        <p className="text-sm text-fg-muted">{m.campaign_preview_subject({ subject: sample.subject })}</p>
+        <p className="text-sm text-muted-foreground">{m.campaign_preview_subject({ subject: sample.subject })}</p>
       )}
       <p className="text-base break-words whitespace-pre-wrap">{sample.body}</p>
     </div>
@@ -88,7 +88,9 @@ function CampaignPreview({ studioSlug, campaignId, onSent }: CampaignPreviewProp
       <h2 id="campaign-preview" className="text-xl font-semibold">
         {m.campaign_preview_title()}
       </h2>
-      {preview.isPending ? <output className="text-base text-fg-muted">{m.common_loading()}</output> : undefined}
+      {preview.isPending ? (
+        <output className="text-base text-muted-foreground">{m.common_loading()}</output>
+      ) : undefined}
       {preview.isError && !isStudioSwitch(preview.error) ? (
         <ErrorNote>{campaignFailureMessage(preview.error, () => m.campaign_preview_failed())}</ErrorNote>
       ) : undefined}
@@ -96,7 +98,7 @@ function CampaignPreview({ studioSlug, campaignId, onSent }: CampaignPreviewProp
         <>
           <Counts preview={preview.data} />
           {preview.data.sample === undefined ? (
-            <p className="text-base text-fg-muted">{m.campaign_preview_no_sample()}</p>
+            <p className="text-base text-muted-foreground">{m.campaign_preview_no_sample()}</p>
           ) : (
             <Sample sample={preview.data.sample} />
           )}

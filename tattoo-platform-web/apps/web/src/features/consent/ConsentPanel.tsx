@@ -44,7 +44,9 @@ function StatusLine({ record }: { record: ConsentRecord }): ReactElement {
   return (
     <p
       className={
-        granted ? "flex items-start gap-2 text-base text-success" : "flex items-start gap-2 text-base text-fg-muted"
+        granted
+          ? "flex items-start gap-2 text-base text-success"
+          : "flex items-start gap-2 text-base text-muted-foreground"
       }
     >
       <StatusIcon granted={granted} />
@@ -69,11 +71,11 @@ function ChannelRow({
       <div className="flex flex-col gap-1">
         <h3 className="text-base font-semibold">{CHANNEL_LABELS[channel]()}</h3>
         {record === undefined ? (
-          <p className="text-base text-fg-muted">{m.consent_none()}</p>
+          <p className="text-base text-muted-foreground">{m.consent_none()}</p>
         ) : (
           <>
             <StatusLine record={record} />
-            <p className="text-sm break-words text-fg-muted">
+            <p className="text-sm break-words text-muted-foreground">
               {m.consent_proof_line({ proof: proofText(record.proof) })}
             </p>
           </>
@@ -93,10 +95,10 @@ function History({ records }: { records: ConsentRecord[] }): ReactElement {
         </Button>
       </Heading>
       <DisclosurePanel>
-        <ol className="divide-y divide-line">
+        <ol className="divide-y divide-border">
           {records.map((record) => (
-            <li key={record.id} className="flex flex-col gap-1 py-3 text-sm text-fg-muted">
-              <span className="text-fg">
+            <li key={record.id} className="flex flex-col gap-1 py-3 text-sm text-muted-foreground">
+              <span className="text-foreground">
                 {m.consent_history_line({
                   channel: CHANNEL_LABELS[record.channel](),
                   status: STATUS_LABELS[record.status](),
@@ -130,13 +132,13 @@ function ConsentPanel({ studioSlug, clientId }: ConsentPanelProps): ReactElement
       <h2 id="client-consent" className="text-xl font-semibold">
         {m.consent_title()}
       </h2>
-      {answer.isPending ? <output className="text-base text-fg-muted">{m.common_loading()}</output> : undefined}
+      {answer.isPending ? <output className="text-base text-muted-foreground">{m.common_loading()}</output> : undefined}
       {answer.isError && !isStudioSwitch(answer.error) ? (
         <ErrorNote>{consentFailureMessage(answer.error, () => m.consent_failed())}</ErrorNote>
       ) : undefined}
       {answer.isSuccess ? (
         <>
-          <ul className="divide-y divide-line border-y border-line">
+          <ul className="divide-y divide-border border-y border-border">
             {CONSENT_CHANNELS.map((channel) => (
               <ChannelRow
                 key={channel}

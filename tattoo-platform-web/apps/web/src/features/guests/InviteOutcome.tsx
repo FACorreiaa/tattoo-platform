@@ -29,12 +29,12 @@ function LinkToShare({ email }: { email: string }): ReactElement {
   }, [link]);
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-base text-fg">{m.invite_email_failed({ email })}</p>
+      <p className="text-base text-foreground">{m.invite_email_failed({ email })}</p>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <TextField label={m.invite_link_label()} value={link} isReadOnly className="min-w-0 flex-1" />
         <Button onPress={copy}>{m.invite_copy()}</Button>
       </div>
-      {copied ? <p className="text-sm text-fg-muted">{m.invite_copied()}</p> : undefined}
+      {copied ? <p className="text-sm text-muted-foreground">{m.invite_copied()}</p> : undefined}
     </div>
   );
 }
@@ -45,9 +45,9 @@ function LinkToShare({ email }: { email: string }): ReactElement {
  */
 function InviteOutcome({ outcome }: { outcome: InviteResult }): ReactElement {
   return (
-    <div className="border-t border-line pt-6">
+    <div className="border-t border-border pt-6">
       {outcome.emailSent ? (
-        <p className="text-base text-fg">{m.invite_sent({ email: outcome.spot.email })}</p>
+        <p className="text-base text-foreground">{m.invite_sent({ email: outcome.spot.email })}</p>
       ) : (
         <LinkToShare email={outcome.spot.email} />
       )}
