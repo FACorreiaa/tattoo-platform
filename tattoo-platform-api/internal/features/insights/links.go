@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/token"
 )
@@ -26,12 +27,13 @@ type Service struct {
 	db      *rls.Runner
 	now     func() time.Time
 	baseURL string
+	limiter *ratelimit.Limiter
 }
 
 // NewService returns a Service on r. publicBaseURL is the web origin the minted links start
 // with. now is for the signals later tasks record.
 func NewService(r *rls.Runner, now func() time.Time, publicBaseURL string) *Service {
-	return &Service{db: r, now: now, baseURL: publicBaseURL}
+	return &Service{db: r, now: now, baseURL: publicBaseURL, limiter: ratelimit.New(signalsPerMinute, time.Minute, now)}
 }
 
 // Visitor is whom a personal link stands for.

@@ -29,3 +29,7 @@ FROM consents
 WHERE client_id = @client_id AND channel = 'insights'
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
+
+-- name: GetClientName :one
+-- The client's name, for the first name the public page greets a visitor with.
+SELECT name FROM clients WHERE id = @id;

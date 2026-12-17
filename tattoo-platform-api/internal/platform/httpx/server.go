@@ -344,6 +344,10 @@ func NewServer(deps Deps) *echo.Echo {
 	// Slugs have 3 characters or more, so "c" shadows no studio.
 	if deps.Insights != nil {
 		e.GET("/c/:token", deps.Insights.Follow)
+		e.HEAD("/c/:token", deps.Insights.Follow) // a link preview gets the same 303
+		// A bare /c/ has an empty token: the same answer as a malformed one.
+		e.GET("/c/", deps.Insights.Follow)
+		e.HEAD("/c/", deps.Insights.Follow)
 	}
 
 	// Dev only, and deliberately not in the OpenAPI contract.
@@ -556,6 +560,21 @@ func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStyle
 // MintClientLink mints a personal link for a client.
 func (h *handlers) MintClientLink(ctx context.Context, req api.MintClientLinkRequestObject) (api.MintClientLinkResponseObject, error) {
 	return h.insights.MintClientLink(ctx, req)
+}
+
+// GetVisitor says whom the tp_c cookie stands for at a studio.
+func (h *handlers) GetVisitor(ctx context.Context, req api.GetVisitorRequestObject) (api.GetVisitorResponseObject, error) {
+	return h.insights.GetVisitor(ctx, req)
+}
+
+// SetInsightsConsent records a visitor's insights consent.
+func (h *handlers) SetInsightsConsent(ctx context.Context, req api.SetInsightsConsentRequestObject) (api.SetInsightsConsentResponseObject, error) {
+	return h.insights.SetInsightsConsent(ctx, req)
+}
+
+// RecordSignal records a view beacon.
+func (h *handlers) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
+	return h.insights.RecordSignal(ctx, req)
 }
 
 // RevokeClientLinks revokes a client's personal links.

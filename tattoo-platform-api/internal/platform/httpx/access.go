@@ -96,6 +96,11 @@ var operationAccess = map[string]access{
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,
 	"RevokeClientLinks": accessStaff,
+	// The visitor routes name the studio by slug and the client by the tp_c cookie, so
+	// they are not in staleTabOps (as the unsubscribe operations).
+	"GetVisitor":         accessOpen,
+	"SetInsightsConsent": accessOpen,
+	"RecordSignal":       accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

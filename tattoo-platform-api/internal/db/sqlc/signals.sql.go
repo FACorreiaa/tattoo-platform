@@ -12,6 +12,18 @@ import (
 	"github.com/google/uuid"
 )
 
+const getClientName = `-- name: GetClientName :one
+SELECT name FROM clients WHERE id = $1
+`
+
+// The client's name, for the first name the public page greets a visitor with.
+func (q *Queries) GetClientName(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getClientName, id)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const incrementStyleView = `-- name: IncrementStyleView :exec
 INSERT INTO style_view_daily (tenant_id, style_id, day, views)
 VALUES ($1, $2, $3, 1)

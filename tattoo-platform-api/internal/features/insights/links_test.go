@@ -37,14 +37,17 @@ type site struct {
 	owner, artist, guest string
 }
 
-func newSite(t *testing.T) site {
+func newSite(t *testing.T) site { return newSiteAt(t, time.Now) }
+
+// newSiteAt is newSite with the insights service on the clock now.
+func newSiteAt(t *testing.T, now func() time.Time) site {
 	t.Helper()
 	ctx := context.Background()
 	d := testdb.New(t)
 	runtime := jobstest.Runner(t, d.Runtime)
 	outbox := mailer.NewOutbox()
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: baseURL}, time.Now)
-	svc := insights.NewService(runtime, time.Now, baseURL)
+	svc := insights.NewService(runtime, now, baseURL)
 	s := site{d: d, svc: svc, server: httpx.NewServer(httpx.Deps{
 		Env: "dev", Tenancy: tenancy.NewService(runtime), Identity: idSvc, Outbox: outbox,
 		Insights: insights.NewHandler(svc, false),

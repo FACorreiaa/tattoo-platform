@@ -58,6 +58,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/studios/{slug}/visitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the tp_c cookie stands for at this studio, and their insights consent
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. known is true only when the cookie resolves to a live personal link of this studio. A cookie from another studio, a revoked link or no cookie is known false, consent unasked.
+         */
+        get: operations["getVisitor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/visitor/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grant or withdraw the visitor's consent to be tracked through their link
+         * @description Public: the studio comes from the slug and the client from the tp_c cookie. A grant also records today's link_open signal. Withdrawing stops new signals; the ones already stored stay.
+         */
+        post: operations["setInsightsConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the visitor viewed something (a beacon)
+         * @description Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown or archived style, an unknown kind and a caller over the rate limit are all dropped silently. A visitor with a live link of this studio and a granted insights consent is recorded as a client signal; anyone else only moves the anonymous counter.
+         */
+        post: operations["recordSignal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/public/unsubscribe/{token}": {
         parameters: {
             query?: never;
@@ -1182,6 +1242,22 @@ export interface components {
             /** @description One-Click. */
             "List-Unsubscribe"?: string;
         };
+        Visitor: {
+            known: boolean;
+            /** @description The first word of the client's name; only when known. */
+            firstName?: string;
+            /** @enum {string} */
+            consent: "unasked" | "granted" | "withdrawn";
+        };
+        InsightsConsentInput: {
+            granted: boolean;
+        };
+        SignalInput: {
+            /** @description Slice 1 accepts style_view only; anything else is dropped. */
+            kind: string;
+            /** Format: uuid */
+            styleId?: string;
+        };
         /** @description What an unsubscribe link is for. It never names the client. */
         UnsubscribeState: {
             studioName: string;
@@ -1312,6 +1388,9 @@ export interface components {
     };
     responses: never;
     parameters: {
+        StudioSlug: string;
+        /** @description The visitor's personal link token, set by GET /c/{token}. */
+        VisitorCookie: string;
         ClientId: string;
         UserId: string;
         StyleId: string;
@@ -1406,6 +1485,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Error"];
                 };
+            };
+        };
+    };
+    getVisitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The visitor. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Visitor"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setInsightsConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InsightsConsentInput"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No studio has this slug (code studio_not_found), or the cookie names no live link of this studio (code visitor_unknown). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    recordSignal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignalInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted, or dropped. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

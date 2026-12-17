@@ -11,6 +11,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/clientip"
 )
 
 // Handler serves the link operations of the console and the public GET /c/:token route.
@@ -70,8 +71,9 @@ func (h *Handler) RevokeClientLinks(ctx context.Context, req api.RevokeClientLin
 	}
 }
 
-// Follow is GET /c/:token. A live link sets the tp_c cookie and sends the visitor to the
-// studio's page; an unknown, malformed or revoked one sends them to / with no cookie, the
+// Follow is GET and HEAD /c/:token. A live link sets the tp_c cookie and sends the visitor to the
+// studio's page, and records today's link_open when the visitor has granted insights consent
+// (a GET only); an unknown, malformed or revoked one sends them to / with no cookie, the
 // same answer for all three. It is a plain Echo route, not an OpenAPI operation: it answers
 // with a cookie and a redirect, not JSON.
 func (h *Handler) Follow(c *echo.Context) error {
@@ -90,5 +92,72 @@ func (h *Handler) Follow(c *echo.Context) error {
 		return err
 	}
 	c.SetCookie(visitorCookie(raw, h.secure))
+	// A HEAD is a link preview or a scanner, not a visit.
+	if c.Request().Method == http.MethodGet {
+		if err := h.svc.RecordLinkOpen(ctx, v); err != nil {
+			logDropped(ctx, "link_open", err)
+		}
+	}
 	return c.Redirect(http.StatusSeeOther, "/"+url.PathEscape(slug))
+}
+
+var (
+	errStudioNotFound = api.Error{Code: "studio_not_found", Message: "no such studio"}
+	errVisitorUnknown = api.Error{Code: "visitor_unknown", Message: "this link is not known here"}
+)
+
+func cookieValue(p *api.VisitorCookie) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// GetVisitor says whom the cookie stands for at the studio, and their insights consent.
+func (h *Handler) GetVisitor(ctx context.Context, req api.GetVisitorRequestObject) (api.GetVisitorResponseObject, error) {
+	st, err := h.svc.StateFor(ctx, req.Slug, cookieValue(req.Params.TpC))
+	if errors.Is(err, ErrStudioNotFound) {
+		return api.GetVisitor404JSONResponse(errStudioNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := api.GetVisitor200JSONResponse{Known: st.Known, Consent: api.VisitorConsent(st.Consent)}
+	if st.FirstName != "" {
+		out.FirstName = &st.FirstName
+	}
+	return out, nil
+}
+
+// SetInsightsConsent records the visitor's grant or withdrawal.
+func (h *Handler) SetInsightsConsent(ctx context.Context, req api.SetInsightsConsentRequestObject) (api.SetInsightsConsentResponseObject, error) {
+	if req.Body == nil {
+		return nil, errors.New("insights: no body")
+	}
+	err := h.svc.SetConsent(ctx, req.Slug, cookieValue(req.Params.TpC), req.Body.Granted)
+	switch {
+	case err == nil:
+		return api.SetInsightsConsent204Response{}, nil
+	case errors.Is(err, ErrStudioNotFound):
+		return api.SetInsightsConsent404JSONResponse(errStudioNotFound), nil
+	case errors.Is(err, ErrVisitorUnknown):
+		return api.SetInsightsConsent404JSONResponse(errVisitorUnknown), nil
+	default:
+		return nil, err
+	}
+}
+
+// RecordSignal is a beacon: it always answers 204. A failure is logged, not reported.
+func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
+	// Slice 1 knows style_view only; anything else, or a style_view with no style, is dropped.
+	if b := req.Body; b != nil && b.Kind == kindStyleView && b.StyleId != nil {
+		bucket := clientip.Bucket(clientip.From(ctx))
+		if bucket == "" {
+			bucket = clientip.From(ctx)
+		}
+		if err := h.svc.RecordStyleView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.StyleId); err != nil {
+			logDropped(ctx, kindStyleView, err)
+		}
+	}
+	return api.RecordSignal204Response{}, nil
 }

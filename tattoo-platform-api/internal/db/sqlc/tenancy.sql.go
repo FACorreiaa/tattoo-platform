@@ -155,6 +155,23 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (GetTenantBy
 	return i, err
 }
 
+const getTenantPublicBySlug = `-- name: GetTenantPublicBySlug :one
+SELECT id, time_zone FROM tenants WHERE slug = lower($1::text)
+`
+
+type GetTenantPublicBySlugRow struct {
+	ID       uuid.UUID
+	TimeZone string
+}
+
+// A studio's id and time zone by slug, for the public visitor routes (rls.Global).
+func (q *Queries) GetTenantPublicBySlug(ctx context.Context, slug string) (GetTenantPublicBySlugRow, error) {
+	row := q.db.QueryRow(ctx, getTenantPublicBySlug, slug)
+	var i GetTenantPublicBySlugRow
+	err := row.Scan(&i.ID, &i.TimeZone)
+	return i, err
+}
+
 const getTenantSlug = `-- name: GetTenantSlug :one
 SELECT slug FROM tenants WHERE id = $1
 `
@@ -165,6 +182,18 @@ func (q *Queries) GetTenantSlug(ctx context.Context, id uuid.UUID) (string, erro
 	var slug string
 	err := row.Scan(&slug)
 	return slug, err
+}
+
+const getTenantTimeZone = `-- name: GetTenantTimeZone :one
+SELECT time_zone FROM tenants WHERE id = $1
+`
+
+// A studio's time zone by id (rls.Global; tenants is global).
+func (q *Queries) GetTenantTimeZone(ctx context.Context, id uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getTenantTimeZone, id)
+	var time_zone string
+	err := row.Scan(&time_zone)
+	return time_zone, err
 }
 
 const upsertTenantBySlug = `-- name: UpsertTenantBySlug :one
