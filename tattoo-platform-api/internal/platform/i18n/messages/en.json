@@ -53,5 +53,15 @@
   "campaign.new_post.whatsapp.body": "Hi {name}! We just posted a new piece. If you like it, give it a like and share it: {link} — {studio}",
   "campaign.guest_spot.email.subject": "Guest spot: {guest}, {dates}",
   "campaign.guest_spot.email.body": "Hi {name},\n\n{guest} is joining us for a guest spot ({dates}). Places are limited: get in touch to book.\n\nSee you soon!",
-  "campaign.guest_spot.whatsapp.body": "Hi {name}! {guest} is joining us for a guest spot ({dates}). Places are limited: want to book? — {studio}"
+  "campaign.guest_spot.whatsapp.body": "Hi {name}! {guest} is joining us for a guest spot ({dates}). Places are limited: want to book? — {studio}",
+  "styles.default.fineline": "Fineline",
+  "styles.default.blackwork": "Blackwork",
+  "styles.default.realism": "Realism",
+  "styles.default.old_school": "Old school",
+  "styles.default.neo_traditional": "Neo-traditional",
+  "styles.default.japanese": "Japanese",
+  "styles.default.greek_mythology": "Greek mythology",
+  "styles.default.roman": "Roman",
+  "styles.default.freestyle": "Freestyle",
+  "styles.default.lettering": "Lettering"
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
@@ -86,8 +87,14 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		if err := tiers.EnsureDefaultTiers(ctx, id, demoLocale); err != nil {
 			return fmt.Errorf("default tiers of %s: %w", slug, err)
 		}
+		if err := styles.NewService(runner).EnsureDefaultStyles(ctx, id, demoLocale); err != nil {
+			return fmt.Errorf("default styles of %s: %w", slug, err)
+		}
 	}
 	if err := seedDemoActivity(ctx, runner, ids["demo"]); err != nil {
+		return err
+	}
+	if err := seedDemoInsights(ctx, runner, ids["demo"]); err != nil {
 		return err
 	}
 	owners := make([]string, 0, len(studios)+1)

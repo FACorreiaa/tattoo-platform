@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
@@ -609,5 +610,145 @@ func TestSeedRedatesEvents(t *testing.T) {
 	if n := tenantCountWhere(t, d, "demo", "client_events",
 		"occurred_at < '"+later.AddDate(0, 0, -90).Format(time.RFC3339)+"' AND note IN ('seed:0', 'seed:14')"); n != 0 {
 		t.Errorf("%d of the latest Black and Gold events were not re-dated from D+200", n)
+	}
+}
+
+// Every seeded studio gets the ten default styles once, however often the seed runs.
+func TestSeedAddsStyles(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := studioIDs(ctx, rls.New(d.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slug, id := range ids {
+		var names []string
+		err := rls.New(d.Owner).WithTenant(ctx, rls.System(id), func(q *sqlc.Queries) error {
+			rows, err := q.ListStyles(ctx)
+			for _, s := range rows {
+				names = append(names, s.Name)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(names) != 10 || names[0] != "Fineline" {
+			t.Errorf("%s styles = %v, want the ten defaults", slug, names)
+		}
+	}
+}
+
+// TestSeedEngagementSpread pins the demo studio's engagement statuses: the signals the seed
+// writes spread ten clients over new, active, fading and lost, and the ledger clients take
+// their status from their events. The clock is fixed at noon so that no event sits on a
+// day boundary.
+func TestSeedEngagementSpread(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	real := now
+	t.Cleanup(func() { now = real })
+	now = func() time.Time { return time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC) }
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := studioIDs(ctx, rls.New(d.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]int{}
+	byName := map[string]string{}
+	err = rls.New(d.Owner).WithTenant(ctx, rls.System(ids["demo"]), func(q *sqlc.Queries) error {
+		rows, err := q.ListEngagement(ctx, sqlc.ListEngagementParams{Sort: "score_desc", RowLimit: 100})
+		for _, r := range rows {
+			got[r.Status]++
+			byName[r.Name] = r.Status
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 10 clients from demoSignals (new 3, active 2, fading 2, lost 3), 13 from the ledger and
+	// Tiago Carvalho, who has nothing.
+	want := map[string]int{"new": 7, "active": 6, "fading": 7, "lost": 3, "never": 1}
+	if !maps.Equal(got, want) {
+		t.Errorf("statuses = %v, want %v", got, want)
+	}
+	if n := tenantCount(t, d, "demo", "client_signals"); n != len(demoSignals) {
+		t.Errorf("demo has %d signals after two runs, want %d", n, len(demoSignals))
+	}
+	// Consent beside signals: every client with signals granted, the withdrawn one has
+	// withdrawn since, and no signal is dated after that.
+	today, err := studioToday()
+	if err != nil {
+		t.Fatal(err)
+	}
+	consentOf := map[string]string{}
+	var anon, topWithAnon int
+	err = rls.New(d.Owner).WithTenant(ctx, rls.System(ids["demo"]), func(q *sqlc.Queries) error {
+		cs, err := q.ListClients(ctx)
+		if err != nil {
+			return err
+		}
+		for i := range cs {
+			c, err := q.LatestInsightsConsent(ctx, cs[i].ID)
+			if err == nil {
+				consentOf[cs[i].Name] = c.Status
+				if c.Proof == "" || c.WordingVersion != insights.NoticeVersion {
+					t.Errorf("%s: odd consent %+v", cs[i].Name, c)
+				}
+			}
+		}
+		top, err := q.TopStyles(ctx, today)
+		for _, s := range top {
+			anon += int(s.Anonymous)
+			if s.Anonymous > 0 {
+				topWithAnon++
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(consentOf) != 10 {
+		t.Errorf("%d clients have an insights consent, want the 10 with signals: %v", len(consentOf), consentOf)
+	}
+	for name, st := range consentOf {
+		want := "granted"
+		if name == "Oliver Bennett" {
+			want = "withdrawn"
+		}
+		if st != want {
+			t.Errorf("insights consent of %s is %s, want %s", name, st, want)
+		}
+	}
+	if topWithAnon == 0 || anon == 0 {
+		t.Errorf("no anonymous views in the top styles")
+	}
+	if n := tenantCountWhere(t, d, "demo", "style_view_daily", "true"); n != len(demoStyleViews) {
+		t.Errorf("style_view_daily has %d rows after two runs, want %d", n, len(demoStyleViews))
+	}
+	if n := tenantCountWhere(t, d, "demo", "consents", "channel = 'insights'"); n != 11 {
+		t.Errorf("%d insights consent rows after two runs, want 11 (10 grants and 1 withdrawal)", n)
+	}
+	if n := tenantCountWhere(t, d, "demo", "consents", "channel = 'email'"); n == 0 {
+		t.Errorf("email consents were lost")
+	}
+	for name, status := range map[string]string{
+		"Tiago Carvalho": "never", "Ana Ferreira": "new", "Carlos Oliveira": "active", "Gabriela Nascimento": "active",
+		"Rafael Cardoso": "fading", "Larissa Barbosa": "fading", "Emily Carter": "lost", "Javier Ortega": "lost",
+	} {
+		if byName[name] != status {
+			t.Errorf("%s is %q, want %s", name, byName[name], status)
+		}
 	}
 }

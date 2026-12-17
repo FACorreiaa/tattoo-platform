@@ -24,7 +24,10 @@ database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 Phase 4; the tenant's locale column is `default_locale`; the global-table list is
 the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
 spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
-(not `starts_at`/`ends_at`).
+(not `starts_at`/`ends_at`). From the pilot feedback of 2026-12-17 (spec, "Pilot feedback"):
+health questions are allowed, but only in the pre-appointment form, never in the intake, an LLM
+prompt, a transcript or job arguments; and a client is identified by a personal tokenised link
+with opt-in consent (`client_links`, `consents.channel = 'insights'`), not by an account.
 
 ## 2. What we are building
 
@@ -55,6 +58,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   lookups go through a global table of ids (section 6).*
   *Phase 1b: the global tables are `users`, `tenants`, `memberships`, `magic_links`, `sessions`
   and `unsubscribe_tokens` (the first such id table), plus River's own `river_*` tables.*
+  *Phase 2d: `client_links` joins them, a client's personal link, the second id table.*
 - Deviations from spec, decided here: TanStack Router instead of React Router (matches `shield-app-web`); passkeys deferred to Phase 4 (magic link only in Phase 0).
 - Reserved slugs: `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
 - Slugs: `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, stored lowercase.
@@ -102,7 +106,7 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
   42501. These are `SECURITY INVOKER` triggers, never definer functions.
 - `Global` is for the global tables only: `users`, `tenants`, `memberships`, `magic_links`,
-  `sessions` and `unsubscribe_tokens` (River reaches its own `river_*` tables itself). Never
+  `sessions`, `unsubscribe_tokens` and `client_links` (River reaches its own `river_*` tables itself). Never
   use it on a table with an RLS policy.
 - Every new tenant table gets a `fixture` entry, with its stance, in
   `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
@@ -121,9 +125,10 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
 - Jobs are idempotent: River retries a failed one. A job that writes before an external call
   (a mail send) undoes the write when the call fails, as `send_login_link` does. The one
-  exception is `send_campaign_email`: it keeps its unsubscribe-token row after a failed or
-  rate-limited send, by design, because `app_runtime` cannot delete tokens: one orphan row,
-  held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
+  exception is `send_campaign_email`: it keeps its unsubscribe-token row, and its
+  personal-link row (`client_links`, only when the text uses `{page}`), after a failed or
+  rate-limited send, by design, because `app_runtime` cannot delete either: one orphan row
+  of each kind, held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
@@ -205,15 +210,19 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
   internal/platform/                 db, rls, testdb, i18n, mailer, httpx, clientip, requestid,
-                                     contact (email, phone, Instagram normalisers),
+                                     ratelimit, contact (email, phone, Instagram normalisers),
                                      guestwindow (the guest access-window rule),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
-  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns
+  internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
+                                     styles, insights, polls
                                      (one package per feature); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the
-                                     send_campaign_email job; identity/identitytest signs users
+                                     send_campaign_email job, insights the signals and the
+                                     engagement job, polls the polls and their votes (it reaches
+                                     insights only through its small `Visitors` port, wired in
+                                     `httpx`/`cmd/server`); identity/identitytest signs users
                                      in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -317,7 +326,7 @@ llm, imaging); do not create them before a task needs them.
 task db:up      # Postgres 18 + roles
 task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
-task studio -- -slug … -name … -owner …   # a real studio, its owner and default tiers
+task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers and styles; run again to add what a release added
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
 task dev:api    # api only
