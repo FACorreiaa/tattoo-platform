@@ -64,3 +64,18 @@ LEFT JOIN (
 ) d ON d.tenant_id = s.tenant_id AND d.style_id = s.id
 WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
 ORDER BY coalesce(a.n, 0) + coalesce(d.n, 0) DESC, s.name;
+
+-- name: ListEngagementSignals :many
+-- Every signal of the studio, all time: the engagement job needs each client's first and
+-- last day and the last 90 days of points. day is already the studio's calendar day.
+SELECT client_id, kind, day FROM client_signals;
+
+-- name: ListEngagementLedger :many
+-- Every non-voided ledger event of the studio, all time, for the engagement job: not void
+-- rows and not events a void row points at, as CountedClientEvents does for one client.
+-- Read only; the engagement job never writes client_events.
+SELECT e.client_id, e.kind, e.occurred_at
+FROM client_events e
+WHERE e.kind <> 'void'
+  AND NOT EXISTS (SELECT 1 FROM client_events v
+                  WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id);

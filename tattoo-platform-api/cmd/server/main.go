@@ -77,6 +77,7 @@ func run() error {
 	idSvc := identity.NewService(runner, mail, identity.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
 	vipSvc := vip.NewService(runner, time.Now)
+	insightsSvc := insights.NewService(runner, time.Now, cfg.PublicBaseURL)
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
 
 	if cfg.RunJobs {
@@ -84,11 +85,17 @@ func run() error {
 		idSvc.AddWorkers(workers)
 		vipSvc.AddWorkers(workers)
 		campaignSvc.AddWorkers(workers)
+		insightsSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
 		}
-		stopJobs, err := jobs.Start(ctx, pool, workers, append(identity.PeriodicJobs(), vipPeriodic...))
+		insightsPeriodic, err := insights.PeriodicJobs()
+		if err != nil {
+			return err
+		}
+		periodic := append(identity.PeriodicJobs(), vipPeriodic...)
+		stopJobs, err := jobs.Start(ctx, pool, workers, append(periodic, insightsPeriodic...))
 		if err != nil {
 			return err
 		}
@@ -115,7 +122,7 @@ func run() error {
 		Consent:        consent.NewHandler(consent.NewService(runner)),
 		Campaigns:      campaigns.NewHandler(campaignSvc),
 		Styles:         styles.NewHandler(styles.NewService(runner), tenSvc),
-		Insights:       insights.NewHandler(insights.NewService(runner, time.Now, cfg.PublicBaseURL), cfg.Env != "dev"),
+		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Outbox:         outbox,
 	})
 	handler, err := rootHandler(e, cfg.WebDir)

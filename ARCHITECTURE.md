@@ -507,6 +507,13 @@ is configuration plus a `main`.
   Europe/Lisbon, `jobs.DailyAt`) only fans out one `recompute_tenant_scores` per studio, so
   recency decays without new events. `(*vip.Service).RecomputeTenant` is the one code path,
   shared by that worker and the demo seed.
+- **Engagement** (`insights/jobs.go`, queue `default`). Nightly only, there is no per-signal
+  job: `engagement_all_tenants` (04:00 Europe/Lisbon, an hour after the VIP job) fans out one
+  `recompute_tenant_engagement` per studio. It writes `client_engagement` for every client,
+  never-active ones too, from `client_signals` and the non-voided `client_events` (read
+  only), as `system`. Days are calendar dates in `tenants.time_zone`; `first_at` and
+  `last_at` hold the start of that day in that zone. `insights.Engagement` is the pure
+  score-and-status function; `(*insights.Service).RecomputeTenant` is the one code path.
 - **Campaign emails** are a `send_campaign_email` job per message on `email`
   (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
   (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh

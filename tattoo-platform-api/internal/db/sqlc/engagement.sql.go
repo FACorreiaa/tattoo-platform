@@ -131,6 +131,75 @@ func (q *Queries) ListEngagement(ctx context.Context, arg ListEngagementParams) 
 	return items, nil
 }
 
+const listEngagementLedger = `-- name: ListEngagementLedger :many
+SELECT e.client_id, e.kind, e.occurred_at
+FROM client_events e
+WHERE e.kind <> 'void'
+  AND NOT EXISTS (SELECT 1 FROM client_events v
+                  WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id)
+`
+
+type ListEngagementLedgerRow struct {
+	ClientID   uuid.UUID
+	Kind       string
+	OccurredAt time.Time
+}
+
+// Every non-voided ledger event of the studio, all time, for the engagement job: not void
+// rows and not events a void row points at, as CountedClientEvents does for one client.
+// Read only; the engagement job never writes client_events.
+func (q *Queries) ListEngagementLedger(ctx context.Context) ([]ListEngagementLedgerRow, error) {
+	rows, err := q.db.Query(ctx, listEngagementLedger)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEngagementLedgerRow{}
+	for rows.Next() {
+		var i ListEngagementLedgerRow
+		if err := rows.Scan(&i.ClientID, &i.Kind, &i.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEngagementSignals = `-- name: ListEngagementSignals :many
+SELECT client_id, kind, day FROM client_signals
+`
+
+type ListEngagementSignalsRow struct {
+	ClientID uuid.UUID
+	Kind     string
+	Day      time.Time
+}
+
+// Every signal of the studio, all time: the engagement job needs each client's first and
+// last day and the last 90 days of points. day is already the studio's calendar day.
+func (q *Queries) ListEngagementSignals(ctx context.Context) ([]ListEngagementSignalsRow, error) {
+	rows, err := q.db.Query(ctx, listEngagementSignals)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListEngagementSignalsRow{}
+	for rows.Next() {
+		var i ListEngagementSignalsRow
+		if err := rows.Scan(&i.ClientID, &i.Kind, &i.Day); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentSignals = `-- name: ListRecentSignals :many
 SELECT tenant_id, id, client_id, kind, style_id, subject_id, day, occurred_at
 FROM client_signals
