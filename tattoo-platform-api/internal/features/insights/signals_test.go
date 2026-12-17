@@ -164,24 +164,26 @@ func TestSignalWithConsentDedupesPerDay(t *testing.T) {
 }
 
 func TestSignalDayInStudioTimeZone(t *testing.T) {
-	// 23:59 and 00:01 in Lisbon (UTC+1 in July) are one UTC date but two Lisbon days.
-	lisbon, err := time.LoadLocation("Europe/Lisbon")
-	if err != nil {
+	// The clock is UTC, as in production. 03:59 and 04:01 UTC on 1 July are one UTC day but
+	// two New York days (UTC-4): 30 June 23:59 and 1 July 00:01. The studio is not in
+	// Lisbon, so the Lisbon fallback would give one day (04:59 and 05:01 on 1 July).
+	clock := time.Date(2026, 7, 1, 3, 59, 0, 0, time.UTC)
+	s := newSiteAt(t, func() time.Time { return clock })
+	if _, err := s.d.Owner.Exec(context.Background(), `UPDATE tenants SET time_zone = 'America/New_York' WHERE id = $1`, s.a.ID); err != nil {
 		t.Fatal(err)
 	}
-	clock := time.Date(2026, 7, 1, 23, 59, 0, 0, lisbon)
-	s := newSiteAt(t, func() time.Time { return clock })
 	raw := s.mint(t, s.clientA)
 	st := s.style(t, s.a, "Fine line")
 	want204(t, s.consent(t, "alpha", raw, true))
 	want204(t, s.view(t, "alpha", raw, st))
-	clock = time.Date(2026, 7, 2, 0, 1, 0, 0, lisbon)
+	clock = time.Date(2026, 7, 1, 4, 1, 0, 0, time.UTC)
 	want204(t, s.view(t, "alpha", raw, st))
 	if n := s.signalRows(t, s.a, "style_view"); n != 2 {
 		t.Errorf("style_view rows = %d, want 2 (two studio days)", n)
 	}
-	if n := s.count(t, s.a, `SELECT count(*) FROM client_signals WHERE kind = 'style_view' AND day = '2026-07-01'`); n != 1 {
-		t.Errorf("rows on 2026-07-01 = %d, want 1", n)
+	days := s.row(t, s.a, `SELECT string_agg(day::text, ',' ORDER BY day) FROM client_signals WHERE kind = 'style_view'`)
+	if days != "2026-06-30,2026-07-01" {
+		t.Errorf("style_view days = %q, want the two New York dates 2026-06-30,2026-07-01", days)
 	}
 }
 
