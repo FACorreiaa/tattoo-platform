@@ -65,13 +65,19 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 **Feature 8: insights and polls**
-- [ ] Style catalogue per studio, default set, owner edits
-- [ ] Personal client links (hash only, global id table), revoke; minted by the campaign email job and the WhatsApp queue
-- [ ] Insights consent (`consents.channel = 'insights'`), notice on the first visit, withdraw link
-- [ ] View signals: attributed with consent, anonymous counts per post and style otherwise
-- [ ] Engagement score and status (new, active, fading, lost), daily recompute
+- [x] Style catalogue per studio, default set, owner edits: API (#8)
+- [ ] Style catalogue: owner screen
+- [x] Personal client links (hash only, global id table), revoke; minted by the campaign email job and the WhatsApp open (`{page}`): API (#8)
+- [ ] Personal client links: copy/revoke on the client card, WhatsApp queue opens through `openCampaignMessage`
+- [x] Insights consent (`consents.channel = 'insights'`), grant and withdraw: API (#8)
+- [ ] Insights consent: notice on the first visit, withdraw link
+- [x] View signals per style: attributed with consent, anonymous counts otherwise: API (#8)
+- [ ] View signals per post (needs Phase 2a's posts), and the page beacon
+- [x] Engagement score and status (new, active, fading, lost), daily recompute (#8)
+- [x] Insights read APIs: overview by month, top styles, most and least engaged, fading list, client insights (#8)
 - [ ] Insights screen: who sees what, most and least engaged, fading list, monthly graph
-- [ ] Polls: public poll page, named voters by link or Instagram handle, "add as client", results in the console
+- [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
+- [ ] Polls: public poll page and the console screens
 
 ## Phase 3: design shop
 

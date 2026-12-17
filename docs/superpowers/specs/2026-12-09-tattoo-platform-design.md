@@ -195,6 +195,7 @@ Owner decisions on the same day: viewers are identified by **personal links with
 9. **Budgets.** Tracking adds no library to the first load of `/$slug`, only a `sendBeacon` call. The chart library (Recharts, through shadcn's chart) loads only in the lazy `/app` insights chunk.
 10. **New dependencies are vetted** before the pilot (MVP.md, "Before the pilot").
 11. **Migrations follow Phase 2a's.** 2a takes `00014`; 2d starts at `00015` and merges after 2a, or renumbers.
+    *Superseded 2026-12-17: 2d's `00015` and `00016` merged first (PR #8); 2a renumbered its portfolio migration to `00017`.*
 
 **Concept reference (owner, 2026-12-17).** The owner shared a booking-marketplace studio page as a concept for the public `/{slug}` page. The screenshot is not kept in the repo because it shows a real studio and person. Take its ideas, not its look; DESIGN.md governs the look:
 - photos first: a cover image, a strip of recent work with "+N" and "show all photos" (2a gallery);

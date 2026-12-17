@@ -16,14 +16,14 @@
 **Spec:** `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`, section "Pilot feedback (2026-12-17)", rulings 1–11. Also Features → VIP + campaigns (consent, unsubscribe) and Cross-cutting (Budgets).
 
 **Depends on:**
-- **Slice 1 (Tasks 1–6):** Phase 1b on `main`. It merges after Phase 2a, whose `00014_portfolio.sql` comes first (ruling 11). If 2a has not merged when slice 1 is ready, rebase and keep `00015`. Do not take `00014`.
+- **Slice 1 (Tasks 1–6):** Phase 1b on `main`. *Merged to `main` before Phase 2a, with Tasks 7–8, in PR #8 (2026-12-17, owner decision). Phase 2a renumbered its portfolio migration to `00017` in its rebase, so the order stays `00015` → `00016` → `00017`.*
 - **Slice 2 (Tasks 7–11):**
   - the theme work's PR B (shadcn/ui components, session `shadcn-themes-light-dark`, branch `feat/theme-contract`);
   - Phase 2a merged (`posts`, the public gallery).
 
-- **Tasks 7–8 (polls API, personal links in campaigns):** API only. They need neither PR B nor Phase 2a. They ship from branch `feat/polls-api`, stacked on PR #8. Migration `00016` merges after `00014` (Phase 2a) and `00015` (PR #8); goose refuses any other order.
+- **Tasks 7–8 (polls API, personal links in campaigns):** API only. They need neither PR B nor Phase 2a. They shipped in PR #8 with slice 1 (migration `00016`), before Phase 2a, whose portfolio migration is now `00017`. Goose refuses out-of-order migrations, so a later migration always takes the next free number.
 
-  Slice 2's migrations are `00016` (polls, Task 7) and `00017` (post styles and post views, Task 9, after Phase 2a merges).
+  Slice 2's migrations are `00016` (polls, Task 7) and `00018` (post styles and post views, Task 9, after Phase 2a's `00017` merges).
 
 ## Rulings made while planning
 
@@ -81,7 +81,7 @@
 tattoo-platform-api/
   db/migrations/00015_styles_and_signals.sql          # Task 1
   db/migrations/00016_polls.sql                       # Task 7
-  db/migrations/00017_post_styles.sql                 # Task 9 (post_styles, post_view_daily; needs Phase 2a's posts)
+  db/migrations/00018_post_styles.sql                 # Task 9 (post_styles, post_view_daily; needs Phase 2a's posts)
   db/queries/{styles,links,signals,engagement,polls}.sql
   internal/platform/ratelimit/{ratelimit.go,ratelimit_test.go}       # Task 4
   internal/features/styles/{service.go,handler.go,defaults.go,*_test.go}   # Task 2
@@ -302,7 +302,7 @@ tattoo-platform-web/apps/web/src/
   - **S3 (amended).** A vote matched to a client by Instagram handle (no valid `tp_c`) writes the `poll_vote` signal unless that client's latest insights consent is `withdrawn`. `unasked` and `granted` still get it. The `Visitors` port has a `Consent` lookup for this; insights implements it with `consentOf`, so the rule lives in one place.
   - **S7.** `poll_votes.cast_via` (`link` or `handle`, NOT NULL, in 00016 itself since it is unreleased) records how the vote was cast. A handle vote that meets an existing `link` vote leaves it untouched (no option, name or signal change) and answers the same 200. A link vote that meets a handle vote replaces it and becomes `link`. The public vote response no longer has `replaced`. Linking handle votes to a client keeps `cast_via = 'handle'`.
   - **S8.** A voter name holding a control character (`unicode.IsControl`, as `clients` validates names) or a `{` or `}` is 422 `invalid_voter_name`. The 422 for an unknown style is `invalid_style` (the styles feature's `style_not_found` is a 404).
-- Not in this migration: `post_styles(tenant_id, post_id, style_id)` and `post_view_daily(tenant_id, post_id, day, views)` reference Phase 2a's `posts`, so Task 9 adds them in `00017_post_styles.sql`, with fixtures: `post_styles` scoped like `post_media`, `post_view_daily` denied.
+- Not in this migration: `post_styles(tenant_id, post_id, style_id)` and `post_view_daily(tenant_id, post_id, day, views)` reference Phase 2a's `posts`, so Task 9 adds them in `00018_post_styles.sql`, with fixtures: `post_styles` scoped like `post_media`, `post_view_daily` denied.
 
 - [ ] **Step 1: Write the failing tests:**
   - `TestVoteHandleNormalised` (Review Focus 4);
@@ -335,7 +335,7 @@ tattoo-platform-web/apps/web/src/
 
 ### Task 9: Post styles and post views (after Phase 2a merges)
 
-**Files:** Create `db/migrations/00017_post_styles.sql`. Modify `internal/features/portfolio/{posts.go,public.go}` and their tests, `internal/features/insights/signals.go`, `internal/rlstest/isolation_test.go`, `api/openapi.yaml`.
+**Files:** Create `db/migrations/00018_post_styles.sql`. Modify `internal/features/portfolio/{posts.go,public.go}` and their tests, `internal/features/insights/signals.go`, `internal/rlstest/isolation_test.go`, `api/openapi.yaml`.
 
 **Interfaces:**
 - `createPost`/`updatePost` take `styleIds: uuid[]` (0–3, active styles of the studio, else 422 `invalid_style`).
