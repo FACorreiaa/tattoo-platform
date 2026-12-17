@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { copy, seriousViolations, signIn } from "./support.ts";
+import { seriousViolations } from "./axe.ts";
+import { copy, signIn } from "./support.ts";
 
 const say = copy("pt-PT");
 const GUEST = "guest@estudio.test";

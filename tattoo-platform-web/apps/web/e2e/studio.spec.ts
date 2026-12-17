@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { copy, seriousViolations } from "./support.ts";
+import { seriousViolations } from "./axe.ts";
+import { copy } from "./support.ts";
 
 const say = copy("pt-PT");
 

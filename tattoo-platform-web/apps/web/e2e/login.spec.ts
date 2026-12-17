@@ -1,9 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
 import type { Locale } from "./support.ts";
-import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, seriousViolations, signIn } from "./support.ts";
+import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, signIn } from "./support.ts";
 
 // The specs share the demo owner and its sign-in links, so they run one after another.
 test.describe.configure({ mode: "serial" });
@@ -102,7 +103,7 @@ test("signs out from the menu sheet on a phone", async ({ page }) => {
   await page.waitForURL("**/app");
 
   // Instant sheet: React Aria starts the entrance a few frames after mounting, and axe must not
-  // measure a half-transparent title (see animationsSettled in support.ts).
+  // measure a half-transparent title (see animationsSettled in axe.ts).
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: say("shell_menu_open") }).click();
   const sheet = page.getByRole("dialog");

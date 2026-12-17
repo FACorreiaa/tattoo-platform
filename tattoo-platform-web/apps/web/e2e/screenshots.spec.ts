@@ -43,3 +43,26 @@ test("design review screenshots", async ({ page }) => {
   await page.goto("/demo");
   await page.screenshot({ path: path.join(directory, "demo-desktop.png") });
 });
+
+test("design review screenshots in light mode", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "login-mobile-light.png"), fullPage: true });
+
+  await page.goto("/demo");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "demo-mobile-light.png"), fullPage: true });
+
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "app-mobile-light.png") });
+
+  await page.setViewportSize(DESKTOP);
+  await expect(page.getByRole("navigation")).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "app-desktop-light.png") });
+  await page.goto("/app/vip");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.screenshot({ path: path.join(directory, "vip-desktop-light.png") });
+});

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
+import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
 import {
   campaignCounts,
@@ -12,7 +13,6 @@ import {
   emailWithSubject,
   latestEmail,
   navLinks,
-  seriousViolations,
   signIn,
   switcher,
   switchStudio,
