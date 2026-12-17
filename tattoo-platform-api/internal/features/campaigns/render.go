@@ -70,7 +70,9 @@ type Vars struct {
 }
 
 // Render replaces every placeholder in tpl with its value, in one pass: a value is never
-// read for placeholders again. Any other {word} is ErrUnknownPlaceholder.
+// read for placeholders again. Any other {word} is ErrUnknownPlaceholder. {page} is the one
+// exception: it is not rendered here but afterwards (renderPage), and only for the message's
+// own client, once a personal link has been minted for that send.
 func Render(tpl string, v Vars) (string, error) {
 	var unknown error
 	out := token.ReplaceAllStringFunc(tpl, func(m string) string {

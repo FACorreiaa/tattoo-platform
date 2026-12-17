@@ -64,7 +64,7 @@ SELECT pg_advisory_xact_lock(hashtextextended(@key::text, 0));
 
 -- name: FindPollVotes :many
 -- A voter's existing votes in a poll: by client, by handle, or both.
-SELECT id FROM poll_votes
+SELECT id, cast_via FROM poll_votes
 WHERE poll_id = @poll_id
   AND (client_id = sqlc.narg('client_id')::uuid OR voter_handle = sqlc.narg('voter_handle')::text)
 ORDER BY created_at, id;
@@ -73,8 +73,8 @@ ORDER BY created_at, id;
 DELETE FROM poll_votes WHERE id = @id;
 
 -- name: InsertPollVote :exec
-INSERT INTO poll_votes (tenant_id, poll_id, option_id, client_id, voter_handle, voter_name)
-VALUES (@tenant_id, @poll_id, @option_id, @client_id, @voter_handle, @voter_name);
+INSERT INTO poll_votes (tenant_id, poll_id, option_id, client_id, voter_handle, voter_name, cast_via)
+VALUES (@tenant_id, @poll_id, @option_id, @client_id, @voter_handle, @voter_name, @cast_via);
 
 -- name: ReplacePollVote :exec
 -- A repeat vote: the new option, and whatever identity the repeat adds. A missing name,
@@ -84,6 +84,7 @@ SET option_id    = @option_id,
     client_id    = coalesce(sqlc.narg('client_id')::uuid, client_id),
     voter_handle = coalesce(sqlc.narg('voter_handle')::text, voter_handle),
     voter_name   = coalesce(sqlc.narg('voter_name')::text, voter_name),
+    cast_via     = @cast_via,
     updated_at   = now()
 WHERE id = @id;
 

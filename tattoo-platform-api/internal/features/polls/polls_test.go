@@ -1,12 +1,16 @@
 package polls_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
 )
 
 func TestPollLifecycle(t *testing.T) {
@@ -58,7 +62,7 @@ func TestPollValidation(t *testing.T) {
 	wantError(t, create("Q", options("A", "B", "C", "D", "E", "F", "G")), http.StatusUnprocessableEntity, "invalid_poll_options")
 	wantError(t, create("Q", options("A", "")), http.StatusUnprocessableEntity, "invalid_poll_options")
 	wantError(t, create("Q", options("A", long(81))), http.StatusUnprocessableEntity, "invalid_poll_options")
-	wantError(t, create("Q", []map[string]any{{"label": "A"}, {"label": "B", "styleId": uuid.NewString()}}), http.StatusUnprocessableEntity, "style_not_found")
+	wantError(t, create("Q", []map[string]any{{"label": "A"}, {"label": "B", "styleId": uuid.NewString()}}), http.StatusUnprocessableEntity, "invalid_style")
 	// The limits themselves are fine.
 	if rec := create(long(200), options(long(80), "B", "C", "D", "E", "F")); rec.Code != http.StatusCreated {
 		t.Fatalf("limits: %d %s", rec.Code, rec.Body)
@@ -101,10 +105,10 @@ func TestVoteHandleNormalised(t *testing.T) {
 	s := newSite(t)
 	p := s.open(t)
 	yes, no := p.Options[0].ID, p.Options[1].ID
-	r1 := decode[struct{ Replaced bool }](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": yes, "handle": "@Ana.Silva "}), http.StatusOK)
-	r2 := decode[struct{ Replaced bool }](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": no, "handle": "ana.silva"}), http.StatusOK)
-	if r1.Replaced || !r2.Replaced {
-		t.Errorf("replaced: first %v, second %v", r1.Replaced, r2.Replaced)
+	r1 := decode[map[string]any](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": yes, "handle": "@Ana.Silva "}), http.StatusOK)
+	decode[map[string]any](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": no, "handle": "ana.silva"}), http.StatusOK)
+	if _, ok := r1["replaced"]; ok || r1["optionId"] != yes.String() {
+		t.Errorf("vote answer: %v", r1)
 	}
 	res := s.results(t, p.ID)
 	if len(res.Voters) != 1 {
@@ -123,6 +127,79 @@ func TestVoteHandleNormalised(t *testing.T) {
 	wantError(t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": yes, "handle": "zed", "name": string(make([]byte, 81))}), http.StatusUnprocessableEntity, "invalid_voter_name")
 }
 
+// A name holds no control character (NUL, newline) and no brace, so {page} cannot be typed
+// into a name that later lands in a message; an accented name is fine.
+func TestVoteVoterName(t *testing.T) {
+	s := newSite(t)
+	p := s.open(t)
+	for _, name := range []string{"Ze\x00ro", "Ana\nSilva", "{page}", "a}b", "x{"} {
+		wantError(t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "zed", "name": name}), http.StatusUnprocessableEntity, "invalid_voter_name")
+	}
+	if rec := s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "zed", "name": "João Conceição"}); rec.Code != http.StatusOK {
+		t.Fatalf("accented name: %d %s", rec.Code, rec.Body)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1`, p.ID); n != 1 {
+		t.Errorf("stored votes: %d", n)
+	}
+}
+
+// A vote typed with a client's handle never overwrites the vote that client cast through
+// their own link: the answer is the same 200, and nothing changes, signal included.
+func TestHandleCannotOverwriteLinkVote(t *testing.T) {
+	s := newSite(t)
+	p := s.open(t)
+	raw := s.mint(t, s.clientA)
+	s.consent(t, raw, true)
+	s.vote(t, "alpha", p.ID, raw, map[string]any{"optionId": p.Options[0].ID, "name": "Ana"})
+	if n := s.pollSignals(t, s.clientA, p.ID); n != 1 {
+		t.Fatalf("signals after link vote: %d", n)
+	}
+	// A later day's signal would be new, so look at the row itself too.
+	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE client_signals SET day = day - 1 WHERE kind = 'poll_vote'`); err != nil {
+		t.Fatal(err)
+	}
+	got := decode[map[string]any](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[1].ID, "handle": "@ana.silva", "name": "Impostor"}), http.StatusOK)
+	if got["optionId"] != p.Options[1].ID.String() {
+		t.Errorf("answer: %v", got)
+	}
+	res := s.results(t, p.ID)
+	if len(res.Voters) != 1 || res.Voters[0].OptionID != p.Options[0].ID || res.Voters[0].Name != "Ana" || res.Voters[0].Handle != nil {
+		t.Fatalf("voters after handle vote: %+v", res.Voters)
+	}
+	if n := s.pollSignals(t, s.clientA, p.ID); n != 1 {
+		t.Errorf("signals after handle vote: %d, want 1 (no new one)", n)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND cast_via = 'link'`, p.ID); n != 1 {
+		t.Errorf("link votes: %d", n)
+	}
+}
+
+// The other way round: a link vote replaces an earlier handle vote and becomes a link vote.
+func TestLinkVoteReplacesHandleVote(t *testing.T) {
+	s := newSite(t)
+	p := s.open(t)
+	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "ana.silva"})
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND cast_via = 'handle'`, p.ID); n != 1 {
+		t.Fatalf("handle votes: %d", n)
+	}
+	raw := s.mint(t, s.clientA)
+	s.vote(t, "alpha", p.ID, raw, map[string]any{"optionId": p.Options[1].ID})
+	res := s.results(t, p.ID)
+	if len(res.Voters) != 1 || res.Voters[0].OptionID != p.Options[1].ID {
+		t.Fatalf("voters: %+v", res.Voters)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND cast_via = 'link'`, p.ID); n != 1 {
+		t.Errorf("link votes: %d", n)
+	}
+	// And a handle vote still replaces a handle vote.
+	q := s.open(t)
+	s.vote(t, "alpha", q.ID, "", map[string]any{"optionId": q.Options[0].ID, "handle": "newcomer"})
+	s.vote(t, "alpha", q.ID, "", map[string]any{"optionId": q.Options[1].ID, "handle": "newcomer"})
+	if v := s.results(t, q.ID).Voters; len(v) != 1 || v[0].OptionID != q.Options[1].ID {
+		t.Errorf("handle repeat: %+v", v)
+	}
+}
+
 func TestVoteKnownVisitorNoHandle(t *testing.T) {
 	s := newSite(t)
 	p := s.open(t)
@@ -135,10 +212,11 @@ func TestVoteKnownVisitorNoHandle(t *testing.T) {
 	if len(res.Voters) != 1 || res.Voters[0].ClientID == nil || *res.Voters[0].ClientID != s.clientA || res.Voters[0].Handle != nil {
 		t.Fatalf("voters: %+v", res.Voters)
 	}
-	// The same client by handle, with no cookie, is the same voter: the vote is replaced.
+	// The same client by handle, with no cookie, is the same voter, but a handle cannot
+	// overwrite a link vote: it stays as it was.
 	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[1].ID, "handle": "ana.silva"})
 	res = s.results(t, p.ID)
-	if len(res.Voters) != 1 || res.Voters[0].OptionID != p.Options[1].ID {
+	if len(res.Voters) != 1 || res.Voters[0].OptionID != p.Options[0].ID {
 		t.Fatalf("after handle vote: %+v", res.Voters)
 	}
 	// A revoked link is no longer a known visitor: a handle is needed again.
@@ -243,6 +321,37 @@ func TestAddVoterAsClient(t *testing.T) {
 	wantError(t, s.call(t, http.MethodPost, "/polls/"+uuid.NewString()+"/voters/late.voter/client", s.owner, nil), http.StatusNotFound, "poll_not_found")
 }
 
+// The creator is assigned to the client a voter becomes, unless an assistant; an existing
+// client that is only linked gets no new assignment.
+func TestAddVoterAsClientAssignsCreator(t *testing.T) {
+	s := newSite(t)
+	for _, c := range []struct {
+		session, handle string
+		assigned        int
+	}{{s.artist, "from.artist", 1}, {s.owner, "from.owner", 1}, {s.assistant, "from.assistant", 0}} {
+		p := s.open(t)
+		s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": c.handle})
+		made := decode[struct{ ID uuid.UUID }](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/voters/"+c.handle+"/client", c.session, nil), http.StatusCreated)
+		if n := s.count(t, s.a, `SELECT count(*) FROM client_artists WHERE client_id = $1`, made.ID); n != c.assigned {
+			t.Errorf("%s: %d assignments, want %d", c.handle, n, c.assigned)
+		}
+	}
+	// Linking to an existing client assigns no one.
+	p := s.open(t)
+	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "ana.silva"})
+	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE poll_votes SET client_id = NULL WHERE tenant_id = $1`, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	decode[struct{ ID uuid.UUID }](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/voters/ana.silva/client", s.artist, nil), http.StatusOK)
+	if n := s.count(t, s.a, `SELECT count(*) FROM client_artists WHERE client_id = $1`, s.clientA); n != 0 {
+		t.Errorf("existing client got %d assignments", n)
+	}
+	// Linking keeps how the vote was cast.
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE cast_via = 'handle'`); n < 1 {
+		t.Errorf("handle votes: %d", n)
+	}
+}
+
 // A voter who gave only a handle that a client of the studio now has is linked to that
 // client, not to a copy.
 func TestAddVoterAsExistingClient(t *testing.T) {
@@ -336,6 +445,93 @@ func TestVoteSignalByHandle(t *testing.T) {
 	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "stranger"})
 	if n := s.count(t, s.a, `SELECT count(*) FROM client_signals WHERE kind = 'poll_vote'`); n != 1 {
 		t.Fatalf("all poll signals: %d", n)
+	}
+	// Unasked consent (above) still signals. Withdrawn does not: the vote is stored, no signal.
+	raw := s.mint(t, s.clientA)
+	s.consent(t, raw, true)
+	s.consent(t, raw, false)
+	q := s.open(t)
+	if rec := s.vote(t, "alpha", q.ID, "", map[string]any{"optionId": q.Options[0].ID, "handle": "ana.silva"}); rec.Code != http.StatusOK {
+		t.Fatalf("vote: %d %s", rec.Code, rec.Body)
+	}
+	if v := s.results(t, q.ID).Voters; len(v) != 1 || v[0].ClientID == nil || *v[0].ClientID != s.clientA {
+		t.Fatalf("withdrawn voters: %+v", v)
+	}
+	if n := s.pollSignals(t, s.clientA, q.ID); n != 0 {
+		t.Fatalf("signals for a withdrawn client: %d", n)
+	}
+}
+
+// bravoPoll makes an open poll in studio bravo.
+func (s site) bravoPoll(t *testing.T) (poll uuid.UUID, options []uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	user, err := sqlc.New(s.d.Owner).EnsureUserByEmail(ctx, "owner@bravo.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rls.New(s.d.Owner).WithTenant(ctx, rls.System(s.b.ID), func(q *sqlc.Queries) error {
+		p, err := q.InsertPoll(ctx, sqlc.InsertPollParams{TenantID: s.b.ID, Question: "Bravo?", CreatedBy: user})
+		if err != nil {
+			return err
+		}
+		for i, l := range []string{"X", "Y"} {
+			if err := q.InsertPollOption(ctx, sqlc.InsertPollOptionParams{TenantID: s.b.ID, PollID: p.ID, Label: l, Position: int16(i)}); err != nil {
+				return err
+			}
+		}
+		if _, err := q.SetPollState(ctx, sqlc.SetPollStateParams{ID: p.ID, FromState: "draft", ToState: "open"}); err != nil {
+			return err
+		}
+		opts, err := q.ListPollOptions(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		poll = p.ID
+		for _, o := range opts {
+			options = append(options, o.ID)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return poll, options
+}
+
+// Studio alpha's tp_c cookie, presented at studio bravo's open poll, stands for no one.
+func TestCrossStudioCookieKnowsNoOne(t *testing.T) {
+	s := newSite(t)
+	raw := s.mint(t, s.clientA)
+	s.consent(t, raw, true)
+	poll, opts := s.bravoPoll(t)
+
+	got := decode[struct {
+		Visitor struct {
+			Known     bool    `json:"known"`
+			FirstName *string `json:"firstName"`
+		} `json:"visitor"`
+	}](t, s.public(t, http.MethodGet, "/public/studios/bravo/polls/"+poll.String(), raw, nil), http.StatusOK)
+	if got.Visitor.Known || got.Visitor.FirstName != nil {
+		t.Fatalf("alpha's cookie known at bravo: %+v", got.Visitor)
+	}
+	wantError(t, s.vote(t, "bravo", poll, raw, map[string]any{"optionId": opts[0]}), http.StatusUnprocessableEntity, "invalid_instagram")
+	if rec := s.vote(t, "bravo", poll, raw, map[string]any{"optionId": opts[0], "handle": "ana.silva", "name": "Ana"}); rec.Code != http.StatusOK {
+		t.Fatalf("vote: %d %s", rec.Code, rec.Body)
+	}
+	if n := s.count(t, s.b, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND client_id IS NULL AND voter_handle = 'ana.silva' AND cast_via = 'handle'`, poll); n != 1 {
+		t.Errorf("bravo votes with no client: %d", n)
+	}
+	if n := s.count(t, s.b, `SELECT count(*) FROM poll_votes`); n != 1 {
+		t.Errorf("bravo votes: %d", n)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes`); n != 0 {
+		t.Errorf("alpha votes: %d", n)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM client_signals WHERE kind = 'poll_vote'`); n != 0 {
+		t.Errorf("alpha poll signals: %d", n)
+	}
+	if n := s.count(t, s.b, `SELECT count(*) FROM client_signals WHERE kind = 'poll_vote'`); n != 0 {
+		t.Errorf("bravo poll signals: %d", n)
 	}
 }
 

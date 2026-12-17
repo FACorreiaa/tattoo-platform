@@ -31,7 +31,7 @@ func (q *Queries) DeletePollVote(ctx context.Context, id uuid.UUID) error {
 }
 
 const findPollVotes = `-- name: FindPollVotes :many
-SELECT id FROM poll_votes
+SELECT id, cast_via FROM poll_votes
 WHERE poll_id = $1
   AND (client_id = $2::uuid OR voter_handle = $3::text)
 ORDER BY created_at, id
@@ -43,20 +43,25 @@ type FindPollVotesParams struct {
 	VoterHandle *string
 }
 
+type FindPollVotesRow struct {
+	ID      uuid.UUID
+	CastVia string
+}
+
 // A voter's existing votes in a poll: by client, by handle, or both.
-func (q *Queries) FindPollVotes(ctx context.Context, arg FindPollVotesParams) ([]uuid.UUID, error) {
+func (q *Queries) FindPollVotes(ctx context.Context, arg FindPollVotesParams) ([]FindPollVotesRow, error) {
 	rows, err := q.db.Query(ctx, findPollVotes, arg.PollID, arg.ClientID, arg.VoterHandle)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []uuid.UUID{}
+	items := []FindPollVotesRow{}
 	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i FindPollVotesRow
+		if err := rows.Scan(&i.ID, &i.CastVia); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -190,8 +195,8 @@ func (q *Queries) InsertPollOption(ctx context.Context, arg InsertPollOptionPara
 }
 
 const insertPollVote = `-- name: InsertPollVote :exec
-INSERT INTO poll_votes (tenant_id, poll_id, option_id, client_id, voter_handle, voter_name)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO poll_votes (tenant_id, poll_id, option_id, client_id, voter_handle, voter_name, cast_via)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertPollVoteParams struct {
@@ -201,6 +206,7 @@ type InsertPollVoteParams struct {
 	ClientID    *uuid.UUID
 	VoterHandle *string
 	VoterName   *string
+	CastVia     string
 }
 
 func (q *Queries) InsertPollVote(ctx context.Context, arg InsertPollVoteParams) error {
@@ -211,6 +217,7 @@ func (q *Queries) InsertPollVote(ctx context.Context, arg InsertPollVoteParams) 
 		arg.ClientID,
 		arg.VoterHandle,
 		arg.VoterName,
+		arg.CastVia,
 	)
 	return err
 }
@@ -448,8 +455,9 @@ SET option_id    = $1,
     client_id    = coalesce($2::uuid, client_id),
     voter_handle = coalesce($3::text, voter_handle),
     voter_name   = coalesce($4::text, voter_name),
+    cast_via     = $5,
     updated_at   = now()
-WHERE id = $5
+WHERE id = $6
 `
 
 type ReplacePollVoteParams struct {
@@ -457,6 +465,7 @@ type ReplacePollVoteParams struct {
 	ClientID    *uuid.UUID
 	VoterHandle *string
 	VoterName   *string
+	CastVia     string
 	ID          uuid.UUID
 }
 
@@ -468,6 +477,7 @@ func (q *Queries) ReplacePollVote(ctx context.Context, arg ReplacePollVoteParams
 		arg.ClientID,
 		arg.VoterHandle,
 		arg.VoterName,
+		arg.CastVia,
 		arg.ID,
 	)
 	return err

@@ -302,7 +302,7 @@ var fixtures = []fixture{
 			handle := "voter." + uuid.NewString()[:8]
 			// idColumn is poll_id: one vote per fixture poll, so it names the row.
 			return poll, q.InsertPollVote(ctx, sqlc.InsertPollVoteParams{
-				TenantID: tenantID, PollID: poll, OptionID: option, VoterHandle: &handle,
+				TenantID: tenantID, PollID: poll, OptionID: option, VoterHandle: &handle, CastVia: "handle",
 			})
 		},
 		idColumn: "poll_id",

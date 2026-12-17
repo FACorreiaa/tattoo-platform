@@ -29,11 +29,11 @@ import (
 const baseURL = "http://app.test"
 
 type site struct {
-	server               *echo.Echo
-	d                    testdb.DB
-	a, b                 sqlc.Tenant
-	clientA, clientB     uuid.UUID // Ana Silva (@ana.silva) of alpha, and a client of bravo
-	owner, artist, guest string
+	server                          *echo.Echo
+	d                               testdb.DB
+	a, b                            sqlc.Tenant
+	clientA, clientB                uuid.UUID // Ana Silva (@ana.silva) of alpha, and a client of bravo
+	owner, artist, assistant, guest string
 }
 
 func newSite(t *testing.T) site {
@@ -84,9 +84,11 @@ func newSite(t *testing.T) site {
 	}
 	member("owner@alpha.test", "owner")
 	member("artist@alpha.test", "artist")
+	member("assistant@alpha.test", "assistant")
 	activeGuest(t, d, s.a, member("guest@alpha.test", "guest"))
 	s.owner = identitytest.SignIn(t, d, idSvc, outbox, "owner@alpha.test")
 	s.artist = identitytest.SignIn(t, d, idSvc, outbox, "artist@alpha.test")
+	s.assistant = identitytest.SignIn(t, d, idSvc, outbox, "assistant@alpha.test")
 	s.guest = identitytest.SignIn(t, d, idSvc, outbox, "guest@alpha.test")
 	return s
 }

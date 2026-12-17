@@ -29,13 +29,13 @@ var (
 	errBadState        = api.Error{Code: "invalid_poll_state", Message: "the poll is not in a state that allows this"}
 	errBadQuestion     = api.Error{Code: "invalid_poll_question", Message: "a question is 1 to 200 characters"}
 	errBadOptions      = api.Error{Code: "invalid_poll_options", Message: "a poll has 2 to 6 options of 1 to 80 characters"}
-	errStyleNotFound   = api.Error{Code: "style_not_found", Message: "no such style"}
+	errStyleNotFound   = api.Error{Code: "invalid_style", Message: "no such style"}
 	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "studio not found"}
 	errClosed          = api.Error{Code: "poll_closed", Message: "this poll is closed"}
 	errTooMany         = api.Error{Code: "too_many_votes", Message: "too many votes, try again later"}
 	errBadHandle       = api.Error{Code: "invalid_instagram", Message: "give the Instagram handle you vote with"}
 	errBadOption       = api.Error{Code: "invalid_option", Message: "the poll has no such option"}
-	errBadName         = api.Error{Code: "invalid_voter_name", Message: "a name is at most 80 characters"}
+	errBadName         = api.Error{Code: "invalid_voter_name", Message: "a name is at most 80 characters, with no control character or brace"}
 	errVoterNotFound   = api.Error{Code: "voter_not_found", Message: "no voter with this handle in this poll"}
 )
 
@@ -290,10 +290,10 @@ func (h *Handler) VotePublicPoll(ctx context.Context, req api.VotePublicPollRequ
 	if req.Body.Name != nil {
 		in.Name = *req.Body.Name
 	}
-	replaced, err := h.svc.Vote(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, req.PollId, in)
+	err := h.svc.Vote(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, req.PollId, in)
 	switch {
 	case err == nil:
-		return api.VotePublicPoll200JSONResponse{OptionId: in.OptionID, Replaced: replaced}, nil
+		return api.VotePublicPoll200JSONResponse{OptionId: in.OptionID}, nil
 	case errors.Is(err, ErrTooManyVotes):
 		return api.VotePublicPoll429JSONResponse(errTooMany), nil
 	case errors.Is(err, ErrStudioNotFound):

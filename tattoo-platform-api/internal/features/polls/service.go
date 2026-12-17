@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -29,14 +30,17 @@ const (
 )
 
 const (
-	maxQuestion     = 200
-	maxLabel        = 80
-	maxVoterName    = 80
-	minOptions      = 2
-	maxOptions      = 6
-	votesPerHour    = 20
-	kindPollVote    = "poll_vote"
-	sourceInstagram = "instagram"
+	maxQuestion      = 200
+	maxLabel         = 80
+	maxVoterName     = 80
+	minOptions       = 2
+	maxOptions       = 6
+	votesPerHour     = 20
+	kindPollVote     = "poll_vote"
+	castLink         = "link"
+	castHandle       = "handle"
+	consentWithdrawn = "withdrawn"
+	sourceInstagram  = "instagram"
 )
 
 var (
@@ -62,7 +66,7 @@ var (
 	ErrInvalidHandle = errors.New("polls: invalid instagram handle")
 	// ErrInvalidOption means the option is not one of the poll's.
 	ErrInvalidOption = errors.New("polls: invalid option")
-	// ErrBadName means the voter's name is over 80 characters.
+	// ErrBadName means the voter's name is over 80 characters, or holds a control character or a brace.
 	ErrBadName = errors.New("polls: bad voter name")
 	// ErrVoterNotFound means no vote with the handle exists in the poll.
 	ErrVoterNotFound = errors.New("polls: voter not found")
@@ -73,6 +77,8 @@ var (
 // studio, and consented is true when that client's insights consent is granted.
 type Visitors interface {
 	Known(ctx context.Context, studioID uuid.UUID, cookie string) (clientID uuid.UUID, firstName string, known, consented bool, err error)
+	// Consent is the client's current insights consent: "granted", "withdrawn" or "unasked".
+	Consent(ctx context.Context, studioID, clientID uuid.UUID) (state string, err error)
 }
 
 // Service manages polls and takes votes.
@@ -409,8 +415,15 @@ func (s *Service) AddVoterAsClient(ctx context.Context, scope rls.Scope, pollID 
 				name = handle
 			}
 			source := sourceInstagram
+			id := uuid.New()
+			// As clients.Create: the creator is assigned, unless an assistant.
+			if scope.Role != rls.RoleAssistant {
+				if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: scope.TenantID, ClientID: id, UserID: scope.UserID}); err != nil {
+					return err
+				}
+			}
 			c, err = q.CreateClientWithID(ctx, sqlc.CreateClientWithIDParams{
-				TenantID: scope.TenantID, ID: uuid.New(), Name: name, InstagramHandle: &handle, Source: &source,
+				TenantID: scope.TenantID, ID: id, Name: name, InstagramHandle: &handle, Source: &source,
 			})
 			if err != nil {
 				return err
@@ -516,25 +529,30 @@ type VoteInput struct {
 	Name     string
 }
 
-// Vote records a vote in an open poll of the studio named by slug and says whether it
-// replaced an earlier one. bucket is the caller's rate-limit key.
+// Vote records a vote in an open poll of the studio named by slug. bucket is the caller's
+// rate-limit key.
 //
 // A visitor whose cookie is a live link of this studio votes as that client and needs no
 // handle. Anyone else gives an Instagram handle, which is matched to a client of the
 // studio when one has it. The vote of a known visitor with granted consent, or of a voter
-// matched to a client by handle (who identified themselves), also records a poll_vote
-// signal for that client, once a day, in the vote's transaction.
-func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID uuid.UUID, in VoteInput) (replaced bool, err error) {
+// matched to a client by handle (who identified themselves) unless that client withdrew
+// insights consent, also records a poll_vote signal for that client, once a day, in the
+// vote's transaction.
+//
+// A handle can be typed by anyone, so a vote cast by handle never overwrites one cast
+// through the client's link (cast_via): it is dropped and the answer is the same. A link
+// vote replaces an earlier handle vote.
+func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID uuid.UUID, in VoteInput) error {
 	if !s.limiter.Allow(bucket) {
-		return false, ErrTooManyVotes
+		return ErrTooManyVotes
 	}
 	st, err := s.publicStudio(ctx, slug)
 	if err != nil {
-		return false, err
+		return err
 	}
 	visitorID, _, known, consented, err := s.visitors.Known(ctx, st.ID, cookie)
 	if err != nil {
-		return false, wrap("visitor", err)
+		return wrap("visitor", err)
 	}
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
 		p, err := q.GetPoll(ctx, pollID)
@@ -555,7 +573,8 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 			return ErrInvalidOption
 		}
 		name := strings.TrimSpace(in.Name)
-		if runes(name) > maxVoterName || !utf8.ValidString(name) {
+		if runes(name) > maxVoterName || !utf8.ValidString(name) ||
+			strings.ContainsFunc(name, unicode.IsControl) || strings.ContainsAny(name, "{}") {
 			return ErrBadName
 		}
 		var namePtr *string
@@ -566,7 +585,9 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 		var clientID *uuid.UUID
 		var handle *string
 		signal := false
+		cast := castHandle
 		if known {
+			cast = castLink
 			clientID = &visitorID
 			signal = consented
 		} else {
@@ -579,7 +600,11 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 			switch {
 			case err == nil:
 				clientID = &match.ID
-				signal = true // they identified themselves to vote
+				state, err := s.visitors.Consent(ctx, st.ID, match.ID)
+				if err != nil {
+					return err
+				}
+				signal = state != consentWithdrawn // they identified themselves to vote
 			case errors.Is(err, pgx.ErrNoRows):
 			default:
 				return err
@@ -597,19 +622,25 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 		if err != nil {
 			return err
 		}
+		if cast == castHandle {
+			for _, e := range existing {
+				if e.CastVia == castLink {
+					return nil // a handle cannot overwrite the client's own link vote
+				}
+			}
+		}
 		if len(existing) == 0 {
 			err = q.InsertPollVote(ctx, sqlc.InsertPollVoteParams{
-				TenantID: st.ID, PollID: pollID, OptionID: in.OptionID, ClientID: clientID, VoterHandle: handle, VoterName: namePtr,
+				TenantID: st.ID, PollID: pollID, OptionID: in.OptionID, ClientID: clientID, VoterHandle: handle, VoterName: namePtr, CastVia: cast,
 			})
 		} else {
-			replaced = true
 			for _, extra := range existing[1:] { // a handle and a client that are one person
-				if err := q.DeletePollVote(ctx, extra); err != nil {
+				if err := q.DeletePollVote(ctx, extra.ID); err != nil {
 					return err
 				}
 			}
 			err = q.ReplacePollVote(ctx, sqlc.ReplacePollVoteParams{
-				ID: existing[0], OptionID: in.OptionID, ClientID: clientID, VoterHandle: handle, VoterName: namePtr,
+				ID: existing[0].ID, OptionID: in.OptionID, ClientID: clientID, VoterHandle: handle, VoterName: namePtr, CastVia: cast,
 			})
 		}
 		if err != nil {
@@ -625,9 +656,9 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrClosed), errors.Is(err, ErrInvalidOption),
 		errors.Is(err, ErrBadName), errors.Is(err, ErrInvalidHandle):
-		return false, err
+		return err
 	}
-	return replaced, wrap("vote", err)
+	return wrap("vote", err)
 }
 
 func hasOption(opts []sqlc.PollOption, id uuid.UUID) bool {

@@ -10,6 +10,9 @@
 --     a voter_handle, or both (a handle that matched a client). The two unique indexes treat
 --     NULLs as distinct, so a vote with no client or no handle never collides on that side.
 --     The foreign key into clients cascades: erasing a client erases their votes.
+--     cast_via says how the vote was cast: 'link' (a live personal link, so the voter is
+--     proven) or 'handle' (a typed Instagram handle, which anyone can type). A handle vote
+--     never overwrites a link vote.
 --
 -- Slice 2 owns post_styles and post_view_daily (they reference Phase 2a's posts): 00017.
 
@@ -50,6 +53,7 @@ CREATE TABLE poll_votes (
     client_id    uuid,
     voter_handle text CHECK (voter_handle ~ '^[a-z0-9._]{1,30}$'),
     voter_name   text CHECK (char_length(voter_name) BETWEEN 1 AND 80),
+    cast_via     text NOT NULL CHECK (cast_via IN ('link', 'handle')),
     created_at   timestamptz NOT NULL DEFAULT now(),
     updated_at   timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),

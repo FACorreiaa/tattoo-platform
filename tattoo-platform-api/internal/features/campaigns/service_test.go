@@ -986,3 +986,52 @@ func TestOpenMessageMintsEachTime(t *testing.T) {
 		t.Errorf("withdrawn open minted a link: %d rows", n)
 	}
 }
+
+// A message that is not a queued WhatsApp message with a phone is refused as
+// ErrMessageNotQueued, and mints no link.
+func TestOpenMessageNotQueuedMintsNothing(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	bia := f.client(t, a, person{name: "Bia", phone: "+447700900222", tier: gold, consents: []string{"whatsapp"}})
+	id := f.waCampaign(t, owner, gold, "Olá {name}, {page}")
+	var anaMsg, biaMsg uuid.UUID
+	for _, m := range f.messages(t, a, id) {
+		switch m.client {
+		case ana:
+			anaMsg = m.id
+		case bia:
+			biaMsg = m.id
+		}
+	}
+	// Already sent: the message is no longer queued.
+	if err := f.svc.MarkMessage(ctx, owner, anaMsg, campaigns.MessageSent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.OpenMessage(ctx, owner, id, anaMsg); !errors.Is(err, campaigns.ErrMessageNotQueued) {
+		t.Errorf("sent message: %v, want ErrMessageNotQueued", err)
+	}
+	// The client has no phone (any more).
+	tx, err := f.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, a.String()); err != nil {
+		t.Fatal(err)
+	}
+	if tag, err := tx.Exec(ctx, `UPDATE clients SET phone_e164 = NULL WHERE id = $1`, bia); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("clear phone: %v, %v", tag, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.OpenMessage(ctx, owner, id, biaMsg); !errors.Is(err, campaigns.ErrMessageNotQueued) {
+		t.Errorf("message with no phone: %v, want ErrMessageNotQueued", err)
+	}
+	if n := f.linkRows(t, ana) + f.linkRows(t, bia); n != 0 {
+		t.Errorf("refused opens minted %d links, want 0", n)
+	}
+}

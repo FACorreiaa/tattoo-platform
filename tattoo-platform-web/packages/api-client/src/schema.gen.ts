@@ -149,7 +149,7 @@ export interface paths {
         put?: never;
         /**
          * Vote in a poll; a repeat replaces the vote
-         * @description Public: the studio comes from the slug. A visitor with a live personal link of this studio needs no handle (a handle sent anyway is ignored). Anyone else must send an Instagram handle, normalised as a client's (a leading @ and case are ignored), and is matched to the studio's client with that handle if there is one. One vote per client, or per handle, per poll: a second vote replaces the first. A vote by a visitor whose link is live and whose insights consent is granted, or by a voter matched to a client by handle, records a poll_vote signal; a vote by a known visitor with no consent is stored with no signal. Polls never create clients. At most 20 votes an hour per caller.
+         * @description Public: the studio comes from the slug. A visitor with a live personal link of this studio needs no handle (a handle sent anyway is ignored). Anyone else must send an Instagram handle, normalised as a client's (a leading @ and case are ignored), and is matched to the studio's client with that handle if there is one. One vote per client, or per handle, per poll: a second vote replaces the first. A vote by a visitor whose link is live and whose insights consent is granted, or by a voter matched to a client by handle (unless that client withdrew insights consent), records a poll_vote signal; a vote by a known visitor with no consent is stored with no signal. A vote cast by handle never overwrites a vote already cast through that client's personal link: the answer is the same 200 and the stored vote is unchanged. Polls never create clients. At most 20 votes an hour per caller.
          */
         post: operations["votePublicPoll"];
         delete?: never;
@@ -1127,8 +1127,6 @@ export interface components {
         PollVoteResult: {
             /** Format: uuid */
             optionId: string;
-            /** @description True when this vote replaced an earlier one. */
-            replaced: boolean;
         };
         PollOptionResult: {
             /** Format: uuid */
@@ -2078,7 +2076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No usable Instagram handle (code invalid_instagram), an option the poll does not have (invalid_option), or a name over 80 characters (invalid_voter_name). */
+            /** @description No usable Instagram handle (code invalid_instagram), an option the poll does not have (invalid_option), or a name over 80 characters, with a control character, or with a brace (invalid_voter_name). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4069,7 +4067,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4149,7 +4147,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (style_not_found). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;
