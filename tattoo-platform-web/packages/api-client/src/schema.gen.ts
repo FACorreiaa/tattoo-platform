@@ -1154,8 +1154,11 @@ export interface components {
             kind: "post" | "logo" | "cover";
             /** @enum {string} */
             state: "pending" | "processing" | "ready" | "failed";
-            /** @enum {string} */
-            failureReason?: "upload_mismatch" | "unsupported" | "too_large";
+            /**
+             * @description Why the media failed: the file is not the declared type, not an image this accepts, too large to decode, or the variants could not be made (try again).
+             * @enum {string}
+             */
+            failureReason?: "upload_mismatch" | "unsupported" | "too_large" | "processing_failed";
             /** @description The upright original's width, once ready. */
             width?: number;
             height?: number;

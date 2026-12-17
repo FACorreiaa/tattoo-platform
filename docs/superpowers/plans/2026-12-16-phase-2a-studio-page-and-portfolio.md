@@ -20,7 +20,7 @@
 - `jobs.Queues`, `jobs.DailyAt` and the fan-out pattern of `vip.ScoreAllTenants`;
 - `contact.NormalizeInstagram`, `tenancy.Service.PublicStudio` and `guest_spots.announce`.
 
-Migrations start at `00014`.
+Migrations start at `00017` (renumbered from `00014`: PR #8 takes `00015` and Phase 2d's polls `00016`).
 
 ## Phase 2 split
 
@@ -107,7 +107,7 @@ Phase 2 is four subsystems with three outside integrations, so it is planned as 
 
 ```
 tattoo-platform-api/
-  db/migrations/00014_portfolio.sql            # media, posts, post_media, studio_profiles
+  db/migrations/00017_portfolio.sql            # media, posts, post_media, studio_profiles
   db/queries/{media.sql,posts.sql,profile.sql}
   internal/platform/storage/{storage.go,disk.go,r2.go,disabled.go,contract_test.go,r2_test.go,disk_test.go}
   internal/platform/media/{media.go,media_test.go}          # limits, keys, public paths
@@ -254,11 +254,11 @@ platform/infra (separate repo, Task 11):
 ### Task 3: Migration, queries and the isolation suite
 
 **Files:**
-- Create: `db/migrations/00014_portfolio.sql`, `db/queries/{media.sql,posts.sql,profile.sql}`
+- Create: `db/migrations/00017_portfolio.sql`, `db/queries/{media.sql,posts.sql,profile.sql}`
 - Modify: `internal/rlstest/isolation_test.go`, generated sqlc code (`task gen`), `ARCHITECTURE.md` (Data model)
 
 **Interfaces:**
-- Produces, in `00014_portfolio.sql` (copy the shape of `00002_clients.sql` and the guest policy of `00005_guest_roles.sql`; every table `ENABLE` + `FORCE`, a `_tenant` policy, a RESTRICTIVE `_guest` policy with the stance from Global Constraints, grants to `app_runtime`):
+- Produces, in `00017_portfolio.sql` (copy the shape of `00002_clients.sql` and the guest policy of `00005_guest_roles.sql`; every table `ENABLE` + `FORCE`, a `_tenant` policy, a RESTRICTIVE `_guest` policy with the stance from Global Constraints, grants to `app_runtime`):
   - `media(tenant_id, id, kind text CHECK (kind IN ('post','logo','cover')), content_type text, bytes bigint CHECK (bytes BETWEEN 1 AND 20971520), state text CHECK (state IN ('pending','processing','ready','failed')) DEFAULT 'pending', failure_reason text CHECK (failure_reason IN ('upload_mismatch','unsupported','too_large')), width int, height int, widths int[] NOT NULL DEFAULT '{}', variant_format text CHECK (variant_format IN ('jpg','png')), created_by uuid NOT NULL, created_at, updated_at)`, PK `(tenant_id, id)`.
   - `posts(tenant_id, id, artist_user_id uuid NOT NULL, title text, caption text NOT NULL DEFAULT '', credit text, state text CHECK (state IN ('draft','published','unpublished')) DEFAULT 'draft', published_at timestamptz, created_at, updated_at)`, PK `(tenant_id, id)`, the length checks from Global Constraints as `CHECK (char_length(…) <= n)`, index `(tenant_id, state, published_at DESC, id DESC)`.
   - `post_media(tenant_id, post_id, media_id, position smallint CHECK (position BETWEEN 0 AND 19), alt text CHECK (char_length(alt) <= 300))`, PK `(tenant_id, post_id, position)`, `UNIQUE (tenant_id, media_id)`, FK `(tenant_id, post_id)` → posts `ON DELETE CASCADE`, FK `(tenant_id, media_id)` → media.
@@ -311,8 +311,9 @@ post; the public route's HTTP check comes with Task 5. Added tests: an unknown k
 one (`unsupported`) and the sweep fan-out. The variants worker has a 5-minute timeout
 (River's default is one). When marking a media ready finds no processing row, the
 worker deletes the variants it stored only if the row is gone; that branch has no test.
-Open: a variants job that runs out of attempts leaves its media
-`processing`, which the sweep never collects (ARCHITECTURE.md, Jobs).
+A variants job that runs out of attempts left its media `processing` for good; the
+sweep now fails such media as `processing_failed` an hour after completion (owner's
+decision, 2026-12-17; ARCHITECTURE.md, Jobs).
 
 - [x] **Step 5: Commit** `feat(api): presigned uploads and a media variants job`.
 

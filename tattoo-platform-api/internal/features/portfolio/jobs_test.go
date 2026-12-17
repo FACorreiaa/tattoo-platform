@@ -187,6 +187,41 @@ func TestSweepMedia(t *testing.T) {
 	s.work(t, 0)
 }
 
+func TestSweepFailsStuckMedia(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	data := photo(t, 64, 64)
+	// Completed, but its job never runs before the sweep: it stands for one that ran out
+	// of attempts or was killed.
+	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", data)
+
+	s.offset.Store(int64(30 * time.Minute))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if m := s.getMedia(t, s.artist, id); m.State != "processing" {
+		t.Fatalf("after 30 min: %q, want still processing", m.State)
+	}
+
+	s.offset.Store(int64(61 * time.Minute))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	wantFailed(t, s.getMedia(t, s.artist, id), "processing_failed")
+
+	// The late job finds the media final and leaves it so; nothing else was queued.
+	s.work(t, 1)
+	wantFailed(t, s.getMedia(t, s.artist, id), "processing_failed")
+
+	// It is collected like any failed media, a week after its upload.
+	s.offset.Store(int64(8 * 24 * time.Hour))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 1)
+	wantError(t, s.call(t, http.MethodGet, "/media/"+id.String(), s.artist, uuid.Nil, nil), 404, "media_not_found")
+}
+
 func TestSweepAllTenantsFansOut(t *testing.T) {
 	s := newStudio(t)
 	ctx := context.Background()

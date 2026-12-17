@@ -3184,7 +3184,10 @@ components:
           enum: [pending, processing, ready, failed]
         failureReason:
           type: string
-          enum: [upload_mismatch, unsupported, too_large]
+          enum: [upload_mismatch, unsupported, too_large, processing_failed]
+          description: >-
+            Why the media failed: the file is not the declared type, not an image this
+            accepts, too large to decode, or the variants could not be made (try again).
         width:
           type: integer
           description: The upright original's width, once ready.

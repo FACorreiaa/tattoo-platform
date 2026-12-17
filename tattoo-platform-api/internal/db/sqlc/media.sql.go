@@ -93,6 +93,23 @@ func (q *Queries) DeleteMedia(ctx context.Context, ids []uuid.UUID) ([]DeleteMed
 	return items, nil
 }
 
+const failStuckMedia = `-- name: FailStuckMedia :execrows
+UPDATE media
+SET state = 'failed', failure_reason = 'processing_failed', updated_at = now()
+WHERE state = 'processing' AND updated_at < $1::timestamptz - interval '1 hour'
+`
+
+// The variants job gave up on these (out of attempts, or killed): processing for over an
+// hour, though a job ends within about 16 minutes even after its retries. They fail as
+// processing_failed, and the sweep collects them like any failed media. Run as rls.System.
+func (q *Queries) FailStuckMedia(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, failStuckMedia, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getMedia = `-- name: GetMedia :one
 SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_format, created_by, created_at, updated_at FROM media WHERE id = $1
 `

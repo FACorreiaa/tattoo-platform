@@ -276,13 +276,20 @@ func (s *Service) fail(ctx context.Context, scope rls.Scope, mediaID uuid.UUID, 
 	return nil
 }
 
-// SweepMedia deletes one studio's abandoned media (ListSweepableMedia, as of the
-// service's clock) and queues the deletion of their objects, in one transaction: the
-// objects go only if the rows did. A media put in a post meanwhile makes the delete fail
+// SweepMedia fails the studio's stuck media (FailStuckMedia), deletes its abandoned media
+// (ListSweepableMedia), both as of the service's clock, and queues the deletion of their
+// objects, in one transaction: the objects go only if the rows did. A media put in a post meanwhile makes the delete fail
 // on the foreign key, and River retries the sweep.
 func (s *Service) SweepMedia(ctx context.Context, tenantID uuid.UUID) error {
 	n := 0
 	err := s.db.WithTenantJobs(ctx, rls.System(tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		stuck, err := q.FailStuckMedia(ctx, s.now())
+		if err != nil {
+			return err
+		}
+		if stuck > 0 {
+			slog.InfoContext(ctx, "stuck media failed", "tenant_id", tenantID, "media", stuck)
+		}
 		rows, err := q.ListSweepableMedia(ctx, s.now())
 		if err != nil || len(rows) == 0 {
 			return err

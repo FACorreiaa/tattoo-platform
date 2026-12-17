@@ -600,11 +600,12 @@ is configuration plus a `main`.
   transaction open, then marks the media `ready`. A bad image fails the media for good
   (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
   declared type) and the job succeeds; a storage error is returned, and River retries
-  (3 attempts, 5 minutes each). A job that runs out of attempts leaves its media
-  `processing`, and the sweep does not collect that state. The daily
-  `sweep_media_all_tenants` (03:00 UTC) fans out one `sweep_media` per studio, which
-  deletes abandoned media (`ListSweepableMedia`) and enqueues `delete_media_objects` with
-  their keys, in one transaction, so objects go only with their rows.
+  (3 attempts, 5 minutes each). The daily `sweep_media_all_tenants` (03:00 UTC) fans out
+  one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
+  media still `processing` an hour after its upload completed (its job ran out of
+  attempts, or was killed), deletes abandoned media (`ListSweepableMedia`) and enqueues
+  `delete_media_objects` with their keys, so objects go only with their rows. A stuck
+  media therefore shows `processing` until the next sweep, at most a day.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

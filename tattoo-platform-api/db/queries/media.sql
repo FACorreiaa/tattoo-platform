@@ -36,6 +36,14 @@ UPDATE media
 SET state = 'failed', failure_reason = @reason, updated_at = now()
 WHERE id = @id AND state = 'processing';
 
+-- name: FailStuckMedia :execrows
+-- The variants job gave up on these (out of attempts, or killed): processing for over an
+-- hour, though a job ends within about 16 minutes even after its retries. They fail as
+-- processing_failed, and the sweep collects them like any failed media. Run as rls.System.
+UPDATE media
+SET state = 'failed', failure_reason = 'processing_failed', updated_at = now()
+WHERE state = 'processing' AND updated_at < sqlc.arg(now)::timestamptz - interval '1 hour';
+
 -- name: ListSweepableMedia :many
 -- The media the daily sweep deletes, with their objects, as of now: pending for over
 -- 24 hours (never uploaded), failed for over 7 days, and ready for over 7 days but in no

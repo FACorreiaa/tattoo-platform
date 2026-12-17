@@ -31,7 +31,7 @@ CREATE TABLE media (
     content_type   text NOT NULL CHECK (content_type IN ('image/jpeg', 'image/png', 'image/webp')),
     bytes          bigint NOT NULL CHECK (bytes BETWEEN 1 AND 20971520),
     state          text NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'processing', 'ready', 'failed')),
-    failure_reason text CHECK (failure_reason IN ('upload_mismatch', 'unsupported', 'too_large')),
+    failure_reason text CHECK (failure_reason IN ('upload_mismatch', 'unsupported', 'too_large', 'processing_failed')),
     width          int CHECK (width > 0),
     height         int CHECK (height > 0),
     widths         int[] NOT NULL DEFAULT '{}',
