@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ type Config struct {
 	// the API's routes under /api/ (package webapp); the image sets it. Empty, as in
 	// development, serves the API alone: Vite serves the pages and proxies /api.
 	WebDir string `env:"WEB_DIR"`
+	// WebTheme is the theme the pages render, a file of packages/ui-tokens/themes without
+	// ".css" (cyberpunk). Empty keeps the build's own, Studio Ink. One image, many looks.
+	WebTheme string `env:"WEB_THEME"`
 	// RunJobs starts the River worker inside the server process. Every process enqueues
 	// jobs; only those with RunJobs work them, so the worker can later move to its own
 	// deployment by configuration.
@@ -60,12 +64,15 @@ type Config struct {
 // outlive them.
 const maxCampaignEmailInterval = 10 * time.Second
 
+// themeName is the shape of WEB_THEME: a slug, because it is written into an HTML attribute.
+var themeName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$`)
+
 // Envs are the valid values of ENV.
 var Envs = []string{"dev", "staging", "prod"}
 
 // Load parses the environment into a Config. It fails when a required variable is
 // missing, ENV is not one of Envs, TRUSTED_PROXIES is missing outside dev, or a number is
-// out of range.
+// out of range, or WEB_THEME is not a theme name.
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -87,6 +94,9 @@ func Load() (Config, error) {
 	}
 	if cfg.CampaignEmailInterval < 0 || cfg.CampaignEmailInterval > maxCampaignEmailInterval {
 		return Config{}, fmt.Errorf("config: CAMPAIGN_EMAIL_INTERVAL=%s, want 0 to %s", cfg.CampaignEmailInterval, maxCampaignEmailInterval)
+	}
+	if cfg.WebTheme != "" && !themeName.MatchString(cfg.WebTheme) {
+		return Config{}, fmt.Errorf("config: WEB_THEME=%q, want a theme name such as cyberpunk", cfg.WebTheme)
 	}
 	return cfg, nil
 }

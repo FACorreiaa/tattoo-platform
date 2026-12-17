@@ -33,7 +33,7 @@ var echoPath = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 func serve(t *testing.T, method, target string, header ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	h, err := webapp.New(echoPath, build())
+	h, err := webapp.New(echoPath, build(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,30 @@ func TestPagesAreReadOnly(t *testing.T) {
 }
 
 func TestNewNeedsAnIndex(t *testing.T) {
-	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}); err == nil {
+	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}, ""); err == nil {
 		t.Fatal("New accepted a directory with no index.html")
+	}
+}
+
+func TestThemeIsSetInTheShellAtBoot(t *testing.T) {
+	files := build()
+	files["index.html"] = &fstest.MapFile{Data: []byte(`<!doctype html><html lang="pt-PT" data-theme="studio-ink"><div id=root></div>`)}
+	h, err := webapp.New(echoPath, files, "cyberpunk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/casa-negra", nil)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if body := rec.Body.String(); !strings.Contains(body, `data-theme="cyberpunk"`) || strings.Contains(body, "studio-ink") {
+		t.Errorf("shell = %q, want data-theme=\"cyberpunk\" only", body)
+	}
+}
+
+// A build whose shell has no theme attribute to set is a build of another shape: refuse it at boot
+// rather than serve a theme nobody asked for.
+func TestThemeNeedsTheAttribute(t *testing.T) {
+	if _, err := webapp.New(echoPath, build(), "cyberpunk"); err == nil {
+		t.Error("a shell without data-theme was accepted with a theme")
 	}
 }
