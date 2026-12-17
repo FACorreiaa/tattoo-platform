@@ -51,12 +51,17 @@ const (
 // appendOnly marks a ledger app_runtime may only read and insert (UPDATE and DELETE are
 // revoked). TestTenantCannotModifyOtherTenant then expects permission denied for both,
 // and proves the cross-tenant refusal with an INSERT instead of an UPDATE.
+//
+// onePerTenant marks a table whose primary key is tenant_id alone (studio_profiles): a
+// second insert for the same studio updates its one row, so TestGuestStance expects one
+// row where it would otherwise expect two. Only a denied table may set it.
 type fixture struct {
-	table      string
-	stance     stance
-	idColumn   string
-	appendOnly bool
-	insert     func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
+	table        string
+	stance       stance
+	idColumn     string
+	appendOnly   bool
+	onePerTenant bool
+	insert       func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
 }
 
 // idCol is the column f's ids are read from.
@@ -307,6 +312,66 @@ var fixtures = []fixture{
 		},
 		idColumn: "poll_id",
 	},
+	{
+		table:  "media",
+		stance: scoped, // a guest sees the media they uploaded
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return fixtureMedia(ctx, q, tenantID, user)
+		},
+	},
+	{
+		table:  "posts",
+		stance: scoped, // a guest sees the posts credited to them (artist_user_id)
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return fixturePost(ctx, q, tenantID, user)
+		},
+	},
+	{
+		table:    "post_media",
+		stance:   scoped, // a guest sees the media rows of their own posts
+		idColumn: "post_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The media and the post come first (both are foreign keys), so a refused write
+			// of this fixture is refused by media's policy. The post_media policy itself is
+			// proved by TestPortfolioGuestWrites.
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			m, err := fixtureMedia(ctx, q, tenantID, user)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			p, err := fixturePost(ctx, q, tenantID, user)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			err = q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
+				TenantID: tenantID, PostID: p, MediaIds: []uuid.UUID{m}, Alts: []string{"Fixture"},
+			})
+			return p, err
+		},
+	},
+	{
+		table:        "studio_profiles",
+		stance:       denied, // the profile is edited by the owner; guests see none
+		idColumn:     "tenant_id",
+		onePerTenant: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			p, err := q.UpsertStudioProfile(ctx, sqlc.UpsertStudioProfileParams{
+				TenantID: tenantID, Bio: "Fixture", Links: []byte(`[]`),
+			})
+			return p.TenantID, err
+		},
+	},
 }
 
 // fixturePoll creates a draft poll with one option for tenantID, as a user nobody is signed
@@ -334,6 +399,20 @@ func fixturePoll(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (poll
 func fixtureStyle(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
 	s, err := q.CreateStyle(ctx, sqlc.CreateStyleParams{TenantID: tenantID, Name: "Style " + uuid.NewString()[:8], Position: 1})
 	return s.ID, err
+}
+
+// fixtureMedia creates a pending post upload for tenantID by user and returns its id.
+func fixtureMedia(ctx context.Context, q *sqlc.Queries, tenantID, user uuid.UUID) (uuid.UUID, error) {
+	m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
+		TenantID: tenantID, Kind: "post", ContentType: "image/jpeg", Bytes: 1, CreatedBy: user,
+	})
+	return m.ID, err
+}
+
+// fixturePost creates a draft post for tenantID credited to artist and returns its id.
+func fixturePost(ctx context.Context, q *sqlc.Queries, tenantID, artist uuid.UUID) (uuid.UUID, error) {
+	p, err := q.CreatePost(ctx, sqlc.CreatePostParams{TenantID: tenantID, ArtistUserID: artist, Caption: "Fixture"})
+	return p.ID, err
 }
 
 // fixtureCampaign creates a draft email campaign for tenantID with an untiered audience.
@@ -541,6 +620,10 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 			}
 			if f.stance != denied && f.stance != scoped {
 				t.Errorf("fixture for %s has stance %q, want %q or %q", f.table, f.stance, denied, scoped)
+			}
+			if f.onePerTenant && f.stance != denied {
+				// A scoped table needs a row a guest owns beside one they do not.
+				t.Errorf("fixture for %s is onePerTenant but %s; only a denied table may be", f.table, f.stance)
 			}
 			if slices.Contains(tables, f.table) {
 				return

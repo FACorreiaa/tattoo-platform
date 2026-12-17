@@ -384,6 +384,15 @@ so there are no studio subdomains. Everything is one origin:
 | `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
 | `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. `cast_via` is `link` (a live personal link: the voter is proven) or `handle` (typed, so anyone could have typed it); a handle vote never overwrites a link vote, a link vote replaces a handle one. Cascades with the client and the poll |
 
+**Phase 2a:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
+| `post_media` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
+| `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
+
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
 
@@ -391,7 +400,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 
 - Intake: `intakes`, `intake_assets`, `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
-- Portfolio: `posts`, `media`, `social_connections`, `crossposts`
+- Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
 - Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4)
 

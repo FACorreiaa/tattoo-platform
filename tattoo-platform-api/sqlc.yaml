@@ -12,6 +12,10 @@ sql:
         emit_pointers_for_null_types: true
         emit_empty_slices: true
         omit_unused_structs: true
+        # Without this sqlc singularises media to Medium and post_media to PostMedium.
+        inflection_exclude_table_names:
+          - media
+          - post_media
         overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

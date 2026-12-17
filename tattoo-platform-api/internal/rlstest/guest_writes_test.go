@@ -3,6 +3,7 @@ package rlstest
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -474,5 +475,139 @@ func TestUnsubscribeTokensPrivileges(t *testing.T) {
 	var n int
 	if err := w.d.Runtime.QueryRow(ctx, `SELECT count(*) FROM unsubscribe_tokens WHERE used_at IS NOT NULL`).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("%d used tokens (err %v), want 1", n, err)
+	}
+}
+
+// TestPortfolioGuestWrites proves the guest policies of media, posts and post_media beyond
+// what the fixtures reach (a refused post_media fixture is refused by media's policy). A
+// guest uploads media and writes posts only as themselves, cannot hand their post to
+// someone else, cannot change or remove a staff post, and links media only into their own
+// posts. An inactive guest and another studio write none of the three.
+func TestPortfolioGuestWrites(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	g := w.guest.UserID
+	staffUser, err := sqlc.New(w.d.Owner).CreateUser(ctx, sqlc.CreateUserParams{Email: "staff-" + uuid.NewString() + "@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staff := staffUser.ID
+	other := rls.System(seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8]))
+
+	var staffMedia, staffPost uuid.UUID
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		var err error
+		if staffMedia, err = fixtureMedia(ctx, q, w.tenant, staff); err != nil {
+			return err
+		}
+		staffPost, err = fixturePost(ctx, q, w.tenant, staff)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const (
+		insertMedia     = `INSERT INTO media (tenant_id, kind, content_type, bytes, created_by) VALUES ($1, 'post', 'image/jpeg', 1, $2)`
+		insertPost      = `INSERT INTO posts (tenant_id, artist_user_id) VALUES ($1, $2)`
+		insertPostMedia = `INSERT INTO post_media (tenant_id, post_id, media_id, position) VALUES ($1, $2, $3, 0)`
+	)
+	for _, tc := range []struct {
+		name string
+		s    rls.Scope
+		sql  string
+		args []any
+	}{
+		{"guest uploading media as a staff member", w.guest, insertMedia, []any{w.tenant, staff}},
+		{"inactive guest uploading media", w.inactive, insertMedia, []any{w.tenant, g}},
+		{"another studio uploading media with this studio's id", other, insertMedia, []any{w.tenant, staff}},
+		{"guest creating a post credited to a staff member", w.guest, insertPost, []any{w.tenant, staff}},
+		{"inactive guest creating a post", w.inactive, insertPost, []any{w.tenant, g}},
+		{"another studio creating a post with this studio's id", other, insertPost, []any{w.tenant, staff}},
+		{"another studio adding media to this studio's post", other, insertPostMedia, []any{w.tenant, staffPost, staffMedia}},
+	} {
+		if err := w.exec(t, tc.s, tc.sql, tc.args...); !isRLSViolation(err) {
+			t.Errorf("%s: err = %v, want a row-level security violation", tc.name, err)
+		}
+	}
+
+	// The guest's own media and post, through the queries the API uses.
+	var mine1, mine2, myPost uuid.UUID
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		var err error
+		if mine1, err = fixtureMedia(ctx, q, w.tenant, g); err != nil {
+			return err
+		}
+		if mine2, err = fixtureMedia(ctx, q, w.tenant, g); err != nil {
+			return err
+		}
+		myPost, err = fixturePost(ctx, q, w.tenant, g)
+		return err
+	}); err != nil {
+		t.Fatalf("guest creating their own media and post: %v", err)
+	}
+
+	// The media is the guest's own, so only the post's artist decides.
+	if err := w.exec(t, w.guest, insertPostMedia, w.tenant, staffPost, mine1); !isRLSViolation(err) {
+		t.Errorf("guest adding their media to a staff post: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.guest, `UPDATE posts SET artist_user_id = $1 WHERE id = $2`, staff, myPost); !isRLSViolation(err) {
+		t.Errorf("guest handing their post to a staff member: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.guest, `UPDATE media SET created_by = $1 WHERE id = $2`, staff, mine1); !isRLSViolation(err) {
+		t.Errorf("guest handing their media to a staff member: err = %v, want a row-level security violation", err)
+	}
+	for _, sql := range []string{
+		`UPDATE posts SET caption = 'Mine now' WHERE id = $1`,
+		`DELETE FROM posts WHERE id = $1`,
+		`UPDATE media SET state = 'failed', failure_reason = 'unsupported' WHERE id = $1`,
+		`DELETE FROM media WHERE id = $1`,
+	} {
+		id := staffPost
+		if strings.Contains(sql, "media") {
+			id = staffMedia
+		}
+		var n int64
+		if err := inScopeTx(t, w.d.Runtime, w.guest, func(tx pgx.Tx) error {
+			tag, err := tx.Exec(ctx, sql, id)
+			n = tag.RowsAffected()
+			return err
+		}); err != nil || n != 0 {
+			t.Errorf("guest: %s on a staff row: %d rows, err %v; want 0 rows", sql, n, err)
+		}
+	}
+
+	// The guest links and reorders media in their own post: the delete and the insert in
+	// one transaction, as the API replaces a post's media.
+	replace := func(ids ...uuid.UUID) error {
+		return w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+			if err := q.DeletePostMedia(ctx, myPost); err != nil {
+				return err
+			}
+			return q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
+				TenantID: w.tenant, PostID: myPost, MediaIds: ids, Alts: make([]string, len(ids)),
+			})
+		})
+	}
+	if err := replace(mine1, mine2); err != nil {
+		t.Fatalf("guest linking their media into their post: %v", err)
+	}
+	if err := replace(mine2, mine1); err != nil {
+		t.Fatalf("guest reordering their post's media: %v", err)
+	}
+	var got []uuid.UUID
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		rows, err := q.ListPostMedia(ctx, []uuid.UUID{myPost})
+		for _, r := range rows {
+			got = append(got, r.MediaID)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []uuid.UUID{mine2, mine1}; !slices.Equal(got, want) {
+		t.Errorf("post media after reordering = %v, want %v", got, want)
+	}
+	if err := w.exec(t, w.guest, `UPDATE post_media SET post_id = $1 WHERE post_id = $2`, staffPost, myPost); !isRLSViolation(err) {
+		t.Errorf("guest moving their post's media into a staff post: err = %v, want a row-level security violation", err)
 	}
 }
