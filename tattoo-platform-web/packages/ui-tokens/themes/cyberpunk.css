@@ -1,0 +1,126 @@
+/*
+ * Cyberpunk, a preset (DESIGN.md section 3): tweakcn's "cyberpunk" (https://tweakcn.com/r/themes/cyberpunk.json)
+ * with its contrast failures fixed, so it passes the same gate as Studio Ink.
+ *
+ * - Labels on magenta and on the destructive red are the dark background, not white (white on magenta
+ *   was 3.45:1).
+ * - `input`, the control border, is far stronger than tweakcn's border (which was 1.54:1 in dark, 1.20 in
+ *   light); `border` stays quiet for dividers.
+ * - `muted-foreground` is lifted in dark and darkened in light.
+ * - tweakcn's mint `accent` is its second brand colour, but shadcn's `accent` is a hover surface here, so
+ *   mint becomes the dark focus ring and a chart colour. Neither mint nor magenta is text on light.
+ * - Display and UI type are Hanken Grotesk, already self-hosted; Outfit and Fira Code are not shipped.
+ *
+ * Every variable of the contract and every extension is set, because `:root` carries Studio Ink and
+ * anything left out here would show through from it.
+ */
+[data-theme="cyberpunk"] {
+  --background: oklch(0.9816 0.0017 247.84);
+  --foreground: oklch(0.1649 0.0352 281.83);
+  --card: oklch(0.9595 0.02 286.02);
+  --card-foreground: oklch(0.1649 0.0352 281.83);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.1649 0.0352 281.83);
+  --primary: oklch(0.6726 0.2904 341.41);
+  --primary-foreground: oklch(0.1649 0.0352 281.83);
+  --secondary: oklch(0.93 0.025 286);
+  --secondary-foreground: oklch(0.1649 0.0352 281.83);
+  --muted: oklch(0.93 0.025 286);
+  --muted-foreground: oklch(0.44 0.05 280);
+  --accent: oklch(0.93 0.025 286);
+  --accent-foreground: oklch(0.1649 0.0352 281.83);
+  --destructive: oklch(0.52 0.2 30);
+  --border: oklch(0.9 0.012 280);
+  --input: oklch(0.56 0.05 280);
+  --ring: oklch(0.45 0.18 290);
+  --chart-1: oklch(0.6726 0.2904 341.41);
+  --chart-2: oklch(0.55 0.2 290);
+  --chart-3: oklch(0.6 0.13 220);
+  --chart-4: oklch(0.65 0.15 171.27);
+  --chart-5: oklch(0.7 0.16 85);
+  --sidebar: oklch(0.9595 0.02 286.02);
+  --sidebar-foreground: oklch(0.1649 0.0352 281.83);
+  --sidebar-primary: oklch(0.6726 0.2904 341.41);
+  --sidebar-primary-foreground: oklch(0.1649 0.0352 281.83);
+  --sidebar-accent: oklch(0.93 0.025 286);
+  --sidebar-accent-foreground: oklch(0.1649 0.0352 281.83);
+  --sidebar-border: oklch(0.9 0.012 280);
+  --sidebar-ring: oklch(0.45 0.18 290);
+
+  --radius: 0.5rem;
+  --font-sans: "Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-serif: "Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --shadow-2xs: none;
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow: none;
+  --shadow-md: none;
+  --shadow-lg: 0 16px 48px rgb(22 18 40 / 0.18);
+  --shadow-xl: 0 16px 48px rgb(22 18 40 / 0.18);
+  --shadow-2xl: 0 16px 48px rgb(22 18 40 / 0.18);
+
+  --primary-hover: oklch(0.72 0.25 341.41);
+  --primary-pressed: oklch(0.63 0.28 341.41);
+  --primary-text: oklch(0.5 0.22 341.41);
+  --destructive-foreground: oklch(0.99 0 0);
+  --subtle-foreground: oklch(0.5 0.04 280);
+  --success: oklch(0.45 0.12 155);
+  --warning: oklch(0.5 0.12 70);
+  --tier-bronze: #c58f62;
+  --tier-silver: #bcc0c4;
+  --tier-gold: #ddb95e;
+  --tier-black: #050403;
+  --tier-foreground: #0f0d0b;
+  --tier-black-foreground: #f2ece2;
+  --scrim: rgb(22 18 40 / 0.48);
+}
+
+[data-theme="cyberpunk"].dark {
+  --background: oklch(0.1649 0.0352 281.83);
+  --foreground: oklch(0.9513 0.0074 260.73);
+  --card: oklch(0.2123 0.0522 280.99);
+  --card-foreground: oklch(0.9513 0.0074 260.73);
+  --popover: oklch(0.29 0.065 281);
+  --popover-foreground: oklch(0.9513 0.0074 260.73);
+  --primary: oklch(0.6726 0.2904 341.41);
+  --primary-foreground: oklch(0.1649 0.0352 281.83);
+  --secondary: oklch(0.2542 0.0611 281.14);
+  --secondary-foreground: oklch(0.9513 0.0074 260.73);
+  --muted: oklch(0.2542 0.0611 281.14);
+  --muted-foreground: oklch(0.75 0.05 278);
+  --accent: oklch(0.2542 0.0611 281.14);
+  --accent-foreground: oklch(0.9513 0.0074 260.73);
+  --destructive: oklch(0.7 0.19 34.04);
+  --border: oklch(0.3279 0.0832 280.79);
+  --input: oklch(0.58 0.09 280);
+  --ring: oklch(0.8903 0.1739 171.27);
+  --chart-1: oklch(0.6726 0.2904 341.41);
+  --chart-2: oklch(0.6 0.2 290);
+  --chart-3: oklch(0.75 0.13 220);
+  --chart-4: oklch(0.8903 0.1739 171.27);
+  --chart-5: oklch(0.85 0.17 95);
+  --sidebar: oklch(0.2123 0.0522 280.99);
+  --sidebar-foreground: oklch(0.9513 0.0074 260.73);
+  --sidebar-primary: oklch(0.6726 0.2904 341.41);
+  --sidebar-primary-foreground: oklch(0.1649 0.0352 281.83);
+  --sidebar-accent: oklch(0.2542 0.0611 281.14);
+  --sidebar-accent-foreground: oklch(0.9513 0.0074 260.73);
+  --sidebar-border: oklch(0.3279 0.0832 280.79);
+  --sidebar-ring: oklch(0.8903 0.1739 171.27);
+
+  --shadow-lg: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-xl: 0 16px 48px rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 16px 48px rgb(0 0 0 / 0.5);
+
+  --primary-hover: oklch(0.72 0.25 341.41);
+  --primary-pressed: oklch(0.63 0.28 341.41);
+  --primary-text: oklch(0.74 0.22 341.41);
+  --destructive-foreground: oklch(0.1649 0.0352 281.83);
+  --subtle-foreground: oklch(0.68 0.05 278);
+  --success: oklch(0.8 0.15 160);
+  --warning: oklch(0.85 0.15 90);
+  --tier-black-foreground: #f2ece2;
+  --scrim: rgb(10 8 25 / 0.72);
+}

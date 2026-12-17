@@ -4,6 +4,8 @@
 @import "tw-animate-css";
 @import "@tp/ui-tokens/base.css";
 @import "@tp/ui-tokens/themes/studio-ink.css";
+/* Presets after Studio Ink: their selectors tie with its `:root`, so the later file wins. */
+@import "@tp/ui-tokens/themes/cyberpunk.css";
 @import "./fonts.css";
 
 /*
