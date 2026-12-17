@@ -20,6 +20,7 @@ import (
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/clientip"
@@ -51,6 +52,9 @@ type Deps struct {
 	// Campaigns serves campaigns, their preview and send, and the WhatsApp queue. Nil only
 	// in tests that do not reach it.
 	Campaigns *campaigns.Handler
+	// Styles serves the studio's style catalogue and its public list. Nil only in tests
+	// that do not reach it.
+	Styles *styles.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 }
@@ -65,6 +69,7 @@ type handlers struct {
 	vip       *vip.Handler
 	consent   *consent.Handler
 	campaigns *campaigns.Handler
+	styles    *styles.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -325,6 +330,7 @@ func NewServer(deps Deps) *echo.Echo {
 		vip:       deps.VIP,
 		consent:   deps.Consent,
 		campaigns: deps.Campaigns,
+		styles:    deps.Styles,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
@@ -508,4 +514,29 @@ func redactPath(route, path string) string {
 		}
 	}
 	return strings.Join(pathSegs, "/")
+}
+
+// ListStyles lists the studio's styles.
+func (h *handlers) ListStyles(ctx context.Context, req api.ListStylesRequestObject) (api.ListStylesResponseObject, error) {
+	return h.styles.ListStyles(ctx, req)
+}
+
+// CreateStyle adds a style.
+func (h *handlers) CreateStyle(ctx context.Context, req api.CreateStyleRequestObject) (api.CreateStyleResponseObject, error) {
+	return h.styles.CreateStyle(ctx, req)
+}
+
+// UpdateStyle renames or moves a style.
+func (h *handlers) UpdateStyle(ctx context.Context, req api.UpdateStyleRequestObject) (api.UpdateStyleResponseObject, error) {
+	return h.styles.UpdateStyle(ctx, req)
+}
+
+// ArchiveStyle archives a style.
+func (h *handlers) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequestObject) (api.ArchiveStyleResponseObject, error) {
+	return h.styles.ArchiveStyle(ctx, req)
+}
+
+// ListPublicStyles lists a studio's active styles by slug.
+func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStylesRequestObject) (api.ListPublicStylesResponseObject, error) {
+	return h.styles.ListPublicStyles(ctx, req)
 }

@@ -37,6 +37,32 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/styles:
+    get:
+      operationId: listPublicStyles
+      summary: A studio's active styles, for the public intake form
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. Active styles only,
+        in position order.
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The active styles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicStyleList"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /public/unsubscribe/{token}:
     get:
       operationId: getUnsubscribe
@@ -1235,6 +1261,201 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /styles:
+    get:
+      operationId: listStyles
+      summary: The studio's tattoo styles (staff only)
+      description: >-
+        Active styles in position order. archived=true lists the archived ones after them.
+      parameters:
+        - name: archived
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The styles.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createStyle
+      summary: Add a style (owner only)
+      description: >-
+        The name is 1 to 40 characters after trimming, unique in the studio ignoring case.
+        A studio has at most 40 active styles. The new style goes last. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleInput"
+      responses:
+        "201":
+          description: The style.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or 40 active styles already (too_many_styles).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles/{styleId}:
+    patch:
+      operationId: updateStyle
+      summary: Rename or move a style (owner only)
+      description: >-
+        Either field may be absent. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleUpdate"
+      responses:
+        "200":
+          description: The style as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or a bad position (invalid_style_position).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles/{styleId}/archive:
+    post:
+      operationId: archiveStyle
+      summary: Archive a style (owner only)
+      description: >-
+        An archived style leaves the public list and new choices, and stays on what already
+        names it. Archiving an archived style changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      responses:
+        "200":
+          description: The archived style.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /vip/tiers:
     get:
       operationId: listVipTiers
@@ -1823,6 +2044,13 @@ components:
         format: uuid
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StyleId:
+      name: styleId
       in: path
       required: true
       schema:
@@ -2485,6 +2713,60 @@ components:
         perks:
           type: string
           description: Up to 200 characters after trimming, no control characters. Absent is none.
+    Style:
+      type: object
+      required: [id, name, position, archived]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        archived:
+          type: boolean
+    StyleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Style"
+    StyleInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+    StyleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+        position:
+          type: integer
+          description: 0 or more.
+    PublicStyle:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    PublicStyleList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicStyle"
     VipTiersInput:
       type: object
       required: [tiers]

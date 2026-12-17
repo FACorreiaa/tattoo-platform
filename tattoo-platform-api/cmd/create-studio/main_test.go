@@ -195,3 +195,30 @@ func TestCreateRefusesBadInput(t *testing.T) {
 		t.Errorf("%d rows written by refused input, want none", n)
 	}
 }
+
+// The studio starts with the ten default styles, named in its locale, and a second run adds none.
+func TestCreateStudioAddsStyles(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	r := rls.New(d.Runtime)
+	for range 2 {
+		got, err := create(ctx, r, input())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		err = r.WithTenant(ctx, rls.System(got.ID), func(q *sqlc.Queries) error {
+			rows, err := q.ListStyles(ctx)
+			for _, s := range rows {
+				names = append(names, s.Name)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(names) != 10 || names[2] != "Realismo" || names[4] != "Neotradicional" {
+			t.Fatalf("styles = %v, want ten in es", names)
+		}
+	}
+}

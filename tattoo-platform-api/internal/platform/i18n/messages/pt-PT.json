@@ -53,5 +53,15 @@
   "campaign.new_post.whatsapp.body": "Olá {name}! Publicámos um trabalho novo. Se gostares, deixa um gosto e partilha: {link} — {studio}",
   "campaign.guest_spot.email.subject": "Guest spot: {guest}, {dates}",
   "campaign.guest_spot.email.body": "Olá {name},\n\n{guest} vai estar connosco em guest spot ({dates}). As vagas são poucas: fala connosco para marcares.\n\nAté breve!",
-  "campaign.guest_spot.whatsapp.body": "Olá {name}! {guest} vai estar connosco em guest spot ({dates}). As vagas são poucas: queres marcar? — {studio}"
+  "campaign.guest_spot.whatsapp.body": "Olá {name}! {guest} vai estar connosco em guest spot ({dates}). As vagas são poucas: queres marcar? — {studio}",
+  "styles.default.fineline": "Fineline",
+  "styles.default.blackwork": "Blackwork",
+  "styles.default.realism": "Realismo",
+  "styles.default.old_school": "Old school",
+  "styles.default.neo_traditional": "Neo-tradicional",
+  "styles.default.japanese": "Japonês",
+  "styles.default.greek_mythology": "Mitologia grega",
+  "styles.default.roman": "Romano",
+  "styles.default.freestyle": "Freestyle",
+  "styles.default.lettering": "Lettering"
 }

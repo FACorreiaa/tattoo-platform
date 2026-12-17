@@ -23,6 +23,7 @@ import (
 	"tt-platform-api/internal/features/consent"
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
@@ -101,16 +102,18 @@ func run() error {
 		}()
 	}
 
+	tenSvc := tenancy.NewService(runner)
 	e := httpx.NewServer(httpx.Deps{
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,
-		Tenancy:        tenancy.NewService(runner),
+		Tenancy:        tenSvc,
 		Identity:       idSvc,
 		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		VIP:            vip.NewHandler(vipSvc),
 		Consent:        consent.NewHandler(consent.NewService(runner)),
 		Campaigns:      campaigns.NewHandler(campaignSvc),
+		Styles:         styles.NewHandler(styles.NewService(runner), tenSvc),
 		Outbox:         outbox,
 	})
 	handler, err := rootHandler(e, cfg.WebDir)

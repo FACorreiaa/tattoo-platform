@@ -611,3 +611,34 @@ func TestSeedRedatesEvents(t *testing.T) {
 		t.Errorf("%d of the latest Black and Gold events were not re-dated from D+200", n)
 	}
 }
+
+// Every seeded studio gets the ten default styles once, however often the seed runs.
+func TestSeedAddsStyles(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	for range 2 {
+		if err := Run(ctx, d.Owner); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids, err := studioIDs(ctx, rls.New(d.Owner))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for slug, id := range ids {
+		var names []string
+		err := rls.New(d.Owner).WithTenant(ctx, rls.System(id), func(q *sqlc.Queries) error {
+			rows, err := q.ListStyles(ctx)
+			for _, s := range rows {
+				names = append(names, s.Name)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(names) != 10 || names[0] != "Fineline" {
+			t.Errorf("%s styles = %v, want the ten defaults", slug, names)
+		}
+	}
+}

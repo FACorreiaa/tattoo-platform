@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/contact"
@@ -121,6 +122,9 @@ func create(ctx context.Context, r *rls.Runner, in studio) (result, error) {
 	}
 	if err := vip.NewService(r, time.Now).EnsureDefaultTiers(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its tiers failed; run this again: %w", out.Slug, err)
+	}
+	if err := styles.NewService(r).EnsureDefaultStyles(ctx, out.ID, out.Locale); err != nil {
+		return result{}, fmt.Errorf("studio %s exists, but its styles failed; run this again: %w", out.Slug, err)
 	}
 	return out, nil
 }

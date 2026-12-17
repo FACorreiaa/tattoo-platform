@@ -85,6 +85,13 @@ var operationAccess = map[string]access{
 	"SendCampaign":        accessStaff,
 	"GetCampaignQueue":    accessStaff,
 	"MarkCampaignMessage": accessStaff,
+	// The style catalogue: staff read it, the owner changes it. The public list names its
+	// studio by slug, so it is not in staleTabOps.
+	"ListStyles":       accessStaff,
+	"CreateStyle":      accessOwner,
+	"UpdateStyle":      accessOwner,
+	"ArchiveStyle":     accessOwner,
+	"ListPublicStyles": accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they
