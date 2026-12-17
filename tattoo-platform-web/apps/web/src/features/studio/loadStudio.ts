@@ -3,7 +3,7 @@ import { preload } from "react-dom";
 
 import { apiClient } from "@/lib/api.ts";
 
-import { HERO_SIZES, largestSource, srcSet } from "./publicImage.ts";
+import { heroSizes, largestSource, srcSet } from "./publicImage.ts";
 
 type PublicStudio = components["schemas"]["PublicStudio"];
 type PublicImage = components["schemas"]["PublicImage"];
@@ -57,7 +57,12 @@ function preloadCover(lookup: StudioLookup): StudioLookup {
   const cover = lookup.found ? lookup.studio.profile.cover : undefined;
   const fallback = cover === undefined ? undefined : largestSource(cover);
   if (cover !== undefined && fallback !== undefined) {
-    preload(fallback.url, { as: "image", imageSrcSet: srcSet(cover), imageSizes: HERO_SIZES, fetchPriority: "high" });
+    preload(fallback.url, {
+      as: "image",
+      imageSrcSet: srcSet(cover),
+      imageSizes: heroSizes(cover),
+      fetchPriority: "high",
+    });
   }
   return lookup;
 }

@@ -117,6 +117,24 @@ test("the cover leads the page: the first image in view, loaded at once, and the
   );
 });
 
+test("a 2x phone loads the landscape cover's largest variant, which the 4:5 crop draws twice the screen wide", async ({
+  browser,
+}, testInfo) => {
+  const phone = await browser.newContext({ ...contextOptions(testInfo.project.use), deviceScaleFactor: 2 });
+  const page = await phone.newPage();
+  await page.goto("/demo");
+
+  const hero = page.locator("img").first();
+  await expect(hero).toHaveJSProperty("complete", true);
+  // The fixture cover is 1600 × 1000: its variants are 400, 800 and 1600 px wide.
+  expect(await hero.evaluate((image: HTMLImageElement) => image.currentSrc)).toMatch(/\/1600\.jpg$/u);
+  // The preload asks for the same variant, or the browser fetches the cover twice.
+  const preload = page.locator('link[rel="preload"][as="image"]');
+  await expect(preload).toHaveAttribute("imagesizes", (await hero.getAttribute("sizes")) ?? "");
+  await expect(preload).toHaveAttribute("imagesrcset", (await hero.getAttribute("srcset")) ?? "");
+  await phone.close();
+});
+
 test("an announced guest spot shows on the studio's page", async ({ page }) => {
   await page.goto("/demo");
 

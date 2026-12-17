@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 
 import type { PublicImage } from "./loadStudio.ts";
-import { HERO_SIZES } from "./publicImage.ts";
+import { heroSizes } from "./publicImage.ts";
 import { StudioImage } from "./StudioImage.tsx";
 
 /** The logo's slot: 64 px tall, its width following its own shape up to a wide wordmark's. */
@@ -54,9 +54,10 @@ function StudioHero({
   return (
     <div>
       <div className="relative">
+        {/* The aspect classes are the crops heroSizes reckons with (publicImage.ts, HERO_CROPS). */}
         <StudioImage
           image={cover}
-          sizes={HERO_SIZES}
+          sizes={heroSizes(cover)}
           load="first"
           className="aspect-4/5 w-full bg-card object-cover sm:aspect-video lg:aspect-21/9"
         />
