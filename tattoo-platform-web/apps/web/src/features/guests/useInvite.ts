@@ -1,7 +1,7 @@
+import type { CalendarDate } from "@internationalized/date";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { SubmitEvent } from "react";
 import { useCallback, useMemo, useState } from "react";
-import type { DateValue } from "react-aria-components";
 
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
@@ -15,8 +15,8 @@ type Problem = { field: Field; message: string } | undefined;
 interface Draft {
   email: string;
   guestName: string;
-  startsOn: DateValue | null;
-  endsOn: DateValue | null;
+  startsOn: CalendarDate | null;
+  endsOn: CalendarDate | null;
   announce: boolean;
 }
 

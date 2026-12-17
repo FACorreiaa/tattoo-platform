@@ -1,7 +1,11 @@
 import type { ReactElement } from "react";
-import { FieldError, Label, RadioButton, RadioField, RadioGroup as AriaRadioGroup } from "react-aria-components";
+import { useId } from "react";
 
-import { ErrorIcon } from "./ErrorNote.tsx";
+import { Label } from "@/components/ui/label.tsx";
+import { RadioGroup as ShadcnRadioGroup, RadioGroupItem } from "@/components/ui/radio-group.tsx";
+
+import { errorText, useFieldMessageIds } from "./fieldMessage.ts";
+import { FieldMessage } from "./FieldMessage.tsx";
 
 interface RadioOption {
   value: string;
@@ -19,37 +23,35 @@ interface RadioGroupProps {
 }
 
 /**
- * A React Aria radio group. Each option (circle and label) is a 44 px row; the circle carries a
- * `input` border on `muted` and, chosen, an `foreground` dot. The shared focus ring is drawn on
- * the circle, since the input itself is hidden.
+ * The shadcn radio group. Each option (circle and words) is a 44 px row in a label; the circle carries an
+ * `input` border on `muted` and, chosen, a `foreground` dot. Arrow keys move between options.
  */
 function RadioGroup({ label, value, onChange, options, error }: RadioGroupProps): ReactElement {
-  const message = error === "" ? undefined : error;
+  const message = errorText(error);
+  const ids = useFieldMessageIds(message, undefined);
+  const labelId = useId();
   return (
-    <AriaRadioGroup
-      value={value}
-      onChange={onChange}
-      {...(message === undefined ? {} : { isInvalid: true })}
-      className="flex flex-col gap-2"
-    >
-      <Label className="text-sm font-medium text-muted-foreground">{label}</Label>
-      <div className="flex flex-wrap gap-x-6 gap-y-2">
+    <div className="flex flex-col gap-2">
+      <span id={labelId} className="text-sm font-medium text-muted-foreground">
+        {label}
+      </span>
+      <ShadcnRadioGroup
+        value={value}
+        onValueChange={onChange}
+        aria-labelledby={labelId}
+        aria-invalid={message === undefined ? undefined : true}
+        aria-describedby={ids.describedBy}
+        className="flex flex-wrap gap-x-6 gap-y-2"
+      >
         {options.map((option) => (
-          <RadioField key={option.value} value={option.value} className="flex flex-col">
-            <RadioButton className="group flex min-h-11 cursor-default items-center gap-3 text-base text-foreground">
-              <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-input bg-muted group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-ring group-data-focus-visible:outline-solid">
-                <span className="hidden size-2 rounded-full bg-foreground group-data-selected:block" />
-              </span>
-              <span>{option.label}</span>
-            </RadioButton>
-          </RadioField>
+          <Label key={option.value} className="min-h-11 cursor-pointer gap-3 text-base font-normal text-foreground">
+            <RadioGroupItem value={option.value} />
+            <span>{option.label}</span>
+          </Label>
         ))}
-      </div>
-      <FieldError className="flex items-start gap-2 text-sm text-destructive">
-        <ErrorIcon />
-        <span>{message}</span>
-      </FieldError>
-    </AriaRadioGroup>
+      </ShadcnRadioGroup>
+      <FieldMessage ids={ids} error={message} description={undefined} />
+    </div>
   );
 }
 

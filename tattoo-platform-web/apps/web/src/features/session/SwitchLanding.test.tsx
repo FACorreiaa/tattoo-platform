@@ -6,7 +6,7 @@ import type { ReactElement } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { renderConsole, resetConsole } from "@/testing/console.tsx";
+import { openMenu, renderConsole, resetConsole } from "@/testing/console.tsx";
 import { empty, json, onceThen, pause, stubApi } from "@/testing/stubApi.ts";
 
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
@@ -46,7 +46,7 @@ describe("landing after this tab's own switch", () => {
     stubApi({ "GET /me": onceThen(json(200, AT_DEMO), json(200, AT_OWN)), "PUT /me/active-tenant": empty() });
     const pathname = renderConsole(PageWithLink, { more: { "/guests": Other } });
     await screen.findByText("console page");
-    fireEvent.click(trigger(DEMO.name));
+    openMenu(trigger(DEMO.name));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: OWN.name }));
     await waitFor(() => {
       expect(trigger(OWN.name)).toBeDefined();

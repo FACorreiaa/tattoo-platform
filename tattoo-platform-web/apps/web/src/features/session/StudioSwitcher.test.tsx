@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { apiClient } from "@/lib/api.ts";
 import { formatSpotDates } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
-import { renderConsole, resetConsole } from "@/testing/console.tsx";
+import { openMenu, renderConsole, resetConsole } from "@/testing/console.tsx";
 import { empty, json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { queryClient } from "./queryClient.ts";
@@ -71,7 +71,7 @@ describe(StudioSwitcher, () => {
     stubApi({ "GET /me": json(200, AT_DEMO) });
     renderConsole(Page);
     await screen.findByText("console page");
-    fireEvent.click(trigger(DEMO.name));
+    openMenu(trigger(DEMO.name));
     const items = await screen.findAllByRole("menuitemradio");
 
     expect(items.map((item) => item.getAttribute("aria-checked"))).toStrictEqual(["true", "false"]);
@@ -94,7 +94,7 @@ describe(StudioSwitcher, () => {
     });
     renderConsole(Page);
     await screen.findByText("console page");
-    fireEvent.click(trigger(DEMO.name));
+    openMenu(trigger(DEMO.name));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: OWN.name }));
 
     await waitFor(() => {
@@ -120,7 +120,7 @@ describe(StudioSwitcher, () => {
     });
     const pathname = renderConsole(Page, { more: { "/deeper": Deeper }, initial: "/app/deeper" });
     await screen.findByText("deeper page");
-    fireEvent.click(trigger(DEMO.name));
+    openMenu(trigger(DEMO.name));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: OWN.name }));
 
     await expect(screen.findByText("console page")).resolves.toBeDefined();
@@ -159,7 +159,7 @@ describe(StudioSwitcher, () => {
 
     await expect(screen.findByText(m.studio_changed())).resolves.toBeDefined();
 
-    fireEvent.click(trigger(OWN.name));
+    openMenu(trigger(OWN.name));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: DEMO.name }));
 
     await waitFor(() => {
@@ -178,7 +178,7 @@ describe(StudioSwitcher, () => {
     });
     renderConsole(Page);
     await screen.findByText("console page");
-    fireEvent.click(trigger(DEMO.name));
+    openMenu(trigger(DEMO.name));
     fireEvent.click(await screen.findByRole("menuitemradio", { name: OWN.name }));
 
     await expect(screen.findByText(m.switcher_failed())).resolves.toBeDefined();

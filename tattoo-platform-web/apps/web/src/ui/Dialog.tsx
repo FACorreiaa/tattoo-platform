@@ -1,42 +1,51 @@
 import type { ReactElement, ReactNode } from "react";
-import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import { useCallback, useState } from "react";
+
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog.tsx";
 
 interface ModalDialogProps {
   /** The dialog's title, its accessible name too. */
   title: string;
   /** The content, given `close` so an action can shut the dialog once it is done. */
   children: (close: () => void) => ReactNode;
-  /** Controlled: open state and its changes. Leave both out inside a React Aria `DialogTrigger`. */
+  /** The control that opens it (a `Button`); it gets `aria-expanded` and focus back on close. */
+  trigger?: ReactElement | undefined;
+  /** Controlled: open state and its changes. Leave both out to let the trigger open it. */
   isOpen?: boolean | undefined;
   onOpenChange?: ((isOpen: boolean) => void) | undefined;
 }
 
 /**
- * A React Aria modal dialog (DESIGN.md sections 6 and 11): `popover`, a 1 px `input`
- * border, `shadow-lg` and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press
- * outside, and gives focus back to what opened it. On a phone it sits at the bottom, within thumb reach.
+ * The shadcn (Radix) dialog (DESIGN.md sections 6 and 11): `popover`, a 1 px `input` border, `shadow-lg`
+ * and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press outside, and gives focus
+ * back to what opened it. On a phone it sits at the bottom, within thumb reach.
  */
-function ModalDialog({ title, children, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
+function ModalDialog({ title, children, trigger, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = isOpen ?? ownOpen;
+  const change = useCallback(
+    (next: boolean) => {
+      if (isOpen === undefined) {
+        setOwnOpen(next);
+      }
+      onOpenChange?.(next);
+    },
+    [isOpen, onOpenChange],
+  );
+  const close = useCallback(() => {
+    change(false);
+  }, [change]);
   return (
-    <ModalOverlay
-      isDismissable
-      {...(isOpen === undefined ? {} : { isOpen })}
-      {...(onOpenChange === undefined ? {} : { onOpenChange })}
-      className="fixed inset-0 z-30 flex items-end justify-center bg-scrim p-4 data-entering:animate-fade-in data-exiting:animate-fade-out sm:items-center"
-    >
-      <Modal className="max-h-full w-full max-w-md overflow-y-auto rounded-lg border border-input bg-popover text-foreground shadow-lg">
-        <Dialog className="flex flex-col gap-6 p-6">
-          {({ close }) => (
-            <>
-              <Heading slot="title" className="text-xl font-semibold text-balance">
-                {title}
-              </Heading>
-              {children(close)}
-            </>
-          )}
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+    <Dialog open={open} onOpenChange={change}>
+      {trigger === undefined ? undefined : <DialogTrigger asChild>{trigger}</DialogTrigger>}
+      {/* The title names the dialog; the content says the rest, so there is no separate description. */}
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        {children(close)}
+      </DialogContent>
+    </Dialog>
   );
 }
 

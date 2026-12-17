@@ -159,7 +159,6 @@ function ContactFields({ form }: { form: FormState }): ReactElement {
         name="name"
         autoComplete="off"
         isRequired
-        validationBehavior="aria"
         value={values.name}
         onChange={useSetter(form, "name")}
         error={errors.name}
@@ -170,7 +169,6 @@ function ContactFields({ form }: { form: FormState }): ReactElement {
         name="email"
         type="email"
         autoComplete="off"
-        validationBehavior="aria"
         value={values.email}
         onChange={useSetter(form, "email")}
         error={errors.email}

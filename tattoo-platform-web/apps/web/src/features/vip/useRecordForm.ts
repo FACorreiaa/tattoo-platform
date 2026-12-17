@@ -4,7 +4,6 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import { useMutation } from "@tanstack/react-query";
 import type { SubmitEvent } from "react";
 import { useCallback, useMemo, useState } from "react";
-import type { DateValue } from "react-aria-components";
 
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
@@ -36,7 +35,7 @@ const FIELD_OF_CODE: Readonly<Record<string, Field>> = {
 interface Draft {
   kind: ClientEventKind;
   value: string;
-  date: DateValue | null;
+  date: CalendarDate | null;
   note: string;
 }
 

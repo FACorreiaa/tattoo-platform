@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
-import { CheckboxButton, CheckboxField } from "react-aria-components";
+import { useCallback } from "react";
 
+import { Checkbox as ShadcnCheckbox } from "@/components/ui/checkbox.tsx";
+import { Label } from "@/components/ui/label.tsx";
 import { cn } from "@/lib/cn.ts";
 
 interface CheckboxProps {
@@ -12,48 +14,23 @@ interface CheckboxProps {
   className?: string | undefined;
 }
 
-/** 20 px, 1.5 px stroke, `currentColor`: the tick. */
-function Tick(): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className="size-4"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <path d="m4.75 10.5 3.5 3.5 7-8" />
-    </svg>
-  );
-}
-
 /**
- * A React Aria checkbox. The whole row (box and label) is the 44 px target. The box is `radius-sm`
- * with a `input` border on `muted`; checked, it shows a tick in `foreground`. The ink stays for
- * the page's primary action. The input itself is hidden, so the shared focus ring is drawn on the box.
+ * The shadcn checkbox in a label, so the whole row (box and words) is the 44 px target. The box is
+ * `radius-sm` with an `input` border on `muted`; checked, it shows a tick in `foreground`. The ink stays
+ * for the page's primary action. The shared focus ring is drawn on the box.
  */
 function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProps): ReactElement {
+  const change = useCallback(
+    (checked: boolean | "indeterminate") => {
+      onChange(checked === true);
+    },
+    [onChange],
+  );
   return (
-    <CheckboxField
-      isSelected={isSelected}
-      onChange={onChange}
-      {...(name === undefined ? {} : { name })}
-      className={cn("flex flex-col", className)}
-    >
-      <CheckboxButton className="group flex min-h-11 cursor-default items-center gap-3 text-base text-foreground">
-        {({ isSelected: checked }) => (
-          <>
-            <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-input bg-muted text-foreground group-data-focus-visible:outline-2 group-data-focus-visible:outline-offset-2 group-data-focus-visible:outline-ring group-data-focus-visible:outline-solid">
-              {checked ? <Tick /> : undefined}
-            </span>
-            <span>{label}</span>
-          </>
-        )}
-      </CheckboxButton>
-    </CheckboxField>
+    <Label className={cn("min-h-11 cursor-pointer gap-3 text-base font-normal text-foreground", className)}>
+      <ShadcnCheckbox checked={isSelected} onCheckedChange={change} name={name} />
+      <span>{label}</span>
+    </Label>
   );
 }
 

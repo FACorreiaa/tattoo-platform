@@ -5,12 +5,6 @@ import { m } from "@/paraglide/messages.js";
 
 import { Button } from "./Button.tsx";
 
-/** Enter goes down and comes up, as on a real keyboard; React Aria presses on key up. */
-function pressEnter(element: HTMLElement): void {
-  fireEvent.keyDown(element, { key: "Enter" });
-  fireEvent.keyUp(element, { key: "Enter" });
-}
-
 describe(Button, () => {
   afterEach(cleanup);
 
@@ -28,14 +22,12 @@ describe(Button, () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it("fires onPress on Enter", () => {
-    const onPress = vi.fn<() => void>();
-    render(<Button onPress={onPress}>Enviar link</Button>);
-    const button = screen.getByRole("button");
-    button.focus();
-    pressEnter(button);
+  // Enter and Space on a native <button> are a click in every browser; happy-dom does not synthesise
+  // that, so the keyboard path is covered by the e2e specs, and here by the element being a real button.
+  it("is a native button, so Enter and Space press it", () => {
+    render(<Button>Enviar link</Button>);
 
-    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button").tagName).toBe("BUTTON");
   });
 
   // happy-dom does not compute CSS, so this checks the token class that gives min-height: 2.75rem (44 px).
@@ -54,13 +46,12 @@ describe(Button, () => {
     );
     const button = screen.getByRole("button");
     fireEvent.click(button);
-    pressEnter(button);
 
     expect(onPress).not.toHaveBeenCalled();
     expect(button.hasAttribute("disabled")).toBe(true);
   });
 
-  it("keeps React Aria's type: button by default, submit when asked", () => {
+  it("is type button by default, submit when asked", () => {
     render(
       <>
         <Button>Cancelar</Button>
@@ -82,10 +73,9 @@ describe(Button, () => {
       );
       const button = screen.getByRole("button", { name: "Enviar link" });
       fireEvent.click(button);
-      button.focus();
-      pressEnter(button);
 
       expect(button.getAttribute("aria-busy")).toBe("true");
+      expect(button.getAttribute("aria-disabled")).toBe("true");
       expect(onPress).not.toHaveBeenCalled();
     });
 

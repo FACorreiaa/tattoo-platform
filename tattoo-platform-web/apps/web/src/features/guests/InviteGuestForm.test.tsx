@@ -1,9 +1,9 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { quietSelection, typeDate } from "@/testing/dateField.ts";
+import { typeDate } from "@/testing/dateField.ts";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Handler } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
@@ -36,8 +36,8 @@ function show(invite: Handler): ReturnType<typeof stubApi> {
 async function fill(): Promise<void> {
   fireEvent.change(await screen.findByLabelText(m.invite_email_label()), { target: { value: "rita@guest.test" } });
   fireEvent.change(screen.getByLabelText(m.invite_name_label()), { target: { value: "Rita Lopes" } });
-  typeDate(screen.getByRole("group", { name: m.invite_starts_label() }), "2027-01-12");
-  typeDate(screen.getByRole("group", { name: m.invite_ends_label() }), "2027-01-20");
+  typeDate(m.invite_starts_label(), "2027-01-12");
+  typeDate(m.invite_ends_label(), "2027-01-20");
 }
 
 function submit(): void {
@@ -45,8 +45,6 @@ function submit(): void {
 }
 
 describe(InviteGuestForm, () => {
-  beforeEach(quietSelection);
-
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();

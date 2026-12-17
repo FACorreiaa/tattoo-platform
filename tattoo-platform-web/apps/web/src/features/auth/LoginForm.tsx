@@ -68,7 +68,6 @@ function LoginForm({ email, onEmail, onSent }: LoginFormProps): ReactElement {
         type="email"
         name="email"
         autoComplete="email"
-        validationBehavior="aria"
         value={email}
         onChange={change}
         error={problem === "invalid" ? m.login_email_invalid() : undefined}

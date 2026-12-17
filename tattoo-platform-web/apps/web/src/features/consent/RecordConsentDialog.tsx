@@ -1,6 +1,5 @@
 import type { ReactElement } from "react";
-import { useCallback } from "react";
-import { DialogTrigger } from "react-aria-components";
+import { useCallback, useMemo } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -27,11 +26,11 @@ function RecordConsentDialog({ studioSlug, clientId, channel }: RecordConsentDia
     [studioSlug, clientId, channel],
   );
   const label = CHANNEL_LABELS[channel]();
+  const trigger = useMemo(() => <Button variant="ghost">{m.consent_record({ channel: label })}</Button>, [label]);
   return (
-    <DialogTrigger>
-      <Button variant="ghost">{m.consent_record({ channel: label })}</Button>
-      <ModalDialog title={m.consent_dialog_title({ channel: label })}>{content}</ModalDialog>
-    </DialogTrigger>
+    <ModalDialog title={m.consent_dialog_title({ channel: label })} trigger={trigger}>
+      {content}
+    </ModalDialog>
   );
 }
 

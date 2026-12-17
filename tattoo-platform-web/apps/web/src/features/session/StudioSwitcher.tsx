@@ -1,8 +1,13 @@
 import type { ReactElement } from "react";
-import { useCallback, useMemo } from "react";
-import type { Selection } from "react-aria-components";
-import { Menu, MenuItem, MenuTrigger, Popover, Text } from "react-aria-components";
+import { useCallback, useId } from "react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.tsx";
 import { formatSpotDates, roleLabel } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -37,46 +42,27 @@ function Chevron(): ReactElement {
   );
 }
 
-/** The active studio's mark: a check, so the choice is not told by colour alone. */
-function Check({ shown }: { shown: boolean }): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className={shown ? "size-5 shrink-0" : "invisible size-5 shrink-0"}
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <path d="m4.75 10.5 3.5 3.5 7-8" />
-    </svg>
-  );
-}
-
-function StudioItem({ membership }: { membership: Membership }): ReactElement {
+function StudioItem({ membership, isActive }: { membership: Membership; isActive: boolean }): ReactElement {
   const { tenant } = membership;
+  const detail = useId();
+  // Named by the studio alone, described by the role, as screen readers expect of a menu item.
   return (
-    <MenuItem
-      id={tenant.slug}
+    <DropdownMenuRadioItem
+      value={tenant.slug}
       textValue={tenant.name}
-      className="flex min-h-11 cursor-default items-start gap-3 px-3 py-2 text-foreground outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid data-focused:bg-muted data-selected:text-primary-text"
+      aria-label={tenant.name}
+      aria-describedby={detail}
+      className="items-start py-2 data-[state=checked]:text-primary-text"
     >
-      {({ isSelected }) => (
-        <>
-          <Check shown={isSelected} />
-          <span className="flex min-w-0 flex-col">
-            <Text slot="label" className={isSelected ? "text-base font-semibold break-words" : "text-base break-words"}>
-              {tenant.name}
-            </Text>
-            <Text slot="description" className="text-sm text-muted-foreground">
-              {describe(membership)}
-            </Text>
-          </span>
-        </>
-      )}
-    </MenuItem>
+      <span className="flex min-w-0 flex-col">
+        <span className={isActive ? "text-base font-semibold break-words" : "text-base break-words"}>
+          {tenant.name}
+        </span>
+        <span id={detail} className="text-sm text-muted-foreground">
+          {describe(membership)}
+        </span>
+      </span>
+    </DropdownMenuRadioItem>
   );
 }
 
@@ -87,44 +73,43 @@ function StudioItem({ membership }: { membership: Membership }): ReactElement {
  */
 function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElement {
   const { mutate, isPending, isError } = useChooseStudio();
-  const selected = useMemo(() => new Set([studio.slug]), [studio.slug]);
   const choose = useCallback(
-    (keys: Selection) => {
-      const [key] = keys === "all" ? [] : keys;
-      if (typeof key === "string" && key !== studio.slug) {
-        mutate(key);
+    (slug: string) => {
+      if (slug !== studio.slug) {
+        mutate(slug);
       }
     },
     [mutate, studio.slug],
   );
   return (
     <div className="flex flex-col gap-2">
-      <MenuTrigger>
-        <Button
-          aria-label={m.switcher_trigger({ studio: studio.name })}
-          isPending={isPending}
-          className="w-full justify-between px-3 text-left"
-        >
-          <span className="min-w-0 font-semibold break-words lg:text-lg">{studio.name}</span>
-          <Chevron />
-        </Button>
-        <Popover
-          placement="bottom start"
-          className="max-w-(--container-prose) min-w-(--trigger-width) overflow-auto rounded-lg border border-input bg-popover shadow-lg"
-        >
-          <Menu
-            aria-label={m.switcher_label()}
-            selectionMode="single"
-            selectedKeys={selected}
-            onSelectionChange={choose}
-            className="flex flex-col py-1 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-ring data-focus-visible:outline-solid"
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={m.switcher_trigger({ studio: studio.name })}
+            isPending={isPending}
+            className="w-full justify-between px-3 text-left"
           >
+            <span className="min-w-0 font-semibold break-words lg:text-lg">{studio.name}</span>
+            <Chevron />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          aria-label={m.switcher_label()}
+          className="max-w-(--container-prose) min-w-(--radix-dropdown-menu-trigger-width)"
+        >
+          <DropdownMenuRadioGroup value={studio.slug} onValueChange={choose}>
             {me.memberships.map((membership) => (
-              <StudioItem key={membership.tenant.slug} membership={membership} />
+              <StudioItem
+                key={membership.tenant.slug}
+                membership={membership}
+                isActive={membership.tenant.slug === studio.slug}
+              />
             ))}
-          </Menu>
-        </Popover>
-      </MenuTrigger>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {isError ? <ErrorNote>{m.switcher_failed()}</ErrorNote> : undefined}
     </div>
   );

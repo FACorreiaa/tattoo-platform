@@ -1,9 +1,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Key, Selection } from "react-aria-components";
-import { ToggleButton, ToggleButtonGroup } from "react-aria-components";
+import { useCallback, useEffect, useState } from "react";
 
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group.tsx";
 import { isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -21,18 +20,14 @@ const VIEW_LABELS: Readonly<Record<RankingView, () => string>> = {
 const SKELETON_WIDTHS = ["w-40", "w-56", "w-48", "w-36", "w-52"] as const;
 
 // The nav's active look for the chosen view: `primary-text` at weight 600 on `muted`.
-const TOGGLE =
-  "inline-flex min-h-11 items-center justify-center rounded-md border border-input px-4 text-base font-medium text-muted-foreground transition-colors duration-fast ease-out data-hovered:text-foreground data-selected:bg-muted data-selected:font-semibold data-selected:text-primary-text";
-
-function isView(key: Key | undefined): key is RankingView {
+function isView(key: string): key is RankingView {
   return VIEWS.some((view) => view === key);
 }
 
 function ViewToggle({ view, onView }: { view: RankingView; onView: (view: RankingView) => void }): ReactElement {
-  const selected = useMemo(() => new Set<Key>([view]), [view]);
+  // Radix sends "" when the pressed item is pressed again; the view never goes empty.
   const change = useCallback(
-    (keys: Selection) => {
-      const [key] = keys === "all" ? [] : [...keys];
+    (key: string) => {
       if (isView(key)) {
         onView(key);
       }
@@ -40,20 +35,13 @@ function ViewToggle({ view, onView }: { view: RankingView; onView: (view: Rankin
     [onView],
   );
   return (
-    <ToggleButtonGroup
-      aria-label={m.vip_view_label()}
-      selectionMode="single"
-      disallowEmptySelection
-      selectedKeys={selected}
-      onSelectionChange={change}
-      className="flex flex-wrap gap-2"
-    >
+    <ToggleGroup type="single" variant="outline" aria-label={m.vip_view_label()} value={view} onValueChange={change}>
       {VIEWS.map((option) => (
-        <ToggleButton key={option} id={option} className={TOGGLE}>
+        <ToggleGroupItem key={option} value={option}>
           {VIEW_LABELS[option]()}
-        </ToggleButton>
+        </ToggleGroupItem>
       ))}
-    </ToggleButtonGroup>
+    </ToggleGroup>
   );
 }
 
