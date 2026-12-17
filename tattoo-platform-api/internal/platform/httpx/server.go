@@ -22,6 +22,7 @@ import (
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/polls"
+	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -64,6 +65,9 @@ type Deps struct {
 	// Polls serves the polls console and the public poll routes. Nil only in tests that
 	// do not exercise them.
 	Polls *polls.Handler
+	// Portfolio serves media uploads and their variants. Nil only in tests that do not
+	// reach it.
+	Portfolio *portfolio.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 	// Blobs is the object store; later features presign uploads through it.
@@ -85,6 +89,7 @@ type handlers struct {
 	styles    *styles.Handler
 	insights  *insights.Handler
 	polls     *polls.Handler
+	portfolio *portfolio.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -207,6 +212,26 @@ func (h *handlers) VoidClientEvent(ctx context.Context, req api.VoidClientEventR
 // GetClientScore returns a client's score, its components and tier.
 func (h *handlers) GetClientScore(ctx context.Context, req api.GetClientScoreRequestObject) (api.GetClientScoreResponseObject, error) {
 	return h.vip.GetClientScore(ctx, req)
+}
+
+// CreateMediaUpload starts an upload and presigns its PUT.
+func (h *handlers) CreateMediaUpload(ctx context.Context, req api.CreateMediaUploadRequestObject) (api.CreateMediaUploadResponseObject, error) {
+	return h.portfolio.CreateMediaUpload(ctx, req)
+}
+
+// CompleteMediaUpload queues the variants of an uploaded file.
+func (h *handlers) CompleteMediaUpload(ctx context.Context, req api.CompleteMediaUploadRequestObject) (api.CompleteMediaUploadResponseObject, error) {
+	return h.portfolio.CompleteMediaUpload(ctx, req)
+}
+
+// GetMedia returns one media.
+func (h *handlers) GetMedia(ctx context.Context, req api.GetMediaRequestObject) (api.GetMediaResponseObject, error) {
+	return h.portfolio.GetMedia(ctx, req)
+}
+
+// GetMediaFile streams one variant of a media.
+func (h *handlers) GetMediaFile(ctx context.Context, req api.GetMediaFileRequestObject) (api.GetMediaFileResponseObject, error) {
+	return h.portfolio.GetMediaFile(ctx, req)
 }
 
 // GetVipRanking returns the studio's top clients by score.
@@ -357,6 +382,7 @@ func NewServer(deps Deps) *echo.Echo {
 		styles:    deps.Styles,
 		insights:  deps.Insights,
 		polls:     deps.Polls,
+		portfolio: deps.Portfolio,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

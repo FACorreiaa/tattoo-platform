@@ -29,3 +29,10 @@ func TestMailQueuePacing(t *testing.T) {
 		t.Errorf("%s works %d at a time, want at least 2", QueueAuthEmail, n)
 	}
 }
+
+// Image variants are made one at a time, so two large decodes never share the pod's memory.
+func TestMediaQueueOneAtATime(t *testing.T) {
+	if n := Queues()[QueueMedia].MaxWorkers; n != 1 {
+		t.Errorf("%s works %d at a time, want 1", QueueMedia, n)
+	}
+}

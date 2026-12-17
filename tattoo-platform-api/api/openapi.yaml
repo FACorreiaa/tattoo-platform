@@ -2846,6 +2846,209 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /media/uploads:
+    post:
+      operationId: createMediaUpload
+      summary: Start an upload, and get the URL the browser sends the file to
+      description: >-
+        Creates a pending media and presigns a PUT of the original, valid for 15 minutes,
+        that takes only the declared type and size. The browser PUTs the file there with
+        uploadHeaders, then calls complete. Members only; a guest's media is their own.
+        A logo or cover is the owner's. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMediaUploadRequest"
+      responses:
+        "201":
+          description: The media id and where to send the file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaUpload"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), a logo or cover by someone other than the owner (owner_only), or a guest outside their access window (forbidden_for_guest).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The type is not image/jpeg, image/png or image/webp (invalid_media_type), or the size is not 1 byte to 20 MiB (invalid_media_size).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The deployment has no blob store configured (code uploads_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /media/{mediaId}/complete:
+    post:
+      operationId: completeMediaUpload
+      summary: Say the file has been sent; the variants are made in the background
+      description: >-
+        Checks the original is stored at its declared size and queues the job that makes
+        the variants. Completing a media that is no longer pending changes nothing and
+        queues nothing. Poll getMedia for the outcome. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "202":
+          description: The media, processing (or already further along).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such media the caller may see (code media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The file is not stored, or its size differs from the declared one (code upload_incomplete).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /media/{mediaId}:
+    get:
+      operationId: getMedia
+      summary: One media, with the console URLs of its variants once ready
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+      responses:
+        "200":
+          description: The media.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Media"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No such media the caller may see (code media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed). The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /media/{mediaId}/{file}:
+    get:
+      operationId: getMediaFile
+      summary: One variant of a media, for the console
+      description: >-
+        file is width.ext, a width the media has and its variant format. Read through the
+        studio's row-level security, so a guest gets only their own. Never the original.
+      parameters:
+        - $ref: "#/components/parameters/MediaId"
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9]{1,5}\.(jpg|png)$'
+      responses:
+        "200":
+          description: The variant.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (no_active_studio), or a guest outside their access window (forbidden_for_guest).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Not a variant of a ready media the caller may see (code media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed). The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     StudioSlug:
@@ -2861,6 +3064,13 @@ components:
       description: The visitor's personal link token, set by GET /c/{token}.
       schema:
         type: string
+    MediaId:
+      name: mediaId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     ClientId:
       name: clientId
       in: path
@@ -2918,6 +3128,73 @@ components:
       schema:
         type: string
   schemas:
+    CreateMediaUploadRequest:
+      type: object
+      required: [kind, contentType, bytes]
+      properties:
+        kind:
+          type: string
+          enum: [post, logo, cover]
+        contentType:
+          type: string
+          description: image/jpeg, image/png or image/webp.
+        bytes:
+          type: integer
+          format: int64
+          description: The file's exact size, 1 byte to 20 MiB.
+    MediaUpload:
+      type: object
+      required: [mediaId, uploadUrl, uploadHeaders, expiresAt]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        uploadUrl:
+          type: string
+          description: Where the browser PUTs the file.
+        uploadHeaders:
+          type: object
+          additionalProperties:
+            type: string
+          description: Headers the PUT must carry (Content-Type always).
+        expiresAt:
+          type: string
+          format: date-time
+    MediaSource:
+      type: object
+      required: [width, url]
+      properties:
+        width:
+          type: integer
+          description: The variant's label, the width of the box it fits in.
+        url:
+          type: string
+    Media:
+      type: object
+      required: [id, kind, state, sources]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [post, logo, cover]
+        state:
+          type: string
+          enum: [pending, processing, ready, failed]
+        failureReason:
+          type: string
+          enum: [upload_mismatch, unsupported, too_large]
+        width:
+          type: integer
+          description: The upright original's width, once ready.
+        height:
+          type: integer
+        sources:
+          type: array
+          description: The console URLs of the variants, smallest first; empty until ready.
+          items:
+            $ref: "#/components/schemas/MediaSource"
     Client:
       type: object
       required: [id, name, createdAt, tier]

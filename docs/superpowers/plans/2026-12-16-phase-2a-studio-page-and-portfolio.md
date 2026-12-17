@@ -290,7 +290,7 @@ platform/infra (separate repo, Task 11):
   - `portfolio.DeleteObjectsArgs{TenantID uuid.UUID; Keys []string}`, kind `delete_media_objects`, queue `media`.
   - `portfolio.SweepMediaArgs{TenantID}` and `portfolio.SweepAllTenantsArgs{}` (periodic, `jobs.DailyAt(3, time.UTC)`, fan-out as `vip.ScoreAllTenants`), and `portfolio.PeriodicJobs()`.
 
-- [ ] **Step 1: Write the failing tests** (`testdb.New`, the disk store in a `t.TempDir()`, `jobstest`; assert how many jobs were worked):
+- [x] **Step 1: Write the failing tests** (`testdb.New`, the disk store in a `t.TempDir()`, `jobstest`; assert how many jobs were worked):
   - `TestCreateUploadValidates`: `image/heic` → 422 `invalid_media_type`; `bytes` 0 or 20 MiB + 1 → 422 `invalid_media_size`; an artist asking for `logo` → 403 `owner_only`; the disabled store → 503 `uploads_unavailable`.
   - `TestCompleteUploadMissingObject` → 422 `upload_incomplete`; `TestCompleteUploadWrongSize` (put 2 bytes, declared 1) → 422 `upload_incomplete`.
   - `TestCompleteUploadTwiceEnqueuesOnce`: two completes → both 202, one `make_media_variants` job.
@@ -300,10 +300,21 @@ platform/infra (separate repo, Task 11):
   - `TestSweepMedia`: a 25 h old `pending` row and its original go; a 2 h old one stays; an unreferenced `ready` 8 days old goes with all its variant keys; a `ready` one in a post stays; the logo stays.
   - `TestGuestSeesOnlyOwnMedia`: a guest's `getMedia` and `getMediaFile` on the owner's media → 404; on their own → 200.
   - `TestMediaFileDraft`: a `ready` media in no post is served by `getMediaFile` with `Cache-Control: private` and is 404 through the public path.
-- [ ] **Step 2: Run** `go test ./internal/features/portfolio/`. Expected: FAIL.
-- [ ] **Step 3: Implement**; add the operations to `operationAccess`; register workers and periodic jobs in `cmd/server/main.go`.
-- [ ] **Step 4: Run** `task test && task lint`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api): presigned uploads and a media variants job`.
+- [x] **Step 2: Run** `go test ./internal/features/portfolio/`. Expected: FAIL.
+- [x] **Step 3: Implement**; add the operations to `operationAccess`; register workers and periodic jobs in `cmd/server/main.go`.
+- [x] **Step 4: Run** `task test && task lint`. Expected: PASS.
+*As built:* the tests were written alongside the code, not before it, so Step 2 never
+showed a failure. Only the format guard was mutation-checked (dropping it fails
+`TestVariantsJobTypeMismatch`). `TestMediaFileDraft` checks `PublicMediaVisible` is false for a media in no
+post; the public route's HTTP check comes with Task 5. Added tests: an unknown kind (400
+`invalid_request`), an unavailable store (503, and the row rolls back), an image that is not
+one (`unsupported`) and the sweep fan-out. The variants worker has a 5-minute timeout
+(River's default is one). When marking a media ready finds no processing row, the
+worker deletes the variants it stored only if the row is gone; that branch has no test.
+Open: a variants job that runs out of attempts leaves its media
+`processing`, which the sweep never collects (ARCHITECTURE.md, Jobs).
+
+- [x] **Step 5: Commit** `feat(api): presigned uploads and a media variants job`.
 
 ### Task 5: Posts, the public gallery and public media
 

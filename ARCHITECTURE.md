@@ -524,8 +524,9 @@ is configuration plus a `main`.
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
-- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail, and
-  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up. The
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail,
+  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up, and
+  `media` (1) for image variants, so two large decodes never share the pod's memory. The
   numbers are concurrency, not a rate. The rate is `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two
   campaign emails a second), waited before each campaign email's first transaction, so a
   waiting job holds no connection; the dev outbox is not paced. Both mail queues share one
@@ -537,7 +538,7 @@ is configuration plus a `main`.
   daily or monthly quota is an
   ordinary failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
-  every queue busy the workers hold 13, so 7 are left for requests; raise it with the
+  every queue busy the workers hold 14, so 6 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
   for a moment, so Postgres `max_connections` must cover twice the pool, the listeners, the
   migration and the backup.
@@ -592,6 +593,18 @@ is configuration plus a `main`.
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.
+- **Media** (`portfolio/jobs.go`). Completing an upload enqueues `make_media_variants` on
+  `media`, in the transaction that moves the row from `pending` to `processing`, so two
+  completes queue one job. The worker reads the row, then reads the original (at most
+  `media.MaxBytes`), runs `imaging.MakeVariants` and stores the variants with no
+  transaction open, then marks the media `ready`. A bad image fails the media for good
+  (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
+  declared type) and the job succeeds; a storage error is returned, and River retries
+  (3 attempts, 5 minutes each). A job that runs out of attempts leaves its media
+  `processing`, and the sweep does not collect that state. The daily
+  `sweep_media_all_tenants` (03:00 UTC) fans out one `sweep_media` per studio, which
+  deletes abandoned media (`ListSweepableMedia`) and enqueues `delete_media_objects` with
+  their keys, in one transaction, so objects go only with their rows.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

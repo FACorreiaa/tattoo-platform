@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 	// The guest access window counts days in each studio's time zone. Embedding the zone
@@ -25,6 +26,7 @@ import (
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/polls"
+	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -92,6 +94,7 @@ func run() error {
 	vipSvc := vip.NewService(runner, time.Now)
 	insightsSvc := insights.NewService(runner, time.Now, cfg.PublicBaseURL)
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
+	portfolioSvc := portfolio.NewService(runner, blobs, time.Now)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -99,6 +102,7 @@ func run() error {
 		vipSvc.AddWorkers(workers)
 		campaignSvc.AddWorkers(workers)
 		insightsSvc.AddWorkers(workers)
+		portfolioSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -107,8 +111,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		periodic := append(identity.PeriodicJobs(), vipPeriodic...)
-		stopJobs, err := jobs.Start(ctx, pool, workers, append(periodic, insightsPeriodic...))
+		stopJobs, err := jobs.Start(ctx, pool, workers,
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs()))
 		if err != nil {
 			return err
 		}
@@ -137,6 +141,7 @@ func run() error {
 		Styles:         styles.NewHandler(styles.NewService(runner), tenSvc),
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
+		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),

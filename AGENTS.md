@@ -135,7 +135,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail) and `auth_email` (sign-in links alone).
+  `purge_expired_auth`), `email` (campaign mail), `auth_email` (sign-in links alone) and
+  `media` (image variants, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
   mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
 - Not all mail is a job yet: the guest invitation is still sent after the commit, in the

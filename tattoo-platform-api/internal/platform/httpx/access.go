@@ -118,6 +118,12 @@ var operationAccess = map[string]access{
 	"AddVoterAsClient": accessStaff,
 	"GetPublicPoll":    accessOpen,
 	"VotePublicPoll":   accessOpen,
+	// Media: staff and active guests; RLS limits a guest to their own. A logo or cover
+	// is the owner's, checked by the service from the body.
+	"CreateMediaUpload":   accessMember,
+	"CompleteMediaUpload": accessMember,
+	"GetMedia":            accessMember,
+	"GetMediaFile":        accessMember,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

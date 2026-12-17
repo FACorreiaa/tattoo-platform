@@ -26,8 +26,8 @@ type Config struct {
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
 	// DBMaxConns is the size of the pool HTTP requests and River's workers share. With
-	// every queue busy the workers hold one connection each (jobs.Queues: 13), so the
-	// default leaves seven for requests. pgx's own default, the larger of 4 and the CPU
+	// every queue busy the workers hold one connection each (jobs.Queues: 14), so the
+	// default leaves six for requests. pgx's own default, the larger of 4 and the CPU
 	// count, would let a busy queue starve them. River's listener takes one connection
 	// more, outside the pool.
 	DBMaxConns    int32  `env:"DB_MAX_CONNS" envDefault:"20"`
