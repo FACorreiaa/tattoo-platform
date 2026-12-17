@@ -21,6 +21,8 @@
   - the theme work's PR B (shadcn/ui components, session `shadcn-themes-light-dark`, branch `feat/theme-contract`);
   - Phase 2a merged (`posts`, the public gallery).
 
+- **Tasks 7–8 (polls API, personal links in campaigns):** API only. They need neither PR B nor Phase 2a. They ship from branch `feat/polls-api`, stacked on PR #8. Migration `00016` merges after `00014` (Phase 2a) and `00015` (PR #8); goose refuses any other order.
+
   Slice 2's migrations are `00016` (polls, Task 7) and `00017` (post styles and post views, Task 9, after Phase 2a merges).
 
 ## Rulings made while planning
@@ -292,10 +294,14 @@ tattoo-platform-web/apps/web/src/
   - `votePublicPoll` `{optionId, handle?, name?}`:
     - known visitor: no handle needed;
     - otherwise a handle is required (422 `invalid_instagram`), normalised with `contact.NormalizeInstagram`, then matched to a client by handle;
-    - a repeat replaces the vote;
+    - a repeat replaces the vote, except that a vote cast by handle never overwrites one cast through the client's link (ruling S7);
     - 409 `poll_closed`; 429 `too_many_votes` (20 an hour per bucket);
-    - a matched or known client gets a `poll_vote` signal (`subject_id` = the poll).
+    - a known client with granted consent, or a client matched by handle, gets a `poll_vote` signal (`subject_id` = the poll); a client matched by handle whose latest insights consent is `withdrawn` gets none (ruling S3, amended).
   - Polls never create clients (spec ruling 7).
+- Rulings made while building Task 7:
+  - **S3 (amended).** A vote matched to a client by Instagram handle (no valid `tp_c`) writes the `poll_vote` signal unless that client's latest insights consent is `withdrawn`. `unasked` and `granted` still get it. The `Visitors` port has a `Consent` lookup for this; insights implements it with `consentOf`, so the rule lives in one place.
+  - **S7.** `poll_votes.cast_via` (`link` or `handle`, NOT NULL, in 00016 itself since it is unreleased) records how the vote was cast. A handle vote that meets an existing `link` vote leaves it untouched (no option, name or signal change) and answers the same 200. A link vote that meets a handle vote replaces it and becomes `link`. The public vote response no longer has `replaced`. Linking handle votes to a client keeps `cast_via = 'handle'`.
+  - **S8.** A voter name holding a control character (`unicode.IsControl`, as `clients` validates names) or a `{` or `}` is 422 `invalid_voter_name`. The 422 for an unknown style is `invalid_style` (the styles feature's `style_not_found` is a 404).
 - Not in this migration: `post_styles(tenant_id, post_id, style_id)` and `post_view_daily(tenant_id, post_id, day, views)` reference Phase 2a's `posts`, so Task 9 adds them in `00017_post_styles.sql`, with fixtures: `post_styles` scoped like `post_media`, `post_view_daily` denied.
 
 - [ ] **Step 1: Write the failing tests:**
@@ -329,7 +335,7 @@ tattoo-platform-web/apps/web/src/
 
 ### Task 9: Post styles and post views (after Phase 2a merges)
 
-**Files:** Modify `internal/features/portfolio/{posts.go,public.go}` and their tests, `internal/features/insights/signals.go`, `api/openapi.yaml`.
+**Files:** Create `db/migrations/00017_post_styles.sql`. Modify `internal/features/portfolio/{posts.go,public.go}` and their tests, `internal/features/insights/signals.go`, `internal/rlstest/isolation_test.go`, `api/openapi.yaml`.
 
 **Interfaces:**
 - `createPost`/`updatePost` take `styleIds: uuid[]` (0–3, active styles of the studio, else 422 `invalid_style`).
@@ -372,6 +378,9 @@ tattoo-platform-web/apps/web/src/
 - Modify: `features/clients/ClientPage` (personal link: "Copiar link pessoal", "Revogar"; engagement badge; style interest), the navigation (Shell), the campaign WhatsApp queue (calls `openCampaignMessage`), `messages/*.json`
 
 **Interfaces:**
+- The campaign WhatsApp queue calls `openCampaignMessage` when a message's `waLink` is empty (a `{page}` message). The phone currently comes from `waLink`, so add a `phone` to the queue's message or to the open response.
+- Poll results offer "Adicionar como cliente" only for voters with no `clientId`.
+- Until this task ships, a hand-typed `{page}` in a WhatsApp campaign shows a dead "Open in WhatsApp" button. This is accepted (ruling S9); nothing wrong is sent.
 - `vp dlx shadcn@latest add chart table`. Recharts lands only in the lazy `app.insights` chunk.
 - Add a `restoreStyle` operation (owner) to the API and the styles screen: archiving keeps the name reserved and there is no unarchive, so an archived style could never come back.
 - Insights screen:
