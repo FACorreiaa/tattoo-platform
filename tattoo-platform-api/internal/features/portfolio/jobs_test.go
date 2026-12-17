@@ -79,18 +79,75 @@ func TestVariantsJobReady(t *testing.T) {
 	}
 }
 
+// wantFinalVariantsJobs fails unless want make_media_variants jobs exist and every one
+// completed on its first attempt with no error. A failed image is final: a job that
+// failed the media but returned an error would be retryable instead, and WorkAvailable
+// counts it as worked either way.
+func wantFinalVariantsJobs(t *testing.T, s studio, want int) {
+	t.Helper()
+	rows, err := s.d.Owner.Query(context.Background(), `SELECT state, attempt, coalesce(array_length(errors, 1), 0)
+		FROM river_job WHERE kind = 'make_media_variants'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var state string
+		var attempt, errs int
+		if err := rows.Scan(&state, &attempt, &errs); err != nil {
+			t.Fatal(err)
+		}
+		if state != "completed" || attempt != 1 || errs != 0 {
+			t.Errorf("variants job %s after %d attempts with %d errors, want completed on the first with none", state, attempt, errs)
+		}
+		n++
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n != want {
+		t.Fatalf("%d variants jobs, want %d", n, want)
+	}
+}
+
+// wantNoVariants fails if any variant of id, at any of widths, in either format, is stored.
+func wantNoVariants(t *testing.T, s studio, id uuid.UUID, widths ...int) {
+	t.Helper()
+	for _, w := range widths {
+		for _, ext := range []string{"jpg", "png"} {
+			if _, err := s.store.Stat(context.Background(), media.VariantKey(s.a.ID, id, w, ext)); !errors.Is(err, storage.ErrNotFound) {
+				t.Fatalf("variant %d.%s: %v, want not found", w, ext, err)
+			}
+		}
+	}
+}
+
 func TestVariantsJobTooLarge(t *testing.T) {
 	s := newStudio(t)
 	id := s.upload(t, s.artist, portfolio.KindPost, "image/png", pngBomb(8000, 8000)) // 64 MP
 	s.work(t, 1)
 	wantFailed(t, s.getMedia(t, s.artist, id), "too_large")
+	wantFinalVariantsJobs(t, s, 1)
+	wantNoVariants(t, s, id, append([]int{8000}, media.Widths...)...)
 }
 
 func TestVariantsJobUnsupported(t *testing.T) {
 	s := newStudio(t)
-	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", []byte("not an image at all"))
-	s.work(t, 1)
-	wantFailed(t, s.getMedia(t, s.artist, id), "unsupported")
+	junk := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", []byte("not an image at all"))
+	// A real JPEG header whose image data is cut short: DecodeConfig passes, Decode fails.
+	// (At 64 × 64 half the file is still header; at 256 × 256 the header is whole.)
+	full := photo(t, 256, 256)
+	half := full[:len(full)/2]
+	if _, err := jpeg.DecodeConfig(bytes.NewReader(half)); err != nil {
+		t.Fatalf("the cut JPEG's header does not decode: %v", err)
+	}
+	cut := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", half)
+	s.work(t, 2)
+	wantFailed(t, s.getMedia(t, s.artist, junk), "unsupported")
+	wantFailed(t, s.getMedia(t, s.artist, cut), "unsupported")
+	wantFinalVariantsJobs(t, s, 2)
+	wantNoVariants(t, s, cut, 256, 400)
 }
 
 func TestVariantsJobTypeMismatch(t *testing.T) {
@@ -98,14 +155,9 @@ func TestVariantsJobTypeMismatch(t *testing.T) {
 	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", pngImage(t, 64, 64))
 	s.work(t, 1)
 	wantFailed(t, s.getMedia(t, s.artist, id), "upload_mismatch")
+	wantFinalVariantsJobs(t, s, 1)
 	// Nothing was stored for it but the original.
-	for _, w := range []int{64, 400} {
-		for _, ext := range []string{"jpg", "png"} {
-			if _, err := s.store.Stat(context.Background(), media.VariantKey(s.a.ID, id, w, ext)); !errors.Is(err, storage.ErrNotFound) {
-				t.Fatalf("variant %d.%s: %v, want not found", w, ext, err)
-			}
-		}
-	}
+	wantNoVariants(t, s, id, 64, 400)
 }
 
 func TestSweepMedia(t *testing.T) {
@@ -155,6 +207,14 @@ func TestSweepMedia(t *testing.T) {
 		s.work(t, wantJobs)
 	}
 
+	// Under a day on, the upload never completed may still be on its way: it stays.
+	for _, after := range []time.Duration{2 * time.Hour, 23 * time.Hour} {
+		sweep(after, 0)
+		if !exists(pending.MediaID) {
+			t.Fatalf("after %v: the pending media was swept, want it kept until 24 h", after)
+		}
+	}
+
 	// A day and an hour on: only the upload never completed goes, with its original.
 	sweep(25*time.Hour, 1)
 	if exists(pending.MediaID) || !exists(unused) || !exists(failed) {
@@ -182,6 +242,62 @@ func TestSweepMedia(t *testing.T) {
 	sweep(8*24*time.Hour, 0)
 	// Bravo is never touched by alpha's sweep (and has nothing).
 	if err := s.svc.SweepMedia(ctx, s.b.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 0)
+}
+
+// TestSweepSparesMediaInDraft: media in a post, a draft included, is never swept, whatever
+// its state (ruling T7); it goes when its post is deleted. A draft may hold media that is
+// not ready, and deleting that media would fail on post_media's foreign key and roll back
+// the whole sweep, the stuck-media pass and the studio's other media with it.
+func TestSweepSparesMediaInDraft(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	data := photo(t, 64, 64)
+	pendingInDraft := s.startUpload(t, s.artist, portfolio.KindPost, "image/jpeg", len(data))
+	s.put(t, pendingInDraft, data) // sent, never completed
+	failedInDraft := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", []byte("broken"))
+	unrelated := s.startUpload(t, s.artist, portfolio.KindPost, "image/jpeg", len(data))
+	s.put(t, unrelated, data) // sent, never completed, in no post
+	s.work(t, 1)
+	wantFailed(t, s.getMedia(t, s.artist, failedInDraft), "unsupported")
+	if err := s.sys.WithTenant(ctx, rls.System(s.a.ID), func(q *sqlc.Queries) error {
+		p, err := q.CreatePost(ctx, sqlc.CreatePostParams{TenantID: s.a.ID, ArtistUserID: s.artistID, Caption: "draft"})
+		if err != nil {
+			return err
+		}
+		return q.InsertPostMedia(ctx, sqlc.InsertPostMediaParams{
+			TenantID: s.a.ID, PostID: p.ID, Alts: []string{"", ""},
+			MediaIds: []uuid.UUID{pendingInDraft.MediaID, failedInDraft},
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Eight days on, past both the pending and the failed age: the sweep succeeds, the
+	// unrelated media goes with its original, and the draft's two stay with theirs.
+	s.offset.Store(int64(8 * 24 * time.Hour))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatalf("sweep with a draft holding pending and failed media: %v", err)
+	}
+	s.work(t, 1) // delete_media_objects for the unrelated media
+	wantError(t, s.call(t, http.MethodGet, "/media/"+unrelated.MediaID.String(), s.owner, uuid.Nil, nil), 404, "media_not_found")
+	if _, err := s.store.Stat(ctx, media.OriginalKey(s.a.ID, unrelated.MediaID)); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("unrelated original: %v, want deleted", err)
+	}
+	if m := s.getMedia(t, s.owner, pendingInDraft.MediaID); m.State != "pending" {
+		t.Fatalf("the draft's pending media is %q, want kept pending", m.State)
+	}
+	wantFailed(t, s.getMedia(t, s.owner, failedInDraft), "unsupported")
+	for _, id := range []uuid.UUID{pendingInDraft.MediaID, failedInDraft} {
+		if _, err := s.store.Stat(ctx, media.OriginalKey(s.a.ID, id)); err != nil {
+			t.Fatalf("the draft's media %s lost its original: %v", id, err)
+		}
+	}
+
+	// The draft's media stays sweep-proof on the next night too: nothing to delete.
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
 		t.Fatal(err)
 	}
 	s.work(t, 0)

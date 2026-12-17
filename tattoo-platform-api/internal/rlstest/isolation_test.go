@@ -336,12 +336,13 @@ var fixtures = []fixture{
 	},
 	{
 		table:    "post_media",
-		stance:   scoped, // a guest sees the media rows of their own posts
+		stance:   scoped, // a guest sees the media rows of their own posts; writes only their own media into them
 		idColumn: "post_id",
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
-			// The media and the post come first (both are foreign keys), so a refused write
-			// of this fixture is refused by media's policy. The post_media policy itself is
-			// proved by TestPortfolioGuestWrites.
+			// The media and the post come first (both are foreign keys), and both belong to
+			// the assignee, so a refused write of this fixture is refused by media's policy.
+			// The post_media policy itself, the post and the media checks of its WITH CHECK,
+			// is proved by TestPortfolioGuestWrites.
 			user, err := userOrStranger(ctx, q, assignee)
 			if err != nil {
 				return uuid.Nil, err
@@ -498,6 +499,20 @@ const guestSpotsTable = "guest_spots"
 
 const guestSpotsExpr = `(app_is_staff() OR ((app_current_role() = ANY (ARRAY['guest'::text, 'guest_inactive'::text])) AND (user_id = app_current_user_id())))`
 
+// postMediaTable is the one table whose guest policy has a WITH CHECK narrower than its
+// USING (Phase 2a ruling T8). A guest sees every row of their own posts, a staff image the
+// owner put there included, but writes only rows that link media they uploaded: otherwise
+// a guest could put a staff member's image in their post and so on the public page. Its
+// WITH CHECK is its USING with postMediaOwnMediaExpr ANDed into the guest arm, read back
+// from post_media_guest in db/migrations/00017_portfolio.sql and compared with runs of
+// white space made one space, as pg_policies indents the subqueries.
+const postMediaTable = "post_media"
+
+const postMediaOwnMediaExpr = `(EXISTS ( SELECT 1 FROM media m WHERE ((m.tenant_id = post_media.tenant_id) AND (m.id = post_media.media_id) AND (m.created_by = app_current_user_id()))))`
+
+// oneSpaced is s with every run of white space made one space.
+func oneSpaced(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
 // that app_owner owns the table, that it has exactly two policies (the permissive
@@ -582,7 +597,19 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				if p.name != table+"_guest" {
 					t.Errorf("table %s: restrictive policy is named %s, want %s_guest", table, p.name, table)
 				}
-				if p.using == nil || p.check == nil || *p.using != *p.check {
+				switch {
+				case p.using == nil || p.check == nil:
+					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want both",
+						table, p.name, show(p.using), show(p.check))
+				case table == postMediaTable:
+					// USING with the own-media EXISTS ANDed into the guest arm: the guest arm
+					// is USING's last two closing parentheses' contents.
+					want := strings.TrimSuffix(*p.using, "))") + " AND " + postMediaOwnMediaExpr + "))"
+					if oneSpaced(*p.check) != oneSpaced(want) {
+						t.Errorf("table %s: policy %s WITH CHECK = %s, want %s",
+							table, p.name, *p.check, want)
+					}
+				case *p.using != *p.check:
 					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want the same expression in both",
 						table, p.name, show(p.using), show(p.check))
 				}

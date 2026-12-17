@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -487,5 +488,44 @@ func TestMediaFileDraft(t *testing.T) {
 	}
 	if visible {
 		t.Fatal("a media in no post is public")
+	}
+}
+
+// TestMediaFileOnlyListedVariants: the console serves a variant only when the row lists
+// it (ready, that width, that extension), not whenever an object sits at its key. Each
+// object below is planted in the store, so a 404 here comes from the row, not from the
+// store's not-found.
+func TestMediaFileOnlyListedVariants(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	data := photo(t, 900, 600) // variants 400 and 800, as jpg
+	ready := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", data)
+	s.work(t, 1)
+	if m := s.getMedia(t, s.artist, ready); m.State != "ready" || len(m.Sources) != 2 {
+		t.Fatalf("media %+v, want ready with two sources", m)
+	}
+	pending := s.startUpload(t, s.artist, portfolio.KindPost, "image/jpeg", len(data))
+	s.put(t, pending, data)
+
+	plant := func(id uuid.UUID, width int, ext string) string {
+		t.Helper()
+		v := photo(t, 16, 16)
+		if err := s.store.Put(ctx, media.VariantKey(s.a.ID, id, width, ext), bytes.NewReader(v), int64(len(v)), "image/jpeg"); err != nil {
+			t.Fatal(err)
+		}
+		return "/media/" + id.String() + "/" + strconv.Itoa(width) + "." + ext
+	}
+	for name, path := range map[string]string{
+		"a width the row does not list":      plant(ready, 1600, "jpg"),
+		"a listed width in the other format": plant(ready, 400, "png"),
+		"a media that is not ready":          plant(pending.MediaID, 400, "jpg"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantError(t, s.call(t, http.MethodGet, path, s.artist, uuid.Nil, nil), 404, "media_not_found")
+		})
+	}
+	// The listed variant itself is served: the 404s above are not a blind route.
+	if rec := s.call(t, http.MethodGet, "/media/"+ready.String()+"/400.jpg", s.artist, uuid.Nil, nil); rec.Code != http.StatusOK {
+		t.Fatalf("listed variant: %d %s", rec.Code, rec.Body)
 	}
 }

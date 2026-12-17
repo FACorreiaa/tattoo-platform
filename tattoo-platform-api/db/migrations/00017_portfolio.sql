@@ -14,7 +14,8 @@
 --     scoped, a guest sees their own posts (artist_user_id).
 --   * post_media: a post's images in order, positions 0 to 19. A media is in at most one
 --     post. Deleting a post takes these rows with it; a media in a post cannot be deleted
---     (the post goes first). Guest stance: scoped through the post's artist_user_id.
+--     (the post goes first). Guest stance: scoped through the post's artist_user_id; a
+--     guest's write must also link media the guest uploaded (created_by).
 --   * studio_profiles: the studio's bio, links, logo and cover, one row per studio. A studio
 --     without a row has the empty profile; the first save inserts it (ruling 2), so nothing
 --     is backfilled here. Deleting the logo or cover media clears only that column (the
@@ -116,7 +117,10 @@ CREATE POLICY post_media_tenant ON post_media
     WITH CHECK (tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid);
 
 -- The EXISTS reads posts through its own policies, so a guest's lookup can only ever find
--- their own posts.
+-- their own posts. A guest's write must also link their own media: the foreign key alone
+-- would let them put a staff member's image in their post, and so on the public page once
+-- it is published. USING does not check the media, so a guest still sees, and can remove,
+-- a staff image the owner put in their post.
 CREATE POLICY post_media_guest ON post_media
     AS RESTRICTIVE
     FOR ALL
@@ -127,7 +131,11 @@ CREATE POLICY post_media_guest ON post_media
     WITH CHECK (app_is_staff() OR (app_current_role() = 'guest' AND EXISTS (
         SELECT 1 FROM posts p
         WHERE p.tenant_id = post_media.tenant_id AND p.id = post_media.post_id
-          AND p.artist_user_id = app_current_user_id())));
+          AND p.artist_user_id = app_current_user_id())
+        AND EXISTS (
+        SELECT 1 FROM media m
+        WHERE m.tenant_id = post_media.tenant_id AND m.id = post_media.media_id
+          AND m.created_by = app_current_user_id())));
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON post_media TO app_runtime;
 

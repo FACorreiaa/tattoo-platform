@@ -390,7 +390,7 @@ so there are no studio subdomains. Everything is one origin:
 |---|---|---|
 | `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
-| `post_media` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
+| `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
@@ -603,9 +603,13 @@ is configuration plus a `main`.
   (3 attempts, 5 minutes each). The daily `sweep_media_all_tenants` (03:00 UTC) fans out
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
-  attempts, or was killed), deletes abandoned media (`ListSweepableMedia`) and enqueues
-  `delete_media_objects` with their keys, so objects go only with their rows. A stuck
-  media therefore shows `processing` until the next sweep, at most a day.
+  attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
+  24 h, failed over 7 days, ready over 7 days and not the logo or cover) and enqueues
+  `delete_media_objects` with their keys, so objects go only with their rows. Media in a
+  post, a draft included, is never swept, whatever its state: it goes when its post is
+  deleted, so an abandoned draft keeps its files. `delete_media_objects` and the sweeps
+  run on `default`, not `media`: they decode nothing, so they never wait behind image
+  work. A stuck media therefore shows `processing` until the next sweep, at most a day.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

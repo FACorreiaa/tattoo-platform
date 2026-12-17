@@ -481,8 +481,8 @@ func TestUnsubscribeTokensPrivileges(t *testing.T) {
 // TestPortfolioGuestWrites proves the guest policies of media, posts and post_media beyond
 // what the fixtures reach (a refused post_media fixture is refused by media's policy). A
 // guest uploads media and writes posts only as themselves, cannot hand their post to
-// someone else, cannot change or remove a staff post, and links media only into their own
-// posts. An inactive guest and another studio write none of the three.
+// someone else, cannot change or remove a staff post, and links only their own media, only
+// into their own posts. An inactive guest and another studio write none of the three.
 func TestPortfolioGuestWrites(t *testing.T) {
 	w := newGuestWriteWorld(t)
 	ctx := context.Background()
@@ -546,6 +546,12 @@ func TestPortfolioGuestWrites(t *testing.T) {
 		t.Fatalf("guest creating their own media and post: %v", err)
 	}
 
+	// The post is the guest's own, so only the media decides: a staff member's image put
+	// in the guest's post would be public once the post is published.
+	if err := w.exec(t, w.guest, insertPostMedia, w.tenant, myPost, staffMedia); !isRLSViolation(err) {
+		t.Errorf("guest adding staff media to their own post: err = %v, want a row-level security violation", err)
+	}
+
 	// The media is the guest's own, so only the post's artist decides.
 	if err := w.exec(t, w.guest, insertPostMedia, w.tenant, staffPost, mine1); !isRLSViolation(err) {
 		t.Errorf("guest adding their media to a staff post: err = %v, want a row-level security violation", err)
@@ -606,6 +612,9 @@ func TestPortfolioGuestWrites(t *testing.T) {
 	}
 	if want := []uuid.UUID{mine2, mine1}; !slices.Equal(got, want) {
 		t.Errorf("post media after reordering = %v, want %v", got, want)
+	}
+	if err := w.exec(t, w.guest, `UPDATE post_media SET media_id = $1 WHERE post_id = $2 AND position = 0`, staffMedia, myPost); !isRLSViolation(err) {
+		t.Errorf("guest swapping staff media into their own post: err = %v, want a row-level security violation", err)
 	}
 	if err := w.exec(t, w.guest, `UPDATE post_media SET post_id = $1 WHERE post_id = $2`, staffPost, myPost); !isRLSViolation(err) {
 		t.Errorf("guest moving their post's media into a staff post: err = %v, want a row-level security violation", err)

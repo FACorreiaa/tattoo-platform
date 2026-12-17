@@ -48,7 +48,9 @@ func (MakeVariantsArgs) InsertOpts() river.InsertOpts {
 }
 
 // DeleteObjectsArgs deletes blobs whose media rows are already gone. A key that does not
-// exist is a success, so the job can run any number of times.
+// exist is a success, so the job can run any number of times. It runs on the default
+// queue, as the sweeps do: it decodes nothing, so it need not wait behind image work on
+// the media queue.
 type DeleteObjectsArgs struct {
 	TenantID uuid.UUID `json:"tenant_id"`
 	Keys     []string  `json:"keys"`
@@ -278,8 +280,9 @@ func (s *Service) fail(ctx context.Context, scope rls.Scope, mediaID uuid.UUID, 
 
 // SweepMedia fails the studio's stuck media (FailStuckMedia), deletes its abandoned media
 // (ListSweepableMedia), both as of the service's clock, and queues the deletion of their
-// objects, in one transaction: the objects go only if the rows did. A media put in a post meanwhile makes the delete fail
-// on the foreign key, and River retries the sweep.
+// objects, in one transaction: the objects go only if the rows did. Media in a post is
+// never listed (ListSweepableMedia); one put in a post between the list and the delete
+// makes the delete fail on the foreign key, and River retries the sweep.
 func (s *Service) SweepMedia(ctx context.Context, tenantID uuid.UUID) error {
 	n := 0
 	err := s.db.WithTenantJobs(ctx, rls.System(tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
