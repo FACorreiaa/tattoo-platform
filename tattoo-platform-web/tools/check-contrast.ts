@@ -36,6 +36,9 @@ const PAIRS: Pair[] = [
   ...onSurfaces("warning", TEXT),
   ...onSurfaces("input", NON_TEXT),
   ...onSurfaces("ring", NON_TEXT),
+  // A field (input, select, checkbox) holds the value and its placeholder.
+  { fg: "foreground", bg: "field", min: TEXT },
+  { fg: "subtle-foreground", bg: "field", min: TEXT },
   { fg: "card-foreground", bg: "card", min: TEXT },
   { fg: "popover-foreground", bg: "popover", min: TEXT },
   { fg: "secondary-foreground", bg: "secondary", min: TEXT },
@@ -61,6 +64,7 @@ const FALLBACKS: Record<string, string> = {
   "primary-text": "primary",
   "destructive-foreground": "primary-foreground",
   "subtle-foreground": "muted-foreground",
+  field: "muted",
   success: "foreground",
   warning: "foreground",
   "tier-foreground": "primary-foreground",

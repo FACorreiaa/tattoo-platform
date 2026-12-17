@@ -14,9 +14,9 @@ function NativeSelect({
         data-slot="native-select"
         data-size={size}
         className={cn(
-          // Ours: styled as Input (DESIGN.md section 8): 44 px, `muted` fill, `input` border, 16 px text,
+          // Ours: styled as Input (DESIGN.md section 8): 44 px, `field` fill, `input` border, 16 px text,
           // the shared focus ring, a `destructive` border when invalid. Phones get their own picker.
-          "min-h-11 w-full min-w-0 appearance-none rounded-md border border-input bg-muted py-0 pr-10 pl-3 text-base text-foreground transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-subtle-foreground",
+          "min-h-11 w-full min-w-0 appearance-none rounded-md border border-input bg-field py-0 pr-10 pl-3 text-base text-foreground transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-subtle-foreground",
           "aria-invalid:border-destructive",
           className,
         )}

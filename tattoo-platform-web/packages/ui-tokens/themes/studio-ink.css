@@ -55,11 +55,13 @@
   --shadow-2xl: 0 16px 48px rgb(26 22 18 / 0.18);
 
   /* Extensions to the shadcn contract (DESIGN.md section 3). */
+  /* `field`: inputs, selects, checks. Light lifts it off the page, so it never reads as a disabled `muted` button. */
   --primary-hover: #f27550;
   --primary-pressed: #dc5230;
   --primary-text: #a83a17;
   --destructive-foreground: #fbf8f3;
   --subtle-foreground: #6b6053;
+  --field: #fbf8f3;
   --success: #2e6b3d;
   --warning: #85560a;
   --tier-bronze: #c58f62;
@@ -114,6 +116,7 @@
   --primary-text: #f27550;
   --destructive-foreground: #0f0d0b;
   --subtle-foreground: #978c7d;
+  --field: #211d19;
   --success: #86bc91;
   --warning: #e5a54b;
   --tier-black-foreground: #f2ece2;

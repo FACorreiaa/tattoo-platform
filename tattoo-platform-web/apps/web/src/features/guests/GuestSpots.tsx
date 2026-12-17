@@ -80,7 +80,7 @@ function SpotGroup({ title, spots, studioSlug, cancellable, onSessionLost }: Gro
   }
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <h2 id={id} className="text-xl font-semibold">
+      <h2 id={id} className="text-lg font-semibold">
         {title}
       </h2>
       <ul className="divide-y divide-border border-y border-border">

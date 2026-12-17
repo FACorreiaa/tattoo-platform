@@ -11,7 +11,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
       className={cn(
         // Ours (DESIGN.md section 8): a 20 px `radius-sm` box, `input` border on `muted`, a `foreground`
         // tick when checked (the ink stays for the page's primary action), the shared focus ring.
-        "peer size-5 shrink-0 rounded-sm border border-input bg-muted text-foreground transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-subtle-foreground aria-invalid:border-destructive",
+        "peer size-5 shrink-0 rounded-sm border border-input bg-field text-foreground transition-colors duration-fast ease-out disabled:cursor-not-allowed disabled:text-subtle-foreground aria-invalid:border-destructive",
         className,
       )}
       {...props}
