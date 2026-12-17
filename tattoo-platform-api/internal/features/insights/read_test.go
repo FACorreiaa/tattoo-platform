@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 
@@ -127,10 +129,10 @@ func newReadSite(t *testing.T) readSite {
 	s.signal(t, s.a, r.dani, "style_view", &r.x, "2026-12-01")
 	s.signal(t, s.a, r.fabio, "link_open", nil, "2026-11-01")
 	// Anonymous views: 7 on Blackwork inside the 90 days, 2 on Fine line, and 5 on Blackwork
-	// before them (Sep 18 is the first day).
+	// before them (Sep 19, today less 89 days, is the first day).
 	s.anonymousViews(t, s.a, r.x, "2026-12-05", 7)
 	s.anonymousViews(t, s.a, r.y, "2026-12-06", 2)
-	s.anonymousViews(t, s.a, r.x, "2026-09-17", 5)
+	s.anonymousViews(t, s.a, r.x, "2026-09-18", 5)
 	other := s.client(t, s.b, "Outra")
 	s.signal(t, s.b, other, "link_open", nil, "2026-12-10")
 	return r
@@ -154,6 +156,9 @@ type overviewBody struct {
 func TestOverviewMonths(t *testing.T) {
 	r := newReadSite(t)
 	before := decode[overviewBody](t, r.call(t, http.MethodGet, "/insights/overview", r.owner))
+	if rec := r.call(t, http.MethodGet, "/insights/overview", r.owner); !strings.Contains(rec.Body.String(), `"computedAt":null`) {
+		t.Errorf("computedAt must be present as null before any recompute: %s", rec.Body.String())
+	}
 	if before.ComputedAt != nil {
 		t.Errorf("computedAt before any recompute = %v, want null", before.ComputedAt)
 	}
@@ -325,12 +330,15 @@ func TestClientInsightsStyles(t *testing.T) {
 	if len(g.Recent) != 4 {
 		t.Fatalf("recent = %+v", g.Recent)
 	}
-	// Newest recorded first: the Fine line view was inserted last, the intake before it.
-	if r0 := g.Recent[0]; r0.Kind != "style_view" || r0.StyleName == nil || *r0.StyleName != "Fine line" || r0.Day != "2026-12-14" {
+	// Latest day first, whatever the order the rows were written in.
+	if r0 := g.Recent[0]; r0.Kind != "intake" || r0.StyleName != nil || r0.Day != "2026-12-15" {
 		t.Errorf("recent[0] = %+v", r0)
 	}
-	if r1 := g.Recent[1]; r1.Kind != "intake" || r1.StyleName != nil || r1.Day != "2026-12-15" {
+	if r1 := g.Recent[1]; r1.Kind != "style_view" || r1.StyleName == nil || *r1.StyleName != "Fine line" || r1.Day != "2026-12-14" {
 		t.Errorf("recent[1] = %+v", r1)
+	}
+	if !sort.SliceIsSorted(g.Recent, func(i, j int) bool { return g.Recent[i].Day > g.Recent[j].Day }) {
+		t.Errorf("recent is not sorted by day, newest first: %+v", g.Recent)
 	}
 	// Thirty at most.
 	for i := range 31 {

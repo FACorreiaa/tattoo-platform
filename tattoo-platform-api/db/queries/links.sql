@@ -1,6 +1,7 @@
 -- Queries for a client's personal link (00015_styles_and_signals.sql). client_links is
 -- global and holds ids only: GetClientLink runs in rls.Global, before the tenant is known;
--- InsertClientLink and RevokeClientLinks run inside the studio's WithTenant transaction.
+-- InsertClientLink and RevokeClientLinks run in rls.Global too, after the caller has
+-- checked in its own scope that the client is visible to it.
 
 -- name: InsertClientLink :exec
 -- Mint with token.New and store only the hash. The foreign key keeps the client in

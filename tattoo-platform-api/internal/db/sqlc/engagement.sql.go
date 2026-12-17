@@ -232,7 +232,7 @@ const listRecentSignals = `-- name: ListRecentSignals :many
 SELECT tenant_id, id, client_id, kind, style_id, subject_id, day, occurred_at
 FROM client_signals
 WHERE client_id = $1
-ORDER BY occurred_at DESC, id DESC
+ORDER BY day DESC, occurred_at DESC, id DESC
 LIMIT $2
 `
 
@@ -279,13 +279,13 @@ FROM styles s
 LEFT JOIN (
     SELECT tenant_id, style_id, count(*) AS n, count(DISTINCT client_id) AS clients
     FROM client_signals
-    WHERE kind = 'style_view' AND day >= $1::date - 90
+    WHERE kind = 'style_view' AND day >= $1::date - 89
     GROUP BY tenant_id, style_id
 ) a ON a.tenant_id = s.tenant_id AND a.style_id = s.id
 LEFT JOIN (
     SELECT tenant_id, style_id, sum(views) AS n
     FROM style_view_daily
-    WHERE day >= $1::date - 90
+    WHERE day >= $1::date - 89
     GROUP BY tenant_id, style_id
 ) d ON d.tenant_id = s.tenant_id AND d.style_id = s.id
 WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
@@ -301,7 +301,7 @@ type TopStylesRow struct {
 	Anonymous  int64
 }
 
-// Views per style over the 90 days up to the today argument (the studio's calendar day, worked out by
+// Views per style over the 90 days (today and the 89 before) up to the today argument (the studio's calendar day, worked out by
 // the caller): attributed (a client's own link: days with a view, and how many clients) and
 // anonymous (style_view_daily), most viewed first. Styles with no view are left out.
 func (q *Queries) TopStyles(ctx context.Context, today time.Time) ([]TopStylesRow, error) {

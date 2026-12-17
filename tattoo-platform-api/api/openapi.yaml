@@ -3063,7 +3063,7 @@ components:
           description: Views by visitors who are not known clients (a real count).
     InsightsOverview:
       type: object
-      required: [months, topStyles]
+      required: [computedAt, months, topStyles]
       properties:
         computedAt:
           type: string

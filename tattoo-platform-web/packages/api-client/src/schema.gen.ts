@@ -1244,7 +1244,7 @@ export interface components {
         };
         InsightsOverview: {
             /** Format: date-time */
-            computedAt?: string | null;
+            computedAt: string | null;
             months: components["schemas"]["InsightsMonth"][];
             topStyles: components["schemas"]["TopStyle"][];
         };
