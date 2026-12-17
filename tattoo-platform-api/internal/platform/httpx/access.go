@@ -85,6 +85,7 @@ var operationAccess = map[string]access{
 	"SendCampaign":        accessStaff,
 	"GetCampaignQueue":    accessStaff,
 	"MarkCampaignMessage": accessStaff,
+	"OpenCampaignMessage": accessStaff,
 	// The style catalogue: staff read it, the owner changes it. The public list names its
 	// studio by slug, so it is not in staleTabOps.
 	"ListStyles":       accessStaff,

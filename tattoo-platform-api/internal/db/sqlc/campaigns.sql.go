@@ -174,6 +174,42 @@ func (q *Queries) GetCampaignEmail(ctx context.Context, id uuid.UUID) (GetCampai
 	return i, err
 }
 
+const getCampaignMessageToOpen = `-- name: GetCampaignMessageToOpen :one
+SELECT m.client_id, m.channel, m.status, m.body, c.phone_e164
+FROM campaign_messages m
+JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
+WHERE m.id = $1 AND m.campaign_id = $2
+`
+
+type GetCampaignMessageToOpenParams struct {
+	ID         uuid.UUID
+	CampaignID uuid.UUID
+}
+
+type GetCampaignMessageToOpenRow struct {
+	ClientID  uuid.UUID
+	Channel   string
+	Status    string
+	Body      string
+	PhoneE164 *string
+}
+
+// A message of the campaign, with what a staff member needs to open it in WhatsApp: its
+// channel, status and stored body (which may still hold {page}), and the client's phone. No
+// row: no such message in this studio, or it belongs to another campaign.
+func (q *Queries) GetCampaignMessageToOpen(ctx context.Context, arg GetCampaignMessageToOpenParams) (GetCampaignMessageToOpenRow, error) {
+	row := q.db.QueryRow(ctx, getCampaignMessageToOpen, arg.ID, arg.CampaignID)
+	var i GetCampaignMessageToOpenRow
+	err := row.Scan(
+		&i.ClientID,
+		&i.Channel,
+		&i.Status,
+		&i.Body,
+		&i.PhoneE164,
+	)
+	return i, err
+}
+
 const getCampaignStudio = `-- name: GetCampaignStudio :one
 
 SELECT name, default_locale

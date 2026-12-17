@@ -12,7 +12,7 @@ import (
 	"tt-platform-api/internal/platform/i18n"
 )
 
-// The placeholders a template may use, exactly these.
+// The placeholders a template may use, exactly these eight.
 const (
 	phName     = "name"
 	phTier     = "tier"
@@ -21,13 +21,14 @@ const (
 	phGuest    = "guest"
 	phDates    = "dates"
 	phLink     = "link"
+	phPage     = "page"
 )
 
 // token is a placeholder: a word between single braces. In "{{name}}" the inner
 // "{name}" is the token and the outer braces stay literal; "{ name }" and "{9}" are text.
 var token = regexp.MustCompile(`\{(\p{L}[\p{L}\p{N}_]*)\}`)
 
-// ErrUnknownPlaceholder is a {word} that is not one of the seven placeholders. Name is the
+// ErrUnknownPlaceholder is a {word} that is not one of the eight placeholders. Name is the
 // word, for developers; the API puts it in the message, never in the code.
 type ErrUnknownPlaceholder struct {
 	Name string
@@ -62,6 +63,10 @@ type Vars struct {
 	Guest    string
 	Dates    string
 	Link     string
+	// Page is the client's personal link. Sending leaves it as the literal "{page}": the
+	// message is stored with the placeholder, and the email job or openCampaignMessage
+	// replaces it with a link minted for that one send, so no token is ever stored.
+	Page string
 }
 
 // Render replaces every placeholder in tpl with its value, in one pass: a value is never
@@ -85,6 +90,8 @@ func Render(tpl string, v Vars) (string, error) {
 			return v.Dates
 		case phLink:
 			return v.Link
+		case phPage:
+			return v.Page
 		}
 		if unknown == nil {
 			unknown = ErrUnknownPlaceholder{Name: name}
@@ -107,7 +114,7 @@ func Validate(c Campaign) error {
 	for _, s := range []string{c.Subject, c.Body} {
 		for _, m := range token.FindAllStringSubmatch(s, -1) {
 			switch name := m[1]; name {
-			case phName, phTier, phDiscount, phStudio, phGuest, phDates, phLink:
+			case phName, phTier, phDiscount, phStudio, phGuest, phDates, phLink, phPage:
 				used[name] = true
 			default:
 				return ErrUnknownPlaceholder{Name: name}
@@ -155,6 +162,31 @@ func formatDates(locale string, start, end time.Time) (string, error) {
 	default:
 		return fmt.Sprintf("%d %s", start.Day(), em), nil
 	}
+}
+
+// pageKeep is the value of {page} when a campaign is sent: the placeholder itself.
+const pageKeep = "{" + phPage + "}"
+
+// usesPage reports whether any of the texts has a {page} placeholder.
+func usesPage(texts ...string) bool {
+	for _, s := range texts {
+		for _, m := range token.FindAllStringSubmatch(s, -1) {
+			if m[1] == phPage {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// renderPage replaces every {page} placeholder in text, and nothing else, with link.
+func renderPage(text, link string) string {
+	return token.ReplaceAllStringFunc(text, func(m string) string {
+		if m[1:len(m)-1] == phPage {
+			return link
+		}
+		return m
+	})
 }
 
 // whatsAppLink is the wa.me link that opens a chat with phone (E.164) with text typed in.

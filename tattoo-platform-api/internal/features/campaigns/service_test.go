@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
+	"tt-platform-api/internal/platform/token"
 )
 
 type fixture struct {
@@ -846,5 +848,141 @@ func TestDefaults(t *testing.T) {
 	}
 	if _, err := f.svc.Defaults(ctx, ownerPT, "promo", "sms"); !errors.Is(err, campaigns.ErrBadChannel) {
 		t.Fatalf("bad channel: %v", err)
+	}
+}
+
+// waCampaign creates and sends a WhatsApp campaign to tier whose body is body.
+func (f fixture) waCampaign(t *testing.T, owner tenancy.Principal, tier uuid.UUID, body string) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	c, err := f.svc.Create(ctx, owner, campaigns.Input{Kind: "promo", Channel: "whatsapp", Name: "WhatsApp", Audience: audience(tier), Body: body})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Send(ctx, owner, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	return c.ID
+}
+
+func (f fixture) linkRows(t *testing.T, clientID uuid.UUID) int {
+	t.Helper()
+	var n int
+	if err := f.d.Owner.QueryRow(context.Background(), `SELECT count(*) FROM client_links WHERE client_id = $1`, clientID).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// TestWhatsAppBodyKeepsPlaceholder: sending mints nothing; the stored body, the queue and
+// the stored wa.me link never carry a token.
+func TestWhatsAppBodyKeepsPlaceholder(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	id := f.waCampaign(t, owner, gold, "Olá {name}, a tua página: {page}")
+
+	msgs := f.messages(t, a, id)
+	if len(msgs) != 1 || msgs[0].body == nil || *msgs[0].body != "Olá Ana, a tua página: {page}" {
+		t.Fatalf("messages = %+v, want the body with {page} unrendered", msgs)
+	}
+	if msgs[0].waLink != nil && strings.Contains(*msgs[0].waLink, "/c/") {
+		t.Errorf("stored wa_link %q carries a link", *msgs[0].waLink)
+	}
+	q, err := f.svc.Queue(ctx, owner, id)
+	if err != nil || len(q) != 1 || q[0].Body != "Olá Ana, a tua página: {page}" {
+		t.Fatalf("queue = %+v, %v", q, err)
+	}
+	if n := f.linkRows(t, ana); n != 0 {
+		t.Errorf("sending minted %d links, want 0", n)
+	}
+}
+
+// waText is the text a wa.me link opens the chat with.
+func waText(t *testing.T, link string) string {
+	t.Helper()
+	u, err := url.Parse(link)
+	if err != nil || u.Host != "wa.me" {
+		t.Fatalf("waLink %q: %v", link, err)
+	}
+	return u.Query().Get("text")
+}
+
+func TestOpenMessageMintsEachTime(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	a := f.tenant(t, "alpha", "pt-PT")
+	owner := f.member(t, a, "owner")
+	gold := f.tier(t, a, 3, "Gold", 10)
+	ana := f.client(t, a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	id := f.waCampaign(t, owner, gold, "Olá {name}, {page}")
+	other := f.waCampaign(t, owner, gold, "Outra")
+	msg := f.messages(t, a, id)[0].id
+
+	var tokens []string
+	for range 2 {
+		link, err := f.svc.OpenMessage(ctx, owner, id, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(link, "https://wa.me/447700900111?text=") || strings.Contains(link, "+") || strings.Contains(link, "{page}") || strings.Contains(link, "%7Bpage%7D") {
+			t.Fatalf("waLink = %q", link)
+		}
+		text := waText(t, link)
+		g := pageLink.FindStringSubmatch(text)
+		if g == nil || !strings.HasPrefix(text, "Olá Ana, http://localhost:5173/c/") {
+			t.Fatalf("text = %q, want the personal link", text)
+		}
+		var client uuid.UUID
+		if err := f.d.Owner.QueryRow(ctx, `SELECT client_id FROM client_links WHERE token_hash = $1`, token.Hash(g[1])).Scan(&client); err != nil || client != ana {
+			t.Fatalf("link row: client %s, %v; want Ana", client, err)
+		}
+		tokens = append(tokens, g[1])
+	}
+	if tokens[0] == tokens[1] {
+		t.Error("two opens returned the same token")
+	}
+	if n := f.linkRows(t, ana); n != 2 {
+		t.Errorf("client_links rows = %d, want 2", n)
+	}
+	if m := f.messages(t, a, id)[0]; *m.body != "Olá Ana, {page}" || (m.waLink != nil && strings.Contains(*m.waLink, tokens[0])) {
+		t.Errorf("stored message changed: %+v", m)
+	}
+	for _, tok := range tokens {
+		var n int
+		if err := f.d.Owner.QueryRow(ctx, `SELECT count(*) FROM campaign_messages WHERE body LIKE '%'||$1||'%' OR wa_link LIKE '%'||$1||'%'`, tok).Scan(&n); err != nil || n != 0 {
+			t.Errorf("raw token stored in campaign_messages (%d, %v)", n, err)
+		}
+	}
+
+	// Another campaign of the studio, another studio, an unknown message.
+	if _, err := f.svc.OpenMessage(ctx, owner, other, msg); !errors.Is(err, campaigns.ErrMessageNotFound) {
+		t.Errorf("another campaign's message: %v, want ErrMessageNotFound", err)
+	}
+	b := f.tenant(t, "bravo", "pt-PT")
+	ownerB := f.member(t, b, "owner")
+	if _, err := f.svc.OpenMessage(ctx, ownerB, id, msg); !errors.Is(err, campaigns.ErrNotFound) {
+		t.Errorf("another studio's campaign: %v, want ErrNotFound", err)
+	}
+	cb := f.waCampaign(t, ownerB, f.tier(t, b, 3, "Gold", 10), "x")
+	if _, err := f.svc.OpenMessage(ctx, ownerB, cb, msg); !errors.Is(err, campaigns.ErrMessageNotFound) {
+		t.Errorf("another studio's message: %v, want ErrMessageNotFound", err)
+	}
+	if _, err := f.svc.OpenMessage(ctx, owner, id, uuid.New()); !errors.Is(err, campaigns.ErrMessageNotFound) {
+		t.Errorf("unknown message: %v, want ErrMessageNotFound", err)
+	}
+	if n := f.linkRows(t, ana); n != 2 {
+		t.Errorf("failed opens minted links: %d rows, want 2", n)
+	}
+	// Withdrawn consent: no link, no wa.me.
+	f.consent(t, a, ana, "whatsapp", "withdrawn")
+	if _, err := f.svc.OpenMessage(ctx, owner, id, msg); !errors.Is(err, campaigns.ErrConsentWithdrawn) {
+		t.Errorf("withdrawn: %v, want ErrConsentWithdrawn", err)
+	}
+	if n := f.linkRows(t, ana); n != 2 {
+		t.Errorf("withdrawn open minted a link: %d rows", n)
 	}
 }

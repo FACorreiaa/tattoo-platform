@@ -125,9 +125,10 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
 - Jobs are idempotent: River retries a failed one. A job that writes before an external call
   (a mail send) undoes the write when the call fails, as `send_login_link` does. The one
-  exception is `send_campaign_email`: it keeps its unsubscribe-token row after a failed or
-  rate-limited send, by design, because `app_runtime` cannot delete tokens: one orphan row,
-  held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
+  exception is `send_campaign_email`: it keeps its unsubscribe-token row, and its
+  personal-link row (`client_links`, only when the text uses `{page}`), after a failed or
+  rate-limited send, by design, because `app_runtime` cannot delete either: one orphan row
+  of each kind, held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`

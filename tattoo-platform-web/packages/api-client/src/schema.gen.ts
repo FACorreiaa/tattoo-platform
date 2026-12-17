@@ -993,6 +993,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/campaigns/{campaignId}/messages/{messageId}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A queued WhatsApp message with a fresh personal link, ready to open (staff only)
+         * @description Mints a new personal link for the message's client on every call and returns the wa.me URL with the message text typed in, {page} replaced by that link. The stored message keeps {page}; the raw link is in this response only. Send X-Tp-Tenant.
+         */
+        post: operations["openCampaignMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/campaign-messages/{messageId}/status": {
         parameters: {
             query?: never;
@@ -1651,7 +1674,7 @@ export interface components {
             tierIds: string[];
             includeUntiered: boolean;
         };
-        /** @description A campaign as a member composes it. kind and channel are plain strings so that a bad one is a 422 with its own code, not a 400. subject, body, linkUrl and name are trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates} and {link}, in the subject and the body. */
+        /** @description A campaign as a member composes it. kind and channel are plain strings so that a bad one is a 422 with its own code, not a 400. subject, body, linkUrl and name are trimmed. Placeholders: {name}, {tier}, {discount}, {studio}, {guest}, {dates}, {link} and {page} (the client's personal link, minted when the message goes out), in the subject and the body. */
         CampaignInput: {
             /** @description One of CampaignKind. */
             kind: string;
@@ -1743,7 +1766,11 @@ export interface components {
             /** @enum {string} */
             status: "queued" | "sent" | "skipped" | "failed";
             body: string;
-            /** @description https://wa.me/<number>?text=<the body>, to open on the member's phone. */
+            /** @description https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when the body uses {page}: that link needs a fresh personal link, from openCampaignMessage. */
+            waLink: string;
+        };
+        CampaignMessageLink: {
+            /** @description https://wa.me/<number>?text=<the body with {page} replaced by a fresh personal link>. */
             waLink: string;
         };
         CampaignMessageList: {
@@ -5298,6 +5325,74 @@ export interface operations {
                 };
             };
             /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openCampaignMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaignId: components["parameters"]["CampaignId"];
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The wa.me link. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignMessageLink"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such campaign in this studio (code campaign_not_found), or no such message in that campaign (message_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message is not a queued WhatsApp message (code message_not_queued), its client no longer has current granted WhatsApp consent (consent_withdrawn), or the active studio changed in another tab (studio_changed). No link is minted. */
             409: {
                 headers: {
                     [name: string]: unknown;

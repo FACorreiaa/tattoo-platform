@@ -320,7 +320,7 @@ tattoo-platform-web/apps/web/src/
 - The email job mints a link with `InsertClientLink` in its own transaction, beside the unsubscribe token. `campaigns` cannot import `insights`, so the email job calls `InsertClientLink` and `token.New` itself, as it does for unsubscribe.
 - A WhatsApp message keeps `{page}` unrendered.
 - `POST /campaigns/{campaignId}/messages/{messageId}/open` `openCampaignMessage` (staff) → `{waLink}`, rendered with a fresh link (ruling 9).
-- Decide in this task whether link-preview fetches (messenger and mail-scanner user agents) record `link_open`. Today a preview of an already-consented client's link counts as an open; skip known preview user agents, or say in the wording that it can.
+- **Link previews (decided).** `GET /c/{token}` still sets the cookie and redirects, but records no `link_open` for a HEAD, nor for a GET whose User-Agent (case-insensitive) contains `whatsapp`, `facebookexternalhit`, `facebot`, `telegrambot`, `slackbot`, `twitterbot`, `discordbot`, `linkedinbot`, `skypeuripreview`, `applebot`, `googlebot`, `bingbot`, `preview`, `bot`, `crawler` or `spider` (`insights/preview.go`). A scanner with a browser-like UA still counts as an open: the wording says "can".
 
 - [ ] **Steps 1–5:**
   - Tests: `TestEmailPageLinkMinted` (the link in the body resolves to the client); `TestWhatsAppBodyKeepsPlaceholder`; `TestOpenMessageMintsEachTime`; `TestNoRawTokenInJobArgs` (inspect `river_job.args`).

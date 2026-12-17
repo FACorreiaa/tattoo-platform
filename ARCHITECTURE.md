@@ -551,10 +551,17 @@ is configuration plus a `main`.
   (`campaigns/jobs.go`), 5 attempts. The first transaction locks the message, skips it
   (`consent_withdrawn`) if email consent is no longer granted, and stores a fresh
   unsubscribe token before the send, so the link works on arrival; a failed send leaves
-  that token row behind, held by no one (`app_runtime` cannot delete tokens). A second
+  that token row behind, held by no one (`app_runtime` cannot delete tokens). When the
+  subject or body uses `{page}`, the same transaction also inserts a `client_links` row for
+  the client and the email carries `PUBLIC_BASE_URL/c/<token>`; that row is kept after a
+  failed send too, as a second kind of orphan, for the same reason. The stored message keeps
+  `{page}`, so no raw token sits in `campaign_messages` or in the job's arguments. A
+  WhatsApp message is not a job: `POST /campaigns/{id}/messages/{id}/open`
+  (`openCampaignMessage`, staff) mints a fresh link on every call and returns the `wa.me`
+  URL with it typed in, so every open leaves one `client_links` row. A second
   transaction marks the message `sent`; the final failed attempt marks it `failed`
   (`send_failed`). A rate limit snoozes the job and leaves the message `queued` (and
-  another orphan token). Delivery is at least once: the message stays `queued` until after the
+  another orphan token, and a link row if the text uses `{page}`). Delivery is at least once: the message stays `queued` until after the
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.

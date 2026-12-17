@@ -271,6 +271,33 @@ func (h *Handler) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueue
 	}
 }
 
+// OpenCampaignMessage returns the wa.me link of a queued WhatsApp message with a fresh
+// personal link in it.
+func (h *Handler) OpenCampaignMessage(ctx context.Context, req api.OpenCampaignMessageRequestObject) (api.OpenCampaignMessageResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.OpenCampaignMessage401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.OpenCampaignMessage403JSONResponse(errNoActiveStudio), nil
+	}
+	link, err := h.svc.OpenMessage(ctx, p, req.CampaignId, req.MessageId)
+	switch {
+	case err == nil:
+		return api.OpenCampaignMessage200JSONResponse{WaLink: link}, nil
+	case errors.Is(err, ErrNotFound):
+		return api.OpenCampaignMessage404JSONResponse(errCampaignNotFound), nil
+	case errors.Is(err, ErrMessageNotFound):
+		return api.OpenCampaignMessage404JSONResponse(errMessageNotFound), nil
+	case errors.Is(err, ErrMessageNotQueued):
+		return api.OpenCampaignMessage409JSONResponse(errMessageNotQueued), nil
+	case errors.Is(err, ErrConsentWithdrawn):
+		return api.OpenCampaignMessage409JSONResponse(errConsentWithdrawn), nil
+	default:
+		return nil, err
+	}
+}
+
 // MarkCampaignMessage marks a queued WhatsApp message sent or skipped.
 func (h *Handler) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignMessageRequestObject) (api.MarkCampaignMessageResponseObject, error) {
 	p, signedIn, hasStudio := principal(ctx)

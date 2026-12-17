@@ -34,6 +34,7 @@ func TestRender(t *testing.T) {
 			v:    Vars{Studio: "Tinta", Guest: "Rui", Dates: "12–20 jan.", Link: "https://x.test/p"},
 			want: "Tinta: Rui, 12–20 jan., https://x.test/p",
 		},
+		{name: "the page link", tpl: "Vê em {page}", v: Vars{Page: "https://x.test/c/abc"}, want: "Vê em https://x.test/c/abc"},
 		{name: "a value is never expanded again", tpl: "{name}", v: Vars{Name: "{link}"}, want: "{link}"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -164,6 +165,19 @@ func TestDefaultsRender(t *testing.T) {
 					t.Errorf("%s %s %s: Validate: %v", loc, kind, ch, err)
 				}
 			}
+		}
+	}
+}
+
+// TestValidatePage: {page} is valid on both channels, in every kind, with no link URL.
+func TestValidatePage(t *testing.T) {
+	for _, ch := range []Channel{ChannelEmail, ChannelWhatsApp} {
+		c := Campaign{
+			Kind: KindPromo, Channel: ch, Subject: "A tua página: {page}", Body: "Olá {name}, {page}",
+			Audience: Audience{TierIDs: []uuid.UUID{uuid.New()}},
+		}
+		if err := Validate(c); err != nil {
+			t.Errorf("%s: Validate: %v", ch, err)
 		}
 	}
 }

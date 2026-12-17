@@ -76,7 +76,7 @@ func (h *Handler) RevokeClientLinks(ctx context.Context, req api.RevokeClientLin
 
 // Follow is GET and HEAD /c/:token. A live link sets the tp_c cookie and sends the visitor to the
 // studio's page, and records today's link_open when the visitor has granted insights consent
-// (a GET only); an unknown, malformed or revoked one sends them to / with no cookie, the
+// (a GET by a browser, not a preview agent); an unknown, malformed or revoked one sends them to / with no cookie, the
 // same answer for all three. It is a plain Echo route, not an OpenAPI operation: it answers
 // with a cookie and a redirect, not JSON.
 func (h *Handler) Follow(c *echo.Context) error {
@@ -95,8 +95,9 @@ func (h *Handler) Follow(c *echo.Context) error {
 		return err
 	}
 	c.SetCookie(visitorCookie(raw, h.secure))
-	// A HEAD is a link preview or a scanner, not a visit.
-	if c.Request().Method == http.MethodGet {
+	// A HEAD, or a GET by a known messenger preview or mail scanner, is not a visit: the
+	// cookie and the redirect still happen, but no link_open is recorded.
+	if c.Request().Method == http.MethodGet && !previewAgent(c.Request().UserAgent()) {
 		if err := h.svc.RecordLinkOpen(ctx, v); err != nil {
 			logDropped(ctx, "link_open", err)
 		}

@@ -284,6 +284,11 @@ func (h *handlers) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueu
 	return h.campaigns.GetCampaignQueue(ctx, req)
 }
 
+// OpenCampaignMessage returns a queued WhatsApp message's wa.me link with a fresh personal link.
+func (h *handlers) OpenCampaignMessage(ctx context.Context, req api.OpenCampaignMessageRequestObject) (api.OpenCampaignMessageResponseObject, error) {
+	return h.campaigns.OpenCampaignMessage(ctx, req)
+}
+
 // MarkCampaignMessage marks a queued WhatsApp message sent or skipped.
 func (h *handlers) MarkCampaignMessage(ctx context.Context, req api.MarkCampaignMessageRequestObject) (api.MarkCampaignMessageResponseObject, error) {
 	return h.campaigns.MarkCampaignMessage(ctx, req)
