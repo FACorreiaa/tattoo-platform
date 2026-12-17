@@ -166,7 +166,7 @@ tattoo-platform/
   tattoo-platform-web/       Vite+ monorepo
     apps/web/                React console and public pages
     packages/api-client/     generated from the OpenAPI contract
-    packages/ui-tokens/      Tailwind v4 theme from DESIGN.md
+    packages/ui-tokens/      theme contract (base.css) and themes from DESIGN.md
     tools/                   check-i18n.ts, check-bundle.ts
 ```
 

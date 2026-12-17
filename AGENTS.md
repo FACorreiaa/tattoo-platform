@@ -9,7 +9,8 @@
 |---|---|
 | Always | This file |
 | Touching the database, tenancy, auth, jobs or integrations | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| Touching anything a person sees | [DESIGN.md](DESIGN.md) |
+| Touching anything a person sees | [DESIGN.md](DESIGN.md) (§3 for the theme contract and light/dark) |
+| Adding or changing a theme | DESIGN.md §3 "Adding a theme", `tattoo-platform-web/packages/ui-tokens/` |
 | Running web tooling | `tattoo-platform-web/AGENTS.md` (Vite+ and the `vp` CLI) |
 | Unsure what the product should do | `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md` |
 | Planning work, or asking what is left for the MVP | [MVP.md](MVP.md) (tick items as they merge) |
@@ -187,10 +188,21 @@ Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provide
 - Use `vp` for everything. Never call pnpm, npm or yarn directly, and import from
   `vite-plus`, not `vite` or `vitest`.
 - All visible text comes from Paraglide messages. No string literals in components.
-- Colours, type, spacing, radii and motion come from the tokens in `@tp/ui-tokens`.
-  No hex values and no arbitrary Tailwind values in components.
-- Interactive controls are React Aria Components, at least 44 px tall, with the focus ring
-  from DESIGN.md.
+- **UI comes only from shadcn/ui (Radix).** Add components with the shadcn CLI (through `vp dlx`)
+  into `apps/web/src/components/ui/`; the primitives in `apps/web/src/ui/` wrap them and keep their
+  names and props. Feature code imports from `@/ui/*` (or `@/components/ui/*`) only: never
+  `radix-ui`, `@radix-ui/*` or `react-aria-components` directly, and never a control built from
+  scratch. If shadcn lacks something, add the nearest shadcn component or compose shadcn components
+  in `src/ui/`. Every control is at least 44 px tall, with the focus ring from DESIGN.md, and
+  shadcn's built-in English goes through Paraglide. *Until PR B of the theme work lands, the
+  primitives are still React Aria; don't add new React Aria code.*
+- **Colours come from the theme contract only** (DESIGN.md §3): `bg-background`, `text-foreground`,
+  `bg-primary`, `border-input`, `text-primary-text`… Raw colour values live only in
+  `packages/ui-tokens/themes/*.css`. shadcn's `accent` is a hover surface; the ink is `primary`.
+  No hex values, no `dark:` colour variants, and no arbitrary Tailwind values in components. Type,
+  spacing, radii and motion come from `packages/ui-tokens/base.css`.
+- **Every screen works in light and dark.** `node tools/check-contrast.ts` gates the themes, and
+  the axe e2e specs run in both modes.
 - Routes under `/app` are lazy-loaded. Public routes must not import console code.
 
 ## 4. Layout
@@ -219,13 +231,14 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
   apps/web/src/features/             feature code (session, clients, guests, vip, consent,
-                                     campaigns, unsubscribe, i18n)
+                                     campaigns, unsubscribe, i18n, theme)
   apps/web/src/ui/                   primitives: Button, TextField, Badge, Shell
   apps/web/messages/                 pt-PT.json, en.json, es.json
   apps/web/e2e/                      Playwright
   packages/api-client/               @tp/api-client, generated
-  packages/ui-tokens/                @tp/ui-tokens, theme.css
-  tools/                             check-i18n.ts, check-bundle.ts
+  packages/ui-tokens/                @tp/ui-tokens: base.css (contract → Tailwind, scales, motion),
+                                     themes/*.css (studio-ink is the default)
+  tools/                             check-i18n.ts, check-bundle.ts, check-contrast.ts
 ```
 
 `internal/platform/` knows nothing about features, except `httpx`, which wires them

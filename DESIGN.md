@@ -1,26 +1,31 @@
 # Tattoo Platform — Design
 
-What the product looks and feels like. The [token table](#13-tokens) at the end is
-normative: `tattoo-platform-web/packages/ui-tokens/theme.css` copies it exactly, and
-components use token names only. The prose explains how to apply the tokens.
+What the product looks and feels like. Colours come from a **theme**: a set of values for the
+[theme contract](#3-colour), in `tattoo-platform-web/packages/ui-tokens/themes/*.css`. Everything
+else (type scale, spacing, motion, focus) is in `packages/ui-tokens/base.css` and the
+[token tables](#13-tokens). Components use contract and token names only, never raw values, and
+they are shadcn/ui components ([section 8](#8-components)). Studio Ink is the default theme; the
+direction below is written for it, and its rules marked **(Studio Ink)** may differ in another theme.
 "Tattoo Platform" is a placeholder name; there is no logo or wordmark yet, so set the
 studio's own name wherever a brand would go.
 
 ## 1. Direction
 
-**A printed portfolio in a dark studio.** The artist's work is the only loud thing on the
-screen. The interface is the wall it hangs on: warm near-black, bone-white type, one
-vermilion ink used like a stamp. It should feel closer to an art monograph than to
+**A printed portfolio in a dark studio** (Studio Ink). The artist's work is the only loud thing on
+the screen. The interface is the wall it hangs on: warm near-black or warm paper, bone or ink-black
+type, one vermilion ink used like a stamp. It should feel closer to an art monograph than to
 software.
 
 1. **The work leads.** On public pages the first thing in the viewport is a tattoo, not a
-   headline about tattoos. Chrome recedes.
-2. **One ink.** Vermilion fills one thing per screen: the primary action. As text it
-   marks links and the current selection. It is never decoration.
-3. **Two voices in type.** A high-contrast serif speaks for the studio (names, titles,
-   prices on public pages). A grotesque does the work (labels, tables, forms, buttons).
-4. **Warm, never blue.** Every neutral leans toward brown. No cool greys, no pure black,
-   no pure white.
+   headline about tattoos. Chrome recedes. Every theme keeps this.
+2. **One ink.** The theme's `primary` fills one thing per screen: the primary action. As text
+   (`primary-text`) it marks links and the current selection. It is never decoration. Every theme
+   keeps this.
+3. **Two voices in type.** A high-contrast serif (`font-serif`) speaks for the studio (names,
+   titles, prices on public pages). A grotesque (`font-sans`) does the work (labels, tables, forms,
+   buttons).
+4. **Warm, never blue (Studio Ink).** Every neutral leans toward brown. No cool greys, no pure
+   black, no pure white.
 5. **Quiet tool, proud showcase.** The same tokens serve two registers:
 
 | Register | Where | What matters |
@@ -28,8 +33,9 @@ software.
 | Showcase | `/{slug}` and everything under it | Imagery, serif display, generous space. Phone first: visitors arrive from an Instagram bio link. |
 | Console | `/app/...`, `/login` | Scanning and finishing a task. Grotesque throughout, dense rows, serif only for the page title. |
 
-There is one theme, and it is dark. `color-scheme: dark` is set on the root. Phase 0
-ships dark only.
+Every theme has a light and a dark mode. The page follows the visitor's system setting until they
+choose Light, Dark or System in the mode toggle; the choice is kept in the browser
+([section 3](#light-and-dark)).
 
 ## 2. Voice
 
@@ -45,69 +51,121 @@ ships dark only.
 
 ## 3. Colour
 
-Contrast ratios are WCAG 2.x, computed from the hex values. Text must reach 4.5:1 and
-component boundaries 3:1 on the surface they sit on.
+Contrast ratios are WCAG 2.x, computed from the values. Text must reach 4.5:1 and component
+boundaries 3:1 on the surface they sit on. `node tools/check-contrast.ts` checks every pair below
+for every theme in both modes and fails CI otherwise; `--table` prints the ratios.
 
-### Surfaces
+### The theme contract
 
-| Token | Hex | Job |
+A theme is the shadcn/ui variable set plus our extensions. Utilities carry the same names
+(`--muted-foreground` is `text-muted-foreground`). **Trap:** shadcn's `accent` is a quiet hover
+surface, not a brand colour; the ink is `primary`.
+
+| Variable | Job | Must reach |
 |---|---|---|
-| `canvas` | `#0F0D0B` | Page background |
-| `surface` | `#181512` | Cards, the console sidebar, table rows on hover |
-| `surface-raised` | `#211D19` | Inputs, selected rows, cards on a `surface` |
-| `surface-overlay` | `#2B2621` | Menus, popovers, dialogs, toasts |
+| `background` | Page background | |
+| `card` | Cards, the console sidebar, table rows on hover | |
+| `muted`, `secondary`, `accent` | Inputs, selected rows, hovered items, cards on a `card` (one value in Studio Ink) | |
+| `popover` | Menus, popovers, dialogs, toasts | |
+| `foreground` (and each `*-foreground` of a surface) | Body and headings | 4.5 on the four surfaces |
+| `muted-foreground` | Secondary text, labels | 4.5 on the four surfaces |
+| `border` | Decorative dividers only. Never the only boundary of a control. | |
+| `input` | Input and control borders | 3 on the four surfaces |
+| `ring` | The focus ring | 3 on the four surfaces |
+| `primary` / `primary-foreground` | Primary button fill and its label, selected marker | label 4.5 on the fill |
+| `destructive` | Error text, icon and field border | 4.5 on the four surfaces |
+| `chart-1`…`chart-5`, `sidebar-*` | shadcn's chart and sidebar sets | |
+| `radius`, `font-sans`, `font-serif`, `font-mono`, `shadow-*` | Shape, type and elevation | |
 
-Surfaces differ by lightness only. Go up one step per level of nesting and never skip.
+**Extensions** (shadcn lacks them). Each falls back to a shadcn variable, so a theme pasted from
+tweakcn renders before it sets them; the contrast check uses the same fallbacks.
 
-### Text and lines
-
-| Token | Hex | on `canvas` | on `surface` | on `surface-raised` | on `surface-overlay` | Job |
-|---|---|---|---|---|---|---|
-| `fg` | `#F2ECE2` | 16.51 | 15.48 | 14.25 | 12.75 | Body and headings |
-| `fg-muted` | `#B8AD9E` | 8.78 | 8.23 | 7.58 | 6.78 | Secondary text, labels |
-| `fg-subtle` | `#978C7D` | 5.88 | 5.51 | 5.07 | 4.54 | Placeholders, timestamps, captions |
-| `line-strong` | `#7A7063` | 3.99 | 3.75 | 3.45 | 3.09 | Input and control borders (3:1 required) |
-| `line` | `#322C26` | 1.41 | 1.32 | 1.21 | 1.09 | Decorative dividers only. Never the only boundary of a control. |
-
-### The ink
-
-| Token | Hex | Contrast | Job |
+| Variable | Falls back to | Job | Must reach |
 |---|---|---|---|
-| `accent` | `#EC5A33` | 5.61 on `canvas`; `on-accent` text on it 5.61 | Primary button fill, selected marker |
-| `accent-hover` | `#F27550` | `on-accent` text on it 6.87 | Primary button, hovered |
-| `accent-pressed` | `#DC5230` | `on-accent` text on it 4.89 | Primary button, pressed |
-| `accent-text` | `#F27550` | 6.87 / 6.44 / 5.93 / 5.30 on the four surfaces | Vermilion used as text: links, the active nav item |
-| `on-accent` | `#0F0D0B` | see above | Text and icons on any accent or tier fill |
+| `primary-hover`, `primary-pressed` | `primary` | Primary button states | `primary-foreground` 4.5 on each |
+| `primary-text` | `primary` | The ink as text: links, the active nav item | 4.5 on the four surfaces |
+| `destructive-foreground` | `primary-foreground` | Text on a `destructive` fill | 4.5 |
+| `subtle-foreground` | `muted-foreground` | Placeholders, timestamps, captions | 4.5 on the four surfaces |
+| `success`, `warning` | `foreground` | Status text and icons | 4.5 on the four surfaces |
+| `tier-bronze`, `tier-silver`, `tier-gold`, `tier-black` | `muted` | VIP tier fills | |
+| `tier-foreground`, `tier-black-foreground` | `primary-foreground`, `foreground` | Tier labels | 4.5 on their fills |
+| `scrim` | black at 60% | The dim behind a dialog | |
 
-Text on vermilion is always `on-accent`. Bone on vermilion is 2.94:1 and fails. Use
-`accent-text`, not `accent`, for text: `accent` drops to 4.33:1 on `surface-overlay`.
+Surfaces differ by lightness only. Go one step per level of nesting and never skip: in dark mode
+each level is lighter (`background`, `card`, `muted`, `popover`); in light mode nested surfaces are
+darker (`background`, `card`, `muted`) and floating layers (`popover`) are the lightest, set off by
+their border and shadow.
+
+Text on the ink is always `primary-foreground`. Use `primary-text`, not `primary`, for text.
+
+### Light and dark
+
+- `.dark` on `<html>` switches every variable to the theme's dark values; utilities need no
+  `dark:` variant for colour. An inline script in `index.html` sets it before first paint from the
+  stored choice (`localStorage` key `tp.mode`: `light`, `dark` or `system`) or the system;
+  `src/features/theme/colorMode.ts` applies the same rule afterwards. Keep the two in step.
+- `color-scheme` follows the mode, and `theme-color` is read from the theme's `background`.
+- Both modes are release requirements: the axe e2e suite runs in each.
 
 ### Status
 
-Status colours appear with an icon and words, never alone.
-
-| Token | Hex | on `canvas` | on `surface` | on `surface-raised` | on `surface-overlay` |
-|---|---|---|---|---|---|
-| `success` | `#86BC91` | 8.88 | 8.33 | 7.67 | 6.86 |
-| `warning` | `#E5A54B` | 9.07 | 8.50 | 7.82 | 7.00 |
-| `danger` | `#F58A93` | 8.26 | 7.74 | 7.13 | 6.38 |
-
-`danger` is a cool rose so it cannot be mistaken for the vermilion ink. An error is a
-`danger` icon, `danger` text and a `danger` border on the field; it is never a red fill.
+Status colours appear with an icon and words, never alone. `destructive` is, in Studio Ink, a rose
+that cannot be mistaken for the vermilion ink. An error is a `destructive` icon, `destructive`
+text and a `destructive` border on the field; it is never a red fill.
 
 ### VIP tiers
 
-The `Badge` component takes `tier: "bronze" | "silver" | "gold" | "black"`.
+The `Badge` component takes `tier: "bronze" | "silver" | "gold" | "black"`. Tier colours are for
+tier badges and the tier distribution chart. Nothing else uses them. The badge always prints the
+tier name, so the colour is never the only signal. Black carries a 1 px `input` border.
 
-| Token | Hex | Label colour | Contrast of label |
-|---|---|---|---|
-| `tier-bronze` | `#C58F62` | `on-accent` | 6.91 |
-| `tier-silver` | `#BCC0C4` | `on-accent` | 10.60 |
-| `tier-gold` | `#DDB95E` | `on-accent` | 10.32 |
-| `tier-black` | `#050403` | `fg`, plus a 1 px `line-strong` border | 17.43 |
+### Studio Ink, the default theme
 
-Tier colours are for tier badges and the tier distribution chart. Nothing else uses them.
-The badge always prints the tier name, so the colour is never the only signal.
+`packages/ui-tokens/themes/studio-ink.css`. Dark is the original Phase 0 palette, unchanged. Light
+is the same studio on warm paper. Ratios are against `background` / `card` / `muted` / `popover`.
+
+| Variable | Light | Ratios (light) | Dark | Ratios (dark) |
+|---|---|---|---|---|
+| `background` | `#F5F0E8` | | `#0F0D0B` | |
+| `card` | `#EDE6DB` | | `#181512` | |
+| `muted`, `secondary`, `accent` | `#E4DCCF` | | `#211D19` | |
+| `popover` | `#FBF8F3` | | `#2B2621` | |
+| `foreground` | `#1A1612` | 15.86 / 14.51 / 13.22 / 16.98 | `#F2ECE2` | 16.51 / 15.48 / 14.25 / 12.75 |
+| `muted-foreground` | `#554B40` | 7.50 / 6.87 / 6.26 / 8.04 | `#B8AD9E` | 8.78 / 8.23 / 7.58 / 6.78 |
+| `subtle-foreground` | `#6B6053` | 5.41 / 4.95 / 4.51 / 5.79 | `#978C7D` | 5.88 / 5.51 / 5.07 / 4.54 |
+| `input` | `#857A6B` | 3.71 / 3.39 / 3.09 / 3.97 | `#7A7063` | 3.99 / 3.75 / 3.45 / 3.09 |
+| `border` | `#D8CEBF` | decorative | `#322C26` | decorative |
+| `ring` | `#1A1612` | as `foreground` | `#F2ECE2` | as `foreground` |
+| `primary` | `#EC5A33` | label 5.61 | `#EC5A33` | label 5.61 |
+| `primary-hover` | `#F27550` | label 6.87 | `#F27550` | label 6.87 |
+| `primary-pressed` | `#DC5230` | label 4.89 | `#DC5230` | label 4.89 |
+| `primary-foreground` | `#0F0D0B` | | `#0F0D0B` | |
+| `primary-text` | `#A83A17` | 5.64 / 5.16 / 4.70 / 6.04 | `#F27550` | 6.87 / 6.44 / 5.93 / 5.30 |
+| `destructive` | `#A8243B` | 6.21 / 5.68 / 5.18 / 6.65 | `#F58A93` | 8.26 / 7.74 / 7.13 / 6.38 |
+| `destructive-foreground` | `#FBF8F3` | 6.65 | `#0F0D0B` | 8.26 |
+| `success` | `#2E6B3D` | 5.63 / 5.15 / 4.70 / 6.03 | `#86BC91` | 8.88 / 8.33 / 7.67 / 6.86 |
+| `warning` | `#85560A` | 5.55 / 5.08 / 4.63 / 5.95 | `#E5A54B` | 9.07 / 8.50 / 7.82 / 7.00 |
+| `tier-bronze` / `-silver` / `-gold` | `#C58F62` / `#BCC0C4` / `#DDB95E` | label 6.91 / 10.60 / 10.32 | same | same |
+| `tier-black` | `#050403` | label 17.43 | same | same |
+| `tier-foreground` | `#0F0D0B` | | same | |
+| `tier-black-foreground` | `#F2ECE2` | | same | |
+| `scrim` | `rgb(26 22 18 / 0.48)` | | `rgb(15 13 11 / 0.72)` | |
+
+Bone on vermilion is 2.94:1 and fails, so the label on the ink is near-black in both modes.
+
+### Adding a theme
+
+1. Build it in tweakcn (or by hand) and copy its CSS variables into
+   `packages/ui-tokens/themes/<name>.css`, scoped `[data-theme="<name>"]` for light and
+   `[data-theme="<name>"].dark` for dark. Never under bare `:root`: that belongs to Studio Ink.
+2. Import it in `apps/web/src/styles/app.css`, outside any `@layer`.
+3. Add the extensions where the fallbacks are not good enough (usually `primary-text`,
+   `subtle-foreground`, `success`, `warning`, the tier set).
+4. Self-host its fonts (section 4): no font CDN.
+5. Run `node tools/check-contrast.ts --table` and fix every failure. A tweakcn theme usually needs a
+   darker `primary-foreground`, an `input` far stronger than its `border`, and a lighter
+   `muted-foreground`.
+6. Add the name to `src/ui/themes.ts` and run the axe e2e suite with it.
 
 ## 4. Typography
 
@@ -116,10 +174,12 @@ web app. No font CDN, no paid licence. Subset to Latin and Latin Extended, and c
 before shipping that every glyph for pt-PT and Spanish renders from the web font, not a
 fallback: `ã õ á à â é ê í ó ô ú ç ñ ü ¿ ¡ € º ª`.
 
+The families are theme variables. Studio Ink's:
+
 | Role | Token | Stack |
 |---|---|---|
-| Display | `font-display` | `"Bodoni Moda", "Bodoni 72", Didot, "Bodoni MT", Georgia, "Times New Roman", serif` |
-| UI | `font-ui` | `"Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif` |
+| Display | `font-serif` | `"Bodoni Moda", "Bodoni 72", Didot, "Bodoni MT", Georgia, "Times New Roman", serif` |
+| UI | `font-sans` | `"Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif` |
 
 Load with `font-display: swap`. Preload the UI regular weight and, on public pages, the
 display weight used by the hero. Console routes do not preload the display face.
@@ -167,7 +227,7 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
   separated by space (steps 16 to 24), not by lines or boxes.
 - **Console.** From `lg` up: a fixed sidebar and a content column capped at
   `container-page`. Below `lg`: a top bar, with navigation in a bottom sheet. Lists are
-  rows with a `line` divider, not a grid of cards.
+  rows with a `border` divider, not a grid of cards.
 - Breakpoints are Tailwind's defaults (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem).
   Design the 390 px phone layout first.
 - Every interactive target is at least 44 by 44 px: `min-h-11` (11 × 0.25rem) on
@@ -177,11 +237,12 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 
 Depth comes from the surface steps, not from shadows. Borders separate; shadows do not.
 
-- Cards and rows have no shadow. They use a surface step or a `line` divider, not both.
+- Cards and rows have no shadow. They use a surface step or a `border` divider, not both.
 - Only things that float above the page (menus, popovers, dialogs, toasts) use
-  `surface-overlay`, a 1 px `line-strong` border and `shadow-overlay`.
+  `popover`, a 1 px `input` border and `shadow-lg`. Shadows are theme variables: Studio Ink sets
+  every step below `shadow-lg` to `none`, so a stray shadcn `shadow-xs` draws nothing.
 - A dialog dims the page with `scrim`. No blur, no glass.
-- No gradients, with one exception: a `canvas`-to-transparent fade at the bottom of a
+- No gradients, with one exception: a `background`-to-transparent fade at the bottom of a
   hero image so the studio name stays readable.
 
 ## 7. Shape
@@ -196,49 +257,55 @@ Depth comes from the surface steps, not from shadows. Borders separate; shadows 
 
 ## 8. Components
 
-Primitives live in `tattoo-platform-web/apps/web/src/ui/` and are built on React Aria
-Components. State styling uses React Aria's data attributes (`data-hovered`,
-`data-pressed`, `data-focus-visible`, `data-disabled`, `data-invalid`).
+Every control is a shadcn/ui component (Radix underneath), added with the shadcn CLI into
+`tattoo-platform-web/apps/web/src/components/ui/`. The primitives in `src/ui/` (Button,
+TextField, Badge, Shell…) wrap them and keep their names and props, so feature code imports from
+`@/ui/*` only. What we keep on top of shadcn: every control at least 44 px tall (`min-h-11`),
+the shared focus ring, the pending button below, error text linked with `aria-describedby`, and
+labels and screen-reader text from Paraglide, never shadcn's built-in English. If shadcn has no
+component for a job, compose shadcn components in `src/ui/`; never build a control from scratch.
+
+*Until the shadcn migration (PR B) lands, the primitives are still React Aria Components.*
 
 ### Button
 
 | Variant | Rest | Hover | Pressed |
 |---|---|---|---|
-| `primary` | `accent` fill, `on-accent` label | `accent-hover` | `accent-pressed` |
-| `ghost` | transparent, `fg` label, 1 px `line-strong` border | `surface-raised` fill | `surface-overlay` fill |
+| `primary` | `primary` fill, `primary-foreground` label | `primary-hover` | `primary-pressed` |
+| `ghost` | transparent, `foreground` label, 1 px `input` border | `muted` fill | `popover` fill |
 
 `min-h-11`, horizontal padding step 4, `radius-md`, UI face weight 500 at `text-base`.
-One primary button per view. Disabled: `fg-subtle` label on `surface-raised`, no border,
+One primary button per view. Disabled: `subtle-foreground` label on `muted`, no border,
 `cursor: not-allowed`. A pending button keeps its width, shows a spinner and sets
 `aria-busy`; the label does not change to "Loading".
 
 ### TextField
 
-Label above the field in `fg-muted` at `text-sm`, weight 500. Field: `surface-raised`
-fill, 1 px `line-strong` border, `radius-md`, `min-h-11`, `text-base` (16 px also stops
-iOS zooming on focus). Placeholder in `fg-subtle`, and never a replacement for the label.
-Invalid: `danger` border, and below the field a `danger` icon with the message in
-`danger` at `text-sm`, linked with `aria-describedby`. Help text sits in the same place
-in `fg-muted`.
+Label above the field in `muted-foreground` at `text-sm`, weight 500. Field: `muted`
+fill, 1 px `input` border, `radius-md`, `min-h-11`, `text-base` (16 px also stops
+iOS zooming on focus). Placeholder in `subtle-foreground`, and never a replacement for the label.
+Invalid: `destructive` border, and below the field a `destructive` icon with the message in
+`destructive` at `text-sm`, linked with `aria-describedby`. Help text sits in the same place
+in `muted-foreground`.
 
 ### Badge
 
 `text-xs`, weight 600, `tracking-caps`, uppercase, `radius-sm`, padding 2 px by 8 px.
-With a `tier`, colours come from the tier table. Without one: `surface-overlay` fill and
-`fg-muted` label. Badges are not interactive.
+With a `tier`, colours come from the tier variables. Without one: `popover` fill and
+`muted-foreground` label. Badges are not interactive.
 
 ### Shell
 
 The console frame: `nav` and `children`. Shows the studio name, the navigation, the
-locale switcher and sign-out. The active nav item has an `accent-text` label at weight 600 on a
-`surface-raised` fill, and `aria-current="page"`. The first focusable element is a "skip to content" link.
+locale switcher, the mode toggle and sign-out. The active nav item has a `primary-text` label at weight 600 on a
+`muted` fill, and `aria-current="page"`. The first focusable element is a "skip to content" link.
 Landmarks: `header`, `nav`, `main`.
 
 ### Lists, loading and empty states
 
-- Rows are at least 56 px tall, with name in `fg`, secondary facts in `fg-muted`, and the
+- Rows are at least 56 px tall, with name in `foreground`, secondary facts in `muted-foreground`, and the
   tier badge at the trailing edge.
-- Loading shows skeleton rows in `surface-raised` shaped like the real rows. No spinner
+- Loading shows skeleton rows in `muted` shaped like the real rows. No spinner
   for page content.
 - An empty state is one sentence saying what will appear here and one button to make it
   happen. No illustration.
@@ -249,7 +316,7 @@ Landmarks: `header`, `nav`, `main`.
 - Tattoo photographs are the content. Show them large, uncropped where possible, in the
   aspect ratio the artist uploaded.
 - Never tint, duotone or overlay text on a tattoo, apart from the hero fade in section 6.
-- Give every image `width` and `height` so the page does not shift, a `surface`
+- Give every image `width` and `height` so the page does not shift, a `card`
   placeholder while it loads, and lazy loading below the fold. The hero image is the LCP
   element: preload it, and do not lazy-load it.
 - `alt` text is written by the artist. Missing alt falls back to the post title, never to
@@ -283,9 +350,9 @@ Motion explains a change. It never decorates.
 The target is WCAG 2.2 AA. It is a release requirement, checked by axe in the Playwright
 suite with zero serious or critical violations.
 
-- **Contrast.** The pairs in section 3 are the allowed pairs. A new pair needs its ratio
-  added there first.
-- **Focus.** Every focusable element shows, on `:focus-visible`, a 2 px `focus` outline
+- **Contrast.** The pairs in section 3 are the allowed pairs, in both modes of every theme. A
+  new pair needs its ratio added there, and to `tools/check-contrast.ts`, first.
+- **Focus.** Every focusable element shows, on `:focus-visible`, a 2 px `ring` outline
   with a 2 px offset. The offset gap is required: it is what keeps the ring visible
   around a vermilion button. Never remove an outline without replacing it. Focus is never
   hidden behind a sticky header or a sheet.
@@ -309,13 +376,16 @@ suite with zero serious or critical violations.
 - Let one tattoo fill the first viewport of a studio page.
 - Keep to one vermilion button per screen.
 - Use the serif for the studio's voice and the grotesque for the tool.
-- Separate with space first, a `line` second, a surface step third.
+- Separate with space first, a `border` second, a surface step third.
 - Add a token before you need a new value.
 
 **Don't**
 
-- Put hex values, `rgb()` or arbitrary Tailwind values (`p-[13px]`) in components.
-- Use pure black, pure white or a cool grey.
+- Put hex values, `rgb()`, `oklch()` or arbitrary Tailwind values (`p-[13px]`) in components.
+  Raw colours live only in `packages/ui-tokens/themes/*.css`.
+- Use a `dark:` variant for colour: the theme switches the variables.
+- Use `accent` for the ink. It is shadcn's hover surface; the ink is `primary`.
+- Use pure black, pure white or a cool grey (Studio Ink).
 - Add a second accent colour, or use a tier or status colour as decoration.
 - Use gradients on text, glass or blur effects, glows, or coloured side-stripe borders
   on cards.
@@ -331,44 +401,16 @@ suite with zero serious or critical violations.
 
 ## 13. Tokens
 
-Copy this block into `tattoo-platform-web/packages/ui-tokens/theme.css` as the Tailwind
-v4 `@theme`. Names are the CSS custom properties; a name in the prose above without the
-prefix refers to the row here (`canvas` is `--color-canvas`, `text-sm` is `--text-sm`).
-
-### Colour
-
-| Token | Value |
-|---|---|
-| `--color-canvas` | `#0F0D0B` |
-| `--color-surface` | `#181512` |
-| `--color-surface-raised` | `#211D19` |
-| `--color-surface-overlay` | `#2B2621` |
-| `--color-line` | `#322C26` |
-| `--color-line-strong` | `#7A7063` |
-| `--color-fg` | `#F2ECE2` |
-| `--color-fg-muted` | `#B8AD9E` |
-| `--color-fg-subtle` | `#978C7D` |
-| `--color-accent` | `#EC5A33` |
-| `--color-accent-hover` | `#F27550` |
-| `--color-accent-pressed` | `#DC5230` |
-| `--color-accent-text` | `#F27550` |
-| `--color-on-accent` | `#0F0D0B` |
-| `--color-focus` | `#F2ECE2` |
-| `--color-success` | `#86BC91` |
-| `--color-warning` | `#E5A54B` |
-| `--color-danger` | `#F58A93` |
-| `--color-tier-bronze` | `#C58F62` |
-| `--color-tier-silver` | `#BCC0C4` |
-| `--color-tier-gold` | `#DDB95E` |
-| `--color-tier-black` | `#050403` |
-| `--color-scrim` | `rgb(15 13 11 / 0.72)` |
+Colours are theme variables (section 3): `packages/ui-tokens/themes/*.css` sets them and
+`packages/ui-tokens/base.css` maps them to utilities. The tables below are in `base.css`, the same
+for every theme. A name in the prose without the prefix refers to the row here (`text-sm` is
+`--text-sm`).
 
 ### Type
 
 | Token | Value |
 |---|---|
-| `--font-display` | `"Bodoni Moda", "Bodoni 72", Didot, "Bodoni MT", Georgia, "Times New Roman", serif` |
-| `--font-ui` | `"Hanken Grotesk", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif` |
+| `--font-serif`, `--font-sans`, `--font-mono` | from the theme |
 | `--text-xs` | `0.75rem` |
 | `--text-xs--line-height` | `1rem` |
 | `--text-sm` | `0.875rem` |
@@ -408,11 +450,12 @@ Allowed spacing steps: 1, 2, 3, 4, 6, 8, 12, 16, 24. The minimum target is step 
 
 | Token | Value |
 |---|---|
-| `--radius-sm` | `0.125rem` |
-| `--radius-md` | `0.25rem` |
-| `--radius-lg` | `0.5rem` |
+| `--radius` | from the theme (Studio Ink: `0.5rem`) |
+| `--radius-sm` | `calc(var(--radius) * 0.25)` (2 px in Studio Ink) |
+| `--radius-md` | `calc(var(--radius) * 0.5)` (4 px) |
+| `--radius-lg` | `var(--radius)` (8 px) |
 | `--radius-full` | `9999px` |
-| `--shadow-overlay` | `0 16px 48px rgb(0 0 0 / 0.5)` |
+| `--shadow-2xs` … `--shadow-2xl` | from the theme (Studio Ink: `none` below `lg`; `lg` and up `0 16px 48px`, black at 50% in dark, warm ink at 18% in light) |
 
 ### Motion
 
@@ -424,14 +467,14 @@ Allowed spacing steps: 1, 2, 3, 4, 6, 8, 12, 16, 24. The minimum target is step 
 | `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` |
 | `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` |
 
-Under `@media (prefers-reduced-motion: reduce)`, `theme.css` sets the three
+Under `@media (prefers-reduced-motion: reduce)`, `base.css` sets the three
 `--duration-*` tokens to `0ms`.
 
 ### Focus ring (not a theme token; one shared rule)
 
 ```css
 :focus-visible {
-  outline: 2px solid var(--color-focus);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 ```
