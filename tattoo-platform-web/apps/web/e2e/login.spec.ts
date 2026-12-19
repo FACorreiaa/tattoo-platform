@@ -60,7 +60,9 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   expect(page.url(), "the token is gone from the address bar").not.toContain("token");
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("header").getByText(DEMO_STUDIO)).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
+  // The home: the studio's name, its newest posts, then the client list.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(DEMO_STUDIO);
+  await expect(page.getByRole("heading", { level: 2, name: say("clients_title") })).toBeVisible();
   // The seeded clients, plus any that clients.spec.ts added (the seed never deletes them).
   const rows = page.getByTestId("client-row");
   await expect(rows.first()).toBeVisible();
@@ -107,7 +109,7 @@ test("signs out from the menu sheet on a phone", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByRole("button", { name: say("shell_menu_open") }).click();
   const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("link", { name: say("nav_clients") })).toHaveAttribute("aria-current", "page");
+  await expect(sheet.getByRole("link", { name: say("nav_home") })).toHaveAttribute("aria-current", "page");
   expect(await seriousViolations(page), "axe with the menu sheet open").toStrictEqual([]);
   await sheet.getByRole("button", { name: say("session_sign_out") }).click();
   await page.waitForURL("**/login");

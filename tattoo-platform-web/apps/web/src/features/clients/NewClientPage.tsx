@@ -23,7 +23,7 @@ function NewClientPage(): ReactElement {
     [navigate],
   );
   const cancel = useCallback(() => {
-    void navigate({ to: "/app" });
+    void navigate({ to: "/app/clients" });
   }, [navigate]);
   return (
     <section aria-labelledby="new-client-title" className="flex flex-col gap-8">

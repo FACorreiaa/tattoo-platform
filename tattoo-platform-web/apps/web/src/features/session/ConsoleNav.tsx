@@ -16,7 +16,14 @@ const INACTIVE = "font-medium text-muted-foreground hover:text-foreground";
 const EXACT = { exact: true, includeSearch: false };
 const NO_ROUTER_STYLES = {};
 
-type Destination = "/app" | "/app/guests" | "/app/vip" | "/app/campaigns";
+type Destination =
+  | "/app"
+  | "/app/portfolio"
+  | "/app/clients"
+  | "/app/guests"
+  | "/app/vip"
+  | "/app/campaigns"
+  | "/app/studio";
 
 interface Item {
   to: Destination;
@@ -25,41 +32,38 @@ interface Item {
   current: (pathname: string) => boolean;
 }
 
-/** The client list is `/app` itself (any search); a client's pages sit under `/app/clients`. */
-function inClients(pathname: string): boolean {
-  return pathname === "/app" || pathname === "/app/" || pathname.startsWith("/app/clients/");
+/** The path itself, with or without a trailing slash, or any page under it. */
+function under(path: string): (pathname: string) => boolean {
+  return (pathname) => pathname === path || pathname.startsWith(`${path}/`);
 }
 
-function inGuests(pathname: string): boolean {
-  return pathname === "/app/guests" || pathname.startsWith("/app/guests/");
+/** The home is `/app` itself (any search), and nothing under it. */
+function atHome(pathname: string): boolean {
+  return pathname === "/app" || pathname === "/app/";
 }
 
-function inVip(pathname: string): boolean {
-  return pathname === "/app/vip" || pathname.startsWith("/app/vip/");
-}
-
-function inCampaigns(pathname: string): boolean {
-  return pathname === "/app/campaigns" || pathname.startsWith("/app/campaigns/");
-}
-
-const CLIENTS: Item = { to: "/app", label: () => m.nav_clients(), current: inClients };
-const MY_CLIENTS: Item = { to: "/app", label: () => m.nav_my_clients(), current: inClients };
-const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: inGuests };
-const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: inVip };
-const CAMPAIGNS: Item = { to: "/app/campaigns", label: () => m.nav_campaigns(), current: inCampaigns };
+const HOME: Item = { to: "/app", label: () => m.nav_home(), current: atHome };
+const PORTFOLIO: Item = { to: "/app/portfolio", label: () => m.nav_portfolio(), current: under("/app/portfolio") };
+const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), current: under("/app/clients") };
+const MY_CLIENTS: Item = { to: "/app/clients", label: () => m.nav_my_clients(), current: under("/app/clients") };
+const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: under("/app/vip") };
+const CAMPAIGNS: Item = { to: "/app/campaigns", label: () => m.nav_campaigns(), current: under("/app/campaigns") };
+const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: under("/app/guests") };
+const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: under("/app/studio") };
 
 /**
- * Owners run the studio's guest spots; all staff see the clients, the VIP ranking and the campaigns; a
- * guest sees their own clients and nothing of the ranking or the campaigns.
+ * The home and the portfolio lead (Task 10, a draft for the owner's verdict). All staff then see the
+ * clients, the VIP ranking and the campaigns; owners also run the guest spots and the studio's page. A
+ * guest posts during their spot and sees their own clients, and nothing of the ranking or the campaigns.
  */
 function itemsFor(role: MemberRole | undefined, gated: boolean): readonly Item[] {
   if (gated || role === undefined) {
     return [];
   }
   if (role === "owner") {
-    return [CLIENTS, VIP, CAMPAIGNS, GUESTS];
+    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, GUESTS, STUDIO];
   }
-  return role === "guest" ? [MY_CLIENTS] : [CLIENTS, VIP, CAMPAIGNS];
+  return role === "guest" ? [HOME, PORTFOLIO, MY_CLIENTS] : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS];
 }
 
 interface ConsoleNavProps {

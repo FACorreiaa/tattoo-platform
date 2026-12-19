@@ -16,7 +16,7 @@ const TEXT_LINK =
 /** Back to the list, as a text link in `primary-text`, 44 px tall. */
 function BackLink(): ReactElement {
   return (
-    <Link to="/app" className={TEXT_LINK}>
+    <Link to="/app/clients" className={TEXT_LINK}>
       {m.clients_back()}
     </Link>
   );

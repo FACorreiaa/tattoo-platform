@@ -144,6 +144,21 @@ describe(ClientList, () => {
     expect(requestsFor(seen, "?q=an")).toBe(0);
   });
 
+  it("keeps the search on the page the list is on: /app/clients as well as the home", async () => {
+    expect.hasAssertions();
+
+    stubApi({ "GET /clients": json(200, { items: ITEMS, total: 2 }) });
+    const routes = renderRoutes({ "/app": Page, "/app/clients": Page }, "/app/clients");
+    await screen.findAllByTestId("client-row");
+    fireEvent.change(screen.getByRole("searchbox", { name: m.clients_search_label() }), { target: { value: "ana" } });
+
+    await waitFor(() => {
+      expect(routes.history.location.search).toBe("?q=ana");
+    });
+
+    expect(routes.pathname()).toBe("/app/clients");
+  });
+
   it("opens on the search in the address", async () => {
     expect.assertions(2);
 

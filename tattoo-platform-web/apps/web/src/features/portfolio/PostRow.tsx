@@ -9,16 +9,7 @@ import { Badge } from "@/ui/Badge.tsx";
 import { UploadThumb } from "./MediaUploader.tsx";
 import type { Post } from "./portfolioQueries.ts";
 import { STATE_LABELS } from "./portfolioQueries.ts";
-
-/** The row's name: the title, else the caption's first line, else "Sem título". */
-function nameOf(post: Post): string {
-  const title = post.title?.trim() ?? "";
-  if (title !== "") {
-    return title;
-  }
-  const firstLine = post.caption.split("\n").find((line) => line.trim() !== "");
-  return firstLine?.trim() ?? m.portfolio_untitled();
-}
+import { postName } from "./postName.ts";
 
 /** One post: its first image, its name, the day it was first published, and its state. */
 function PostRow({ post }: { post: Post }): ReactElement {
@@ -45,7 +36,7 @@ function PostRow({ post }: { post: Post }): ReactElement {
         <UploadThumb item={thumb} className="size-14" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="text-base font-semibold break-words text-foreground group-hover:text-primary-text">
-            {nameOf(post)}
+            {postName(post)}
           </span>
           {post.publishedAt !== undefined && (
             <span className="text-sm text-muted-foreground">
