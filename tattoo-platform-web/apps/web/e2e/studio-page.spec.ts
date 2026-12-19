@@ -135,6 +135,68 @@ test("a 2x phone loads the landscape cover's largest variant, which the 4:5 crop
   await phone.close();
 });
 
+// The hero pulls the name block up into the cover's fade. The fade is opaque at its foot, so text after
+// the block must never start inside it, however short or long the name is. Without a logo the block is
+// at its shortest. The names run from one line at both widths to two lines or more.
+const SHORT_NAME = "Tinta";
+const LONG_NAME = "Estúdio de Tatuagem Tinta Demo, Linha Fina e Blackwork em Lisboa";
+const BIO_FIRST_LINE = "Tatuagem de linha fina e blackwork no centro de Lisboa.";
+
+/** The demo studio's public answer, without its logo and under another name. */
+async function withoutLogo(page: Page, name: string): Promise<void> {
+  await page.route("**/api/public/studios/demo", async (route) => {
+    const response = await route.fetch();
+    const studio: unknown = await response.json();
+    if (typeof studio !== "object" || studio === null || !("profile" in studio)) {
+      throw new Error(`GET /public/studios/demo answered ${JSON.stringify(studio)}`);
+    }
+    const profile = Object.fromEntries(Object.entries(studio.profile ?? {}).filter(([key]) => key !== "logo"));
+    await route.fulfill({ response, json: { ...studio, name, profile } });
+  });
+}
+
+/** Whether the bio's first line is what is painted there, and where its top sits against the fade's foot. */
+async function bioAgainstFade(page: Page): Promise<{ painted: boolean; gap: number }> {
+  const bio = page.locator("p", { hasText: BIO_FIRST_LINE });
+  const fade = page.locator('section[aria-labelledby="studio-name"] [aria-hidden="true"]').first();
+  const fadeBox = await fade.boundingBox();
+  const painted = await bio.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const lineHeight = Number(getComputedStyle(element).lineHeight.replace(/px$/u, ""));
+    const hit = document.elementFromPoint(box.left + lineHeight, box.top + lineHeight / 2);
+    return hit !== null && element.contains(hit);
+  });
+  const bioBox = await bio.boundingBox();
+  return { painted, gap: (bioBox?.y ?? 0) - ((fadeBox?.y ?? 0) + (fadeBox?.height ?? 0)) };
+}
+
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
+  for (const name of [SHORT_NAME, STUDIO_NAME, LONG_NAME]) {
+    test(`the bio's first line is never under the hero's fade (${viewport.width} px, ${name.length}-character name)`, async ({
+      browser,
+    }, testInfo) => {
+      const context = await browser.newContext({
+        ...contextOptions(testInfo.project.use),
+        viewport,
+        colorScheme: "light",
+      });
+      const page = await context.newPage();
+      await withoutLogo(page, name);
+      await page.goto("/demo");
+
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+      await expect(page.locator("main img").first()).toHaveJSProperty("complete", true);
+      const { painted, gap } = await bioAgainstFade(page);
+      expect(painted, "the bio's first line is what is painted at its place").toBe(true);
+      expect(gap, "the bio's top lies below the fade's foot").toBeGreaterThanOrEqual(0);
+      await context.close();
+    });
+  }
+}
+
 test("an announced guest spot shows on the studio's page", async ({ page }) => {
   await page.goto("/demo");
 

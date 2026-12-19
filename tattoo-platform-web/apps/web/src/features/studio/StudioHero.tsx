@@ -66,7 +66,10 @@ function StudioHero({
           className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-background to-transparent"
         />
       </div>
-      <div className="relative mx-auto -mt-24 flex w-full max-w-page flex-col items-start gap-4 px-4 sm:px-6 lg:-mt-32">
+      {/* Pulled up into the fade, and at least as tall as the pull-up (min-h matches -mt at each width), so
+          the bio after it never starts under the fade, however short the name. A short name sits at the
+          fade's opaque foot; a long one grows down, below the photo. */}
+      <div className="relative mx-auto -mt-24 flex min-h-24 w-full max-w-page flex-col items-start justify-end gap-4 px-4 sm:px-6 lg:-mt-32 lg:min-h-32">
         {logo !== undefined && <Logo logo={logo} />}
         <StudioName name={name} />
       </div>
