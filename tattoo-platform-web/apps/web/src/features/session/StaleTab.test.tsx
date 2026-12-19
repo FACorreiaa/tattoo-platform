@@ -17,7 +17,12 @@ const DEMO_ID = "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa";
 const OUTRO_ID = "11111111-2222-4333-8444-555555555555";
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
 const OUTRO = { slug: "outro", name: "Outro Estúdio", defaultLocale: "pt-PT" };
-const AT_DEMO = { email: "a@b.test", locale: null, memberships: [{ tenant: DEMO, role: "owner" }] };
+const AT_DEMO = {
+  email: "a@b.test",
+  locale: null,
+  memberships: [{ tenant: DEMO, role: "owner" }],
+  uploadsAvailable: true,
+};
 const AT_OUTRO = { ...AT_DEMO, memberships: [{ tenant: OUTRO, role: "owner" }] };
 const OUTRO_CLIENTS = {
   items: [{ id: "c1", name: "Cliente do Outro", createdAt: "2026-12-01T10:00:00Z", tier: null }],

@@ -18,7 +18,8 @@ const UTILITIES = <ConsoleUtilities />;
 function Console({ session }: { session: ActiveSession }): ReactElement {
   const { role, gated } = standing(session);
   const brand = useMemo(() => <StudioBrand session={session} />, [session]);
-  const nav = useMemo(() => <ConsoleNav role={role} gated={gated} />, [role, gated]);
+  const uploads = session.me.uploadsAvailable;
+  const nav = useMemo(() => <ConsoleNav role={role} gated={gated} uploads={uploads} />, [role, gated, uploads]);
   return (
     <ActiveSessionContext value={session}>
       {/* A locale change remounts the tree; on a phone the switcher lives in the menu sheet, which

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
+	"slices"
 	"syscall"
 	"time"
 	// The guest access window counts days in each studio's time zone. Embedding the zone
@@ -25,6 +26,7 @@ import (
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/polls"
+	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -33,6 +35,7 @@ import (
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/storage"
 	"tt-platform-api/internal/platform/webapp"
 )
 
@@ -60,6 +63,17 @@ func run() error {
 		return err
 	}
 	outbox, _ := mail.(*mailer.Outbox)
+	// An unconfigured store never stops the server: uploads answer that they are
+	// unavailable. Only a half-set R2 configuration is an error.
+	blobs, blobKind, err := storage.New(cfg.Storage, cfg.Env, cfg.PublicBaseURL)
+	if err != nil {
+		return err
+	}
+	if blobKind == "disabled" {
+		slog.Warn("blob store disabled: uploads are unavailable", "blob_store", blobKind)
+	} else {
+		slog.Info("blob store", "blob_store", blobKind)
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -80,6 +94,8 @@ func run() error {
 	vipSvc := vip.NewService(runner, time.Now)
 	insightsSvc := insights.NewService(runner, time.Now, cfg.PublicBaseURL)
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
+	tenSvc := tenancy.NewService(runner)
+	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -87,6 +103,7 @@ func run() error {
 		vipSvc.AddWorkers(workers)
 		campaignSvc.AddWorkers(workers)
 		insightsSvc.AddWorkers(workers)
+		portfolioSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -95,8 +112,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		periodic := append(identity.PeriodicJobs(), vipPeriodic...)
-		stopJobs, err := jobs.Start(ctx, pool, workers, append(periodic, insightsPeriodic...))
+		stopJobs, err := jobs.Start(ctx, pool, workers,
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs()))
 		if err != nil {
 			return err
 		}
@@ -111,7 +128,6 @@ func run() error {
 		}()
 	}
 
-	tenSvc := tenancy.NewService(runner)
 	e := httpx.NewServer(httpx.Deps{
 		Env:            cfg.Env,
 		TrustedProxies: cfg.TrustedProxies,
@@ -125,7 +141,10 @@ func run() error {
 		Styles:         styles.NewHandler(styles.NewService(runner), tenSvc),
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
+		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Outbox:         outbox,
+		Blobs:          blobs,
+		DevBlobs:       storage.DevHandler(blobs),
 	})
 	handler, err := rootHandler(e, cfg.WebDir, cfg.WebTheme)
 	if err != nil {

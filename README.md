@@ -109,6 +109,11 @@ Read by `tattoo-platform-api/internal/config`.
 | `RESEND_API_KEY` | none | Ignored in `dev`. Required otherwise: the server will not start without it |
 | `MAIL_FROM` | none | Sender address. Ignored in `dev`, required otherwise |
 | `MAIL_FROM_NAME` | `Tattoo Platform` | Sender display name |
+| `R2_ENDPOINT` | none | Cloudflare R2 host, `<account>.r2.cloudflarestorage.com`, no scheme. Ignored in `dev` (files go to `BLOB_DIR`). With none of the four `R2_*` settings set, uploads are disabled and the server still starts; with only some, it stops |
+| `R2_BUCKET` | none | Bucket name |
+| `R2_ACCESS_KEY_ID` | none | Object read/write token |
+| `R2_SECRET_ACCESS_KEY` | none | Its secret |
+| `BLOB_DIR` | `.blobs` | Where the `dev` disk store keeps files (gitignored). Ignored outside `dev` |
 | `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 
 The dev values (with `ENV=dev`) are in `tattoo-platform-api/.env.example`. The local

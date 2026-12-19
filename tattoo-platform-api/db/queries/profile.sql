@@ -1,0 +1,33 @@
+-- Queries for the studio profile and the public studio page. studio_profiles and
+-- guest_spots are tenant tables: call these inside rls.WithTenant. tenants is global, so
+-- ListAnnouncedGuestSpots joins it by the spot's tenant.
+
+-- name: GetStudioProfile :one
+-- No row (pgx.ErrNoRows): the studio has never saved a profile, so it has the empty one
+-- (ruling 2).
+SELECT * FROM studio_profiles WHERE tenant_id = @tenant_id;
+
+-- name: UpsertStudioProfile :one
+-- Saves the whole profile; the first save inserts the row.
+INSERT INTO studio_profiles (tenant_id, bio, links, logo_media_id, cover_media_id)
+VALUES (@tenant_id, @bio, @links, @logo_media_id, @cover_media_id)
+ON CONFLICT (tenant_id) DO UPDATE
+SET bio = EXCLUDED.bio,
+    links = EXCLUDED.links,
+    logo_media_id = EXCLUDED.logo_media_id,
+    cover_media_id = EXCLUDED.cover_media_id,
+    updated_at = now()
+RETURNING *;
+
+-- name: ListAnnouncedGuestSpots :many
+-- The guest spots the public studio page lists: confirmed, announced, and not yet over on
+-- the studio's own calendar at now (ends_on is inclusive), soonest first, at most six.
+-- Today is computed here in tenants.time_zone, as GuestAccessActive does.
+SELECT s.guest_name, s.starts_on, s.ends_on
+FROM guest_spots s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE s.status = 'confirmed'
+  AND s.announce
+  AND s.ends_on >= (sqlc.arg(now)::timestamptz AT TIME ZONE t.time_zone)::date
+ORDER BY s.starts_on, s.id
+LIMIT 6;

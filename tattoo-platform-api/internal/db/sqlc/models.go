@@ -110,6 +110,25 @@ type GuestSpot struct {
 	CancelledAt *time.Time
 }
 
+type Media struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	Kind           string
+	ContentType    string
+	Bytes          int64
+	State          string
+	FailureReason  *string
+	Width          *int32
+	Height         *int32
+	Widths         []int32
+	VariantWidths  []int32
+	VariantHeights []int32
+	VariantFormat  *string
+	CreatedBy      uuid.UUID
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type Membership struct {
 	UserID    uuid.UUID
 	TenantID  uuid.UUID
@@ -135,6 +154,28 @@ type PollOption struct {
 	Label    string
 	Position int16
 	StyleID  *uuid.UUID
+}
+
+type Post struct {
+	TenantID     uuid.UUID
+	ID           uuid.UUID
+	ArtistUserID uuid.UUID
+	Title        *string
+	Caption      string
+	Credit       *string
+	State        string
+	PublishedAt  *time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type StudioProfile struct {
+	TenantID     uuid.UUID
+	Bio          string
+	Links        json.RawMessage
+	LogoMediaID  *uuid.UUID
+	CoverMediaID *uuid.UUID
+	UpdatedAt    time.Time
 }
 
 type Style struct {

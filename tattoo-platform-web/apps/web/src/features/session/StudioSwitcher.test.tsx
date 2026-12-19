@@ -37,6 +37,7 @@ const AT_DEMO = {
   activeTenant: DEMO,
   activeTenantId: DEMO_ID,
   memberships: MEMBERSHIPS,
+  uploadsAvailable: true,
 };
 const AT_OWN = { ...AT_DEMO, activeTenant: OWN, activeTenantId: OWN_ID };
 

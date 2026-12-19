@@ -31,6 +31,7 @@ function guestMe(spot: Summary | undefined): unknown {
     activeTenant: DEMO,
     activeTenantId: TENANT_ID,
     memberships: [{ tenant: DEMO, role: "guest", ...(spot === undefined ? {} : { guestSpot: spot }) }],
+    uploadsAvailable: true,
   };
 }
 

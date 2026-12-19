@@ -28,7 +28,7 @@ test("the owner creates a client, finds her by search, edits her Instagram and a
   expect(await seriousViolations(page), "axe on the client page").toStrictEqual([]);
 
   await page.getByRole("link", { name: say("clients_back") }).click();
-  await page.waitForURL("**/app");
+  await page.waitForURL("**/app/clients");
   await page.getByRole("searchbox", { name: say("clients_search_label") }).fill("Ana Teste");
   await expect(page).toHaveURL(/[?&]q=Ana/u);
   const row = page.locator(`a[href="${clientPath}"]`);

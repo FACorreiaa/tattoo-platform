@@ -18,12 +18,14 @@ import (
 type Handler struct {
 	svc          *Service
 	secureCookie bool
+	uploads      bool
 }
 
 // NewHandler returns a Handler. secureCookie sets the cookie's Secure attribute; it is
-// true unless ENV=dev.
-func NewHandler(svc *Service, secureCookie bool) *Handler {
-	return &Handler{svc: svc, secureCookie: secureCookie}
+// true unless ENV=dev. uploads is whether the server has a blob store, which GET /me
+// reports as uploadsAvailable (ruling T26).
+func NewHandler(svc *Service, secureCookie, uploads bool) *Handler {
+	return &Handler{svc: svc, secureCookie: secureCookie, uploads: uploads}
 }
 
 func unauthenticated() api.Error {
@@ -112,7 +114,10 @@ func (h *Handler) GetMe(ctx context.Context, _ api.GetMeRequestObject) (api.GetM
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetMe200JSONResponse{Email: me.Email, Locale: me.Locale, Memberships: make([]api.Membership, 0, len(me.Memberships))}
+	out := api.GetMe200JSONResponse{
+		Email: me.Email, Locale: me.Locale, Memberships: make([]api.Membership, 0, len(me.Memberships)),
+		UploadsAvailable: h.uploads,
+	}
 	if me.ActiveTenant != nil {
 		st := publicStudio(*me.ActiveTenant)
 		out.ActiveTenant = &st
@@ -164,6 +169,6 @@ func (h *Handler) SetActiveTenant(ctx context.Context, req api.SetActiveTenantRe
 	return api.SetActiveTenant204Response{}, nil
 }
 
-func publicStudio(s Studio) api.PublicStudio {
-	return api.PublicStudio{Slug: s.Slug, Name: s.Name, DefaultLocale: s.DefaultLocale}
+func publicStudio(s Studio) api.StudioSummary {
+	return api.StudioSummary{Slug: s.Slug, Name: s.Name, DefaultLocale: s.DefaultLocale}
 }

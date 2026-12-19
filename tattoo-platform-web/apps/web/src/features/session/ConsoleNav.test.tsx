@@ -10,14 +10,19 @@ import { ConsoleNav } from "./ConsoleNav.tsx";
 
 const CLIENT_ID = "00000000-0000-4000-8000-000000000001";
 
-/** Mounts the nav at every console path, as the role and gate given. */
-function navAt(path: string, role: MemberRole | undefined = "owner", gated = false): void {
+/** Mounts the nav at every console path, as the role and gate given, and with or without uploads. */
+function navAt(
+  path: string,
+  role: MemberRole | undefined = "owner",
+  { gated = false, uploads = true }: { gated?: boolean; uploads?: boolean } = {},
+): void {
   function Nav(): ReactElement {
-    return <ConsoleNav role={role} gated={gated} />;
+    return <ConsoleNav role={role} gated={gated} uploads={uploads} />;
   }
   renderRoutes(
     {
       "/app": Nav,
+      "/app/clients": Nav,
       "/app/clients/new": Nav,
       "/app/clients/$clientId": Nav,
       "/app/guests": Nav,
@@ -25,6 +30,10 @@ function navAt(path: string, role: MemberRole | undefined = "owner", gated = fal
       "/app/campaigns": Nav,
       "/app/campaigns/new": Nav,
       "/app/campaigns/$campaignId/queue": Nav,
+      "/app/portfolio": Nav,
+      "/app/portfolio/new": Nav,
+      "/app/portfolio/$postId": Nav,
+      "/app/studio": Nav,
     },
     path,
   );
@@ -38,32 +47,94 @@ describe(ConsoleNav, () => {
   afterEach(cleanup);
 
   it.each<[MemberRole, boolean, () => string[]]>([
-    ["owner", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns(), m.nav_guests()]],
-    ["artist", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
-    ["assistant", false, () => [m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
-    ["guest", false, () => [m.nav_my_clients()]],
+    [
+      "owner",
+      false,
+      () => [
+        m.nav_home(),
+        m.nav_portfolio(),
+        m.nav_clients(),
+        m.nav_vip(),
+        m.nav_campaigns(),
+        m.nav_guests(),
+        m.nav_studio(),
+      ],
+    ],
+    ["artist", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    ["assistant", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    ["guest", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_my_clients()]],
     ["guest", true, () => []],
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
     expect.assertions(1);
 
-    navAt("/app", role, gated);
+    navAt("/app", role, { gated });
     await screen.findByRole("list");
 
     expect(linkNames()).toStrictEqual(expected());
   });
 
-  it.each(["/app", "/app?q=ana", "/app/clients/new", `/app/clients/${CLIENT_ID}`])(
-    "marks Clientes as the current page at %s",
+  it.each<[MemberRole, () => string[]]>([
+    ["owner", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns(), m.nav_guests(), m.nav_studio()]],
+    ["artist", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    ["guest", () => [m.nav_home(), m.nav_my_clients()]],
+  ])("gives a %s no Portfólio while the server cannot take uploads (ruling T26)", async (role, expected) => {
+    expect.assertions(1);
+
+    navAt("/app", role, { uploads: false });
+    await screen.findByRole("list");
+
+    expect(linkNames()).toStrictEqual(expected());
+  });
+
+  it.each(["/app", "/app?q=ana"])("marks Início, and only Início, as the current page at %s", async (path) => {
+    expect.assertions(3);
+
+    navAt(path);
+    const home = await screen.findByRole("link", { name: m.nav_home() });
+
+    expect(home.getAttribute("aria-current")).toBe("page");
+    expect(home.getAttribute("href")).toBe("/app");
+    expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
+  });
+
+  it.each(["/app/clients", "/app/clients?q=ana", "/app/clients/new", `/app/clients/${CLIENT_ID}`])(
+    "marks Clientes, and only Clientes, as the current page at %s",
     async (path) => {
-      expect.assertions(2);
+      expect.assertions(4);
 
       navAt(path);
       const clients = await screen.findByRole("link", { name: m.nav_clients() });
 
       expect(clients.getAttribute("aria-current")).toBe("page");
+      expect(clients.getAttribute("href")).toBe("/app/clients");
+      expect(screen.getByRole("link", { name: m.nav_home() }).getAttribute("aria-current")).toBeNull();
       expect(screen.getByRole("link", { name: m.nav_guests() }).getAttribute("aria-current")).toBeNull();
     },
   );
+
+  it.each(["/app/portfolio", "/app/portfolio/new", `/app/portfolio/${CLIENT_ID}`])(
+    "marks Portfólio, and only Portfólio, as the current page at %s",
+    async (path) => {
+      expect.assertions(3);
+
+      navAt(path, "guest");
+      const portfolio = await screen.findByRole("link", { name: m.nav_portfolio() });
+
+      expect(portfolio.getAttribute("aria-current")).toBe("page");
+      expect(portfolio.getAttribute("href")).toBe("/app/portfolio");
+      expect(screen.getByRole("link", { name: m.nav_home() }).getAttribute("aria-current")).toBeNull();
+    },
+  );
+
+  it("marks Estúdio as the current page at /app/studio, for the owner only", async () => {
+    expect.assertions(2);
+
+    navAt("/app/studio");
+    const studio = await screen.findByRole("link", { name: m.nav_studio() });
+
+    expect(studio.getAttribute("aria-current")).toBe("page");
+    expect(studio.getAttribute("href")).toBe("/app/studio");
+  });
 
   it("marks Guests, and only Guests, as the current page at /app/guests", async () => {
     expect.assertions(2);

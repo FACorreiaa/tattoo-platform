@@ -22,10 +22,13 @@ test("the owner sees the demo studio's guest spots grouped by where they stand",
   await signIn(page, say);
   await page.waitForURL("**/app");
   expect(await navLinks(page, say)).toStrictEqual([
+    say("nav_home"),
+    say("nav_portfolio"),
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
     say("nav_guests"),
+    say("nav_studio"),
   ]);
 
   await page.goto("/app/guests");
@@ -51,7 +54,7 @@ test("the guest sees only their own clients, and switches to their studio and ba
     await switchStudio(page, say, { from: GUEST_STUDIO, to: DEMO_STUDIO });
   }
 
-  expect(await navLinks(page, say)).toStrictEqual([say("nav_my_clients")]);
+  expect(await navLinks(page, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
   await Promise.all(
     ASSIGNED.map((name) => expect(page.getByTestId("client-row").filter({ hasText: name })).toBeVisible()),
   );
@@ -70,10 +73,13 @@ test("the guest sees only their own clients, and switches to their studio and ba
   // A switch made here is not a switch from another tab.
   await expect(page.getByText(say("studio_changed"))).toHaveCount(0);
   expect(await navLinks(page, say)).toStrictEqual([
+    say("nav_home"),
+    say("nav_portfolio"),
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
     say("nav_guests"),
+    say("nav_studio"),
   ]);
   expect(await seriousViolations(page), "axe in the guest's own studio").toStrictEqual([]);
 
@@ -130,9 +136,10 @@ async function guestAccepts(guest: Page, journey: Journey): Promise<void> {
   expect(await seriousViolations(guest), "axe on the invitation").toStrictEqual([]);
 
   await guest.getByRole("button", { name: say("spot_accept") }).click();
-  await expect(guest.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
+  // The home: the studio's name, the guest's newest posts (none yet), then their clients.
+  await expect(guest.getByRole("heading", { level: 2, name: say("clients_title") })).toBeVisible();
   await expect(guest.getByText(say("clients_empty"))).toBeVisible();
-  expect(await navLinks(guest, say)).toStrictEqual([say("nav_my_clients")]);
+  expect(await navLinks(guest, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
   expect(await seriousViolations(guest), "axe on the guest's empty client list").toStrictEqual([]);
 }
 
@@ -150,10 +157,10 @@ async function guestCreatesClient(guest: Page, journey: Journey): Promise<void> 
   expect(await seriousViolations(guest), "axe on the guest's client page").toStrictEqual([]);
 
   await guest.getByRole("link", { name: say("clients_back") }).click();
-  await guest.waitForURL("**/app");
+  await guest.waitForURL("**/app/clients");
   await expect(guest.getByTestId("client-row")).toHaveText([GUEST_CLIENT]);
   await expect(guest.locator(`a[href="/app/clients/${journey.guestClientId}"]`)).toBeVisible();
-  expect(await navLinks(guest, say)).toStrictEqual([say("nav_my_clients")]);
+  expect(await navLinks(guest, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
   expect(await seriousViolations(guest), "axe on the guest's one client").toStrictEqual([]);
 }
 

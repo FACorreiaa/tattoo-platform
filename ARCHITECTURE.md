@@ -303,7 +303,7 @@ cert-manager on the cluster issues certificates by HTTP-01, which cannot issue w
 so there are no studio subdomains. Everything is one origin:
 
 - Public: `/{slug}`, and later `/{slug}/intake`, `/{slug}/shop`, `/{slug}/book`, `/{slug}/p/{post}`.
-- Console: `/app/...`. Auth: `/login`, `/auth/verify`.
+- Console: `/app/...`: `/app` is the home, the client list is `/app/clients`. Auth: `/login`, `/auth/verify`.
 - Slugs match `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, are stored lowercase, and cannot be
   one of `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
   The regex is a database check; the reserved list is enforced in `tenancy.NormalizeSlug`.
@@ -384,6 +384,15 @@ so there are no studio subdomains. Everything is one origin:
 | `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
 | `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. `cast_via` is `link` (a live personal link: the voter is proven) or `handle` (typed, so anyone could have typed it); a handle vote never overwrites a link vote, a link vote replaces a handle one. Cascades with the client and the poll |
 
+**Phase 2a:**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
+| `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
+| `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
+
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
 
@@ -391,7 +400,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 
 - Intake: `intakes`, `intake_assets`, `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
-- Portfolio: `posts`, `media`, `social_connections`, `crossposts`
+- Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
 - Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4)
 
@@ -469,7 +478,7 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `ChatModel` | Scripted dialogue | Anthropic Messages API, `claude-haiku-5-5` | 2 |
 | `Calendar` | Static busy blocks | Google Calendar | 2 |
 | `SocialPublisher` | Marks the post published | Instagram | 2 |
-| `BlobStore` | Local disk | Cloudflare R2, presigned URLs | 2 |
+| `BlobStore` (`storage.Store`) | Local disk (`.blobs/`), dev-signed PUT at `/dev/blobs/*` | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
@@ -480,7 +489,18 @@ step with nothing.
 
 `mailer.New(settings, env)` returns the outbox when `env` is `dev`. Outside dev it
 returns Resend, and an unconfigured mailer is a startup error, so production never
-drops sign-in links into an in-memory outbox. The LLM adapter is named for the wire format, not the vendor, so changing
+drops sign-in links into an in-memory outbox.
+
+`storage.New(settings, env, publicBaseURL)` returns the disk store in `dev`, R2 when
+`R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` are all set, and the
+disabled store (every method `ErrUnavailable`) when none are. Unlike the mailer, an
+unconfigured store never stops the pod; only a half-set R2 configuration does. Presigned
+uploads sign `Content-Type` and `Content-Length`, so a URL takes neither a bigger file nor
+another type. The R2 adapter never creates the bucket or sets CORS: its token is object
+read/write only. The disk store's upload URL is `{PUBLIC_BASE_URL}/api/dev/blobs/{key}?...`,
+HMAC-signed with a key made at boot, served by `PUT /dev/blobs/*` when `ENV=dev`.
+
+The LLM adapter is named for the wire format, not the vendor, so changing
 provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: no
 `temperature`, `top_p`, `top_k` or assistant prefill.
 
@@ -504,8 +524,9 @@ is configuration plus a `main`.
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
-- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail, and
-  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up. The
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail,
+  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up, and
+  `media` (1) for image variants, so two large decodes never share the pod's memory. The
   numbers are concurrency, not a rate. The rate is `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two
   campaign emails a second), waited before each campaign email's first transaction, so a
   waiting job holds no connection; the dev outbox is not paced. Both mail queues share one
@@ -517,7 +538,7 @@ is configuration plus a `main`.
   daily or monthly quota is an
   ordinary failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
-  every queue busy the workers hold 13, so 7 are left for requests; raise it with the
+  every queue busy the workers hold 14, so 6 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
   for a moment, so Postgres `max_connections` must cover twice the pool, the listeners, the
   migration and the backup.
@@ -572,6 +593,23 @@ is configuration plus a `main`.
   send, so two overlapping jobs for one message, or a crash between the send and the
   second transaction, can send it twice. The studio name reaches `From` and the subject
   with control characters turned into spaces.
+- **Media** (`portfolio/jobs.go`). Completing an upload enqueues `make_media_variants` on
+  `media`, in the transaction that moves the row from `pending` to `processing`, so two
+  completes queue one job. The worker reads the row, then reads the original (at most
+  `media.MaxBytes`), runs `imaging.MakeVariants` and stores the variants with no
+  transaction open, then marks the media `ready`. A bad image fails the media for good
+  (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
+  declared type) and the job succeeds; a storage error is returned, and River retries
+  (3 attempts, 5 minutes each). The daily `sweep_media_all_tenants` (03:00 UTC) fans out
+  one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
+  media still `processing` an hour after its upload completed (its job ran out of
+  attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
+  24 h, failed over 7 days, ready over 7 days and not the logo or cover) and enqueues
+  `delete_media_objects` with their keys, so objects go only with their rows. Media in a
+  post, a draft included, is never swept, whatever its state: it goes when its post is
+  deleted, so an abandoned draft keeps its files. `delete_media_objects` and the sweeps
+  run on `default`, not `media`: they decode nothing, so they never wait behind image
+  work. A stuck media therefore shows `processing` until the next sweep, at most a day.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.
@@ -612,6 +650,7 @@ Nothing deploys from this repo by itself. Manifests live in
   `allow-<app>-postgres` entries in `cluster/network-policies/horus.yaml`.
 - Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
   every migration must be backward compatible with the running image.
+- Object storage is a Cloudflare R2 bucket reached with `R2_*` settings from a sealed secret. The bucket and its CORS rule (PUT from the app's origin, header `Content-Type`) are set once by hand, not by the app.
 - Secrets are sealed-secrets in `secrets/<app>/`, bound to namespace and secret name.
 - The ingress sends every path of the host to the app. The API is under `/api/`, with its
   slash: `/api-tattoo` is the page of a studio. Traefik's access log is off on the route: it
@@ -684,3 +723,6 @@ removes its entry here and ticks its line under "Before the pilot" in MVP.md.
 | 21 | Unsubscribe through a global id-only table (ruling 6) | The link is read before the studio is known; `unsubscribe_tokens` holds only the hash and ids, and only `POST` withdraws, so a mail scanner following the link changes nothing. | A `SECURITY DEFINER` lookup (decision 11). |
 | 22 | One template per campaign, in the artist's language (ruling 7) | Defaults come from the studio's `default_locale`; the client's `locale` picks only the email chrome (footer, unsubscribe text). | A translated body per client locale. |
 | 23 | `cmd/server` serves the web build too, from `WEB_DIR` | One pod instead of two on a node with 60 pod slots, nearly all taken; one release, so pages and API never differ in version. | A web server pod of its own, with the ingress splitting the paths. |
+| 24 | Storage is a port with a disabled adapter (ruling 3) | Production has no R2 bucket yet, and the mailer's refuse-to-start check already caused a 503 loop on a first deploy. With none of the four `R2_*` settings set, the store is `disabled`: uploads answer 503 `uploads_unavailable`, public media answers 404, the rest of the product works, and boot logs `blob_store=disabled`. A half-set configuration is still a startup error. | Failing at startup like the mailer; an in-memory store in production. |
+| 25 | Media is served from the same origin, through the API (ruling 4) | `/api/public/media/{slug}/{id}/{box}.{ext}` and `/api/media/{id}/{box}.{ext}`. R2 custom domains need the zone on Cloudflare and `facorreia.com` is on Namecheap; `r2.dev` URLs are rate-limited and not for production; presigned GETs expire and defeat caching. Same origin keeps the CSP unchanged and lets the server decide visibility on every request. The cost is that image bytes pass through the one API pod; a CDN can come later without changing URLs. | A public bucket on `r2.dev`; presigned GETs; a custom domain. |
+| 26 | Phase 2 is split into 2a, 2b and 2c (ruling 1) | Storage, profile, portfolio and public gallery need no third-party review and everything later reuses the store (2a); intake, plain form first (2b); agenda, Google Calendar and Instagram cross-post, gated on Meta and Google review (2c). Insights and polls from the pilot feedback are 2d. | One Phase 2 plan; waiting for Meta and Google before shipping the portfolio. |

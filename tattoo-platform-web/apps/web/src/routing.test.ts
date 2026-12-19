@@ -16,6 +16,7 @@ describe("route precedence", () => {
     ["/login", "/login"],
     ["/app", "/app/"],
     ["/auth/verify", "/auth/verify"],
+    ["/app/clients", "/app/clients/"],
     ["/app/clients/new", "/app/clients/new"],
     ["/app/guests", "/app/guests"],
     ["/app/clients/00000000-0000-4000-8000-000000000001", "/app/clients/$clientId"],
@@ -30,5 +31,9 @@ describe("route precedence", () => {
 
   it("sends any other single segment to the studio page", () => {
     expect(routeIdFor("/demo")).toBe(STUDIO_PAGE);
+  });
+
+  it("sends a studio's /p/{id} to its post page", () => {
+    expect(routeIdFor("/demo/p/40000000-0000-4000-8000-000000000001")).toBe("/$slug/p/$postId");
   });
 });

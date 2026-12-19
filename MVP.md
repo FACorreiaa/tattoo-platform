@@ -8,8 +8,10 @@ tracks it.
 tests, and write the PR beside it. Do not tick partial work; split the line instead. If the spec and
 this file disagree, the spec wins: fix this file in the same change.
 
-**MVP = 8 features + the pilot launch.** Done: 2 of 8 (Phase 1). Status on 2026-12-17. Feature 8 and the
+**MVP = 8 features + the pilot launch.** Done: 2 of 8 (feature 1, clients and VIP, and feature 6, the studio profile). Status on 2026-12-19. Feature 8 and the
 lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
+
+**Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.
 
 ## Phase 0: Foundation ✅
 
@@ -31,7 +33,9 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 **Feature 2: guest artists**
 - [x] Guest role, invites, guest spots, access window, guest-scoped RLS (#4)
 - [x] Guest-spot announcement campaign (#4)
-- [ ] Public side: announced spots on `/{slug}`, booking/intake routed to the guest, guest posts credited (Phase 2)
+- [x] Public side: announced spots on `/{slug}` (#15)
+- [ ] Booking and intake routed to the guest (2b/2c)
+- [x] Guest posts credited (#15)
 
 ## Phase 2: intake, agenda, portfolio, studio profile
 
@@ -53,12 +57,12 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 - [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
 
 **Feature 5: portfolio**
-- [ ] Posts with 1–20 media, R2 uploads, variants job, public gallery on `/{slug}`
-- [ ] Instagram cross-post, token refresh job
+- [x] Posts, uploads, variants, public gallery (#15)
+- [ ] Instagram cross-post, token refresh job (2c)
 - [ ] *(feedback)* Posts tagged with styles; style filter on the public gallery
 
 **Feature 6: studio profile**
-- [ ] Logo, cover, bio, social links, delivered with the public studio data (set up by the platform team in the pilot)
+- [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)
 
 ## Phase 2d: insights and polls (pilot feedback, 2026-12-17)
 
@@ -92,7 +96,8 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 ## Phase 4: pilot launch
 
 - [x] Production image: web and API on one origin (#6)
-- [ ] Infra: Postgres, backups, network policies, secrets, Ingress (infra PR LuminaVault/LuminaVaultInfra#769, draft; image tag in #771). See `HANDOFF.md` if present
+- [x] Infra: Postgres, backups, network policies, secrets, Ingress; live at `https://www.betastudio.facorreia.com` (infra LuminaVault/LuminaVaultInfra#769, image tag #771, mail settings #793)
+- [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [ ] Live Stripe
 - [ ] GDPR export and erase per client
 - [ ] Load test and accessibility pass

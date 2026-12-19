@@ -1,0 +1,178 @@
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+
+import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
+import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
+import { renderRoutes } from "@/testing/renderRoutes.tsx";
+
+import type { PublicImage, PublicPostList, PublicStudio, StudioPageLookup } from "./loadStudio.ts";
+import { StudioRoute } from "./StudioPage.tsx";
+
+const COVER: PublicImage = {
+  width: 1600,
+  height: 1000,
+  alt: "Estúdio Tinta Demo",
+  sources: [
+    { box: 400, width: 400, height: 250, url: "/api/public/media/demo/cover/400.jpg" },
+    { box: 1600, width: 1600, height: 1000, url: "/api/public/media/demo/cover/1600.jpg" },
+  ],
+};
+
+const STUDIO: PublicStudio = {
+  slug: "demo",
+  name: "Estúdio Tinta Demo",
+  defaultLocale: "pt-PT",
+  profile: { bio: "", links: [] },
+  guestSpots: [],
+};
+
+const NO_POSTS: PublicPostList = { items: [] };
+
+const ONE_POST: PublicPostList = {
+  items: [
+    {
+      id: "p1",
+      caption: "",
+      publishedAt: "2026-12-01T10:00:00Z",
+      images: [
+        {
+          width: 600,
+          height: 800,
+          alt: "Rosa no antebraço",
+          sources: [{ box: 400, width: 300, height: 400, url: "/api/public/media/demo/p1/400.jpg" }],
+        },
+      ],
+    },
+  ],
+};
+
+function show(lookup: StudioPageLookup): void {
+  function Page(): ReturnType<typeof StudioRoute> {
+    return <StudioRoute lookup={lookup} />;
+  }
+  renderRoutes({ "/demo": Page }, "/demo");
+}
+
+function renderStudio(studio: Partial<PublicStudio>, posts: PublicPostList): void {
+  show({ found: true, studio: { ...STUDIO, ...studio }, posts });
+}
+
+const LOGO: PublicImage = {
+  width: 320,
+  height: 320,
+  alt: "Tinta, o logótipo",
+  sources: [{ box: 320, width: 320, height: 320, url: "/api/public/media/demo/logo/320.jpg" }],
+};
+
+describe(StudioRoute, () => {
+  afterEach(() => {
+    cleanup();
+    restoreHostZone();
+  });
+
+  it("leads with the cover, loaded first and not lazily", async () => {
+    expect.hasAssertions();
+
+    renderStudio({ profile: { bio: "", links: [], cover: COVER } }, ONE_POST);
+    await screen.findByRole("img", { name: "Rosa no antebraço" });
+    const [first] = document.querySelectorAll("img");
+
+    expect(first?.getAttribute("src")).toBe("/api/public/media/demo/cover/1600.jpg");
+    expect(first?.getAttribute("fetchpriority")).toBe("high");
+    expect(first?.getAttribute("loading")).not.toBe("lazy");
+    expect(first?.getAttribute("srcset")).toBe(
+      "/api/public/media/demo/cover/400.jpg 400w, /api/public/media/demo/cover/1600.jpg 1600w",
+    );
+  });
+
+  it("shows the logo by the name, with the alt text the API gives it", async () => {
+    expect.hasAssertions();
+
+    renderStudio({ profile: { bio: "", links: [], cover: COVER, logo: LOGO } }, NO_POSTS);
+    const logo = await screen.findByRole("img", { name: "Tinta, o logótipo" });
+
+    expect(logo.getAttribute("src")).toBe("/api/public/media/demo/logo/320.jpg");
+    expect(logo.getAttribute("loading")).not.toBe("lazy");
+  });
+
+  it("shows the name alone, with no image, when there is no cover", async () => {
+    expect.hasAssertions();
+
+    renderStudio({}, NO_POSTS);
+    const heading = await screen.findByRole("heading", { level: 1 });
+
+    expect(heading.textContent).toBe("Estúdio Tinta Demo");
+    expect(document.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("keeps the bio's line breaks", async () => {
+    expect.hasAssertions();
+
+    renderStudio({ profile: { bio: "Tatuagem fina.\nSó por marcação.", links: [] } }, NO_POSTS);
+    const bio = await screen.findByText(/Tatuagem fina/u);
+
+    expect(bio.textContent).toBe("Tatuagem fina.\nSó por marcação.");
+    expect(bio.classList.contains("whitespace-pre-line")).toBe(true);
+  });
+
+  it("prints each link the way people know it", async () => {
+    expect.hasAssertions();
+
+    renderStudio(
+      {
+        profile: {
+          bio: "",
+          links: [
+            { kind: "instagram", value: "tinta.demo" },
+            { kind: "tiktok", value: "tinta.tt" },
+            { kind: "website", value: "https://www.tinta.example/sobre" },
+            { kind: "email", value: "ola@tinta.example" },
+          ],
+        },
+      },
+      NO_POSTS,
+    );
+    const links = await screen.findAllByRole("link");
+
+    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toStrictEqual([
+      ["Instagram @tinta.demo", "https://www.instagram.com/tinta.demo"],
+      ["TikTok @tinta.tt", "https://www.tiktok.com/@tinta.tt"],
+      ["www.tinta.example", "https://www.tinta.example/sobre"],
+      ["ola@tinta.example", "mailto:ola@tinta.example"],
+    ]);
+  });
+
+  it("announces guest spots on their calendar days, with no time zone shift", async () => {
+    expect.hasAssertions();
+
+    // West of UTC, midnight UTC on the 12th is still the 11th: a date read in the visitor's zone would slip.
+    setHostZone("America/Los_Angeles");
+    renderStudio({ guestSpots: [{ name: "Rita Ink", startsOn: "2027-01-12", endsOn: "2027-01-20" }] }, NO_POSTS);
+    // Read as it is: formatRange puts thin spaces around the dash, which a text query would collapse.
+    const spots = await screen.findByRole("list", { name: m.studio_guest_spots_label() });
+    const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
+    const dates = format.formatRange(new Date("2027-01-12T00:00:00Z"), new Date("2027-01-20T00:00:00Z"));
+
+    expect(spots.textContent).toBe(m.studio_guest_spot({ name: "Rita Ink", dates }));
+    expect(dates).toMatch(/12.*20/u);
+  });
+
+  it("has no gallery at all when the studio has published nothing", async () => {
+    expect.hasAssertions();
+
+    renderStudio({}, NO_POSTS);
+    await screen.findByRole("heading", { level: 1 });
+
+    expect(screen.queryByRole("heading", { name: m.studio_gallery_title() })).toBeNull();
+  });
+
+  it("shows the gallery when there are posts", async () => {
+    expect.hasAssertions();
+
+    renderStudio({}, ONE_POST);
+
+    await expect(screen.findByRole("heading", { name: m.studio_gallery_title() })).resolves.toBeDefined();
+    await expect(screen.findByRole("link", { name: "Rosa no antebraço" })).resolves.toBeDefined();
+  });
+});

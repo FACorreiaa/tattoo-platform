@@ -526,6 +526,30 @@ export interface paths {
         patch: operations["updateStudioSettings"];
         trace?: never;
     };
+    "/studio/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The active studio's public profile, as the console edits it (staff only)
+         * @description A studio that never saved one has the empty profile: bio "" and no links, logo or cover.
+         */
+        get: operations["getStudioProfile"];
+        /**
+         * Replace the active studio's public profile (owner only)
+         * @description Replaces the whole profile: a logo or cover left out or null is cleared. The first save creates it. Send X-Tp-Tenant.
+         */
+        put: operations["updateStudioProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vip/ranking": {
         parameters: {
             query?: never;
@@ -1038,10 +1062,362 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/media/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start an upload, and get the URL the browser sends the file to
+         * @description Creates a pending media and presigns a PUT of the original, valid for 15 minutes, that takes only the declared type and size. The browser PUTs the file there with uploadHeaders, then calls complete. Members only; a guest's media is their own. A logo or cover is the owner's. Send X-Tp-Tenant.
+         */
+        post: operations["createMediaUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say the file has been sent; the variants are made in the background
+         * @description Checks the original is stored at its declared size and queues the job that makes the variants. Completing a media that is no longer pending changes nothing and queues nothing. Poll getMedia for the outcome. Send X-Tp-Tenant.
+         */
+        post: operations["completeMediaUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One media, with the console URLs of its variants once ready */
+        get: operations["getMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/media/{mediaId}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One variant of a media, for the console
+         * @description file is width.ext, a width the media has and its variant format. Read through the studio's row-level security, so a guest gets only their own. Never the original.
+         */
+        get: operations["getMediaFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The posts the caller may see, most recently changed first
+         * @description Staff see every post of the studio; a guest sees only their own.
+         */
+        get: operations["listPosts"];
+        put?: never;
+        /**
+         * Create a post from uploaded images, as a draft or published
+         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Send X-Tp-Tenant.
+         */
+        post: operations["createPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One post */
+        get: operations["getPost"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a post and its images (its artist or the owner)
+         * @description The images' files are deleted in the background. Send X-Tp-Tenant.
+         */
+        delete: operations["deletePost"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a post's text or images (its artist or the owner)
+         * @description Fields left out are kept. An empty title or credit clears it. media replaces the whole list. Send X-Tp-Tenant.
+         */
+        patch: operations["updatePost"];
+        trace?: never;
+    };
+    "/posts/{postId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a post on the studio's page (its artist or the owner)
+         * @description Every image must be ready. The first publish sets publishedAt; publishing again keeps it. Send X-Tp-Tenant.
+         */
+        post: operations["publishPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts/{postId}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a post off the studio's page (its artist or the owner)
+         * @description Send X-Tp-Tenant.
+         */
+        post: operations["unpublishPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A studio's published posts, newest first
+         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last.
+         */
+        get: operations["listPublicPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/posts/{postId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One published post of a studio */
+        get: operations["getPublicPost"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/media/{slug}/{mediaId}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One variant of a studio's public image
+         * @description Answers only for a ready image of the slug's studio that is in a published post or is its logo or cover, at a width and format it has. Every other case is the same 404.
+         */
+        get: operations["getPublicMedia"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PostMediaInput: {
+            /** Format: uuid */
+            mediaId: string;
+            /** @description What the image shows, for screen readers; at most 300 characters. */
+            alt?: string;
+        };
+        CreatePostRequest: {
+            /** @description At most 120 characters. */
+            title?: string;
+            /** @description At most 2200 characters; line breaks are kept. */
+            caption: string;
+            /** @description Who the work is by, when not the artist; at most 80 characters. */
+            credit?: string;
+            /** @description 1 to 20 images, in order. */
+            media: components["schemas"]["PostMediaInput"][];
+            /** @description Publish at once; a draft when false or left out. */
+            publish?: boolean;
+        };
+        UpdatePostRequest: {
+            title?: string;
+            caption?: string;
+            credit?: string;
+            media?: components["schemas"]["PostMediaInput"][];
+        };
+        PostMedia: {
+            /** Format: uuid */
+            mediaId: string;
+            alt?: string;
+            /** @enum {string} */
+            state: "pending" | "processing" | "ready" | "failed";
+            width?: number;
+            height?: number;
+            /** @description The console URLs of the variants, smallest first; empty until ready. */
+            sources: components["schemas"]["MediaSource"][];
+        };
+        Post: {
+            /** Format: uuid */
+            id: string;
+            title?: string;
+            caption: string;
+            credit?: string;
+            /** @enum {string} */
+            state: "draft" | "published" | "unpublished";
+            /**
+             * Format: date-time
+             * @description The first publish; kept when the post is published again.
+             */
+            publishedAt?: string;
+            /** Format: uuid */
+            artistUserId: string;
+            media: components["schemas"]["PostMedia"][];
+        };
+        PostList: {
+            items: components["schemas"]["Post"][];
+            total: number;
+        };
+        PublicImage: {
+            width: number;
+            height: number;
+            /** @description The image's alt text, else the post's title, else the studio's name. */
+            alt: string;
+            /** @description The public URLs of the variants, smallest first. */
+            sources: components["schemas"]["MediaSource"][];
+        };
+        PublicPost: {
+            /** Format: uuid */
+            id: string;
+            title?: string;
+            caption: string;
+            credit?: string;
+            /** Format: date-time */
+            publishedAt: string;
+            images: components["schemas"]["PublicImage"][];
+        };
+        PublicPostList: {
+            items: components["schemas"]["PublicPost"][];
+            /** @description Absent after the last page. */
+            nextCursor?: string;
+        };
+        CreateMediaUploadRequest: {
+            /** @enum {string} */
+            kind: "post" | "logo" | "cover";
+            /** @description image/jpeg, image/png or image/webp. */
+            contentType: string;
+            /**
+             * Format: int64
+             * @description The file's exact size, 1 byte to 20 MiB.
+             */
+            bytes: number;
+        };
+        MediaUpload: {
+            /** Format: uuid */
+            mediaId: string;
+            /** @description Where the browser PUTs the file. */
+            uploadUrl: string;
+            /** @description Headers the PUT must carry (Content-Type always). */
+            uploadHeaders: {
+                [key: string]: string;
+            };
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        MediaSource: {
+            /** @description The variant's label, the number in its URL: the width of the box it fits in (400, 800 or 1600), or the image's own width when it is smaller than every box. Not a pixel width: a tall image's variant is narrower than its box. */
+            box: number;
+            /** @description The variant's real width in pixels, for a srcset w descriptor. */
+            width: number;
+            /** @description The variant's real height in pixels. */
+            height: number;
+            url: string;
+        };
+        Media: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "post" | "logo" | "cover";
+            /** @enum {string} */
+            state: "pending" | "processing" | "ready" | "failed";
+            /**
+             * @description Why the media failed: the file is not the declared type, not an image this accepts, too large to decode, or the variants could not be made (try again).
+             * @enum {string}
+             */
+            failureReason?: "upload_mismatch" | "unsupported" | "too_large" | "processing_failed";
+            /** @description The upright original's width, once ready. */
+            width?: number;
+            height?: number;
+            /** @description The console URLs of the variants, smallest first; empty until ready. */
+            sources: components["schemas"]["MediaSource"][];
+        };
         Client: {
             /** Format: uuid */
             id: string;
@@ -1229,10 +1605,79 @@ export interface components {
             /** @enum {string} */
             status: "ok";
         };
+        /** @description A studio as a membership names it. */
+        StudioSummary: {
+            slug: string;
+            name: string;
+            defaultLocale: string;
+        };
+        /** @description The public studio page's payload. Public and unauthenticated: it carries nothing beyond these fields. */
         PublicStudio: {
             slug: string;
             name: string;
             defaultLocale: string;
+            profile: components["schemas"]["PublicProfile"];
+            /** @description Confirmed spots the studio chose to announce that are not yet over in the studio's time zone, soonest first, at most six. Empty when none. */
+            guestSpots: components["schemas"]["PublicGuestSpot"][];
+        };
+        PublicProfile: {
+            /** @description Empty when the studio has none; line breaks are kept. */
+            bio: string;
+            links: components["schemas"]["StudioLink"][];
+            logo?: components["schemas"]["PublicImage"];
+            cover?: components["schemas"]["PublicImage"];
+        };
+        PublicGuestSpot: {
+            /** @description The guest's name as the spot gives it. */
+            name: string;
+            /**
+             * Format: date
+             * @description First day, inclusive, in the studio's calendar.
+             */
+            startsOn: string;
+            /**
+             * Format: date
+             * @description Last day, inclusive.
+             */
+            endsOn: string;
+        };
+        StudioLink: {
+            /** @enum {string} */
+            kind: "instagram" | "tiktok" | "website" | "email";
+            /** @description Stored form: an Instagram or TikTok handle without the @, lowercased; a website as an https:// address of at most 200 characters; an email lowercased. */
+            value: string;
+        };
+        StudioProfile: {
+            bio: string;
+            links: components["schemas"]["StudioLink"][];
+            logo?: components["schemas"]["MediaRef"];
+            cover?: components["schemas"]["MediaRef"];
+        };
+        /** @description A ready image the profile uses, with its console URLs. */
+        MediaRef: {
+            /** Format: uuid */
+            mediaId: string;
+            /** @description The upright original's width. */
+            width: number;
+            height: number;
+            /** @description The console URLs of the variants, smallest first. */
+            sources: components["schemas"]["MediaSource"][];
+        };
+        StudioProfileInput: {
+            /** @description At most 600 characters; line breaks are kept. */
+            bio: string;
+            /** @description At most 5, in the order shown. */
+            links: components["schemas"]["StudioLink"][];
+            /**
+             * Format: uuid
+             * @description A ready media of kind logo; null or left out clears the logo.
+             */
+            logoMediaId?: string | null;
+            /**
+             * Format: uuid
+             * @description A ready media of kind cover; null or left out clears the cover.
+             */
+            coverMediaId?: string | null;
         };
         MagicLinkRequest: {
             email: string;
@@ -1245,7 +1690,7 @@ export interface components {
             slug: string;
         };
         Membership: {
-            tenant: components["schemas"]["PublicStudio"];
+            tenant: components["schemas"]["StudioSummary"];
             /** @enum {string} */
             role: "owner" | "artist" | "assistant" | "guest";
             guestSpot?: components["schemas"]["GuestSpotSummary"];
@@ -1286,9 +1731,11 @@ export interface components {
         };
         Me: {
             email: string;
+            /** @description Whether this server has a blob store. When false, uploads answer 503 uploads_unavailable, and the console hides the portfolio and offers no image upload until one is configured. */
+            uploadsAvailable: boolean;
             /** @description The user's stored locale preference; null when unset. */
             locale: string | null;
-            activeTenant: components["schemas"]["PublicStudio"] | null;
+            activeTenant: components["schemas"]["StudioSummary"] | null;
             /**
              * Format: uuid
              * @description The active studio's id, null when none. Web clients send it as X-Tp-Tenant on every request, so a tab left on another studio is refused (409 studio_changed). It is required on writes to studio data and optional on reads; GET /me, logout and switching studio never check it.
@@ -1788,9 +2235,11 @@ export interface components {
     };
     responses: never;
     parameters: {
+        PostId: string;
         StudioSlug: string;
         /** @description The visitor's personal link token, set by GET /c/{token}. */
         VisitorCookie: string;
+        MediaId: string;
         ClientId: string;
         UserId: string;
         PollId: string;
@@ -3548,6 +3997,122 @@ export interface operations {
                 };
             };
             /** @description A day count missing, null or outside 0 to 60, or a time zone missing or not an IANA name such as Europe/Lisbon (code invalid_settings). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getStudioProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfile"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStudioProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioProfileInput"];
+            };
+        };
+        responses: {
+            /** @description The profile as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioProfile"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bio over 600 characters or with a control character other than a line break (code invalid_bio); more than 5 links (invalid_links); a link of an unknown kind or whose value is not a handle, an https:// address or an email of that kind (invalid_link, the message names it as links[i]); or a logo or cover that is not a ready image uploaded as this studio's logo or cover (media_not_found). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5470,6 +6035,868 @@ export interface operations {
             };
             /** @description A status that is not sent or skipped (code invalid_message_status). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createMediaUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateMediaUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The media id and where to send the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUpload"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), a logo or cover by someone other than the owner (owner_only), or a guest outside their access window (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The type is not image/jpeg, image/png or image/webp (invalid_media_type), or the size is not 1 byte to 20 MiB (invalid_media_size). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The deployment has no blob store configured (code uploads_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeMediaUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media, processing (or already further along). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such media the caller may see (code media_not_found); unknown, another studio's, another uploader's for a guest, or any media for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The file is not stored, or its size differs from the declared one (code upload_incomplete). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMedia: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Media"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such media the caller may see (code media_not_found); unknown, another studio's, another uploader's for a guest, or any media for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getMediaFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mediaId: components["parameters"]["MediaId"];
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variant. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a variant of a ready media the caller may see (code media_not_found); a guest outside their access window sees none. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPosts: {
+        parameters: {
+            query?: {
+                state?: "draft" | "published" | "unpublished";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The posts and their total. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a guest outside their access window (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePostRequest"];
+            };
+        };
+        responses: {
+            /** @description The post. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a guest outside their access window (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deletePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updatePost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePostRequest"];
+            };
+        };
+        responses: {
+            /** @description The post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    publishPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An image is not ready (code media_not_ready), or the caller is a guest and the post has no credit (code invalid_credit). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    unpublishPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Post"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (no_active_studio), or a member of the staff who is neither the post's artist nor the owner (not_post_artist). A guest outside their access window gets 404, never 403. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post the caller may see (code post_not_found); unknown, another studio's, another artist's for a guest, or any post for a guest outside their access window. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublicPosts: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                /** @description Posts per page, 1 to 24 (more is taken as 24); 12 when left out. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of posts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPostList"];
+                };
+            };
+            /** @description The cursor is not one this API gave (code invalid_cursor). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has the slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicPost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description A string, so that a malformed id (a truncated link) gets the same 404 as any other post the studio does not show. */
+                postId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicPost"];
+                };
+            };
+            /** @description No studio has the slug (studio_not_found), or it has no such published post (post_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicMedia: {
+        parameters: {
+            query?: never;
+            header?: {
+                "If-None-Match"?: string;
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description A string, so that a malformed id gets the same 404 as any other. */
+                mediaId: string;
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The variant. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description The caller's copy (If-None-Match) is current. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not a public image of this studio (code media_not_found). */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

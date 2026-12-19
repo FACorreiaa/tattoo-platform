@@ -39,6 +39,7 @@ const ME = {
   activeTenant: DEMO,
   activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
   memberships: [{ tenant: DEMO, role: "owner" }],
+  uploadsAvailable: true,
 };
 
 const saved = vi.fn<(client: unknown) => void>();

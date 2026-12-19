@@ -22,12 +22,14 @@ import (
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/polls"
+	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/clientip"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
+	"tt-platform-api/internal/platform/storage"
 )
 
 // Deps are the server's dependencies. It grows per task.
@@ -63,8 +65,17 @@ type Deps struct {
 	// Polls serves the polls console and the public poll routes. Nil only in tests that
 	// do not exercise them.
 	Polls *polls.Handler
+	// Portfolio serves media uploads and their variants, posts, and the public gallery and
+	// media. Nil only in tests that do not
+	// reach it.
+	Portfolio *portfolio.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
+	// Blobs is the object store; later features presign uploads through it. GET /me reports
+	// whether it can take uploads (storage.Available): nil or storage.Disabled cannot.
+	Blobs storage.Store
+	// DevBlobs takes PUT /dev/blobs/* for the disk store (storage.DevHandler). Nil outside dev.
+	DevBlobs http.Handler
 }
 
 // handlers implements the generated strict server interface. Feature operations
@@ -80,6 +91,7 @@ type handlers struct {
 	styles    *styles.Handler
 	insights  *insights.Handler
 	polls     *polls.Handler
+	portfolio *portfolio.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -184,6 +196,16 @@ func (h *handlers) UpdateStudioSettings(ctx context.Context, req api.UpdateStudi
 	return h.guests.UpdateStudioSettings(ctx, req)
 }
 
+// GetStudioProfile returns the studio's public profile.
+func (h *handlers) GetStudioProfile(ctx context.Context, req api.GetStudioProfileRequestObject) (api.GetStudioProfileResponseObject, error) {
+	return h.tenancy.GetStudioProfile(ctx, req)
+}
+
+// UpdateStudioProfile replaces the studio's public profile.
+func (h *handlers) UpdateStudioProfile(ctx context.Context, req api.UpdateStudioProfileRequestObject) (api.UpdateStudioProfileResponseObject, error) {
+	return h.tenancy.UpdateStudioProfile(ctx, req)
+}
+
 // ListClientEvents lists a client's activity ledger.
 func (h *handlers) ListClientEvents(ctx context.Context, req api.ListClientEventsRequestObject) (api.ListClientEventsResponseObject, error) {
 	return h.vip.ListClientEvents(ctx, req)
@@ -202,6 +224,76 @@ func (h *handlers) VoidClientEvent(ctx context.Context, req api.VoidClientEventR
 // GetClientScore returns a client's score, its components and tier.
 func (h *handlers) GetClientScore(ctx context.Context, req api.GetClientScoreRequestObject) (api.GetClientScoreResponseObject, error) {
 	return h.vip.GetClientScore(ctx, req)
+}
+
+// CreateMediaUpload starts an upload and presigns its PUT.
+func (h *handlers) CreateMediaUpload(ctx context.Context, req api.CreateMediaUploadRequestObject) (api.CreateMediaUploadResponseObject, error) {
+	return h.portfolio.CreateMediaUpload(ctx, req)
+}
+
+// CompleteMediaUpload queues the variants of an uploaded file.
+func (h *handlers) CompleteMediaUpload(ctx context.Context, req api.CompleteMediaUploadRequestObject) (api.CompleteMediaUploadResponseObject, error) {
+	return h.portfolio.CompleteMediaUpload(ctx, req)
+}
+
+// GetMedia returns one media.
+func (h *handlers) GetMedia(ctx context.Context, req api.GetMediaRequestObject) (api.GetMediaResponseObject, error) {
+	return h.portfolio.GetMedia(ctx, req)
+}
+
+// GetMediaFile streams one variant of a media.
+func (h *handlers) GetMediaFile(ctx context.Context, req api.GetMediaFileRequestObject) (api.GetMediaFileResponseObject, error) {
+	return h.portfolio.GetMediaFile(ctx, req)
+}
+
+// ListPosts lists the posts the caller may see.
+func (h *handlers) ListPosts(ctx context.Context, req api.ListPostsRequestObject) (api.ListPostsResponseObject, error) {
+	return h.portfolio.ListPosts(ctx, req)
+}
+
+// CreatePost creates a post.
+func (h *handlers) CreatePost(ctx context.Context, req api.CreatePostRequestObject) (api.CreatePostResponseObject, error) {
+	return h.portfolio.CreatePost(ctx, req)
+}
+
+// GetPost returns one post.
+func (h *handlers) GetPost(ctx context.Context, req api.GetPostRequestObject) (api.GetPostResponseObject, error) {
+	return h.portfolio.GetPost(ctx, req)
+}
+
+// UpdatePost changes a post's text or images.
+func (h *handlers) UpdatePost(ctx context.Context, req api.UpdatePostRequestObject) (api.UpdatePostResponseObject, error) {
+	return h.portfolio.UpdatePost(ctx, req)
+}
+
+// PublishPost publishes a post.
+func (h *handlers) PublishPost(ctx context.Context, req api.PublishPostRequestObject) (api.PublishPostResponseObject, error) {
+	return h.portfolio.PublishPost(ctx, req)
+}
+
+// UnpublishPost takes a post off the studio's page.
+func (h *handlers) UnpublishPost(ctx context.Context, req api.UnpublishPostRequestObject) (api.UnpublishPostResponseObject, error) {
+	return h.portfolio.UnpublishPost(ctx, req)
+}
+
+// DeletePost deletes a post and its images.
+func (h *handlers) DeletePost(ctx context.Context, req api.DeletePostRequestObject) (api.DeletePostResponseObject, error) {
+	return h.portfolio.DeletePost(ctx, req)
+}
+
+// ListPublicPosts lists a studio's published posts by slug.
+func (h *handlers) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRequestObject) (api.ListPublicPostsResponseObject, error) {
+	return h.portfolio.ListPublicPosts(ctx, req)
+}
+
+// GetPublicPost returns one published post of a studio by slug.
+func (h *handlers) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
+	return h.portfolio.GetPublicPost(ctx, req)
+}
+
+// GetPublicMedia streams one variant of a studio's public image.
+func (h *handlers) GetPublicMedia(ctx context.Context, req api.GetPublicMediaRequestObject) (api.GetPublicMediaResponseObject, error) {
+	return h.portfolio.GetPublicMedia(ctx, req)
 }
 
 // GetVipRanking returns the studio's top clients by score.
@@ -329,7 +421,11 @@ func NewServer(deps Deps) *echo.Echo {
 	// Every JSON body is small; this caps what an unauthenticated caller can make the
 	// server read. Over the limit is 413 payload_too_large. Upload routes, when they
 	// come, need their own limit.
-	e.Use(middleware.BodyLimit(maxBodyBytes))
+	e.Use(middleware.BodyLimitWithConfig(middleware.BodyLimitConfig{
+		LimitBytes: maxBodyBytes,
+		// The dev upload route takes photos; its handler checks the length it signed.
+		Skipper: func(c *echo.Context) bool { return strings.HasPrefix(c.Request().URL.Path, "/dev/blobs/") },
+	}))
 	if deps.Env != "dev" {
 		e.Use(magicLinkLimiter())
 	}
@@ -339,7 +435,7 @@ func NewServer(deps Deps) *echo.Echo {
 
 	h := &handlers{
 		tenancy:   tenancy.NewHandler(deps.Tenancy),
-		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev"),
+		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev", storage.Available(deps.Blobs)),
 		clients:   deps.Clients,
 		guests:    deps.Guests,
 		vip:       deps.VIP,
@@ -348,6 +444,7 @@ func NewServer(deps Deps) *echo.Echo {
 		styles:    deps.Styles,
 		insights:  deps.Insights,
 		polls:     deps.Polls,
+		portfolio: deps.Portfolio,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
@@ -364,6 +461,9 @@ func NewServer(deps Deps) *echo.Echo {
 	// Dev only, and deliberately not in the OpenAPI contract.
 	if deps.Env == "dev" && deps.Outbox != nil {
 		e.GET("/dev/outbox/latest", devOutboxLatest(deps.Outbox))
+	}
+	if deps.Env == "dev" && deps.DevBlobs != nil {
+		e.PUT("/dev/blobs/*", echo.WrapHandler(deps.DevBlobs))
 	}
 	return e
 }

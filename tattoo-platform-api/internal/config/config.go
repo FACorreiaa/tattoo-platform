@@ -13,6 +13,7 @@ import (
 	"github.com/caarlos0/env/v11"
 
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/storage"
 )
 
 // Config is the process configuration.
@@ -25,8 +26,8 @@ type Config struct {
 	DatabaseURL        string `env:"DATABASE_URL,required"` // connects as app_runtime
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL"`  // connects as app_owner
 	// DBMaxConns is the size of the pool HTTP requests and River's workers share. With
-	// every queue busy the workers hold one connection each (jobs.Queues: 13), so the
-	// default leaves seven for requests. pgx's own default, the larger of 4 and the CPU
+	// every queue busy the workers hold one connection each (jobs.Queues: 14), so the
+	// default leaves six for requests. pgx's own default, the larger of 4 and the CPU
 	// count, would let a busy queue starve them. River's listener takes one connection
 	// more, outside the pool.
 	DBMaxConns    int32  `env:"DB_MAX_CONNS" envDefault:"20"`
@@ -56,6 +57,9 @@ type Config struct {
 	CampaignEmailInterval time.Duration `env:"CAMPAIGN_EMAIL_INTERVAL" envDefault:"500ms"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
+	// Storage reads R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and
+	// BLOB_DIR (no prefix). Unset, a deployed server runs with uploads disabled.
+	Storage storage.Settings
 }
 
 // maxCampaignEmailInterval keeps the wait for a turn from using up, by itself, the 15 s that

@@ -1,0 +1,107 @@
+-- Queries for uploaded media. media is a tenant table: call these inside rls.WithTenant. A
+-- guest's scope sees only the media they uploaded.
+
+-- name: CreateMedia :one
+-- tenant_id is passed explicitly; the policy's WITH CHECK rejects any other tenant's id.
+INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
+VALUES (@tenant_id, @kind, @content_type, @bytes, @created_by)
+RETURNING *;
+
+-- name: GetMedia :one
+SELECT * FROM media WHERE id = @id;
+
+-- name: MarkMediaProcessing :one
+-- The upload is complete. No row (pgx.ErrNoRows): no such media, or it was completed
+-- already, so the variants job is enqueued once.
+UPDATE media
+SET state = 'processing', updated_at = now()
+WHERE id = @id AND state = 'pending'
+RETURNING *;
+
+-- name: MarkMediaReady :execrows
+-- The variants exist. widths holds their box labels, variant_widths and variant_heights
+-- their real sizes at the same index. Zero rows: no such media, or it is no longer
+-- processing (a ready or failed media is final).
+UPDATE media
+SET state = 'ready',
+    width = @width,
+    height = @height,
+    widths = @widths::int[],
+    variant_widths = @variant_widths::int[],
+    variant_heights = @variant_heights::int[],
+    variant_format = @variant_format,
+    updated_at = now()
+WHERE id = @id AND state = 'processing';
+
+-- name: MarkMediaFailed :execrows
+-- reason is upload_mismatch, unsupported or too_large, or processing_failed when the
+-- variants job's last attempt failed. Zero rows as MarkMediaReady.
+UPDATE media
+SET state = 'failed', failure_reason = @reason, updated_at = now()
+WHERE id = @id AND state = 'processing';
+
+-- name: FailStuckMedia :execrows
+-- Media the variants job never finished: processing for over an hour. A job whose last
+-- attempt fails marks its media failed itself, so these are the ones whose job was lost:
+-- a pod killed mid-job (an OOM, a forced restart) leaves the job running, and River
+-- rescues it only after an hour, so a media can sit here for a while even before the
+-- daily sweep runs. They fail as processing_failed, and the sweep collects them like any
+-- failed media. Run as rls.System.
+UPDATE media
+SET state = 'failed', failure_reason = 'processing_failed', updated_at = now()
+WHERE state = 'processing' AND updated_at < sqlc.arg(now)::timestamptz - interval '1 hour';
+
+-- name: ListSweepableMedia :many
+-- The media the daily sweep deletes, with their objects, as of now: pending for over
+-- 24 hours (never uploaded), failed for over 7 days, and ready for over 7 days but neither
+-- the studio's logo nor its cover. Ages count from created_at. Media in a post, a draft
+-- included, is never offered, whatever its state: a draft may hold media that is not
+-- ready, the foreign key would refuse its delete and roll back the whole sweep, and the
+-- media goes when its post is deleted. Run it as rls.System: a narrower scope cannot see
+-- every post or the profile, and would offer media that is in use.
+SELECT m.id, m.state, m.widths, m.variant_format
+FROM media m
+WHERE ((m.state = 'pending' AND m.created_at < sqlc.arg(now)::timestamptz - interval '24 hours')
+       OR (m.state = 'failed' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days')
+       OR (m.state = 'ready' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days'
+           AND NOT EXISTS (
+               SELECT 1 FROM studio_profiles sp
+               WHERE sp.tenant_id = m.tenant_id
+                 AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id))))
+  AND NOT EXISTS (
+      SELECT 1 FROM post_media pm
+      WHERE pm.tenant_id = m.tenant_id AND pm.media_id = m.id)
+ORDER BY m.created_at, m.id;
+
+-- name: DeleteMedia :many
+-- Deletes the media rows and returns what was deleted, so the caller removes exactly
+-- their objects. A media still in a post is refused by the foreign key: delete the post
+-- (or its post_media rows) first. A deleted logo or cover clears the profile's column.
+DELETE FROM media
+WHERE id = ANY (@ids::uuid[])
+RETURNING id, widths, variant_format;
+
+-- name: PublicMediaVisible :one
+-- Whether the public may fetch variant width.ext of a media of tenant_id (the studio the
+-- slug names): the media is ready, has that box label and that extension, and is in a
+-- published post or is the studio's current logo or cover. Anything else, the original
+-- included, is not public. Run it as rls.System(tenant_id).
+SELECT EXISTS (
+    SELECT 1
+    FROM media m
+    WHERE m.tenant_id = @tenant_id
+      AND m.id = @media_id
+      AND m.state = 'ready'
+      AND @width::int = ANY (m.widths)
+      AND m.variant_format = @ext::text
+      AND (EXISTS (
+               SELECT 1
+               FROM post_media pm
+               JOIN posts p ON p.tenant_id = pm.tenant_id AND p.id = pm.post_id
+               WHERE pm.tenant_id = m.tenant_id AND pm.media_id = m.id AND p.state = 'published')
+           OR EXISTS (
+               SELECT 1
+               FROM studio_profiles sp
+               WHERE sp.tenant_id = m.tenant_id
+                 AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id)))
+)::bool AS visible;

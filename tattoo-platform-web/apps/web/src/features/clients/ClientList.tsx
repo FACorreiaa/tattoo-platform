@@ -113,7 +113,7 @@ function useSearchText(): { query: string; text: string; type: (value: string) =
         setShown(blank ? "" : value);
         // oxlint-disable-next-line eslint/id-length -- as above
         const search = blank ? {} : { q: value };
-        void navigate({ to: "/app", search, replace: true });
+        void navigate({ to: ".", search, replace: true });
       }, SEARCH_DELAY_MS);
     },
     [navigate],
@@ -126,6 +126,8 @@ interface ClientListProps {
   studioSlug: string;
   /** Called when the session or its active studio went away mid-visit, so the console can recheck. */
   onSessionLost?: (() => void) | undefined;
+  /** A section of another page (the home): see `ClientListHeader`. The list's own page leaves it out. */
+  section?: boolean | undefined;
 }
 
 /**
@@ -133,7 +135,7 @@ interface ClientListProps {
  * Skeleton rows while loading, one sentence when there are none. While a new search loads, the last
  * answer stays on screen rather than flashing back to the skeleton.
  */
-function ClientList({ studioSlug, onSessionLost }: ClientListProps): ReactElement {
+function ClientList({ studioSlug, onSessionLost, section = false }: ClientListProps): ReactElement {
   const { query, text, type } = useSearchText();
   const clients = useQuery({ ...clientsQuery(studioSlug, query), placeholderData: keepPreviousData });
   const { refetch } = clients;
@@ -148,7 +150,7 @@ function ClientList({ studioSlug, onSessionLost }: ClientListProps): ReactElemen
   }, [lost, onSessionLost]);
   return (
     <section aria-labelledby="clients-title" className="flex flex-col gap-8">
-      <ClientListHeader total={clients.data?.total} />
+      <ClientListHeader total={clients.data?.total} section={section} />
       <TextField
         type="search"
         label={m.clients_search_label()}

@@ -34,6 +34,9 @@ const (
 	QueueEmail = "email"
 	// QueueAuthEmail is for sign-in links alone, so a large campaign never holds one up.
 	QueueAuthEmail = "auth_email"
+	// QueueMedia is for image variants. One at a time: a large photo's decode takes up to
+	// media.MaxDecodeBytes, and two at once would pass the pod's memory limit.
+	QueueMedia = "media"
 )
 
 // discardedJobRetention bounds how long a job that ran out of attempts is kept. Job
@@ -48,6 +51,7 @@ func Queues() map[string]river.QueueConfig {
 		QueueDefault:   {MaxWorkers: 10},
 		QueueEmail:     {MaxWorkers: 1},
 		QueueAuthEmail: {MaxWorkers: 2},
+		QueueMedia:     {MaxWorkers: 1},
 	}
 }
 

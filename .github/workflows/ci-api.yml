@@ -63,6 +63,12 @@ jobs:
       - name: Test
         run: go test ./... -count=1 -race -timeout 30m
 
+      # The race detector inflates the heap, so the peak-memory test skips under -race
+      # above; this runs it on its own without it (Phase 2a ruling 6: the variants job's
+      # memory budget).
+      - name: Image variants memory budget
+        run: go test -count=1 -run TestMakeVariantsPeakMemory ./internal/platform/imaging/
+
       - name: Build
         run: CGO_ENABLED=0 go build -trimpath ./cmd/...
 

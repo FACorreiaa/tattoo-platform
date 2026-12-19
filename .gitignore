@@ -8,3 +8,4 @@ dist/
 coverage/
 .superpowers/
 tattoo-platform-api/bin/
+.blobs/

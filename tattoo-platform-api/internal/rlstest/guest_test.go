@@ -31,10 +31,16 @@ func TestGuestStance(t *testing.T) {
 			guest := rls.Scope{TenantID: a, UserID: g, Role: rls.RoleGuest}
 			inactive := rls.Scope{TenantID: a, UserID: g, Role: rls.RoleGuestInactive}
 
+			// A onePerTenant table has one row however often it is written: the second
+			// insert updates the first.
+			want := int64(2)
+			if f.onePerTenant {
+				want = 1
+			}
 			unassigned := insertIn(t, r, rls.System(a), f, uuid.Nil)
 			assigned := insertIn(t, r, rls.System(a), f, g)
-			if n := countIn(t, d.Runtime, rls.System(a), f.table); n != 2 {
-				t.Fatalf("system sees %d rows of %s after inserting two, want 2", n, f.table)
+			if n := countIn(t, d.Runtime, rls.System(a), f.table); n != want {
+				t.Fatalf("system sees %d rows of %s after inserting two, want %d", n, f.table, want)
 			}
 
 			// (a) An unassigned row is invisible to a guest, and a guest cannot write one.
@@ -84,8 +90,8 @@ func TestGuestStance(t *testing.T) {
 				if role == rls.RoleSystem {
 					s = rls.System(a)
 				}
-				if n := countIn(t, d.Runtime, s, f.table); n != 2 {
-					t.Errorf("%s sees %d rows of %s, want 2", role, n, f.table)
+				if n := countIn(t, d.Runtime, s, f.table); n != want {
+					t.Errorf("%s sees %d rows of %s, want %d", role, n, f.table, want)
 				}
 			}
 		})

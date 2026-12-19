@@ -30,6 +30,7 @@ function sessionAs(role: MemberRole): ActiveSession {
       activeTenant: DEMO,
       activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
       memberships: [{ tenant: DEMO, role }],
+      uploadsAvailable: true,
     },
     studio: DEMO,
   };
