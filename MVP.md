@@ -98,6 +98,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Production image: web and API on one origin (#6)
 - [x] Infra: Postgres, backups, network policies, secrets, Ingress; live at `https://www.betastudio.facorreia.com` (infra LuminaVault/LuminaVaultInfra#769, image tag #771, mail settings #793)
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
+- [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
 - [ ] Live Stripe
 - [ ] GDPR export and erase per client
 - [ ] Load test and accessibility pass
@@ -110,7 +111,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); also Recharts (shadcn chart, Phase 2d)
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
-- [ ] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra)
+- [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
 - [ ] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [ ] Polls: read consent before the vote's transaction, so a handle vote holds one connection (ARCHITECTURE.md, Known issues)
 
