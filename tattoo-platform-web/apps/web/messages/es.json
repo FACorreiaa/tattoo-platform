@@ -476,7 +476,7 @@
   "media_stalled": "La imagen aún se está preparando. Puede tardar un poco.",
   "media_check_again": "Comprobar otra vez",
   "media_failed_mismatch": "El archivo no es la imagen que parecía. Vuelve a subirla.",
-  "media_failed_unsupported": "No pudimos leer esta imagen. Prueba con una en JPEG, PNG o WebP.",
+  "media_failed_unsupported": "No pudimos leer esta imagen. Prueba con una en JPEG o PNG.",
   "media_failed_too_large": "La imagen es demasiado grande para prepararla. Prueba con una de menos píxeles.",
   "media_failed_processing": "No se pudo preparar la imagen. Quítala y vuelve a subirla.",
   "media_remove": "Quitar",
