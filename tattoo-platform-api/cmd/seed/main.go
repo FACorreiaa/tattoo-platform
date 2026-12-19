@@ -2,10 +2,16 @@
 // app_owner (MIGRATE_DATABASE_URL). The demo studio is what sales demos and the web
 // end-to-end tests sign in to; the second one proves, on screen, that studios cannot see
 // each other's clients.
+//
+// With -media-dir <dir> it also publishes one post per JPEG, PNG or WebP image in that
+// folder, as the demo studio's owner (task seed -- -media-dir ~/demo-photos), into the
+// store the server uses: the dev disk store under ENV=dev, R2 when it is configured.
 package main
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"os"
@@ -21,10 +27,15 @@ import (
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/db"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/storage"
 )
 
 type config struct {
 	MigrateDatabaseURL string `env:"MIGRATE_DATABASE_URL,required"`
+	// The store, as the server reads it; only -media-dir uses it.
+	Env           string `env:"ENV"`
+	PublicBaseURL string `env:"PUBLIC_BASE_URL" envDefault:"http://localhost:5173"`
+	Storage       storage.Settings
 }
 
 func main() {
@@ -37,6 +48,8 @@ func main() {
 
 // run is main without the exit, so the pool is closed on every path.
 func run(ctx context.Context) error {
+	mediaDir := flag.String("media-dir", "", "also publish one post per JPEG, PNG or WebP image in this folder, as the demo studio's owner")
+	flag.Parse()
 	cfg, err := env.ParseAs[config]()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
@@ -46,7 +59,25 @@ func run(ctx context.Context) error {
 		return fmt.Errorf("open database: %w", err)
 	}
 	defer pool.Close()
-	return Run(ctx, pool)
+	if err := Run(ctx, pool); err != nil {
+		return err
+	}
+	if *mediaDir == "" {
+		return nil
+	}
+	store, kind, err := storage.New(cfg.Storage, cfg.Env, cfg.PublicBaseURL)
+	if err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	if kind == "disabled" {
+		return errors.New("-media-dir needs a store: ENV=dev for the disk store, or the four R2_* settings")
+	}
+	n, err := PublishMediaDir(ctx, pool, store, *mediaDir)
+	if err != nil {
+		return err
+	}
+	slog.Info("media dir published", "posts", n, "blob_store", kind)
+	return nil
 }
 
 type studio struct {
@@ -62,7 +93,8 @@ var studios = []studio{
 }
 
 // Run upserts both studios, their owners and their clients, the guest, every studio's
-// default tiers and the demo studio's VIP and campaign state (seedDemoActivity), then
+// default tiers, the demo studio's VIP and campaign state (seedDemoActivity) and its
+// bio and links (seedDemoProfile), then
 // deletes the seeded users' magic links. It is safe to run any number of times: tenants
 // upsert on slug, users on email, memberships do nothing on conflict, clients upsert on
 // (tenant_id, email), tiers are added only to a studio with none, and seed events are
@@ -95,6 +127,9 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return err
 	}
 	if err := seedDemoInsights(ctx, runner, ids["demo"]); err != nil {
+		return err
+	}
+	if err := seedDemoProfile(ctx, runner); err != nil {
 		return err
 	}
 	owners := make([]string, 0, len(studios)+1)

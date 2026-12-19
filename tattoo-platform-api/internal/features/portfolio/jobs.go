@@ -115,7 +115,7 @@ func (*makeVariantsWorker) Timeout(*river.Job[MakeVariantsArgs]) time.Duration {
 }
 
 func (w *makeVariantsWorker) Work(ctx context.Context, job *river.Job[MakeVariantsArgs]) error {
-	return w.svc.makeVariants(ctx, job.Args.TenantID, job.Args.MediaID)
+	return w.svc.MakeVariants(ctx, job.Args.TenantID, job.Args.MediaID)
 }
 
 type deleteObjectsWorker struct {
@@ -166,11 +166,13 @@ func (w *sweepAllTenantsWorker) Work(ctx context.Context, _ *river.Job[SweepAllT
 	return nil
 }
 
-// makeVariants is the variants job. It reads the row, then does the storage and image
+// MakeVariants is the variants job. It reads the row, then does the storage and image
 // work with no transaction open, then records the outcome. A bad image fails the media,
 // which is final, and the job succeeds; a storage or database error is returned, so River
-// retries the whole job (the Puts overwrite what an earlier attempt stored).
-func (s *Service) makeVariants(ctx context.Context, tenantID, mediaID uuid.UUID) error {
+// retries the whole job (the Puts overwrite what an earlier attempt stored). The seed calls
+// it directly, having no worker; the job Complete queued then finds the media ready and
+// does nothing.
+func (s *Service) MakeVariants(ctx context.Context, tenantID, mediaID uuid.UUID) error {
 	scope := rls.System(tenantID)
 	m, err := s.get(ctx, scope, mediaID)
 	if errors.Is(err, ErrNotFound) {

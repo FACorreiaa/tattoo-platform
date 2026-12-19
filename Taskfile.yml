@@ -25,10 +25,10 @@ tasks:
       - go run ./cmd/migrate
 
   seed:
-    desc: Demo studio, idempotent
+    desc: 'Demo studio, idempotent. Its photos: task seed -- -media-dir ~/demo-photos'
     dir: tattoo-platform-api
     cmds:
-      - go run ./cmd/seed
+      - go run ./cmd/seed {{.CLI_ARGS}}
 
   studio:
     desc: 'Create a studio: task studio -- -slug casa-negra -name "Casa Negra" -owner owner@example.com'
