@@ -537,6 +537,30 @@ func TestGuestDeletePostLeavesStaffMediaToSweep(t *testing.T) {
 	wantError(t, s.call(t, http.MethodGet, "/media/"+staff.String(), s.owner, uuid.Nil, nil), http.StatusNotFound, "media_not_found")
 }
 
+// TestGuestPublishNeedsCredit: a guest's published post shows their credit (ruling 9 with
+// P1), so a guest cannot publish with it empty, by any of the three ways a post becomes or
+// stays public. A draft may stay without one, and staff may publish without one.
+func TestGuestPublishNeedsCredit(t *testing.T) {
+	s := newStudio(t)
+	noCredit := map[string]any{"caption": "flash", "media": images(s.ready(t, s.guestID)), "publish": true}
+	wantError(t, s.createPostIn(t, s.guest, s.a.ID, noCredit), http.StatusUnprocessableEntity, "invalid_credit")
+	blank := map[string]any{"caption": "flash", "credit": "  ", "media": images(s.ready(t, s.guestID)), "publish": true}
+	wantError(t, s.createPostIn(t, s.guest, s.a.ID, blank), http.StatusUnprocessableEntity, "invalid_credit")
+
+	draft := s.newPost(t, s.guest, false, s.ready(t, s.guestID))
+	wantError(t, s.postAction(t, s.guest, draft.ID, "publish"), http.StatusUnprocessableEntity, "invalid_credit")
+	wantOK(t, s.patchPost(t, s.guest, draft.ID, map[string]any{"credit": "Ana Guest"}), http.StatusOK)
+	wantOK(t, s.postAction(t, s.guest, draft.ID, "publish"), http.StatusOK)
+	// Published, the credit cannot be cleared; unpublished, the post may lose it again.
+	wantError(t, s.patchPost(t, s.guest, draft.ID, map[string]any{"credit": ""}), http.StatusUnprocessableEntity, "invalid_credit")
+	wantOK(t, s.postAction(t, s.guest, draft.ID, "unpublish"), http.StatusOK)
+	wantOK(t, s.patchPost(t, s.guest, draft.ID, map[string]any{"credit": ""}), http.StatusOK)
+
+	// The owner may publish a guest's post without a credit: the rule is the guest's own.
+	wantOK(t, s.postAction(t, s.owner, draft.ID, "publish"), http.StatusOK)
+	s.newPost(t, s.artist, true, s.ready(t, s.artistID))
+}
+
 // TestInactiveGuestUpdateIsNotFound: an inactive guest is told their post is not found
 // before anything about their request is judged, so an invalid image list is 404, not 422.
 func TestInactiveGuestUpdateIsNotFound(t *testing.T) {

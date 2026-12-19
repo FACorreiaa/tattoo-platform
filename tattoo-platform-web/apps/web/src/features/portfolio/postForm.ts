@@ -70,8 +70,15 @@ function fieldsOf(text: PostText, items: readonly UploadItem[], alts: Readonly<R
   };
 }
 
+interface ProblemOptions {
+  /** The caller is a guest, whose public post shows their credit (ruling 9 with P1). */
+  creditRequired?: boolean | undefined;
+  /** The action makes the post public, or keeps it public: publishing, or saving a published post. */
+  publishing?: boolean | undefined;
+}
+
 /** What is plainly wrong, said as the API would refuse it; the API checks the rest. */
-function problems(fields: PostFields): PostErrors {
+function problems(fields: PostFields, { creditRequired = false, publishing = false }: ProblemOptions = {}): PostErrors {
   const found: PostErrors = {};
   if (characterCount(fields.title) > MAX_TITLE) {
     found.title = m.post_error_title();
@@ -81,6 +88,8 @@ function problems(fields: PostFields): PostErrors {
   }
   if (characterCount(fields.credit) > MAX_CREDIT) {
     found.credit = m.post_error_credit();
+  } else if (creditRequired && publishing && fields.credit.trim() === "") {
+    found.credit = m.post_credit_required();
   }
   if (fields.media.length === 0) {
     found.images = m.post_error_no_images();
@@ -106,5 +115,5 @@ function readinessOf(items: readonly UploadItem[]): Readiness {
   };
 }
 
-export type { PostAction, PostErrors, PostField, PostNote, PostText, Readiness };
+export type { PostAction, PostErrors, PostField, PostNote, PostText, ProblemOptions, Readiness };
 export { altsOf, FIELD_OF_CODE, fieldsOf, itemsOf, NOTE_TEXTS, problems, readinessOf };

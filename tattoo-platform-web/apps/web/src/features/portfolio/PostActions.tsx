@@ -19,6 +19,8 @@ interface PostActionsProps {
   readiness: Readiness;
   /** Whether there is any image at all, to say why the buttons wait. */
   hasImages: boolean;
+  /** A guest with no credit: publishing, or saving a published post, waits for one (ruling 9 with P1). */
+  creditMissing: boolean;
   save: PostSave;
 }
 
@@ -58,10 +60,13 @@ function SavedNote({
   );
 }
 
-/** Why the buttons wait: for uploads to finish or failed images to go, or for every image to be ready. */
-function hintFor({ canSave, allReady }: Readiness, hasImages: boolean): string | undefined {
+/** Why the buttons wait: for uploads to finish or failed images to go, for a guest's credit, or for every image to be ready. */
+function hintFor({ canSave, allReady }: Readiness, hasImages: boolean, creditMissing: boolean): string | undefined {
   if (hasImages && !canSave) {
     return m.media_wait_or_remove();
+  }
+  if (creditMissing) {
+    return m.post_credit_required();
   }
   return canSave && !allReady ? m.post_publish_waiting() : undefined;
 }
@@ -72,20 +77,21 @@ function hintFor({ canSave, allReady }: Readiness, hasImages: boolean): string |
  * the line under the buttons says why while it waits. A saved post can also be deleted, apart from the
  * rest and only after a confirm.
  */
-function PostActions({ studioSlug, saved, readiness, hasImages, save }: PostActionsProps): ReactElement {
+function PostActions({ studioSlug, saved, readiness, hasImages, creditMissing, save }: PostActionsProps): ReactElement {
   const { act, pending, formError } = save;
   const draft = useAct(act, "draft");
   const publish = useAct(act, "publish");
   const saveChanges = useAct(act, "save");
   const unpublish = useAct(act, "unpublish");
   const { canSave, allReady } = readiness;
-  const hint = hintFor(readiness, hasImages);
+  const canPublish = allReady && !creditMissing;
+  const hint = hintFor(readiness, hasImages, creditMissing);
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap gap-3">
         {saved?.state === "published" ? (
           <>
-            <Button variant="primary" isDisabled={!allReady} isPending={pending === "save"} onPress={saveChanges}>
+            <Button variant="primary" isDisabled={!canPublish} isPending={pending === "save"} onPress={saveChanges}>
               {m.post_save_changes()}
             </Button>
             <Button isPending={pending === "unpublish"} onPress={unpublish}>
@@ -94,7 +100,7 @@ function PostActions({ studioSlug, saved, readiness, hasImages, save }: PostActi
           </>
         ) : (
           <>
-            <Button variant="primary" isDisabled={!allReady} isPending={pending === "publish"} onPress={publish}>
+            <Button variant="primary" isDisabled={!canPublish} isPending={pending === "publish"} onPress={publish}>
               {m.post_publish()}
             </Button>
             <Button isDisabled={!canSave} isPending={pending === "draft"} onPress={draft}>

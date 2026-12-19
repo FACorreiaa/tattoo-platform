@@ -434,6 +434,8 @@
   "post_caption_label": "Texto",
   "post_credit_label": "Crédito",
   "post_credit_hint": "Si el trabajo es de otra persona, de quién es.",
+  "post_credit_guest_hint": "Obligatorio para publicar: tu nombre, o el de tu estudio, como quieres que aparezca en la página.",
+  "post_credit_required": "Escribe el crédito para publicar.",
   "post_save_draft": "Guardar borrador",
   "post_publish": "Publicar",
   "post_save_changes": "Guardar cambios",

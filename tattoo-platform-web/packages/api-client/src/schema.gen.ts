@@ -6424,7 +6424,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit, invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6627,7 +6627,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit, invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6703,7 +6703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description An image is not ready (code media_not_ready). */
+            /** @description An image is not ready (code media_not_ready), or the caller is a guest and the post has no credit (code invalid_credit). */
             422: {
                 headers: {
                     [name: string]: unknown;

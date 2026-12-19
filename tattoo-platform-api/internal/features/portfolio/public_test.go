@@ -396,6 +396,7 @@ func TestGuestPublishesWithHiddenStaffImage(t *testing.T) {
 	s.plant(t, staff, "400.jpg")
 	p := s.newPost(t, s.guest, false, g)
 	wantOK(t, s.patchPost(t, s.owner, p.ID, map[string]any{"media": images(g, staff)}), http.StatusOK)
+	wantOK(t, s.patchPost(t, s.guest, p.ID, map[string]any{"credit": "Ana Guest"}), http.StatusOK) // a guest publishes credited
 
 	wantOK(t, s.postAction(t, s.guest, p.ID, "publish"), http.StatusOK)
 

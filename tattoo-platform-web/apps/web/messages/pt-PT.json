@@ -434,6 +434,8 @@
   "post_caption_label": "Legenda",
   "post_credit_label": "Crédito",
   "post_credit_hint": "Se o trabalho é de outra pessoa, de quem é.",
+  "post_credit_guest_hint": "Obrigatório para publicar: o teu nome, ou o do teu estúdio, como queres que apareça na página.",
+  "post_credit_required": "Escreve o crédito para publicar.",
   "post_save_draft": "Guardar rascunho",
   "post_publish": "Publicar",
   "post_save_changes": "Guardar alterações",

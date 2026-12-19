@@ -30,7 +30,10 @@ interface PostTextState extends PostText {
   setCredit: (value: string) => void;
 }
 
-/** The text as the artist types it. A guest's spot name is not in `/me`, so the credit starts empty (ruling P1). */
+/**
+ * The text as the artist types it. A guest's spot name is not in `/me`, so the credit starts empty (ruling P1),
+ * and a guest must fill it before publishing (ruling 9).
+ */
 function usePostText(post: Post | undefined): PostTextState {
   const [title, setTitle] = useState(post?.title ?? "");
   const [caption, setCaption] = useState(post?.caption ?? "");
@@ -53,6 +56,7 @@ function PostEditor({ studioSlug, post, onCreated, initialNote }: PostEditorProp
   }, []);
   const fields = useCallback(() => fieldsOf(text, upload.items, alts), [alts, text, upload.items]);
   const save = usePostSave({ studioSlug, post, fields, onCreated, initialNote });
+  const { creditRequired } = save;
   const saved = useMemo(() => (post === undefined ? undefined : { id: post.id, state: post.state }), [post]);
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-12">
@@ -74,7 +78,7 @@ function PostEditor({ studioSlug, post, onCreated, initialNote }: PostEditorProp
         />
         <TextField
           label={m.post_credit_label()}
-          description={m.post_credit_hint()}
+          description={creditRequired ? m.post_credit_guest_hint() : m.post_credit_hint()}
           value={text.credit}
           onChange={setCredit}
           error={save.errors.credit}
@@ -85,6 +89,7 @@ function PostEditor({ studioSlug, post, onCreated, initialNote }: PostEditorProp
         saved={saved}
         readiness={readinessOf(upload.items)}
         hasImages={upload.items.length > 0}
+        creditMissing={creditRequired && text.credit.trim() === ""}
         save={save}
       />
     </div>

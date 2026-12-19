@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
+import { standing, useActiveSession } from "@/features/session/activeSession.ts";
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
@@ -35,6 +36,8 @@ interface PostSave {
   pending: PostAction | undefined;
   /** A refusal no field owns, in words. */
   formError: string | undefined;
+  /** The caller is a guest, whose public post shows their credit: publishing needs one (ruling 9 with P1). */
+  creditRequired: boolean;
 }
 
 /** Runs one action against the API: create, or update then (un)publish. */
@@ -62,7 +65,15 @@ async function perform(
  * refusal under that field, any other below the buttons, success as a note. A new post moves to its own
  * address through `onCreated`.
  */
+/** The API's refusal of a field, in words: a guest's empty credit is asked for, not called too long. */
+function fieldMessage(error: unknown, credit: string): string {
+  return codeOf(error) === "invalid_credit" && credit.trim() === ""
+    ? m.post_credit_required()
+    : portfolioFailureMessage(error, m.post_save_failed);
+}
+
 function usePostSave({ studioSlug, post, fields, onCreated, initialNote }: PostSaveOptions): PostSave {
+  const creditRequired = standing(useActiveSession()).role === "guest";
   const queryClient = useQueryClient();
   const [errors, setErrors] = useState<PostErrors>({});
   const [note, setNote] = useState<PostNote | undefined>(initialNote);
@@ -80,7 +91,7 @@ function usePostSave({ studioSlug, post, fields, onCreated, initialNote }: PostS
     onError: (error) => {
       const field = FIELD_OF_CODE[codeOf(error) ?? ""];
       if (field !== undefined) {
-        setErrors({ [field]: portfolioFailureMessage(error, m.post_save_failed) });
+        setErrors({ [field]: fieldMessage(error, fields().credit) });
       }
     },
   });
@@ -93,20 +104,21 @@ function usePostSave({ studioSlug, post, fields, onCreated, initialNote }: PostS
       }
       setNote(undefined);
       reset();
-      const found = action === "unpublish" ? {} : problems(fields());
+      const publishing = action === "publish" || (action === "save" && post?.state === "published");
+      const found = action === "unpublish" ? {} : problems(fields(), { creditRequired, publishing });
       setErrors(found);
       if (Object.keys(found).length === 0) {
         mutate(action);
       }
     },
-    [fields, isPending, mutate, reset],
+    [creditRequired, fields, isPending, mutate, post?.state, reset],
   );
   const owned = FIELD_OF_CODE[codeOf(run.error) ?? ""] !== undefined;
   const formError =
     run.isError && !isStudioSwitch(run.error) && !owned
       ? portfolioFailureMessage(run.error, m.post_save_failed)
       : undefined;
-  return { act, errors, note, pending: isPending ? run.variables : undefined, formError };
+  return { act, errors, note, pending: isPending ? run.variables : undefined, formError, creditRequired };
 }
 
 export type { PostSave, PostSaveOptions };

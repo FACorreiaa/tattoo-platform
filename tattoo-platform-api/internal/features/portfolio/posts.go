@@ -136,6 +136,9 @@ func (s *Service) CreatePost(ctx context.Context, p tenancy.Principal, in PostIn
 	if err != nil {
 		return Post{}, err
 	}
+	if in.Publish && uncredited(p, f.credit) {
+		return Post{}, ErrInvalidField{Field: "credit"}
+	}
 	if in.Images == nil {
 		return Post{}, ErrInvalidField{Field: "media_count"}
 	}
@@ -184,6 +187,9 @@ func (s *Service) UpdatePost(ctx context.Context, p tenancy.Principal, id uuid.U
 		if err != nil {
 			return err
 		}
+		if row.State == postPublished && uncredited(p, f.credit) {
+			return ErrInvalidField{Field: "credit"}
+		}
 		if row, err = q.UpdatePost(ctx, sqlc.UpdatePostParams{Title: f.title, Caption: f.caption, Credit: f.credit, ID: id}); err != nil {
 			return err
 		}
@@ -203,8 +209,12 @@ func (s *Service) UpdatePost(ctx context.Context, p tenancy.Principal, id uuid.U
 func (s *Service) PublishPost(ctx context.Context, p tenancy.Principal, id uuid.UUID) (Post, error) {
 	var out Post
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		if _, err := s.changeable(ctx, q, p, id); err != nil {
+		row, err := s.changeable(ctx, q, p, id)
+		if err != nil {
 			return err
+		}
+		if uncredited(p, row.Credit) {
+			return ErrInvalidField{Field: "credit"}
 		}
 		images, err := q.ListPostMedia(ctx, []uuid.UUID{id})
 		if err != nil {
@@ -213,7 +223,7 @@ func (s *Service) PublishPost(ctx context.Context, p tenancy.Principal, id uuid.
 		if len(images) == 0 || slices.ContainsFunc(images, func(r sqlc.ListPostMediaRow) bool { return r.State != stateReady }) {
 			return ErrMediaNotReady
 		}
-		row, err := q.SetPostState(ctx, sqlc.SetPostStateParams{State: postPublished, ID: id})
+		row, err = q.SetPostState(ctx, sqlc.SetPostStateParams{State: postPublished, ID: id})
 		if err != nil {
 			return err
 		}
@@ -276,6 +286,14 @@ func (s *Service) DeletePost(ctx context.Context, p tenancy.Principal, id uuid.U
 		return enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: p.TenantID, Keys: keys}, nil)
 	})
 	return wrap("delete post", err)
+}
+
+// uncredited reports whether a post the caller is about to make or keep public lacks the
+// credit it needs: a guest's post shows the guest's credit (ruling 9 with P1), so a guest
+// may not publish with none. credit is in stored form, nil when empty. Staff may: no
+// credit shows then. Drafts are never checked.
+func uncredited(p tenancy.Principal, credit *string) bool {
+	return p.Role == string(rls.RoleGuest) && credit == nil
 }
 
 // changeable reads and locks a post the caller may change: its artist's, or any as the

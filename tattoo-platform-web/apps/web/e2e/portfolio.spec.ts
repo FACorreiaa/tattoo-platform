@@ -260,6 +260,9 @@ test("a guest during their spot writes a post; the credit starts empty, and it w
   await page.getByLabel(say("post_title_label")).fill(`Convidado ${RUN}`);
   const draft = page.getByRole("button", { name: say("post_save_draft") });
   await expect(draft).toBeEnabled({ timeout: 20_000 });
+  // A guest's post shows the guest's credit, so Publicar waits for one (ruling 9 with P1).
+  await expect(page.getByRole("button", { name: say("post_publish") })).toBeDisabled();
+  await expect(page.getByText(say("post_credit_required"))).toBeVisible();
   await draft.click();
   await expect(page.getByText(say("post_saved"))).toBeVisible();
 

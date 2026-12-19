@@ -434,6 +434,8 @@
   "post_caption_label": "Caption",
   "post_credit_label": "Credit",
   "post_credit_hint": "If the work is someone else's, whose it is.",
+  "post_credit_guest_hint": "Needed to publish: your name, or your studio's, as you want it on the page.",
+  "post_credit_required": "Write the credit to publish.",
   "post_save_draft": "Save draft",
   "post_publish": "Publish",
   "post_save_changes": "Save changes",
