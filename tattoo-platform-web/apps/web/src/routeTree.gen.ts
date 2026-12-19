@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
+import { Route as AppStudioRouteImport } from './routes/app.studio'
 import { Route as AppVipRouteImport } from './routes/app.vip'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as UTokenRouteImport } from './routes/u.$token'
@@ -23,6 +24,9 @@ import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.in
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
 import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
+import { Route as AppPortfolioIndexRouteImport } from './routes/app.portfolio.index'
+import { Route as AppPortfolioPostIdRouteImport } from './routes/app.portfolio.$postId'
+import { Route as AppPortfolioNewRouteImport } from './routes/app.portfolio.new'
 import { Route as AppCampaignsCampaignIdIndexRouteImport } from './routes/app.campaigns.$campaignId.index'
 import { Route as AppCampaignsCampaignIdQueueRouteImport } from './routes/app.campaigns.$campaignId.queue'
 
@@ -54,6 +58,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppGuestsRoute = AppGuestsRouteImport.update({
   id: '/guests',
   path: '/guests',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStudioRoute = AppStudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
   getParentRoute: () => AppRoute,
 } as any)
 const AppVipRoute = AppVipRouteImport.update({
@@ -96,6 +105,21 @@ const AppClientsNewRoute = AppClientsNewRouteImport.update({
   path: '/clients/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPortfolioIndexRoute = AppPortfolioIndexRouteImport.update({
+  id: '/portfolio/',
+  path: '/portfolio/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPortfolioPostIdRoute = AppPortfolioPostIdRouteImport.update({
+  id: '/portfolio/$postId',
+  path: '/portfolio/$postId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPortfolioNewRoute = AppPortfolioNewRouteImport.update({
+  id: '/portfolio/new',
+  path: '/portfolio/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCampaignsCampaignIdIndexRoute =
   AppCampaignsCampaignIdIndexRouteImport.update({
     id: '/campaigns/$campaignId/',
@@ -114,6 +138,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/studio': typeof AppStudioRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
@@ -123,7 +148,10 @@ export interface FileRoutesByFullPath {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
+  '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
+  '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
@@ -131,6 +159,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/studio': typeof AppStudioRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
@@ -140,7 +169,10 @@ export interface FileRoutesByTo {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
+  '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns': typeof AppCampaignsIndexRoute
+  '/app/portfolio': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId': typeof AppCampaignsCampaignIdIndexRoute
 }
@@ -150,6 +182,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/studio': typeof AppStudioRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
@@ -159,7 +192,10 @@ export interface FileRoutesById {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
+  '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
+  '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
@@ -170,6 +206,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/studio'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
@@ -179,7 +216,10 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/portfolio/$postId'
+    | '/app/portfolio/new'
     | '/app/campaigns/'
+    | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId/'
   fileRoutesByTo: FileRoutesByTo
@@ -187,6 +227,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/app/guests'
+    | '/app/studio'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
@@ -196,7 +237,10 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/portfolio/$postId'
+    | '/app/portfolio/new'
     | '/app/campaigns'
+    | '/app/portfolio'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId'
   id:
@@ -205,6 +249,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/studio'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
@@ -214,7 +259,10 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/portfolio/$postId'
+    | '/app/portfolio/new'
     | '/app/campaigns/'
+    | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId/'
   fileRoutesById: FileRoutesById
@@ -273,6 +321,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGuestsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/studio': {
+      id: '/app/studio'
+      path: '/studio'
+      fullPath: '/app/studio'
+      preLoaderRoute: typeof AppStudioRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/vip': {
       id: '/app/vip'
       path: '/vip'
@@ -329,6 +384,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClientsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/portfolio/': {
+      id: '/app/portfolio/'
+      path: '/portfolio'
+      fullPath: '/app/portfolio/'
+      preLoaderRoute: typeof AppPortfolioIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/portfolio/$postId': {
+      id: '/app/portfolio/$postId'
+      path: '/portfolio/$postId'
+      fullPath: '/app/portfolio/$postId'
+      preLoaderRoute: typeof AppPortfolioPostIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/portfolio/new': {
+      id: '/app/portfolio/new'
+      path: '/portfolio/new'
+      fullPath: '/app/portfolio/new'
+      preLoaderRoute: typeof AppPortfolioNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/campaigns/$campaignId/': {
       id: '/app/campaigns/$campaignId/'
       path: '/campaigns/$campaignId'
@@ -348,24 +424,32 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
+  AppStudioRoute: typeof AppStudioRoute
   AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
+  AppPortfolioPostIdRoute: typeof AppPortfolioPostIdRoute
+  AppPortfolioNewRoute: typeof AppPortfolioNewRoute
   AppCampaignsIndexRoute: typeof AppCampaignsIndexRoute
+  AppPortfolioIndexRoute: typeof AppPortfolioIndexRoute
   AppCampaignsCampaignIdQueueRoute: typeof AppCampaignsCampaignIdQueueRoute
   AppCampaignsCampaignIdIndexRoute: typeof AppCampaignsCampaignIdIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
+  AppStudioRoute: AppStudioRoute,
   AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
   AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,
+  AppPortfolioPostIdRoute: AppPortfolioPostIdRoute,
+  AppPortfolioNewRoute: AppPortfolioNewRoute,
   AppCampaignsIndexRoute: AppCampaignsIndexRoute,
+  AppPortfolioIndexRoute: AppPortfolioIndexRoute,
   AppCampaignsCampaignIdQueueRoute: AppCampaignsCampaignIdQueueRoute,
   AppCampaignsCampaignIdIndexRoute: AppCampaignsCampaignIdIndexRoute,
 }
