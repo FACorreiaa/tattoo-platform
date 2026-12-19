@@ -186,6 +186,14 @@ async function setPublished(postId: string, published: boolean): Promise<Post> {
   return answer.data;
 }
 
+/** Deletes the post, its images and their files. */
+async function deletePost(postId: string): Promise<void> {
+  const { error, response } = await apiClient.DELETE("/posts/{postId}", { params: { path: { postId } } });
+  if (!response.ok) {
+    throw new ApiFailureError("DELETE /posts/{postId}", response, error);
+  }
+}
+
 /** A post's state, in words. */
 const STATE_LABELS: Readonly<Record<PostState, () => string>> = {
   draft: () => m.post_state_draft(),
@@ -200,6 +208,7 @@ export {
   completeUpload,
   createPost,
   createUpload,
+  deletePost,
   FAILURE_REASONS,
   fetchMedia,
   MAX_ALT,

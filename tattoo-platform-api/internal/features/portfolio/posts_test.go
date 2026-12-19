@@ -480,6 +480,63 @@ func TestDeletePostRemovesMedia(t *testing.T) {
 	}
 }
 
+// TestGuestDeletePostLeavesStaffMediaToSweep pins what a guest's delete does with the files
+// (ruling T14). The guest's own images go at once: their rows in the delete's transaction,
+// their objects by delete_media_objects. A staff image the owner put in the guest's post is
+// hidden from the guest, so their delete cannot list it: its row and objects stay, in no
+// post, and the 7-day sweep collects them like any unused upload.
+func TestGuestDeletePostLeavesStaffMediaToSweep(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	own := s.upload(t, s.guest, portfolio.KindPost, "image/jpeg", photo(t, 900, 600))
+	staff := s.upload(t, s.owner, portfolio.KindPost, "image/jpeg", photo(t, 900, 600))
+	s.work(t, 2)
+	keysOf := func(session string, id uuid.UUID) []string {
+		t.Helper()
+		keys := []string{media.OriginalKey(s.a.ID, id)}
+		for _, src := range s.getMedia(t, session, id).Sources {
+			keys = append(keys, media.VariantKey(s.a.ID, id, src.Box, "jpg"))
+		}
+		return keys
+	}
+	ownKeys, staffKeys := keysOf(s.guest, own), keysOf(s.owner, staff)
+	stored := func(keys []string, want bool) {
+		t.Helper()
+		for _, k := range keys {
+			_, err := s.store.Stat(ctx, k)
+			if got := !errors.Is(err, storage.ErrNotFound); got != want {
+				t.Fatalf("%s stored = %v, want %v (%v)", k, got, want, err)
+			}
+		}
+	}
+	p := s.newPost(t, s.guest, false, own)
+	wantOK(t, s.patchPost(t, s.owner, p.ID, map[string]any{"media": images(own, staff)}), http.StatusOK)
+
+	wantOK(t, s.call(t, http.MethodDelete, "/posts/"+p.ID.String(), s.guest, s.a.ID, nil), http.StatusNoContent)
+	s.work(t, 1) // delete_media_objects, for the guest's image only
+	stored(ownKeys, false)
+	wantError(t, s.call(t, http.MethodGet, "/media/"+own.String(), s.owner, uuid.Nil, nil), http.StatusNotFound, "media_not_found")
+	stored(staffKeys, true)
+	if m := s.getMedia(t, s.owner, staff); m.State != "ready" {
+		t.Fatalf("staff media state %q, want ready", m.State)
+	}
+
+	// Within the week it stays, in case the owner uses it again; after it, the sweep takes it.
+	s.offset.Store(int64(6 * 24 * time.Hour))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 0)
+	stored(staffKeys, true)
+	s.offset.Store(int64(8 * 24 * time.Hour))
+	if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 1)
+	stored(staffKeys, false)
+	wantError(t, s.call(t, http.MethodGet, "/media/"+staff.String(), s.owner, uuid.Nil, nil), http.StatusNotFound, "media_not_found")
+}
+
 // TestInactiveGuestUpdateIsNotFound: an inactive guest is told their post is not found
 // before anything about their request is judged, so an invalid image list is 404, not 422.
 func TestInactiveGuestUpdateIsNotFound(t *testing.T) {

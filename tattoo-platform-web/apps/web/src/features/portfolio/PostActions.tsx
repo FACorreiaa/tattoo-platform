@@ -6,6 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { DeletePostDialog } from "./DeletePostDialog.tsx";
 import type { PostState } from "./portfolioQueries.ts";
 import type { PostAction, Readiness } from "./postForm.ts";
 import { NOTE_TEXTS } from "./postForm.ts";
@@ -68,7 +69,8 @@ function hintFor({ canSave, allReady }: Readiness, hasImages: boolean): string |
 /**
  * One primary action per view: "Publicar" for a draft (with "Guardar rascunho" beside it), "Guardar
  * alterações" once published (with "Retirar da página"). Publishing waits until every image is ready, and
- * the line under the buttons says why while it waits.
+ * the line under the buttons says why while it waits. A saved post can also be deleted, apart from the
+ * rest and only after a confirm.
  */
 function PostActions({ studioSlug, saved, readiness, hasImages, save }: PostActionsProps): ReactElement {
   const { act, pending, formError } = save;
@@ -104,6 +106,11 @@ function PostActions({ studioSlug, saved, readiness, hasImages, save }: PostActi
       {hint !== undefined && <p className="text-sm text-muted-foreground">{hint}</p>}
       {formError !== undefined && <ErrorNote>{formError}</ErrorNote>}
       <SavedNote studioSlug={studioSlug} save={save} postId={saved?.id} />
+      {saved !== undefined && (
+        <div className="border-t border-border pt-6">
+          <DeletePostDialog studioSlug={studioSlug} postId={saved.id} />
+        </div>
+      )}
     </div>
   );
 }

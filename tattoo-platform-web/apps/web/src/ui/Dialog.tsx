@@ -10,6 +10,8 @@ interface ModalDialogProps {
   children: (close: () => void) => ReactNode;
   /** The control that opens it (a `Button`); it gets `aria-expanded` and focus back on close. */
   trigger?: ReactElement | undefined;
+  /** The corner close button's accessible name, from Paraglide. Without it there is no close button. */
+  closeLabel?: string | undefined;
   /** Controlled: open state and its changes. Leave both out to let the trigger open it. */
   isOpen?: boolean | undefined;
   onOpenChange?: ((isOpen: boolean) => void) | undefined;
@@ -20,7 +22,7 @@ interface ModalDialogProps {
  * and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press outside, and gives focus
  * back to what opened it. On a phone it sits at the bottom, within thumb reach.
  */
-function ModalDialog({ title, children, trigger, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
+function ModalDialog({ title, children, trigger, closeLabel, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = isOpen ?? ownOpen;
   const change = useCallback(
@@ -39,7 +41,7 @@ function ModalDialog({ title, children, trigger, isOpen, onOpenChange }: ModalDi
     <Dialog open={open} onOpenChange={change}>
       {trigger === undefined ? undefined : <DialogTrigger asChild>{trigger}</DialogTrigger>}
       {/* The title names the dialog; the content says the rest, so there is no separate description. */}
-      <DialogContent aria-describedby={undefined}>
+      <DialogContent aria-describedby={undefined} closeLabel={closeLabel}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
