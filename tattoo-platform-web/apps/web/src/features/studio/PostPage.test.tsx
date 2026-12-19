@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
@@ -130,5 +130,38 @@ describe(PostRoute, () => {
     const heading = await screen.findByRole("heading", { level: 1 });
 
     expect(heading.textContent).toBe(m.studio_not_found_title());
+  });
+
+  it("names the post's styles, and shows nothing when it has none", async () => {
+    expect.hasAssertions();
+
+    renderPost({
+      found: true,
+      studio: STUDIO,
+      post: {
+        ...POST,
+        styles: [
+          { id: "s1", name: "Fine line" },
+          { id: "s2", name: "Blackwork" },
+        ],
+      },
+    });
+    await images();
+    const list = screen.getByRole("list", { name: m.post_styles_public() });
+
+    expect(
+      within(list)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toStrictEqual(["Fine line", "Blackwork"]);
+  });
+
+  it("has no styles list for a post without styles", async () => {
+    expect.hasAssertions();
+
+    renderPost({ found: true, studio: STUDIO, post: POST });
+    await images();
+
+    expect(screen.queryByRole("list", { name: m.post_styles_public() })).toBeNull();
   });
 });

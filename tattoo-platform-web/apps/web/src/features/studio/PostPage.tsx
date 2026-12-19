@@ -78,6 +78,16 @@ function PostPage({ studio, post }: { studio: PublicStudio; post: PublicPost }):
             ) : (
               <h1 className="font-serif text-3xl font-medium tracking-display text-balance">{post.title}</h1>
             )}
+            {post.styles.length > 0 && (
+              <ul
+                aria-label={m.post_styles_public()}
+                className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground"
+              >
+                {post.styles.map((style) => (
+                  <li key={style.id}>{style.name}</li>
+                ))}
+              </ul>
+            )}
             {post.caption !== "" && (
               <p className="max-w-(--container-prose) text-base whitespace-pre-line">{post.caption}</p>
             )}

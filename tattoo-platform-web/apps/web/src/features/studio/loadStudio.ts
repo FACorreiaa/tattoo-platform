@@ -7,6 +7,7 @@ import { heroSizes, largestSource, srcSet } from "./publicImage.ts";
 
 type PublicStudio = components["schemas"]["PublicStudio"];
 type PublicImage = components["schemas"]["PublicImage"];
+type PublicStyle = components["schemas"]["PublicStyle"];
 type PublicPost = components["schemas"]["PublicPost"];
 type PublicPostList = components["schemas"]["PublicPostList"];
 type StudioLookup = { found: true; studio: PublicStudio } | { found: false };
@@ -32,10 +33,10 @@ async function loadStudio(slug: string): Promise<StudioLookup> {
 
 /**
  * A page of the studio's published posts, newest first, after `cursor`. `undefined` for an unknown
- * slug (the studio lookup says so); anything else unexpected throws.
+ * slug (the studio lookup says so); anything else unexpected throws. With `style`, only the posts tagged with it.
  */
-async function loadPosts(slug: string, cursor?: string): Promise<PublicPostList | undefined> {
-  const query = cursor === undefined ? {} : { cursor };
+async function loadPosts(slug: string, cursor?: string, style?: string): Promise<PublicPostList | undefined> {
+  const query = { ...(cursor === undefined ? {} : { cursor }), ...(style === undefined ? {} : { style }) };
   const { data, response } = await apiClient.GET("/public/studios/{slug}/posts", {
     params: { path: { slug }, query },
   });
@@ -97,5 +98,5 @@ async function loadPostPage(slug: string, postId: string): Promise<PostPageLooku
   return { found: true, studio: lookup.studio, post: data };
 }
 
-export type { PostPageLookup, PublicImage, PublicPost, PublicPostList, PublicStudio, StudioPageLookup };
+export type { PostPageLookup, PublicImage, PublicPost, PublicPostList, PublicStudio, PublicStyle, StudioPageLookup };
 export { loadPostPage, loadPosts, loadStudioPage };
