@@ -236,8 +236,10 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls
-                                     (one package per feature); vip owns the ledger, tiers and
+                                     styles, insights, polls, portfolio
+                                     (one package per feature); portfolio owns posts, media,
+                                     uploads, the variants job, the sweeps and the public gallery
+                                     (the studio profile lives in tenancy); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the
                                      send_campaign_email job, insights the signals and the
                                      engagement job, polls the polls and their votes (it reaches
@@ -248,7 +250,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
   apps/web/src/features/             feature code (session, clients, guests, vip, consent,
-                                     campaigns, unsubscribe, i18n, theme)
+                                     campaigns, unsubscribe, i18n, theme, portfolio, profile, home,
+                                     studio, public)
   apps/web/src/components/ui/        vendored shadcn/ui (Radix) components, restyled to DESIGN.md
   apps/web/src/ui/                   primitives wrapping them: Button, TextField, Select, DateField,
                                      ModalDialog, Combobox, Badge, Shell…
@@ -282,8 +285,12 @@ llm, imaging); do not create them before a task needs them.
 5. **Handler.** `internal/features/<feature>/{service.go,handler.go}`. The service holds
    an `*rls.Runner`; the handler takes the tenant from `tenancy.PrincipalFrom(ctx)` and
    implements the generated strict-server interface. Register it in `httpx.Deps`, and give
-   its `operationId` an access level (open, member, staff, owner) in `operationAccess`,
-   `internal/platform/httpx/access.go`; a test fails when one is missing. Unsafe
+   its `operationId` an access level (open, member, member-item, staff, owner) in `operationAccess`,
+   `internal/platform/httpx/access.go`; a test fails when one is missing. `accessMemberItem` is
+   `member` for an operation on one post or media: an inactive guest, or a guest asking about
+   another guest's item, gets that item's 404 (`post_not_found`, `media_not_found`), because a 403
+   would say it exists. List and create operations (`ListPosts`, `CreatePost`,
+   `CreateMediaUpload`) stay `member` and answer an inactive guest 403 `guest_spot_inactive`. Unsafe
    operations above open then require `X-Tp-Tenant`, which the web client sends, and reads
    above open are refused when they carry one that names another studio; an open
    operation that still reads or writes studio data must be listed in `staleTabOps` to get
@@ -327,10 +334,24 @@ llm, imaging); do not create them before a task needs them.
   the demo studio's VIP and campaign state (events not keyed `seed:<n>`, campaigns it did not
   create, withdrawn seeded consents), but never deletes clients, and `clients.spec.ts` adds
   one each run. Assert the tier spread in `TestSeedTierSpread`, not in e2e.
+- **Linking to the client list at `/app`.** `/app` is the console home; the client list is
+  `/app/clients` (ruling T22).
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its other answers say nothing
   about the email: 400 for a body that is not valid JSON, and 429, which depends only on the
   caller's address. Per-account limits stay silent.
+- **Decoding before checking the pixel count.** A 20 000 × 20 000 PNG is a few KB on the wire
+  and gigabytes decoded. `imaging.MakeVariants` reads the header with `image.DecodeConfig`
+  first and refuses over `media.MaxPixels` (and any image whose estimated decode would pass
+  `media.MaxDecodeBytes`) as `too_large`, without decoding it; the `media` queue runs one job
+  at a time. Never call `image.Decode` on an upload, or add a path to it that skips that check.
+- **Serving an original.** The original is exactly what the client sent, never
+  re-encoded, so it still carries its EXIF, GPS included. It is never served: the console and public
+  media routes take only a variant's box label and format (`{box}.jpg` or `.png`, the
+  `fileName` pattern in `portfolio/handler.go`), and the public route answers only when
+  `PublicMediaVisible` says that variant of a ready image is in a published post or is the
+  studio's logo or cover. Everything else is the same 404. Anything new that reads a
+  media's blobs goes through those checks, never straight to the store.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.

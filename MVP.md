@@ -8,7 +8,7 @@ tracks it.
 tests, and write the PR beside it. Do not tick partial work; split the line instead. If the spec and
 this file disagree, the spec wins: fix this file in the same change.
 
-**MVP = 8 features + the pilot launch.** Done: 2 of 8 (Phase 1). Status on 2026-12-17. Feature 8 and the
+**MVP = 8 features + the pilot launch.** Done: 3 of 8 (Phase 1, and the studio profile of 2a). Status on 2026-12-19. Feature 8 and the
 lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
 **Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.
@@ -33,7 +33,9 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 **Feature 2: guest artists**
 - [x] Guest role, invites, guest spots, access window, guest-scoped RLS (#4)
 - [x] Guest-spot announcement campaign (#4)
-- [ ] Public side: announced spots on `/{slug}`, booking/intake routed to the guest, guest posts credited (Phase 2)
+- [x] Public side: announced spots on `/{slug}` (#15)
+- [ ] Booking and intake routed to the guest (2b/2c)
+- [x] Guest posts credited (#15)
 
 ## Phase 2: intake, agenda, portfolio, studio profile
 
@@ -55,12 +57,12 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 - [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
 
 **Feature 5: portfolio**
-- [ ] Posts with 1–20 media, R2 uploads, variants job, public gallery on `/{slug}`
-- [ ] Instagram cross-post, token refresh job
+- [x] Posts, uploads, variants, public gallery (#15)
+- [ ] Instagram cross-post, token refresh job (2c)
 - [ ] *(feedback)* Posts tagged with styles; style filter on the public gallery
 
 **Feature 6: studio profile**
-- [ ] Logo, cover, bio, social links, delivered with the public studio data (set up by the platform team in the pilot)
+- [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)
 
 ## Phase 2d: insights and polls (pilot feedback, 2026-12-17)
 

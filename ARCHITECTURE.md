@@ -303,7 +303,7 @@ cert-manager on the cluster issues certificates by HTTP-01, which cannot issue w
 so there are no studio subdomains. Everything is one origin:
 
 - Public: `/{slug}`, and later `/{slug}/intake`, `/{slug}/shop`, `/{slug}/book`, `/{slug}/p/{post}`.
-- Console: `/app/...`. Auth: `/login`, `/auth/verify`.
+- Console: `/app/...`: `/app` is the home, the client list is `/app/clients`. Auth: `/login`, `/auth/verify`.
 - Slugs match `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, are stored lowercase, and cannot be
   one of `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
   The regex is a database check; the reserved list is enforced in `tenancy.NormalizeSlug`.
@@ -723,3 +723,6 @@ removes its entry here and ticks its line under "Before the pilot" in MVP.md.
 | 21 | Unsubscribe through a global id-only table (ruling 6) | The link is read before the studio is known; `unsubscribe_tokens` holds only the hash and ids, and only `POST` withdraws, so a mail scanner following the link changes nothing. | A `SECURITY DEFINER` lookup (decision 11). |
 | 22 | One template per campaign, in the artist's language (ruling 7) | Defaults come from the studio's `default_locale`; the client's `locale` picks only the email chrome (footer, unsubscribe text). | A translated body per client locale. |
 | 23 | `cmd/server` serves the web build too, from `WEB_DIR` | One pod instead of two on a node with 60 pod slots, nearly all taken; one release, so pages and API never differ in version. | A web server pod of its own, with the ingress splitting the paths. |
+| 24 | Storage is a port with a disabled adapter (ruling 3) | Production has no R2 bucket yet, and the mailer's refuse-to-start check already caused a 503 loop on a first deploy. With none of the four `R2_*` settings set, the store is `disabled`: uploads answer 503 `uploads_unavailable`, public media answers 404, the rest of the product works, and boot logs `blob_store=disabled`. A half-set configuration is still a startup error. | Failing at startup like the mailer; an in-memory store in production. |
+| 25 | Media is served from the same origin, through the API (ruling 4) | `/api/public/media/{slug}/{id}/{box}.{ext}` and `/api/media/{id}/{box}.{ext}`. R2 custom domains need the zone on Cloudflare and `facorreia.com` is on Namecheap; `r2.dev` URLs are rate-limited and not for production; presigned GETs expire and defeat caching. Same origin keeps the CSP unchanged and lets the server decide visibility on every request. The cost is that image bytes pass through the one API pod; a CDN can come later without changing URLs. | A public bucket on `r2.dev`; presigned GETs; a custom domain. |
+| 26 | Phase 2 is split into 2a, 2b and 2c (ruling 1) | Storage, profile, portfolio and public gallery need no third-party review and everything later reuses the store (2a); intake, plain form first (2b); agenda, Google Calendar and Instagram cross-post, gated on Meta and Google review (2c). Insights and polls from the pilot feedback are 2d. | One Phase 2 plan; waiting for Meta and Google before shipping the portfolio. |
