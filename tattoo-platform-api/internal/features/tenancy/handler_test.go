@@ -47,8 +47,9 @@ func TestGetPublicStudio(t *testing.T) {
 
 func TestGetPublicStudio404(t *testing.T) {
 	h := newTestServer(t)
-	// unknown, reserved and invalid slugs all look the same
-	for _, slug := range []string{"ghost", "app", "a", "tattoo_studio"} {
+	// unknown, reserved and invalid slugs all look the same, and so does one Postgres
+	// cannot hold as text (a NUL byte, invalid UTF-8): checked before any query.
+	for _, slug := range []string{"ghost", "app", "a", "tattoo_studio", "%00demo", "%FFdemo"} {
 		rec := get(h, "/public/studios/"+slug)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s: status = %d", slug, rec.Code)

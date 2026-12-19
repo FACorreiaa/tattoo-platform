@@ -6831,7 +6831,8 @@ export interface operations {
             header?: never;
             path: {
                 slug: components["parameters"]["StudioSlug"];
-                postId: components["parameters"]["PostId"];
+                /** @description A string, so that a malformed id (a truncated link) gets the same 404 as any other post the studio does not show. */
+                postId: string;
             };
             cookie?: never;
         };

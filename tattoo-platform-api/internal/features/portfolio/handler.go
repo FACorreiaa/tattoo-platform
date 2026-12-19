@@ -452,7 +452,10 @@ func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRe
 
 // GetPublicPost is one published post of a studio.
 func (h *Handler) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
-	post, err := h.svc.GetPublicPost(ctx, req.Slug, req.PostId)
+	// A malformed id is a post no studio has; the slug is still resolved first, so an
+	// unknown studio says so.
+	id, _ := parseID(req.PostId)
+	post, err := h.svc.GetPublicPost(ctx, req.Slug, id)
 	switch {
 	case errors.Is(err, ErrStudioNotFound):
 		return api.GetPublicPost404JSONResponse(errStudioNotFound), nil
@@ -501,7 +504,8 @@ func (h *Handler) GetPublicMedia(ctx context.Context, req api.GetPublicMediaRequ
 	return api.GetPublicMedia200ImagejpegResponse{Body: rc, Headers: headers, ContentLength: obj.Size}, nil
 }
 
-// parseID reads a media id from a path; a malformed one is just not found.
+// parseID reads a media or post id from a path; a malformed one is just not found
+// (uuid.Nil and false).
 func parseID(s string) (uuid.UUID, bool) {
 	id, err := uuid.Parse(s)
 	return id, err == nil

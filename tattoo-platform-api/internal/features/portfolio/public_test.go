@@ -96,6 +96,9 @@ func TestPublicMediaOnlyWhenPublic(t *testing.T) {
 	wantError(t, s.get(t, "/public/studios/alpha/posts/"+draft.ID.String(), nil), http.StatusNotFound, "post_not_found")
 	wantError(t, s.get(t, "/public/studios/alpha/posts/"+bravoPost.ID.String(), nil), http.StatusNotFound, "post_not_found")
 	wantOK(t, s.get(t, "/public/studios/alpha/posts/"+post.ID.String(), nil), http.StatusOK)
+	// A truncated link is a post that is not there, and an unknown studio is still said first.
+	wantError(t, s.get(t, "/public/studios/alpha/posts/not-a-uuid", nil), http.StatusNotFound, "post_not_found")
+	wantError(t, s.get(t, "/public/studios/nobody/posts/not-a-uuid", nil), http.StatusNotFound, "studio_not_found")
 
 	notFound := func(name, path string) {
 		t.Helper()
@@ -250,6 +253,7 @@ func TestListPublicPostsCursor(t *testing.T) {
 	}
 	wantError(t, s.get(t, "/public/studios/alpha/posts?cursor=garbage", nil), http.StatusBadRequest, "invalid_cursor")
 	wantError(t, s.get(t, "/public/studios/nobody/posts", nil), http.StatusNotFound, "studio_not_found")
+	wantError(t, s.get(t, "/public/studios/%00alpha/posts", nil), http.StatusNotFound, "studio_not_found")
 	if page := s.publicPosts(t, "bravo", ""); len(page.Items) != 0 || page.NextCursor != nil {
 		t.Fatalf("bravo lists %+v", page)
 	}

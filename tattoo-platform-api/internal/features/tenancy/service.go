@@ -42,10 +42,16 @@ func (s *Service) WithClock(now func() time.Time) *Service {
 	return s
 }
 
-// PublicStudio finds a studio by slug, case-insensitively.
+// PublicStudio finds a studio by slug, case-insensitively. A slug no studio could have is
+// not found before any query, so one Postgres cannot hold as text (a NUL byte, invalid
+// UTF-8) is a 404 on the public routes, not a 500.
 func (s *Service) PublicStudio(ctx context.Context, slug string) (Studio, error) {
+	slug, err := NormalizeSlug(slug)
+	if err != nil {
+		return Studio{}, ErrStudioNotFound
+	}
 	var st Studio
-	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+	err = s.db.Global(ctx, func(q *sqlc.Queries) error {
 		row, err := q.GetTenantBySlug(ctx, slug)
 		if err != nil {
 			return err

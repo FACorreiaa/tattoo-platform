@@ -282,14 +282,17 @@ test("a studio with no profile and no posts shows its name and no gallery", asyn
   expect(await seriousViolations(page), "axe on /outro").toStrictEqual([]);
 });
 
-test("an unknown studio or post gets the not-found page", async ({ page }) => {
+test("an unknown studio or post, or a malformed post id, gets the not-found page", async ({ page }) => {
   await page.goto("/nao-existe-estudio");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("studio_not_found_title"));
 
+  const back = page.getByRole("link", { name: say("post_back", { studio: STUDIO_NAME }) });
   await page.goto("/demo/p/00000000-0000-4000-8000-000000000000");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("post_not_found_title"));
-  await expect(page.getByRole("link", { name: say("post_back", { studio: STUDIO_NAME }) })).toHaveAttribute(
-    "href",
-    "/demo",
-  );
+  await expect(back).toHaveAttribute("href", "/demo");
+
+  // A truncated link is a post that is not there, with the same way back to the studio.
+  await page.goto("/demo/p/3f2a1b0c-9d8e");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("post_not_found_title"));
+  await expect(back).toHaveAttribute("href", "/demo");
 });
