@@ -383,6 +383,30 @@ func TestCreateUploadUnavailable(t *testing.T) {
 	}
 }
 
+// TestMeSaysWhetherUploadsAreAvailable: GET /me tells the console whether the server has a
+// blob store (ruling T26), so it can hide the portfolio before anyone picks a file.
+func TestMeSaysWhetherUploadsAreAvailable(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		store storage.Store
+		want  bool
+	}{{"disk", nil, true}, {"disabled", storage.Disabled{}, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStudioOn(t, tc.store)
+			for _, session := range []string{s.owner, s.guest} {
+				rec := s.call(t, http.MethodGet, "/me", session, uuid.Nil, nil)
+				wantOK(t, rec, http.StatusOK)
+				got := decodeJSON[struct {
+					UploadsAvailable *bool `json:"uploadsAvailable"`
+				}](t, rec)
+				if got.UploadsAvailable == nil || *got.UploadsAvailable != tc.want {
+					t.Fatalf("want uploadsAvailable %v: %s", tc.want, rec.Body)
+				}
+			}
+		})
+	}
+}
+
 func TestCompleteUploadMissingObject(t *testing.T) {
 	s := newStudio(t)
 	up := s.startUpload(t, s.artist, portfolio.KindPost, "image/jpeg", 1000)

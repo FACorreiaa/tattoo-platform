@@ -407,6 +407,7 @@
   "portfolio_title": "Portafolio",
   "portfolio_new": "Nueva publicación",
   "portfolio_empty": "Tus publicaciones aparecen aquí.",
+  "portfolio_unavailable": "Todavía no se pueden subir imágenes, así que el portafolio aún no está disponible. Lo estamos preparando.",
   "portfolio_failed": "No se pudieron cargar las publicaciones. Vuelve a intentarlo.",
   "portfolio_untitled": "Sin título",
   "portfolio_published_on": "Publicada el {date}",

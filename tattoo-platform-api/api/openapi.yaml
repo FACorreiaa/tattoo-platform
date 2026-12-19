@@ -4435,10 +4435,16 @@ components:
             accessClosesAt are midnights in it, so show them in this zone, not the viewer's.
     Me:
       type: object
-      required: [email, locale, activeTenant, activeTenantId, memberships]
+      required: [email, locale, activeTenant, activeTenantId, memberships, uploadsAvailable]
       properties:
         email:
           type: string
+        uploadsAvailable:
+          type: boolean
+          description: >-
+            Whether this server has a blob store. When false, uploads answer 503
+            uploads_unavailable, and the console hides the portfolio and offers no image
+            upload until one is configured.
         locale:
           type: string
           nullable: true

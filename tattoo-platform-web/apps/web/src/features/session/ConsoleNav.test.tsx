@@ -10,10 +10,14 @@ import { ConsoleNav } from "./ConsoleNav.tsx";
 
 const CLIENT_ID = "00000000-0000-4000-8000-000000000001";
 
-/** Mounts the nav at every console path, as the role and gate given. */
-function navAt(path: string, role: MemberRole | undefined = "owner", gated = false): void {
+/** Mounts the nav at every console path, as the role and gate given, and with or without uploads. */
+function navAt(
+  path: string,
+  role: MemberRole | undefined = "owner",
+  { gated = false, uploads = true }: { gated?: boolean; uploads?: boolean } = {},
+): void {
   function Nav(): ReactElement {
-    return <ConsoleNav role={role} gated={gated} />;
+    return <ConsoleNav role={role} gated={gated} uploads={uploads} />;
   }
   renderRoutes(
     {
@@ -63,7 +67,20 @@ describe(ConsoleNav, () => {
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
     expect.assertions(1);
 
-    navAt("/app", role, gated);
+    navAt("/app", role, { gated });
+    await screen.findByRole("list");
+
+    expect(linkNames()).toStrictEqual(expected());
+  });
+
+  it.each<[MemberRole, () => string[]]>([
+    ["owner", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns(), m.nav_guests(), m.nav_studio()]],
+    ["artist", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    ["guest", () => [m.nav_home(), m.nav_my_clients()]],
+  ])("gives a %s no Portfólio while the server cannot take uploads (ruling T26)", async (role, expected) => {
+    expect.assertions(1);
+
+    navAt("/app", role, { uploads: false });
     await screen.findByRole("list");
 
     expect(linkNames()).toStrictEqual(expected());

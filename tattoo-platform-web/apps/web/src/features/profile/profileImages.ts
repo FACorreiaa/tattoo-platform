@@ -38,10 +38,17 @@ interface ProfileImages {
   ids: () => { coverMediaId: string | null; logoMediaId: string | null };
 }
 
-/** The cover and the logo, each an uploader of one image that starts from the saved one. */
-function useProfileImages(profile: StudioProfile): ProfileImages {
-  const cover = useUpload("cover", { initial: useMemo(() => itemOf(profile.cover), [profile.cover]), max: 1 });
-  const logo = useUpload("logo", { initial: useMemo(() => itemOf(profile.logo), [profile.logo]), max: 1 });
+/**
+ * The cover and the logo, each an uploader of one image that starts from the saved one. Without uploads
+ * (`available` false, ruling T26) both say so from the start and never send a file; the saved ids still save.
+ */
+function useProfileImages(profile: StudioProfile, available = true): ProfileImages {
+  const cover = useUpload("cover", {
+    initial: useMemo(() => itemOf(profile.cover), [profile.cover]),
+    max: 1,
+    available,
+  });
+  const logo = useUpload("logo", { initial: useMemo(() => itemOf(profile.logo), [profile.logo]), max: 1, available });
   return {
     cover,
     logo,

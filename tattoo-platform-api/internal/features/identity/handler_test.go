@@ -250,7 +250,7 @@ func TestMeWithoutMembership(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d %s", rec.Code, rec.Body)
 	}
-	want := `{"activeTenant":null,"activeTenantId":null,"email":"ana@example.com","locale":null,"memberships":[]}`
+	want := `{"activeTenant":null,"activeTenantId":null,"email":"ana@example.com","locale":null,"memberships":[],"uploadsAvailable":false}`
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("body = %s, want %s", got, want)
 	}
@@ -268,7 +268,7 @@ func TestMeWithMemberships(t *testing.T) {
 	rec := do(e, req{method: http.MethodGet, path: "/me", header: withCookie(raw)})
 	want := `{"activeTenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"},"activeTenantId":"` + zeta.ID.String() + `","email":"ana@example.com","locale":"en",` +
 		`"memberships":[{"role":"owner","tenant":{"defaultLocale":"es","name":"ZETA","slug":"zeta"}},` +
-		`{"role":"artist","tenant":{"defaultLocale":"pt-PT","name":"ALPHA","slug":"alpha"}}]}`
+		`{"role":"artist","tenant":{"defaultLocale":"pt-PT","name":"ALPHA","slug":"alpha"}}],"uploadsAvailable":false}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
 		t.Fatalf("status %d body = %s, want %s", rec.Code, got, want)
 	}

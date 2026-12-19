@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 import { useCallback, useState } from "react";
 
+import { useUploadsAvailable } from "@/features/session/activeSession.ts";
+
 import { BioField } from "./BioField.tsx";
 import { ProfileImageFields } from "./ProfileImageFields.tsx";
 import { useProfileImages } from "./profileImages.ts";
@@ -16,7 +18,7 @@ import { useProfileSave } from "./useProfileSave.ts";
  * it waits while a new image is on its way.
  */
 function ProfileForm({ studioSlug, profile }: { studioSlug: string; profile: StudioProfile }): ReactElement {
-  const images = useProfileImages(profile);
+  const images = useProfileImages(profile, useUploadsAvailable());
   const [bio, setBio] = useState(profile.bio);
   const links = useLinkRows(profile.links);
   const save = useProfileSave(studioSlug, links.rows);

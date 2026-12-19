@@ -407,6 +407,7 @@
   "portfolio_title": "Portfolio",
   "portfolio_new": "New post",
   "portfolio_empty": "Your posts appear here.",
+  "portfolio_unavailable": "Images cannot be uploaded yet, so the portfolio is not available yet. We are getting it ready.",
   "portfolio_failed": "The posts could not be loaded. Try again.",
   "portfolio_untitled": "Untitled",
   "portfolio_published_on": "Published on {date}",

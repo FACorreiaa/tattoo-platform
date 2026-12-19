@@ -71,7 +71,8 @@ type Deps struct {
 	Portfolio *portfolio.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
-	// Blobs is the object store; later features presign uploads through it.
+	// Blobs is the object store; later features presign uploads through it. GET /me reports
+	// whether it can take uploads (storage.Available): nil or storage.Disabled cannot.
 	Blobs storage.Store
 	// DevBlobs takes PUT /dev/blobs/* for the disk store (storage.DevHandler). Nil outside dev.
 	DevBlobs http.Handler
@@ -434,7 +435,7 @@ func NewServer(deps Deps) *echo.Echo {
 
 	h := &handlers{
 		tenancy:   tenancy.NewHandler(deps.Tenancy),
-		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev"),
+		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev", storage.Available(deps.Blobs)),
 		clients:   deps.Clients,
 		guests:    deps.Guests,
 		vip:       deps.VIP,

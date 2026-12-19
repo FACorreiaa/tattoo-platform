@@ -1731,6 +1731,8 @@ export interface components {
         };
         Me: {
             email: string;
+            /** @description Whether this server has a blob store. When false, uploads answer 503 uploads_unavailable, and the console hides the portfolio and offers no image upload until one is configured. */
+            uploadsAvailable: boolean;
             /** @description The user's stored locale preference; null when unset. */
             locale: string | null;
             activeTenant: components["schemas"]["StudioSummary"] | null;

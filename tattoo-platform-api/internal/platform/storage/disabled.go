@@ -25,3 +25,12 @@ func (Disabled) Open(context.Context, string) (io.ReadCloser, Object, error) {
 func (Disabled) Stat(context.Context, string) (Object, error) { return Object{}, ErrUnavailable }
 
 func (Disabled) Delete(context.Context, ...string) error { return ErrUnavailable }
+
+// Available reports whether st can take uploads: false for no store and for Disabled.
+func Available(st Store) bool {
+	if st == nil {
+		return false
+	}
+	_, off := st.(Disabled)
+	return !off
+}

@@ -20,6 +20,11 @@ interface UploadOptions {
   max?: number | undefined;
   /** How the file reaches the blob store; tests pass their own. */
   put?: PutFile | undefined;
+  /**
+   * False when `/me` already says the server cannot take uploads (ruling T26): the uploader is unavailable
+   * from the start and `add` sends nothing. Defaults to true; a 503 still makes it unavailable later.
+   */
+  available?: boolean | undefined;
 }
 
 interface UseUpload {
@@ -164,20 +169,24 @@ function useSenders({ kind, put, single, work, setItems, setUnavailable }: Sende
  * processing; `pollAgain` looks again. Unmounting stops every upload and poll.
  */
 function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
-  const { initial, max, put = putWithProgress } = options;
+  const { initial, max, put = putWithProgress, available = true } = options;
   const single = max === 1;
   const [items, setItems] = useState<readonly UploadItem[]>(() => initial ?? []);
-  const [unavailable, setUnavailable] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const unavailable = refused || !available;
   const work = useControllers();
   const latest = useRef(items);
   useEffect(() => {
     latest.current = items;
   }, [items]);
 
-  const { poll, upload } = useSenders({ kind, put, single, work, setItems, setUnavailable });
+  const { poll, upload } = useSenders({ kind, put, single, work, setItems, setUnavailable: setRefused });
 
   const add = useCallback(
     (files: readonly File[]) => {
+      if (!available) {
+        return;
+      }
       const fresh = planAdd(files, latest.current, max);
       if (fresh.length === 0) {
         return;
@@ -200,7 +209,7 @@ function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
         }
       }
     },
-    [max, single, upload, work],
+    [available, max, single, upload, work],
   );
 
   const remove = useCallback(

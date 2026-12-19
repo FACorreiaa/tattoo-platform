@@ -21,6 +21,7 @@ const AT_DEMO = {
   activeTenant: DEMO,
   activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
   memberships: MEMBERSHIPS,
+  uploadsAvailable: true,
 };
 const AT_OWN = { ...AT_DEMO, activeTenant: OWN, activeTenantId: "11111111-2222-4333-8444-555555555555" };
 

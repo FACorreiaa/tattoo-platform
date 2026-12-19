@@ -19,6 +19,7 @@ const SIGNED_IN = {
   activeTenantId: TENANT_ID,
   activeTenant: DEMO,
   memberships: [{ tenant: DEMO, role: "owner" }],
+  uploadsAvailable: true,
 };
 const UNAUTHENTICATED = { code: "unauthenticated", message: "Not signed in." };
 

@@ -9,11 +9,11 @@ import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { BackToPortfolio } from "./BackToPortfolio.tsx";
 import { rememberCreated } from "./createdNote.ts";
+import { PortfolioGate } from "./PortfolioGate.tsx";
 import type { PostEditorProps } from "./PostEditor.tsx";
 import { PostEditor } from "./PostEditor.tsx";
 
-/** `/app/portfolio/new`: an empty editor; once saved, the post moves to its own address. */
-function NewPostPage(): ReactElement {
+function NewPost(): ReactElement {
   const { studio } = useActiveSession();
   const navigate = useNavigate();
   useDocumentTitle(`${m.portfolio_new()} · ${studio.name}`);
@@ -32,6 +32,15 @@ function NewPostPage(): ReactElement {
       </h1>
       <PostEditor studioSlug={studio.slug} onCreated={created} />
     </section>
+  );
+}
+
+/** `/app/portfolio/new`: an empty editor; once saved, the post moves to its own address. */
+function NewPostPage(): ReactElement {
+  return (
+    <PortfolioGate>
+      <NewPost />
+    </PortfolioGate>
   );
 }
 

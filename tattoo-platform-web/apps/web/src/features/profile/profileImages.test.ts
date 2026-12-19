@@ -86,6 +86,25 @@ describe(useProfileImages, () => {
     expect(result.current.pending).toBe(false);
   });
 
+  it("never sends a file when /me says the server cannot take uploads, and keeps the saved logo (ruling T26)", () => {
+    expect.assertions(5);
+
+    const seen = stubApi({});
+    const { result } = renderHook(() => useProfileImages(PROFILE, false));
+
+    expect([result.current.logo.unavailable, result.current.cover.unavailable]).toStrictEqual([true, true]);
+
+    act(() => {
+      result.current.logo.add([jpeg()]);
+      result.current.cover.add([jpeg()]);
+    });
+
+    expect(seen).toHaveLength(0);
+    expect(shownLogo(result.current)).toBe(SAVED_LOGO);
+    expect(result.current.ids().logoMediaId).toBe(SAVED_LOGO);
+    expect(result.current.pending).toBe(false);
+  });
+
   it("clears the logo only when it is removed", () => {
     expect.assertions(1);
 

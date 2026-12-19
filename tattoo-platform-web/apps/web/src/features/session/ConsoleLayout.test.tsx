@@ -16,7 +16,7 @@ const TENANT_ID = "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa";
 const OTHER_ID = "11111111-2222-4333-8444-555555555555";
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
 const OUTRO = { slug: "outro", name: "Outro Estúdio", defaultLocale: "pt-PT" };
-const ME = { email: "a@b.test", locale: null, memberships: [{ tenant: DEMO, role: "owner" }] };
+const ME = { email: "a@b.test", locale: null, memberships: [{ tenant: DEMO, role: "owner" }], uploadsAvailable: true };
 
 /** A half-filled form inside the console: its state lives in the page, as a real form's does. */
 function Draft(): ReactElement {

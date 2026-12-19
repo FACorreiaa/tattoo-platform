@@ -56,14 +56,20 @@ const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: 
  * clients, the VIP ranking and the campaigns; owners also run the guest spots and the studio's page. A
  * guest posts during their spot and sees their own clients, and nothing of the ranking or the campaigns.
  */
-function itemsFor(role: MemberRole | undefined, gated: boolean): readonly Item[] {
-  if (gated || role === undefined) {
-    return [];
-  }
+function roleItems(role: MemberRole): readonly Item[] {
   if (role === "owner") {
     return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, GUESTS, STUDIO];
   }
   return role === "guest" ? [HOME, PORTFOLIO, MY_CLIENTS] : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS];
+}
+
+/** The role's items; without uploads there is no portfolio to lead with, so it is left out (ruling T26). */
+function itemsFor(role: MemberRole | undefined, gated: boolean, uploads: boolean): readonly Item[] {
+  if (gated || role === undefined) {
+    return [];
+  }
+  const items = roleItems(role);
+  return uploads ? items : items.filter((item) => item !== PORTFOLIO);
 }
 
 interface ConsoleNavProps {
@@ -71,17 +77,19 @@ interface ConsoleNavProps {
   role: MemberRole | undefined;
   /** A guest outside their access window: the console shows their spot instead, and there is nowhere to go. */
   gated: boolean;
+  /** Whether the server can take uploads (`Me.uploadsAvailable`); without them there is no Portfólio. */
+  uploads: boolean;
 }
 
 /**
  * The items the role may open. The current one has an `primary-text` label at weight 600 on
  * `muted`, and `aria-current="page"`, on its own path and on the pages under it.
  */
-function ConsoleNav({ role, gated }: ConsoleNavProps): ReactElement {
+function ConsoleNav({ role, gated, uploads }: ConsoleNavProps): ReactElement {
   const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <ul className="flex flex-col gap-1">
-      {itemsFor(role, gated).map((item) => {
+      {itemsFor(role, gated, uploads).map((item) => {
         const current = item.current(pathname);
         return (
           <li key={item.to}>

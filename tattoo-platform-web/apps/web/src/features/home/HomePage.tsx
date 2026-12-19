@@ -3,7 +3,8 @@ import type { ReactElement } from "react";
 import { useMemo } from "react";
 
 import { ClientList } from "@/features/clients/ClientList.tsx";
-import { useActiveSession } from "@/features/session/activeSession.ts";
+import { ClientsPage } from "@/features/clients/ClientsPage.tsx";
+import { useActiveSession, useUploadsAvailable } from "@/features/session/activeSession.ts";
 import { useRecheckSession } from "@/features/session/useMe.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
@@ -12,11 +13,11 @@ import { CONSOLE_TITLE } from "@/ui/typography.ts";
 import { RecentPosts } from "./RecentPosts.tsx";
 
 /**
- * `/app`, the console home (Task 10, a draft for the owner's verdict): the studio's name with a link to
- * its public page, then the newest published posts, then the client list as `/app` showed it before,
- * under a section title so the home keeps one page title and one primary action.
+ * The console home (Task 10, a draft for the owner's verdict): the studio's name with a link to its public
+ * page, then the newest published posts, then the client list as `/app` showed it before, under a section
+ * title so the home keeps one page title and one primary action.
  */
-function HomePage(): ReactElement {
+function PortfolioHome(): ReactElement {
   const { studio } = useActiveSession();
   useDocumentTitle(`${m.nav_home()} · ${studio.name}`);
   const params = useMemo(() => ({ slug: studio.slug }), [studio.slug]);
@@ -36,6 +37,14 @@ function HomePage(): ReactElement {
       <ClientList studioSlug={studio.slug} onSessionLost={useRecheckSession()} section />
     </div>
   );
+}
+
+/**
+ * `/app`. While the server cannot take uploads the home is the client list, its own title and primary
+ * action included, as before the portfolio (ruling T26): no posts strip, and no `GET /posts`.
+ */
+function HomePage(): ReactElement {
+  return useUploadsAvailable() ? <PortfolioHome /> : <ClientsPage />;
 }
 
 export { HomePage };
