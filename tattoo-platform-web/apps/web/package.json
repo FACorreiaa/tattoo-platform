@@ -28,6 +28,8 @@
     "radix-ui": "catalog:",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "react-is": "catalog:",
+    "recharts": "catalog:",
     "tailwind-merge": "3.7.0",
     "tw-animate-css": "catalog:"
   },
