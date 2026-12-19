@@ -161,6 +161,45 @@ func TestPublicMediaETag(t *testing.T) {
 	wantError(t, s.get(t, path, map[string]string{"If-None-Match": etag}), http.StatusNotFound, "media_not_found")
 }
 
+// TestPublicMediaNeverCarriesTheSessionCookie: a publicly cacheable answer must not re-issue
+// the session cookie when the session slides (review Minor 1), or a shared cache would hand
+// one person's session to everyone. The 200 and the 304 both say public; a console route
+// still gets the re-issued cookie.
+func TestPublicMediaNeverCarriesTheSessionCookie(t *testing.T) {
+	s := newStudio(t)
+	id := s.upload(t, s.owner, portfolio.KindPost, "image/jpeg", photo(t, 500, 400))
+	s.work(t, 1)
+	s.newPost(t, s.owner, true, id)
+	path := publicFile("alpha", id, "400.jpg")
+	slide := func() {
+		t.Helper()
+		if _, err := s.d.Owner.Exec(context.Background(),
+			`UPDATE sessions SET last_seen_at = now() - interval '2 hours', expires_at = now() + interval '1 day'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cookie := map[string]string{"Cookie": "tp_session=" + s.owner}
+
+	slide()
+	first := s.get(t, path, cookie)
+	wantOK(t, first, http.StatusOK)
+	if cc, sc := first.Header().Get("Cache-Control"), first.Header().Values("Set-Cookie"); !strings.HasPrefix(cc, "public") || len(sc) != 0 {
+		t.Fatalf("public media: Cache-Control %q with Set-Cookie %q, want public and no cookie", cc, sc)
+	}
+	slide()
+	again := s.get(t, path, map[string]string{"Cookie": cookie["Cookie"], "If-None-Match": first.Header().Get("ETag")})
+	if again.Code != http.StatusNotModified || len(again.Header().Values("Set-Cookie")) != 0 {
+		t.Fatalf("conditional public media: %d with Set-Cookie %q, want 304 and no cookie", again.Code, again.Header().Values("Set-Cookie"))
+	}
+
+	slide()
+	console := s.get(t, "/me", cookie)
+	wantOK(t, console, http.StatusOK)
+	if sc := console.Header().Get("Set-Cookie"); !strings.Contains(sc, "tp_session="+s.owner+";") {
+		t.Fatalf("console route after a slide: Set-Cookie %q, want the re-issued session cookie", sc)
+	}
+}
+
 func TestListPublicPostsCursor(t *testing.T) {
 	s := newStudio(t)
 	var ids []uuid.UUID
