@@ -472,24 +472,17 @@ func (s *Service) activeStyles(ctx context.Context, tenantID uuid.UUID, ids *[]u
 	return active, nil
 }
 
-// setStyles makes ids the post's style tags: at most three, none twice, and each either
-// on the post already or in active (activeStyles). So a style archived after the post was
-// tagged may stay, and an unknown, archived or other studio's style cannot be added.
+// setStyles makes ids the post's style tags: at most three, none twice, and each in
+// active (activeStyles). An unknown, archived or other studio's style is refused, one the
+// post already has included: a tag whose style was archived later stays only until the
+// tags are sent again.
 func setStyles(ctx context.Context, q *sqlc.Queries, tenantID, postID uuid.UUID, ids []uuid.UUID, active map[uuid.UUID]bool) error {
 	if len(ids) > maxStyles {
 		return ErrInvalidField{Field: "style"}
 	}
-	current, err := q.ListPostStyleIDs(ctx, []uuid.UUID{postID})
-	if err != nil {
-		return err
-	}
-	tagged := make(map[uuid.UUID]bool, len(current))
-	for _, c := range current {
-		tagged[c.StyleID] = true
-	}
 	keep := make([]uuid.UUID, 0, len(ids)) // never nil: a NULL array would delete nothing
 	for _, id := range ids {
-		if slices.Contains(keep, id) || (!tagged[id] && !active[id]) {
+		if slices.Contains(keep, id) || !active[id] {
 			return ErrInvalidField{Field: "style"}
 		}
 		keep = append(keep, id)

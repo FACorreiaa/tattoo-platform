@@ -1334,7 +1334,7 @@ export interface components {
             caption?: string;
             credit?: string;
             media?: components["schemas"]["PostMediaInput"][];
-            /** @description Replaces the post's style tags when given: 0 to 3. A style archived since the post was tagged may stay; a newly added one must be active. */
+            /** @description Replaces the post's style tags when given: 0 to 3 active styles of the studio (listPublicStyles). A style archived since the post was tagged is refused like any other archived one, so leave it out. */
             styleIds?: string[];
         };
         PostMedia: {
@@ -1364,7 +1364,7 @@ export interface components {
             /** Format: uuid */
             artistUserId: string;
             media: components["schemas"]["PostMedia"][];
-            /** @description The post's style tags, archived styles included; their names are in listPublicStyles or listStyles. */
+            /** @description The post's style tags. One whose style was archived since is still listed, and listPublicStyles does not name it: drop it before sending styleIds back. */
             styleIds: string[];
         };
         PostList: {

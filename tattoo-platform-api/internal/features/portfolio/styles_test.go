@@ -137,11 +137,14 @@ func TestPostStylesValidate(t *testing.T) {
 	wantError(t, s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{foreign}}), http.StatusUnprocessableEntity, "invalid_style")
 	wantStyles(t, "a refused patch changes nothing", s.getPost(t, s.artist, post.ID), http.StatusOK, b, c)
 
-	// A style archived after the post was tagged may stay; it cannot be added.
+	// A style archived after the post was tagged stays on it until the tags are sent
+	// again: it cannot be sent back, and the refused update leaves the tags as they were.
 	s.archiveStyle(t, c)
-	wantStyles(t, "archived tag kept", s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{c, a}}), http.StatusOK, a, c)
+	wantError(t, s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{b, c}}), http.StatusUnprocessableEntity, "invalid_style")
+	wantStyles(t, "tags after the refused update", s.getPost(t, s.artist, post.ID), http.StatusOK, b, c)
+	wantStyles(t, "patch without styleIds keeps the archived tag", s.patchPost(t, s.artist, post.ID, map[string]any{"caption": "newer"}), http.StatusOK, b, c)
+	wantStyles(t, "the archived tag drops", s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{b}}), http.StatusOK, b)
 	wantStyles(t, "cleared", s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{}}), http.StatusOK)
-	wantError(t, s.patchPost(t, s.artist, post.ID, map[string]any{"styleIds": []uuid.UUID{c}}), http.StatusUnprocessableEntity, "invalid_style")
 
 	// Who may change the post is decided before its styles are looked at.
 	wantError(t, s.patchPost(t, s.artist2, post.ID, map[string]any{"styleIds": []uuid.UUID{uuid.New()}}), http.StatusForbidden, "not_post_artist")

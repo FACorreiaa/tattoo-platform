@@ -3788,8 +3788,9 @@ components:
         styleIds:
           type: array
           description: >-
-            Replaces the post's style tags when given: 0 to 3. A style archived since the
-            post was tagged may stay; a newly added one must be active.
+            Replaces the post's style tags when given: 0 to 3 active styles of the studio
+            (listPublicStyles). A style archived since the post was tagged is refused like
+            any other archived one, so leave it out.
           items:
             type: string
             format: uuid
@@ -3843,7 +3844,9 @@ components:
             $ref: "#/components/schemas/PostMedia"
         styleIds:
           type: array
-          description: The post's style tags, archived styles included; their names are in listPublicStyles or listStyles.
+          description: >-
+            The post's style tags. One whose style was archived since is still listed, and
+            listPublicStyles does not name it: drop it before sending styleIds back.
           items:
             type: string
             format: uuid
