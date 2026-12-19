@@ -13,6 +13,12 @@ INSERT INTO style_view_daily (tenant_id, style_id, day, views)
 VALUES (@tenant_id, @style_id, @day, 1)
 ON CONFLICT (tenant_id, style_id, day) DO UPDATE SET views = style_view_daily.views + 1;
 
+-- name: IncrementPostView :exec
+-- An anonymous view of a post (00018_post_styles.sql).
+INSERT INTO post_view_daily (tenant_id, post_id, day, views)
+VALUES (@tenant_id, @post_id, @day, 1)
+ON CONFLICT (tenant_id, post_id, day) DO UPDATE SET views = post_view_daily.views + 1;
+
 -- name: IncrementStyleViewBy :exec
 -- Only the demo seed calls this, to give the anonymous counters more than one view.
 INSERT INTO style_view_daily (tenant_id, style_id, day, views)

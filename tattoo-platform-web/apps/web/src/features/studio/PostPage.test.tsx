@@ -31,6 +31,7 @@ const POST: PublicPost = {
   credit: "Rita Ink",
   publishedAt: "2026-12-01T10:00:00Z",
   images: [image("um", 600, 800), image("dois", 800, 600), image("tres", 700, 700)],
+  styles: [],
 };
 
 function Studio(): string {

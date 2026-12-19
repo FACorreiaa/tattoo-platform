@@ -27,6 +27,7 @@ const (
 	MaxEngagementLimit     = 100
 	overviewMonths         = 12
 	topStylesCount         = 10
+	topPostsCount          = 10
 	recentSignals          = 30
 )
 
@@ -54,6 +55,17 @@ type Overview struct {
 	ComputedAt *time.Time
 	Months     []MonthCounts
 	TopStyles  []StyleViews
+	TopPosts   []PostViews
+}
+
+// PostViews is one post of Overview.TopPosts: its views over the last 90 days, counted as
+// a style's in StyleViews. Title is nil when the post has none.
+type PostViews struct {
+	PostID          uuid.UUID
+	Title           *string
+	Clients         int
+	AttributedViews int
+	AnonymousViews  int
 }
 
 // Overview counts the studio's clients by status for each of the last 12 months, and lists
@@ -117,6 +129,16 @@ func (s *Service) Overview(ctx context.Context, scope rls.Scope) (Overview, erro
 		for _, r := range rows[:min(len(rows), topStylesCount)] {
 			out.TopStyles = append(out.TopStyles, StyleViews{
 				StyleID: r.StyleID, Name: r.Name, Clients: int(r.Clients),
+				AttributedViews: int(r.Attributed), AnonymousViews: int(r.Anonymous),
+			})
+		}
+		posts, err := q.TopPosts(ctx, sqlc.TopPostsParams{Today: today, RowLimit: topPostsCount})
+		if err != nil {
+			return err
+		}
+		for _, r := range posts {
+			out.TopPosts = append(out.TopPosts, PostViews{
+				PostID: r.PostID, Title: r.Title, Clients: int(r.Clients),
 				AttributedViews: int(r.Attributed), AnonymousViews: int(r.Anonymous),
 			})
 		}

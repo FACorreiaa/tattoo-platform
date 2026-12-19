@@ -55,6 +55,24 @@ func (q *Queries) GetClientName(ctx context.Context, id uuid.UUID) (string, erro
 	return name, err
 }
 
+const incrementPostView = `-- name: IncrementPostView :exec
+INSERT INTO post_view_daily (tenant_id, post_id, day, views)
+VALUES ($1, $2, $3, 1)
+ON CONFLICT (tenant_id, post_id, day) DO UPDATE SET views = post_view_daily.views + 1
+`
+
+type IncrementPostViewParams struct {
+	TenantID uuid.UUID
+	PostID   uuid.UUID
+	Day      time.Time
+}
+
+// An anonymous view of a post (00018_post_styles.sql).
+func (q *Queries) IncrementPostView(ctx context.Context, arg IncrementPostViewParams) error {
+	_, err := q.db.Exec(ctx, incrementPostView, arg.TenantID, arg.PostID, arg.Day)
+	return err
+}
+
 const incrementStyleView = `-- name: IncrementStyleView :exec
 INSERT INTO style_view_daily (tenant_id, style_id, day, views)
 VALUES ($1, $2, $3, 1)

@@ -362,6 +362,46 @@ var fixtures = []fixture{
 		},
 	},
 	{
+		table:    "post_styles",
+		stance:   scoped, // a guest sees and writes the style tags of their own posts
+		idColumn: "post_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The post comes first and belongs to the assignee. A guest cannot create a
+			// style (styles is denied), so a guest's refused write of this fixture is
+			// refused by posts' or styles' policy; post_styles' own is proved by
+			// TestPostStylesGuestWrites.
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			p, err := fixturePost(ctx, q, tenantID, user)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			style, err := fixtureStyle(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return p, q.InsertPostStyles(ctx, sqlc.InsertPostStylesParams{TenantID: tenantID, PostID: p, StyleIds: []uuid.UUID{style}})
+		},
+	},
+	{
+		table:    "post_view_daily",
+		stance:   denied, // anonymous view counts per post; guests see none
+		idColumn: "post_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			p, err := fixturePost(ctx, q, tenantID, user)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return p, q.IncrementPostView(ctx, sqlc.IncrementPostViewParams{TenantID: tenantID, PostID: p, Day: time.Now()})
+		},
+	},
+	{
 		table:        "studio_profiles",
 		stance:       denied, // the profile is edited by the owner; guests see none
 		idColumn:     "tenant_id",

@@ -13,6 +13,7 @@ function post(id: string, overrides: Partial<PublicPost> = {}): PublicPost {
     id,
     caption: "",
     publishedAt: "2026-12-01T10:00:00Z",
+    styles: [],
     images: [
       {
         width: 1200,

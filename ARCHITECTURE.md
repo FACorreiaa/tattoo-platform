@@ -235,8 +235,9 @@ staff-only reads in `insights/read.go` serve the console:
   the activities up to that day, signals and non-voided ledger events alike, loaded by the
   same helper as the job, so the history is as the job would have said it then. It also
   returns the 10 most viewed styles of the last 90 days (attributed days with a view, how
-  many clients, and anonymous views from `style_view_daily`) and `computedAt`, the newest
-  `client_engagement.computed_at`.
+  many clients, and anonymous views from `style_view_daily`), the 10 most viewed posts of the
+  same 90 days, counted the same way (`post_view` signals and `post_view_daily`; a deleted
+  post drops out), and `computedAt`, the newest `client_engagement.computed_at`.
 - `GET /insights/engagement?order=most|least|fading&limit=`: `client_engagement` joined to
   the client and its VIP tier name (a join in SQL; `insights` does not import `vip`). `least`
   leaves out `never`; `fading` is status `fading`, latest activity first. `limit` is 1 to 100,
@@ -391,6 +392,8 @@ so there are no studio subdomains. Everything is one origin:
 | `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
+| `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's style tags, at most 3 (the API's rule). A guest tags their own posts but cannot read `styles`, so the API checks a new tag against the active styles in a system-scope read first; a tag whose style was archived later stays, and the public page hides it. Deleting a post removes these rows |
+| `post_view_daily` | tenant, denied | Anonymous post views: one counter per post and day. Deleting a post removes them. A `post_view` beacon (published posts only) also counts a `style_view` for each active tag, as signals for a consenting client or on `style_view_daily` otherwise, and spends one of the caller's 120 signals a minute |
 | `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments

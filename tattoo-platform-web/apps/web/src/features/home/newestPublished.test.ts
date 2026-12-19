@@ -5,7 +5,7 @@ import type { Post } from "@/features/portfolio/portfolioQueries.ts";
 import { newestPublished } from "./newestPublished.ts";
 
 function post(id: string, state: Post["state"], publishedAt?: string): Post {
-  const base = { id, caption: "", state, artistUserId: "u", media: [] };
+  const base = { id, caption: "", state, artistUserId: "u", media: [], styleIds: [] };
   return publishedAt === undefined ? base : { ...base, publishedAt };
 }
 

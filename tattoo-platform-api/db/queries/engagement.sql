@@ -79,6 +79,32 @@ LEFT JOIN (
 WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
 ORDER BY coalesce(a.n, 0) + coalesce(d.n, 0) DESC, s.name;
 
+-- name: TopPosts :many
+-- Views per post over the same 90 days as TopStyles: attributed (client_signals of kind
+-- post_view, whose subject_id is the post: days with a view, and how many clients) and
+-- anonymous (post_view_daily), most viewed first. Posts with no view are left out, and so
+-- is a deleted post: the join drops its signals.
+SELECT p.id AS post_id, p.title,
+       coalesce(a.n, 0)::bigint AS attributed,
+       coalesce(a.clients, 0)::bigint AS clients,
+       coalesce(d.n, 0)::bigint AS anonymous
+FROM posts p
+LEFT JOIN (
+    SELECT tenant_id, subject_id, count(*) AS n, count(DISTINCT client_id) AS clients
+    FROM client_signals
+    WHERE kind = 'post_view' AND day >= sqlc.arg(today)::date - 89
+    GROUP BY tenant_id, subject_id
+) a ON a.tenant_id = p.tenant_id AND a.subject_id = p.id
+LEFT JOIN (
+    SELECT tenant_id, post_id, sum(views) AS n
+    FROM post_view_daily
+    WHERE day >= sqlc.arg(today)::date - 89
+    GROUP BY tenant_id, post_id
+) d ON d.tenant_id = p.tenant_id AND d.post_id = p.id
+WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
+ORDER BY coalesce(a.n, 0) + coalesce(d.n, 0) DESC, p.published_at DESC NULLS LAST, p.id
+LIMIT @row_limit;
+
 -- name: ListEngagementSignals :many
 -- Every signal of the studio, all time: the engagement job needs each client's first and
 -- last day and the last 90 days of points. day is already the studio's calendar day.

@@ -153,20 +153,30 @@ func (h *Handler) SetInsightsConsent(ctx context.Context, req api.SetInsightsCon
 
 // RecordSignal is a beacon: it always answers 204. A failure is logged, not reported.
 func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
-	// Slice 1 knows style_view only; anything else, or a style_view with no style, is dropped.
-	if b := req.Body; b != nil && b.Kind == kindStyleView && b.StyleId != nil {
-		bucket := clientip.Bucket(clientip.From(ctx))
-		if bucket == "" {
-			bucket = clientip.From(ctx)
-		}
-		if err := h.svc.RecordStyleView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.StyleId); err != nil {
-			logDropped(ctx, kindStyleView, err)
-		}
+	// A style_view names a style and a post_view a post; any other kind, or one without
+	// its subject, is dropped.
+	b := req.Body
+	if b == nil {
+		return api.RecordSignal204Response{}, nil
+	}
+	bucket := clientip.Bucket(clientip.From(ctx))
+	if bucket == "" {
+		bucket = clientip.From(ctx)
+	}
+	var err error
+	switch {
+	case b.Kind == kindStyleView && b.StyleId != nil:
+		err = h.svc.RecordStyleView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.StyleId)
+	case b.Kind == kindPostView && b.PostId != nil:
+		err = h.svc.RecordPostView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.PostId)
+	}
+	if err != nil {
+		logDropped(ctx, b.Kind, err)
 	}
 	return api.RecordSignal204Response{}, nil
 }
 
-// GetInsightsOverview is the studio's engagement by month and its top styles, as staff.
+// GetInsightsOverview is the studio's engagement by month and its top styles and posts, as staff.
 func (h *Handler) GetInsightsOverview(ctx context.Context, _ api.GetInsightsOverviewRequestObject) (api.GetInsightsOverviewResponseObject, error) {
 	p, ok := tenancy.PrincipalFrom(ctx)
 	if !ok {
@@ -183,6 +193,13 @@ func (h *Handler) GetInsightsOverview(ctx context.Context, _ api.GetInsightsOver
 		ComputedAt: o.ComputedAt,
 		Months:     make([]api.InsightsMonth, 0, len(o.Months)),
 		TopStyles:  make([]api.TopStyle, 0, len(o.TopStyles)),
+		TopPosts:   make([]api.TopPost, 0, len(o.TopPosts)),
+	}
+	for _, p := range o.TopPosts {
+		out.TopPosts = append(out.TopPosts, api.TopPost{
+			PostId: p.PostID, Title: p.Title, Clients: p.Clients,
+			AttributedViews: p.AttributedViews, AnonymousViews: p.AnonymousViews,
+		})
 	}
 	for _, m := range o.Months {
 		out.Months = append(out.Months, api.InsightsMonth{Month: m.Month, New: m.New, Active: m.Active, Fading: m.Fading, Lost: m.Lost})

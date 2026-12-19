@@ -43,6 +43,7 @@ const ONE_POST: PublicPostList = {
           sources: [{ box: 400, width: 300, height: 400, url: "/api/public/media/demo/p1/400.jpg" }],
         },
       ],
+      styles: [],
     },
   ],
 };

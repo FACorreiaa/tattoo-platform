@@ -224,6 +224,40 @@ func TestSeedPublishesMediaDirOnce(t *testing.T) {
 	if ready != 3 {
 		t.Errorf("%d ready images, want 3", ready)
 	}
+	// Each post is tagged with one or two of the studio's styles, and the second run
+	// (above) tagged nothing more. Only a post with no tag at all is tagged again.
+	tagCounts := func() []int {
+		t.Helper()
+		tx := inDemo(t, d)
+		rows, err := tx.Query(ctx, `SELECT count(ps.style_id) FROM posts p
+			LEFT JOIN post_styles ps ON ps.post_id = p.id GROUP BY p.id, p.title ORDER BY p.title`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		counts, err := pgx.CollectRows(rows, pgx.RowTo[int])
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = tx.Rollback(ctx)
+		return counts
+	}
+	tagged := tagCounts()
+	if len(tagged) != 3 || slices.Min(tagged) < 1 || slices.Max(tagged) > 2 || !slices.Contains(tagged, 2) {
+		t.Errorf("tags per post = %v, want 1 or 2 on each of the 3, and a 2 among them", tagged)
+	}
+	clear := inDemo(t, d)
+	if _, err := clear.Exec(ctx, `DELETE FROM post_styles WHERE post_id = (SELECT id FROM posts WHERE title = 'Andorinha')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := clear.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := PublishMediaDir(ctx, d.Owner, store, dir); err != nil || n != 0 {
+		t.Fatalf("third run published %d, err %v", n, err)
+	}
+	if again := tagCounts(); !slices.Equal(again, tagged) {
+		t.Errorf("tags per post after a third run = %v, want %v again", again, tagged)
+	}
 	// Each image's variants are in the store, where the public media path reads them.
 	tx := inDemo(t, d)
 	var withVariants int
