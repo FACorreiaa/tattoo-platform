@@ -869,6 +869,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/styles/{styleId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived style back (owner only)
+         * @description The style is active again, at the position it had. A studio has at most 40 active styles. Restoring a style that is not archived changes nothing. Send X-Tp-Tenant.
+         */
+        post: operations["restoreStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/vip/tiers": {
         parameters: {
             query?: never;
@@ -2237,6 +2257,8 @@ export interface components {
             body: string;
             /** @description https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when the body uses {page}: that link needs a fresh personal link, from openCampaignMessage. */
             waLink: string;
+            /** @description The client's phone in E.164 form (+351…), the number waLink opens; it says whom a message with an empty waLink is for. Empty when the client has none any more. */
+            phone: string;
         };
         CampaignMessageLink: {
             /** @description https://wa.me/<number>?text=<the body with {page} replaced by a fresh personal link>. */
@@ -5281,6 +5303,82 @@ export interface operations {
             };
             /** @description The active studio changed in another tab (code studio_changed). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    restoreStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                styleId: components["parameters"]["StyleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The style, active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Style"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no style with this id (code style_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio already has 40 active styles (code too_many_styles). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

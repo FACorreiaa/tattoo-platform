@@ -230,6 +230,7 @@ type Message struct {
 	Status     string
 	Body       string
 	WaLink     string
+	Phone      string // the client's phone, E.164; empty when they have none
 }
 
 // SendCampaignEmailArgs sends one campaign email message. Send enqueues one per email
@@ -550,6 +551,9 @@ func (s *Service) Queue(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 			m := Message{ID: r.ID, ClientID: r.ClientID, ClientName: r.ClientName, Status: r.Status, Body: r.Body}
 			if r.WaLink != nil && !usesPage(r.Body) {
 				m.WaLink = *r.WaLink
+			}
+			if r.PhoneE164 != nil {
+				m.Phone = *r.PhoneE164
 			}
 			out = append(out, m)
 		}

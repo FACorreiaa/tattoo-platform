@@ -425,7 +425,7 @@ func (q *Queries) ListCampaignsWithCounts(ctx context.Context) ([]ListCampaignsW
 }
 
 const listQueuedWhatsAppMessages = `-- name: ListQueuedWhatsAppMessages :many
-SELECT m.id, m.client_id, c.name AS client_name, m.status, m.body, m.wa_link
+SELECT m.id, m.client_id, c.name AS client_name, c.phone_e164, m.status, m.body, m.wa_link
 FROM campaign_messages m
 JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
 WHERE m.campaign_id = $1 AND m.channel = 'whatsapp' AND m.status = 'queued'
@@ -436,6 +436,7 @@ type ListQueuedWhatsAppMessagesRow struct {
 	ID         uuid.UUID
 	ClientID   uuid.UUID
 	ClientName string
+	PhoneE164  *string
 	Status     string
 	Body       string
 	WaLink     *string
@@ -443,6 +444,7 @@ type ListQueuedWhatsAppMessagesRow struct {
 
 // A campaign's WhatsApp messages still to send, by client name, then id. The caller drops
 // those whose client no longer has current granted consent (CurrentClientConsent).
+// phone_e164 is the client's phone now, not the one the message was written with.
 func (q *Queries) ListQueuedWhatsAppMessages(ctx context.Context, campaignID uuid.UUID) ([]ListQueuedWhatsAppMessagesRow, error) {
 	rows, err := q.db.Query(ctx, listQueuedWhatsAppMessages, campaignID)
 	if err != nil {
@@ -456,6 +458,7 @@ func (q *Queries) ListQueuedWhatsAppMessages(ctx context.Context, campaignID uui
 			&i.ID,
 			&i.ClientID,
 			&i.ClientName,
+			&i.PhoneE164,
 			&i.Status,
 			&i.Body,
 			&i.WaLink,

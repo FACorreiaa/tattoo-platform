@@ -2303,6 +2303,59 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /styles/{styleId}/restore:
+    post:
+      operationId: restoreStyle
+      summary: Bring an archived style back (owner only)
+      description: >-
+        The style is active again, at the position it had. A studio has at most 40 active
+        styles. Restoring a style that is not archived changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      responses:
+        "200":
+          description: The style, active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The studio already has 40 active styles (code too_many_styles).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /vip/tiers:
     get:
       operationId: listVipTiers
@@ -5358,7 +5411,7 @@ components:
     CampaignMessage:
       type: object
       description: A WhatsApp message waiting in the queue.
-      required: [id, clientId, clientName, status, body, waLink]
+      required: [id, clientId, clientName, status, body, waLink, phone]
       properties:
         id:
           type: string
@@ -5378,6 +5431,11 @@ components:
           description: >-
             https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when
             the body uses {page}: that link needs a fresh personal link, from openCampaignMessage.
+        phone:
+          type: string
+          description: >-
+            The client's phone in E.164 form (+351…), the number waLink opens; it says whom a
+            message with an empty waLink is for. Empty when the client has none any more.
     CampaignMessageLink:
       type: object
       required: [waLink]

@@ -260,7 +260,7 @@ func (h *Handler) GetCampaignQueue(ctx context.Context, req api.GetCampaignQueue
 		out := api.GetCampaignQueue200JSONResponse{Items: make([]api.CampaignMessage, 0, len(msgs)), Total: len(msgs)}
 		for _, m := range msgs {
 			out.Items = append(out.Items, api.CampaignMessage{
-				Id: m.ID, ClientId: m.ClientID, ClientName: m.ClientName, Status: api.CampaignMessageStatus(m.Status), Body: m.Body, WaLink: m.WaLink,
+				Id: m.ID, ClientId: m.ClientID, ClientName: m.ClientName, Status: api.CampaignMessageStatus(m.Status), Body: m.Body, WaLink: m.WaLink, Phone: m.Phone,
 			})
 		}
 		return out, nil

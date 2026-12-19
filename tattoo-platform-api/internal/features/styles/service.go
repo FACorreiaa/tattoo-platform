@@ -210,6 +210,37 @@ func (s *Service) Archive(ctx context.Context, p tenancy.Principal, id uuid.UUID
 	return out, mapErr("archive", err)
 }
 
+// Restore brings an archived style back, as the owner, at the position it had. As Create,
+// the cap is checked in the same transaction, with no lock. Restoring a style that is not
+// archived changes nothing, at the cap too.
+func (s *Service) Restore(ctx context.Context, p tenancy.Principal, id uuid.UUID) (Style, error) {
+	if p.Role != "owner" {
+		return Style{}, ErrOwnerOnly
+	}
+	var out Style
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		row, err := q.GetStyle(ctx, id)
+		if err != nil {
+			return err
+		}
+		if row.ArchivedAt != nil {
+			n, err := q.CountActiveStyles(ctx)
+			if err != nil {
+				return err
+			}
+			if n >= MaxActive {
+				return ErrTooMany
+			}
+			if row, err = q.ArchiveStyle(ctx, sqlc.ArchiveStyleParams{ID: id, Archived: false}); err != nil {
+				return err
+			}
+		}
+		out = toStyle(row)
+		return nil
+	})
+	return out, mapErr("restore", err)
+}
+
 // cleanName trims name and checks its length in runes.
 func cleanName(name string) (string, error) {
 	name = strings.TrimSpace(name)

@@ -146,6 +146,30 @@ func (h *Handler) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequestO
 	}
 }
 
+// RestoreStyle brings an archived style back.
+func (h *Handler) RestoreStyle(ctx context.Context, req api.RestoreStyleRequestObject) (api.RestoreStyleResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.RestoreStyle401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.RestoreStyle403JSONResponse(errNoActiveStudio), nil
+	}
+	s, err := h.svc.Restore(ctx, p, req.StyleId)
+	switch {
+	case err == nil:
+		return api.RestoreStyle200JSONResponse(toAPI(s)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.RestoreStyle403JSONResponse(errOwnerOnly), nil
+	case errors.Is(err, ErrNotFound):
+		return api.RestoreStyle404JSONResponse(errNotFound), nil
+	case errors.Is(err, ErrTooMany):
+		return api.RestoreStyle422JSONResponse(errTooMany), nil
+	default:
+		return nil, err
+	}
+}
+
 // ListPublicStyles lists a studio's active styles by slug, for the public intake form.
 // The slug is trimmed and lowercased; an unknown one is simply not found.
 func (h *Handler) ListPublicStyles(ctx context.Context, req api.ListPublicStylesRequestObject) (api.ListPublicStylesResponseObject, error) {

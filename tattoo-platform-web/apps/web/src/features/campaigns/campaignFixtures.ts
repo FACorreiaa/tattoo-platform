@@ -46,6 +46,7 @@ const ANA_MESSAGE: CampaignMessage = {
   status: "queued",
   body: "Olá Ana, tens 5% de desconto.",
   waLink: "https://wa.me/351912345678?text=Ol%C3%A1%20Ana",
+  phone: "+351912345678",
 };
 
 const BEA_MESSAGE: CampaignMessage = {
@@ -55,6 +56,7 @@ const BEA_MESSAGE: CampaignMessage = {
   status: "queued",
   body: "Olá Beatriz, tens 5% de desconto.",
   waLink: "https://wa.me/351923456789?text=Ol%C3%A1%20Beatriz",
+  phone: "+351923456789",
 };
 
 export { ANA_MESSAGE, BEA_MESSAGE, BRONZE_ID, CAMPAIGN_ID, DRAFT, PREVIEW, SENT, TIERS };
