@@ -43,6 +43,9 @@ const (
 	reasonUploadMismatch = "upload_mismatch"
 	reasonUnsupported    = "unsupported"
 	reasonTooLarge       = "too_large"
+	// reasonProcessingFailed is a media the variants job gave up on: its last attempt
+	// failed, or the sweep found it stuck in processing (FailStuckMedia).
+	reasonProcessingFailed = "processing_failed"
 )
 
 var (

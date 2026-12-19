@@ -26,9 +26,12 @@ const (
 	// retried: a bad image fails the media at once, and retrying cannot change that.
 	variantsAttempts = 3
 	// variantsTimeout bounds one variants job. River's default, a minute, is close to
-	// what a large progressive photo takes on a small pod; a job that times out three
-	// times leaves its media processing.
+	// what a large progressive photo takes on a small pod; a job that times out on its
+	// last attempt fails its media as processing_failed, like any other last error.
 	variantsTimeout = 5 * time.Minute
+	// giveUpTimeout bounds recording that the last attempt failed. It runs on a context
+	// detached from the job's, which a timeout has already cancelled.
+	giveUpTimeout = 10 * time.Second
 	// sweepHour is when the daily sweep runs, in UTC: a quiet hour in Europe.
 	sweepHour = 3
 )
@@ -114,8 +117,18 @@ func (*makeVariantsWorker) Timeout(*river.Job[MakeVariantsArgs]) time.Duration {
 	return variantsTimeout
 }
 
+// Work makes the variants. When the last attempt fails too, the media fails at once as
+// processing_failed, so the console tells the artist to upload again instead of showing it
+// as processing until the daily sweep. The error is still returned, so River records it
+// and discards the job.
 func (w *makeVariantsWorker) Work(ctx context.Context, job *river.Job[MakeVariantsArgs]) error {
-	return w.svc.MakeVariants(ctx, job.Args.TenantID, job.Args.MediaID)
+	err := w.svc.MakeVariants(ctx, job.Args.TenantID, job.Args.MediaID)
+	if err == nil || job.Attempt < job.MaxAttempts {
+		return err
+	}
+	giveUp, cancel := context.WithTimeout(context.WithoutCancel(ctx), giveUpTimeout)
+	defer cancel()
+	return errors.Join(err, w.svc.fail(giveUp, rls.System(job.Args.TenantID), job.Args.MediaID, reasonProcessingFailed))
 }
 
 type deleteObjectsWorker struct {

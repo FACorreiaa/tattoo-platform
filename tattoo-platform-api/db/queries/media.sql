@@ -34,15 +34,19 @@ SET state = 'ready',
 WHERE id = @id AND state = 'processing';
 
 -- name: MarkMediaFailed :execrows
--- reason is upload_mismatch, unsupported or too_large. Zero rows as MarkMediaReady.
+-- reason is upload_mismatch, unsupported or too_large, or processing_failed when the
+-- variants job's last attempt failed. Zero rows as MarkMediaReady.
 UPDATE media
 SET state = 'failed', failure_reason = @reason, updated_at = now()
 WHERE id = @id AND state = 'processing';
 
 -- name: FailStuckMedia :execrows
--- The variants job gave up on these (out of attempts, or killed): processing for over an
--- hour, though a job ends within about 16 minutes even after its retries. They fail as
--- processing_failed, and the sweep collects them like any failed media. Run as rls.System.
+-- Media the variants job never finished: processing for over an hour. A job whose last
+-- attempt fails marks its media failed itself, so these are the ones whose job was lost:
+-- a pod killed mid-job (an OOM, a forced restart) leaves the job running, and River
+-- rescues it only after an hour, so a media can sit here for a while even before the
+-- daily sweep runs. They fail as processing_failed, and the sweep collects them like any
+-- failed media. Run as rls.System.
 UPDATE media
 SET state = 'failed', failure_reason = 'processing_failed', updated_at = now()
 WHERE state = 'processing' AND updated_at < sqlc.arg(now)::timestamptz - interval '1 hour';

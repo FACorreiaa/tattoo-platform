@@ -7,6 +7,7 @@ import (
 	"errors"
 	"hash/crc32"
 	"image/jpeg"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -347,4 +348,58 @@ func TestSweepAllTenantsFansOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.work(t, 3) // the fan-out and one sweep per studio, alpha and bravo
+}
+
+// unreadableStore is a store whose objects can be stored and seen but never read back, as
+// when the bucket keeps failing: every variants attempt gets a storage error.
+type unreadableStore struct{ storage.Store }
+
+func (unreadableStore) Open(context.Context, string) (io.ReadCloser, storage.Object, error) {
+	return nil, storage.Object{}, errors.New("store down")
+}
+
+// TestVariantsJobLastAttemptFailsMedia: a storage error is retried, and while attempts are
+// left the media stays processing; the last attempt fails it as processing_failed at once,
+// so the artist is told to upload again rather than wait for the daily sweep (review
+// Minor 2).
+func TestVariantsJobLastAttemptFailsMedia(t *testing.T) {
+	inner, _, err := storage.New(storage.Settings{Dir: t.TempDir()}, "dev", baseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newStudioOn(t, unreadableStore{inner})
+	ctx := context.Background()
+	data := photo(t, 64, 64)
+	up := s.startUpload(t, s.artist, portfolio.KindPost, "image/jpeg", len(data))
+	if err := inner.Put(ctx, media.OriginalKey(s.a.ID, up.MediaID), bytes.NewReader(data), int64(len(data)), "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	wantOK(t, s.complete(t, s.artist, up.MediaID), http.StatusAccepted)
+
+	for attempt := 1; attempt <= 3; attempt++ {
+		if attempt > 1 {
+			// jobstest puts a retry an hour away; bring it forward.
+			if _, err := s.d.Owner.Exec(ctx, `UPDATE river_job SET state = 'available', scheduled_at = now()
+				WHERE kind = 'make_media_variants' AND state = 'retryable'`); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s.work(t, 1)
+		m := s.getMedia(t, s.artist, up.MediaID)
+		want, reason := "processing", ""
+		if attempt == 3 {
+			want, reason = "failed", "processing_failed"
+		}
+		if m.State != want || (reason != "" && (m.FailureReason == nil || *m.FailureReason != reason)) {
+			t.Fatalf("after attempt %d: media %+v, want %s %s", attempt, m, want, reason)
+		}
+	}
+	var state string
+	var attempt int
+	if err := s.d.Owner.QueryRow(ctx, `SELECT state, attempt FROM river_job WHERE kind = 'make_media_variants'`).Scan(&state, &attempt); err != nil {
+		t.Fatal(err)
+	}
+	if state != "discarded" || attempt != 3 {
+		t.Fatalf("job %s after %d attempts, want discarded after 3", state, attempt)
+	}
 }
