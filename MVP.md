@@ -8,7 +8,7 @@ tracks it.
 tests, and write the PR beside it. Do not tick partial work; split the line instead. If the spec and
 this file disagree, the spec wins: fix this file in the same change.
 
-**MVP = 8 features + the pilot launch.** Done: 3 of 8 (Phase 1, and the studio profile of 2a). Status on 2026-12-19. Feature 8 and the
+**MVP = 8 features + the pilot launch.** Done: 2 of 8 (feature 1, clients and VIP, and feature 6, the studio profile). Status on 2026-12-19. Feature 8 and the
 lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
 **Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.

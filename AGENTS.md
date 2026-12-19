@@ -335,7 +335,7 @@ llm, imaging); do not create them before a task needs them.
   create, withdrawn seeded consents), but never deletes clients, and `clients.spec.ts` adds
   one each run. Assert the tier spread in `TestSeedTierSpread`, not in e2e.
 - **Linking to the client list at `/app`.** `/app` is the console home; the client list is
-  `/app/clients` (ruling T22).
+  `/app/clients`: `/app` became the console home, so the list moved.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its other answers say nothing
   about the email: 400 for a body that is not valid JSON, and 429, which depends only on the
