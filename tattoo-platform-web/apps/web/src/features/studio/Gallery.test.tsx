@@ -1,12 +1,17 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { Signal } from "@/features/visitor/beacon.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { Gallery } from "./Gallery.tsx";
 import type { PublicPost, PublicPostList } from "./loadStudio.ts";
+
+// The view beacons go to a spy: the test DOM has no `navigator.sendBeacon`.
+const beacon = vi.hoisted(() => vi.fn<(slug: string, signal: Signal) => void>());
+vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon }));
 
 function post(id: string, overrides: Partial<PublicPost> = {}): PublicPost {
   return {
@@ -189,6 +194,26 @@ describe(Gallery, () => {
       fireEvent.click(screen.getByRole("radio", { name: m.studio_gallery_style_all() }));
 
       await expect(screen.findByRole("img", { name: "Trabalho p1" })).resolves.toBeDefined();
+    });
+
+    it("tells the API a style was viewed when its chip is picked, and nothing for all", async () => {
+      expect.hasAssertions();
+
+      beacon.mockClear();
+      stubApi({ "GET /public/studios/demo/posts": json(200, { items: [post("p2", { styles: [FINE] })] }) });
+      renderGallery({ items: [post("p1", { styles: [BLACK] }), post("p2", { styles: [FINE] })] });
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      expect(beacon).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("radio", { name: "Fine line" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("img", { name: "Trabalho p1" })).toBeNull();
+      });
+      fireEvent.click(screen.getByRole("radio", { name: m.studio_gallery_style_all() }));
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      expect(beacon.mock.calls).toStrictEqual([["demo", { kind: "style_view", styleId: FINE.id }]]);
     });
 
     it("sends the chosen style with the next page's cursor", async () => {

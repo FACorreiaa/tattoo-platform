@@ -20,13 +20,15 @@ interface RadioGroupProps {
   options: readonly RadioOption[];
   /** Marks the group invalid and shows this message below it. */
   error?: string | undefined;
+  /** One option per line, for long labels (a poll's answers). Side by side, wrapping, when left out. */
+  isStacked?: boolean | undefined;
 }
 
 /**
  * The shadcn radio group. Each option (circle and words) is a 44 px row in a label; the circle carries an
  * `input` border on `muted` and, chosen, a `foreground` dot. Arrow keys move between options.
  */
-function RadioGroup({ label, value, onChange, options, error }: RadioGroupProps): ReactElement {
+function RadioGroup({ label, value, onChange, options, error, isStacked = false }: RadioGroupProps): ReactElement {
   const message = errorText(error);
   const ids = useFieldMessageIds(message, undefined);
   const labelId = useId();
@@ -41,7 +43,7 @@ function RadioGroup({ label, value, onChange, options, error }: RadioGroupProps)
         aria-labelledby={labelId}
         aria-invalid={message === undefined ? undefined : true}
         aria-describedby={ids.describedBy}
-        className="flex flex-wrap gap-x-6 gap-y-2"
+        className={isStacked ? "flex flex-col gap-2" : "flex flex-wrap gap-x-6 gap-y-2"}
       >
         {options.map((option) => (
           <Label key={option.value} className="min-h-11 cursor-pointer gap-3 text-base font-normal text-foreground">

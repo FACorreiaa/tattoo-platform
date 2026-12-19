@@ -98,5 +98,14 @@ async function loadPostPage(slug: string, postId: string): Promise<PostPageLooku
   return { found: true, studio: lookup.studio, post: data };
 }
 
-export type { PostPageLookup, PublicImage, PublicPost, PublicPostList, PublicStudio, PublicStyle, StudioPageLookup };
-export { loadPostPage, loadPosts, loadStudioPage };
+export type {
+  PostPageLookup,
+  PublicImage,
+  PublicPost,
+  PublicPostList,
+  PublicStudio,
+  PublicStyle,
+  StudioLookup,
+  StudioPageLookup,
+};
+export { loadPostPage, loadPosts, loadStudio, loadStudioPage };

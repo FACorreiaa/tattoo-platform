@@ -1,10 +1,11 @@
 import { cleanup, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { json, stubApi } from "@/testing/stubApi.ts";
 
 import type { PublicImage, PublicPostList, PublicStudio, StudioPageLookup } from "./loadStudio.ts";
 import { StudioRoute } from "./StudioPage.tsx";
@@ -66,10 +67,30 @@ const LOGO: PublicImage = {
   sources: [{ box: 320, width: 320, height: 320, url: "/api/public/media/demo/logo/320.jpg" }],
 };
 
+/** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
+const LAZY_MS = 4000;
+
 describe(StudioRoute, () => {
+  beforeEach(() => {
+    // The footer asks who the visitor is; unlisted, the API answers 404 and they are unknown.
+    stubApi({});
+  });
+
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
     restoreHostZone();
+  });
+
+  it("offers a visitor who shares their views the way out, in the footer, with no posts too", async () => {
+    expect.assertions(1);
+
+    stubApi({ "GET /public/studios/demo/visitor": json(200, { known: true, firstName: "Ana", consent: "granted" }) });
+    renderStudio({}, NO_POSTS);
+
+    await expect(
+      screen.findByRole("button", { name: m.visitor_withdraw() }, { timeout: LAZY_MS }),
+    ).resolves.toBeDefined();
   });
 
   it("leads with the cover, loaded first and not lazily", async () => {

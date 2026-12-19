@@ -1,15 +1,23 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo } from "react";
 
 import { MessagePage } from "@/features/public/MessagePage.tsx";
 import { Preferences } from "@/features/theme/Preferences.tsx";
+import { beacon } from "@/features/visitor/beacon.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
 import type { PostPageLookup, PublicPost, PublicStudio } from "./loadStudio.ts";
 import { StudioImage } from "./StudioImage.tsx";
+
+// The visitor's part of the footer (the consent notice, "Deixar de partilhar"), in its own chunk: it asks
+// who the visitor is after the page has painted, and costs the first load nothing but this stub.
+const VisitorFooter = lazy(async () => {
+  const module = await import("@/features/visitor/VisitorFooter.tsx");
+  return { default: module.VisitorFooter };
+});
 
 /** The post's column: the prose measure from `sm` up, the full phone width below it. */
 const IMAGE_SIZES = "(min-width: 42rem) 42rem, 100vw";
@@ -56,6 +64,10 @@ function PostPage({ studio, post }: { studio: PublicStudio; post: PublicPost }):
   useDocumentTitle(
     post.title === undefined ? studio.name : m.post_document_title({ title: post.title, studio: studio.name }),
   );
+  // A view of the post, and so of each of its styles. The API decides whose it is.
+  useEffect(() => {
+    beacon(studio.slug, { kind: "post_view", postId: post.id });
+  }, [studio.slug, post.id]);
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <main id={MAIN_ID} className="flex-1">
@@ -98,7 +110,10 @@ function PostPage({ studio, post }: { studio: PublicStudio; post: PublicPost }):
           </div>
         </article>
       </main>
-      <footer className="mx-auto flex w-full max-w-page justify-end px-4 pt-24 pb-8 sm:px-6">
+      <footer className="mx-auto flex w-full max-w-page flex-wrap items-start justify-end gap-4 px-4 pt-24 pb-8 sm:px-6">
+        <Suspense>
+          <VisitorFooter slug={studio.slug} studio={studio.name} />
+        </Suspense>
         <Preferences />
       </footer>
     </div>

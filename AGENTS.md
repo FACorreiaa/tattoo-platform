@@ -251,7 +251,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
   apps/web/src/routes/               TanStack Router, file-based
   apps/web/src/features/             feature code (session, clients, guests, vip, consent,
                                      campaigns, unsubscribe, i18n, theme, portfolio, profile, home,
-                                     studio, public)
+                                     studio, public, visitor (the consent notice and view beacons
+                                     of the public pages), polls/public (the public poll page))
   apps/web/src/components/ui/        vendored shadcn/ui (Radix) components, restyled to DESIGN.md
   apps/web/src/ui/                   primitives wrapping them: Button, TextField, Select, DateField,
                                      ModalDialog, Combobox, Badge, Shell…

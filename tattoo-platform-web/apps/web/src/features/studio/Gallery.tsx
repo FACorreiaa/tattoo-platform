@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { beacon } from "@/features/visitor/beacon.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
@@ -194,9 +195,13 @@ function useNextPage(slug: string, initial: PublicPostList): NextPage {
   );
   const choose = useCallback(
     (next: string | undefined) => {
+      // Picking a style is a view of it; going back to all the work is not.
+      if (next !== undefined) {
+        beacon(slug, { kind: "style_view", styleId: next });
+      }
       void select(next);
     },
-    [select],
+    [slug, select],
   );
 
   return { posts, cursor, pending, failed, focusId, style, styles, filterFailed, focused, loadMore, select: choose };

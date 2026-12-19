@@ -1,11 +1,17 @@
 import { cleanup, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { Signal } from "@/features/visitor/beacon.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { json, stubApi } from "@/testing/stubApi.ts";
 
 import type { PostPageLookup, PublicImage, PublicPost, PublicStudio } from "./loadStudio.ts";
 import { PostRoute } from "./PostPage.tsx";
+
+// The view beacons go to a spy: the test DOM has no `navigator.sendBeacon`.
+const beacon = vi.hoisted(() => vi.fn<(slug: string, signal: Signal) => void>());
+vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon }));
 
 const STUDIO: PublicStudio = {
   slug: "demo",
@@ -34,6 +40,9 @@ const POST: PublicPost = {
   styles: [],
 };
 
+/** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
+const LAZY_MS = 4000;
+
 function Studio(): string {
   return "studio";
 }
@@ -52,7 +61,46 @@ async function images(): Promise<HTMLImageElement[]> {
 }
 
 describe(PostRoute, () => {
-  afterEach(cleanup);
+  beforeEach(() => {
+    beacon.mockClear();
+    // The footer asks who the visitor is; unlisted, the API answers 404 and they are unknown.
+    stubApi({});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("tells the API the post was viewed", async () => {
+    expect.hasAssertions();
+
+    renderPost({ found: true, studio: STUDIO, post: POST });
+    await images();
+
+    // StrictMode runs the effect twice in tests; the API counts a client's view once a day either way.
+    expect(beacon).toHaveBeenCalledWith("demo", { kind: "post_view", postId: "p1" });
+  });
+
+  it("sends no view for a post that is not there", async () => {
+    expect.hasAssertions();
+
+    renderPost({ found: false, studio: STUDIO });
+    await screen.findByRole("heading", { level: 1, name: m.post_not_found_title() });
+
+    expect(beacon).not.toHaveBeenCalled();
+  });
+
+  it("offers a visitor who shares their views the way out, in the footer", async () => {
+    expect.assertions(1);
+
+    stubApi({ "GET /public/studios/demo/visitor": json(200, { known: true, firstName: "Ana", consent: "granted" }) });
+    renderPost({ found: true, studio: STUDIO, post: POST });
+
+    await expect(
+      screen.findByRole("button", { name: m.visitor_withdraw() }, { timeout: LAZY_MS }),
+    ).resolves.toBeDefined();
+  });
 
   it("shows every image in order, each sized from its own image", async () => {
     expect.hasAssertions();
