@@ -517,6 +517,10 @@ func TestMakeVariantsPeakMemory(t *testing.T) {
 		{"48MP noise JPEG", func(t testing.TB) []byte { return noiseJPEG(t, 8000, 6000, 6, 64) }, "jpg"},
 		{"2200x17600 noise RGBA PNG, 4x4 blocks", func(t testing.TB) []byte { return noisePNG(t, 2200, 17600, 4, false) }, "png"},
 		{"2200x17600 two-colour noise PNG, 1x1", func(t testing.TB) []byte { return noisePNG(t, 2200, 17600, 1, true) }, "png"},
+		// The worst accepted shape: exactly 1:2 at the full decode estimate, so its largest
+		// variant is a full 1600x3200 RGBA PNG of noise (about 19.5 MiB). Task 2's re-review
+		// measured it at 287.9 MiB, 12 MiB under the budget; this pins that margin.
+		{"4400x8800 noise RGBA PNG, 4x4 blocks", func(t testing.TB) []byte { return noisePNG(t, 4400, 8800, 4, false) }, "png"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data := tc.build(t)
