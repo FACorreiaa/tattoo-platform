@@ -213,57 +213,5 @@ async function sendFile(file: File, { kind, put, signal, report }: SendContext):
   }
 }
 
-function previewOf(file: File): string | undefined {
-  return typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined;
-}
-
-function revoke(preview: string | undefined): void {
-  if (preview !== undefined && typeof URL.revokeObjectURL === "function") {
-    URL.revokeObjectURL(preview);
-  }
-}
-
-let localIds = 0;
-
-/** A new file's item: uploading with a preview, or failed at once with the browser's refusal. */
-function newItem(file: File, refusal: string | undefined): UploadItem {
-  localIds += 1;
-  const base = { id: `upload-${localIds}`, fileName: file.name, progress: 0, sources: [] };
-  return refusal === undefined
-    ? { ...base, state: "uploading", preview: previewOf(file) }
-    : { ...base, state: "failed", error: refusal };
-}
-
-/** What adding files does to the list: the new list, the uploads to start, and the items it replaced. */
-interface AddPlan {
-  items: readonly UploadItem[];
-  started: readonly { item: UploadItem; file: File }[];
-  dropped: readonly UploadItem[];
-}
-
-/**
- * Adds `files` to `current`. A single image (a logo, a cover: `max` 1) is replaced by the first file; a
- * post keeps what it has, and a file past `max` is refused in the API's words, as one the browser can
- * already tell is the wrong type or size.
- */
-function planAdd(files: readonly File[], current: readonly UploadItem[], max: number | undefined): AddPlan {
-  // No file is not "replace with nothing": a saved logo or cover would be cleared at the next save.
-  if (files.length === 0) {
-    return { items: current, started: [], dropped: [] };
-  }
-  const single = max === 1;
-  const kept = single ? [] : current;
-  const room = (max ?? Number.POSITIVE_INFINITY) - kept.filter((item) => item.state !== "failed").length;
-  const fresh = (single ? files.slice(0, 1) : files).map((file, index) => ({
-    file,
-    item: newItem(file, index < room ? refusalOf(file) : m.post_error_media_count()),
-  }));
-  return {
-    items: [...kept, ...fresh.map(({ item }) => item)],
-    started: fresh.filter(({ item }) => item.state === "uploading"),
-    dropped: single ? current : [],
-  };
-}
-
-export type { AddPlan, ItemPatch, PutFile, SendContext, UploadItem, UploadState };
-export { planAdd, POLL_MS, pollUntilSettled, putWithProgress, revoke, sendFile, STOP_AFTER_MS };
+export type { ItemPatch, PutFile, SendContext, UploadItem, UploadState };
+export { POLL_MS, pollUntilSettled, putWithProgress, refusalOf, sendFile, STOP_AFTER_MS };

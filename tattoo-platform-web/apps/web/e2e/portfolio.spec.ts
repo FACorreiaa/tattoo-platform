@@ -22,6 +22,8 @@ const TITLE = `Rosa fina ${RUN}`;
 const FIRST_ALT = `Rosa no pulso, de perto ${RUN}`;
 /** `GET /media/{id}`, not a variant (`/media/{id}/400.jpg`). */
 const MEDIA_STATE = /\/api\/media\/[0-9a-f-]{36}$/u;
+/** A variant on the console's media path (`/api/media/{id}/400.jpg`), not the public one. */
+const CONSOLE_MEDIA = /^\/api\/media\/[0-9a-f-]{36}\//u;
 
 test.describe.configure({ mode: "serial" });
 
@@ -135,7 +137,11 @@ test("a draft with three images: Publicar waits while one processes, and the dra
   await page.getByRole("link", { name: new RegExp(TITLE, "u") }).click();
   await expect(page).toHaveURL(made.postUrl);
   await expect(imageRows(page)).toHaveCount(3);
+  // Three thumbnails, each from the console's own media path, not the public one and not a stand-in.
+  await expect(imageRows(page).locator("img")).toHaveCount(3);
   for (const image of await imageRows(page).locator("img").all()) {
+    // oxlint-disable-next-line no-await-in-loop -- each thumbnail, in order
+    await expect(image).toHaveAttribute("src", CONSOLE_MEDIA);
     // oxlint-disable-next-line no-await-in-loop -- each thumbnail, in order
     await expect(image).toHaveJSProperty("complete", true);
     // oxlint-disable-next-line no-await-in-loop -- each thumbnail, in order

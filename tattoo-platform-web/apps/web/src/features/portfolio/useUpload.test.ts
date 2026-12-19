@@ -274,4 +274,25 @@ describe(useUpload, () => {
     expect(only(result.current.items)).toMatchObject({ mediaId: "old", state: "ready" });
     expect(seen).toHaveLength(0);
   });
+
+  it("never loses what a running upload reported when more files are added in the same tick", async () => {
+    expect.assertions(2);
+
+    stubApi({
+      "POST /media/uploads": json(201, UPLOAD),
+      [`POST /media/${MEDIA_ID}/complete`]: json(202, READY),
+    });
+    const { result } = renderHook(() => useUpload("post", { put: putReporting(100) }));
+
+    // One act: the first upload reports its media id and becomes ready, and the second add comes before
+    // any render, so nothing has been mirrored for `add` to read.
+    await act(async () => {
+      result.current.add([jpeg("a.jpg")]);
+      await vi.advanceTimersByTimeAsync(0);
+      result.current.add([jpeg("b.heic", "image/heic")]);
+    });
+
+    expect(result.current.items[0]).toMatchObject({ fileName: "a.jpg", state: "ready", mediaId: MEDIA_ID });
+    expect(result.current.items[1]).toMatchObject({ fileName: "b.heic", state: "failed" });
+  });
 });

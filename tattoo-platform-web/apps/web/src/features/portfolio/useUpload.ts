@@ -6,13 +6,17 @@ import { m } from "@/paraglide/messages.js";
 
 import type { MediaKind } from "./portfolioQueries.ts";
 import { portfolioFailureMessage } from "./portfolioQueries.ts";
+import { displaced, planAdd, revoke, withAdded, withPatch } from "./uploadList.ts";
 import type { ItemPatch, PutFile, UploadItem, UploadState } from "./uploadSteps.ts";
-import { planAdd, pollUntilSettled, putWithProgress, revoke, sendFile } from "./uploadSteps.ts";
+import { pollUntilSettled, putWithProgress, sendFile } from "./uploadSteps.ts";
 
 interface UploadOptions {
   /** The images already there, such as a saved post's, in order. Any still processing is polled. */
   initial?: readonly UploadItem[] | undefined;
-  /** At most this many images. With 1 (a logo or a cover), a new file replaces the current one. */
+  /**
+   * At most this many images. With 1 (a logo or a cover), a new file replaces the current image once it is
+   * ready; until then, and if it is refused or fails, the current image stays.
+   */
   max?: number | undefined;
   /** How the file reaches the blob store; tests pass their own. */
   put?: PutFile | undefined;
@@ -33,19 +37,9 @@ interface UseUpload {
 
 type SetItems = Dispatch<SetStateAction<readonly UploadItem[]>>;
 
-/** Applies `patch` to the item `id`, letting go of its preview when the patch clears it. */
-function patchItem(setItems: SetItems, id: string, patch: ItemPatch): void {
-  setItems((current) =>
-    current.map((item) => {
-      if (item.id !== id) {
-        return item;
-      }
-      if ("preview" in patch && patch.preview === undefined) {
-        revoke(item.preview);
-      }
-      return { ...item, ...patch };
-    }),
-  );
+/** Applies `patch` to the item `id` through the updater, so it lands on the latest list, never a stale one. */
+function patchItem(setItems: SetItems, id: string, change: { patch: ItemPatch; single: boolean }): void {
+  setItems((current) => withPatch(current, id, change));
 }
 
 function moved(items: readonly UploadItem[], id: string, toIndex: number): readonly UploadItem[] {
@@ -114,31 +108,29 @@ function useResumeAndStop(
   }, [latest, poll, work]);
 }
 
-/**
- * Uploads images of `kind` for the console: per file `createMediaUpload`, a `PUT` of the file with its
- * `uploadHeaders` (progress through `XMLHttpRequest`), `completeMediaUpload`, then `getMedia` every 1.5 s
- * until the media is ready or failed. Polling stops after two minutes and the item says it is still
- * processing; `pollAgain` looks again. Unmounting stops every upload and poll.
- */
-function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
-  const { initial, max, put = putWithProgress } = options;
-  const [items, setItems] = useState<readonly UploadItem[]>(() => initial ?? []);
-  const [unavailable, setUnavailable] = useState(false);
-  const work = useControllers();
-  const latest = useRef(items);
-  useEffect(() => {
-    latest.current = items;
-  }, [items]);
+interface SendersDeps {
+  kind: MediaKind;
+  put: PutFile;
+  single: boolean;
+  work: Controllers;
+  setItems: SetItems;
+  setUnavailable: Dispatch<SetStateAction<boolean>>;
+}
 
+/** The two kinds of work an item has: a whole upload of its file, or polling its media again. */
+function useSenders({ kind, put, single, work, setItems, setUnavailable }: SendersDeps): {
+  poll: (id: string, mediaId: string, waitFirst: boolean) => Promise<void>;
+  upload: (id: string, file: File) => Promise<void>;
+} {
   const poll = useCallback(
     async (id: string, mediaId: string, waitFirst: boolean) => {
       const signal = work.start(id);
       const settled = await pollUntilSettled(mediaId, signal, waitFirst);
       if (settled !== undefined && !signal.aborted) {
-        patchItem(setItems, id, settled);
+        patchItem(setItems, id, { patch: settled, single });
       }
     },
-    [work],
+    [setItems, single, work],
   );
 
   const upload = useCallback(
@@ -146,7 +138,7 @@ function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
       const signal = work.start(id);
       const report = (patch: ItemPatch): void => {
         if (!signal.aborted) {
-          patchItem(setItems, id, patch);
+          patchItem(setItems, id, { patch, single });
         }
       };
       try {
@@ -159,23 +151,56 @@ function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
         report(gone ? {} : { state: "failed", error: portfolioFailureMessage(error, m.media_error_send) });
       }
     },
-    [kind, put, work],
+    [kind, put, setItems, setUnavailable, single, work],
   );
+
+  return useMemo(() => ({ poll, upload }), [poll, upload]);
+}
+
+/**
+ * Uploads images of `kind` for the console: per file `createMediaUpload`, a `PUT` of the file with its
+ * `uploadHeaders` (progress through `XMLHttpRequest`), `completeMediaUpload`, then `getMedia` every 1.5 s
+ * until the media is ready or failed. Polling stops after two minutes and the item says it is still
+ * processing; `pollAgain` looks again. Unmounting stops every upload and poll.
+ */
+function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
+  const { initial, max, put = putWithProgress } = options;
+  const single = max === 1;
+  const [items, setItems] = useState<readonly UploadItem[]>(() => initial ?? []);
+  const [unavailable, setUnavailable] = useState(false);
+  const work = useControllers();
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  }, [items]);
+
+  const { poll, upload } = useSenders({ kind, put, single, work, setItems, setUnavailable });
 
   const add = useCallback(
     (files: readonly File[]) => {
-      const plan = planAdd(files, latest.current, max);
-      for (const item of plan.dropped) {
+      const fresh = planAdd(files, latest.current, max);
+      if (fresh.length === 0) {
+        return;
+      }
+      for (const item of displaced(latest.current, single)) {
         work.stop(item.id);
         revoke(item.preview);
       }
-      latest.current = plan.items;
-      setItems(plan.items);
-      for (const { item, file } of plan.started) {
-        void upload(item.id, file);
+      // Added to the latest list, never over it: what a running upload reported stays.
+      setItems((current) =>
+        withAdded(
+          current,
+          fresh.map(({ item }) => item),
+          single,
+        ),
+      );
+      for (const { item, file } of fresh) {
+        if (item.state === "uploading") {
+          void upload(item.id, file);
+        }
       }
     },
-    [max, upload, work],
+    [max, single, upload, work],
   );
 
   const remove = useCallback(
@@ -195,11 +220,11 @@ function useUpload(kind: MediaKind, options: UploadOptions = {}): UseUpload {
     (id: string) => {
       const item = latest.current.find((candidate) => candidate.id === id);
       if (item?.mediaId !== undefined && item.state === "stalled") {
-        patchItem(setItems, id, { state: "processing" });
+        patchItem(setItems, id, { patch: { state: "processing" }, single });
         void poll(id, item.mediaId, false);
       }
     },
-    [poll],
+    [poll, single],
   );
 
   useResumeAndStop(latest, work, poll);

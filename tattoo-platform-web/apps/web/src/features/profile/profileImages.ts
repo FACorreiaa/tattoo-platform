@@ -12,22 +12,27 @@ function itemOf(image: StudioProfile["logo"]): UploadItem[] {
   return image === undefined ? [] : [{ ...image, id: image.mediaId, state: "ready", progress: FULL }];
 }
 
-/** The image's id to save: the ready one, or null to clear it. */
+/**
+ * The image's id to save: the ready one, which stays the saved image until a new one is ready, or null once
+ * it was removed.
+ */
 function readyId(upload: UseUpload): string | null {
-  const [item] = upload.items;
+  const item = upload.items.find((candidate) => candidate.state === "ready");
   // oxlint-disable-next-line unicorn/no-null -- the API clears the image on null
-  return item?.state === "ready" && item.mediaId !== undefined ? item.mediaId : null;
+  return item?.mediaId ?? null;
 }
 
-/** Still on its way, or failed: the profile cannot be saved with it, or it would be cleared. */
+/** A new image still on its way: saving waits for it. A failed one does not block: the saved image stays. */
 function blocks(upload: UseUpload): boolean {
-  return upload.items.some((item) => item.state !== "ready");
+  return upload.items.some(
+    (item) => item.state === "uploading" || item.state === "processing" || item.state === "stalled",
+  );
 }
 
 interface ProfileImages {
   cover: UseUpload;
   logo: UseUpload;
-  /** A new image is still on its way, or failed: saving now would clear it. */
+  /** A new image is still on its way: saving now would keep the old one. */
   pending: boolean;
   /** The ids to save: each ready image, or null to clear it. */
   ids: () => { coverMediaId: string | null; logoMediaId: string | null };

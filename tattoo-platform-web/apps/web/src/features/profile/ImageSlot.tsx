@@ -3,6 +3,7 @@ import { useCallback, useId } from "react";
 
 import { MediaUploader } from "@/features/portfolio/MediaUploader.tsx";
 import type { UploadItem, UseUpload } from "@/features/portfolio/useUpload.ts";
+import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 
 interface ImageSlotProps {
@@ -38,7 +39,10 @@ function ImageSlot({ upload, title, hint, addLabel, replaceLabel, removeLabel }:
   const titleId = useId();
   const { remove } = upload;
   const renderItem = useCallback(
-    (item: UploadItem) => <RemoveButton id={item.id} label={removeLabel} onRemove={remove} />,
+    // The saved image is removed by name ("Remover capa"); a new file that failed is let go with "Remover".
+    (item: UploadItem) => (
+      <RemoveButton id={item.id} label={item.state === "ready" ? removeLabel : m.media_remove()} onRemove={remove} />
+    ),
     [remove, removeLabel],
   );
   return (
@@ -48,7 +52,7 @@ function ImageSlot({ upload, title, hint, addLabel, replaceLabel, removeLabel }:
       </h2>
       <MediaUploader
         upload={upload}
-        addLabel={upload.items.length === 0 ? addLabel : replaceLabel}
+        addLabel={upload.items.some((item) => item.state === "ready") ? replaceLabel : addLabel}
         hint={hint}
         listLabel={title}
         renderItem={renderItem}
