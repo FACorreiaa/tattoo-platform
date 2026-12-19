@@ -36,4 +36,8 @@ describe("route precedence", () => {
   it("sends a studio's /p/{id} to its post page", () => {
     expect(routeIdFor("/demo/p/40000000-0000-4000-8000-000000000001")).toBe("/$slug/p/$postId");
   });
+
+  it("sends a studio's /poll/{id} to its poll page", () => {
+    expect(routeIdFor("/demo/poll/50000000-0000-4000-8000-000000000001")).toBe("/$slug/poll/$pollId");
+  });
 });

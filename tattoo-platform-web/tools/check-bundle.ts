@@ -66,6 +66,8 @@ const ROUTES: Route[] = [
   // page is gated above because every campaign email links to it.
   { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
+  // Reported, not gated (Phase 2d, ruling R5): the poll page, opened from an Instagram story.
+  { name: "/$slug/poll/$pollId (public)", sources: ["src/routes/$slug.poll.$pollId.tsx"], budgetKiB: undefined },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);
