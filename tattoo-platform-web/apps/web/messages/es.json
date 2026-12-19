@@ -509,6 +509,7 @@
   "profile_link_add": "Añadir contacto",
   "profile_link_remove_named": "Quitar el contacto {number}",
   "profile_save": "Guardar",
+  "profile_images_wait": "Espera a que las imágenes nuevas estén listas para guardar.",
   "profile_saved": "Página guardada.",
   "profile_save_failed": "No se pudo guardar la página. Vuelve a intentarlo.",
   "profile_load_failed": "No se pudo abrir la página del estudio. Vuelve a intentarlo.",

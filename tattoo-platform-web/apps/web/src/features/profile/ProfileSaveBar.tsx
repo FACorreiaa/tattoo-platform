@@ -8,7 +8,7 @@ import type { ProfileSave } from "./useProfileSave.ts";
 
 interface ProfileSaveBarProps {
   save: ProfileSave;
-  /** A new image is on its way or failed: saving waits, and the line under the button says why. */
+  /** A new image is on its way: saving waits, and the line under the button says why. A failed one never blocks. */
   imagesPending: boolean;
   onSave: () => void;
 }
@@ -22,7 +22,7 @@ function ProfileSaveBar({ save, imagesPending, onSave }: ProfileSaveBarProps): R
           {m.profile_save()}
         </Button>
       </div>
-      {imagesPending && <p className="text-sm text-muted-foreground">{m.media_wait_or_remove()}</p>}
+      {imagesPending && <p className="text-sm text-muted-foreground">{m.profile_images_wait()}</p>}
       {save.formError !== undefined && <ErrorNote>{save.formError}</ErrorNote>}
       {save.saved && <output className="text-base text-foreground">{m.profile_saved()}</output>}
     </div>

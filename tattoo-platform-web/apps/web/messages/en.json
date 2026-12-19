@@ -509,6 +509,7 @@
   "profile_link_add": "Add a contact",
   "profile_link_remove_named": "Remove contact {number}",
   "profile_save": "Save",
+  "profile_images_wait": "Wait for the new images to be ready before saving.",
   "profile_saved": "Page saved.",
   "profile_save_failed": "The page could not be saved. Try again.",
   "profile_load_failed": "The studio page could not be opened. Try again.",
