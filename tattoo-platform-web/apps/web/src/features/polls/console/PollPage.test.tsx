@@ -156,6 +156,18 @@ describe(PollPage, () => {
     });
   });
 
+  it("says in the dialog when closing the poll failed, and keeps it open", async () => {
+    expect.assertions(2);
+
+    show(OPEN, { [`POST /polls/${POLL_ID}/close`]: json(500, { code: "internal", message: "x" }) });
+    fireEvent.click(await screen.findByRole("button", { name: m.poll_close() }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: m.poll_close_confirm() }));
+
+    await expect(within(dialog).findByText(m.poll_close_failed())).resolves.toBeDefined();
+    expect(within(dialog).getByRole("button", { name: m.poll_close_confirm() })).toBeDefined();
+  });
+
   it("shows a closed poll's results with no way to open, close or edit it", async () => {
     expect.assertions(4);
 

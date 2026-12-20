@@ -13,18 +13,22 @@ import { closePoll, openPoll, pollFailureMessage, pollsKey } from "./pollQueries
 
 interface ConfirmCloseProps {
   isPending: boolean;
+  error: Error | null;
   close: () => void;
   /** Closes the poll, and calls `done` once it is closed. */
   onConfirm: (done: () => void) => void;
 }
 
-function ConfirmClose({ isPending, close, onConfirm }: ConfirmCloseProps): ReactElement {
+function ConfirmClose({ isPending, error, close, onConfirm }: ConfirmCloseProps): ReactElement {
   const confirm = useCallback(() => {
     onConfirm(close);
   }, [close, onConfirm]);
   return (
     <>
       <p className="text-base text-muted-foreground">{m.poll_close_body()}</p>
+      {error === null || isStudioSwitch(error) ? undefined : (
+        <ErrorNote>{pollFailureMessage(error, m.poll_close_failed)}</ErrorNote>
+      )}
       <div className="flex flex-wrap justify-end gap-3">
         <Button onPress={close}>{m.common_cancel()}</Button>
         <Button variant="primary" isPending={isPending} onPress={confirm}>
@@ -32,6 +36,41 @@ function ConfirmClose({ isPending, close, onConfirm }: ConfirmCloseProps): React
         </Button>
       </div>
     </>
+  );
+}
+
+/** "Fechar sondagem": asks first, and says in the dialog when closing failed, where the visitor is looking. */
+function ClosePoll({ pollId, refresh }: { pollId: string; refresh: () => Promise<void> }): ReactElement {
+  const { mutate, reset, isPending, error } = useMutation({ mutationFn: () => closePoll(pollId), onSuccess: refresh });
+  const confirmClose = useCallback(
+    (done: () => void) => {
+      mutate(undefined, { onSuccess: done });
+    },
+    [mutate],
+  );
+  const dialog = useCallback(
+    (shut: () => void) => <ConfirmClose isPending={isPending} error={error} close={shut} onConfirm={confirmClose} />,
+    [isPending, error, confirmClose],
+  );
+  // A dialog opened again starts clean.
+  const onOpenChange = useCallback(
+    (isOpen: boolean) => {
+      if (isOpen) {
+        reset();
+      }
+    },
+    [reset],
+  );
+  const trigger = useMemo(() => <Button className="self-start">{m.poll_close()}</Button>, []);
+  return (
+    <ModalDialog
+      title={m.poll_close_title()}
+      trigger={trigger}
+      closeLabel={m.common_close()}
+      onOpenChange={onOpenChange}
+    >
+      {dialog}
+    </ModalDialog>
   );
 }
 
@@ -44,44 +83,24 @@ function PollActions({ studioSlug, poll }: { studioSlug: string; poll: Poll }): 
     [queryClient, studioSlug],
   );
   const open = useMutation({ mutationFn: () => openPoll(poll.id), onSuccess: refresh });
-  const close = useMutation({ mutationFn: () => closePoll(poll.id), onSuccess: refresh });
   const { mutate: sendOpen } = open;
-  const { mutate: sendClose } = close;
   const pressOpen = useCallback(() => {
     sendOpen();
   }, [sendOpen]);
-  const confirmClose = useCallback(
-    (done: () => void) => {
-      sendClose(undefined, { onSuccess: done });
-    },
-    [sendClose],
-  );
-  const dialog = useCallback(
-    (shut: () => void) => <ConfirmClose isPending={close.isPending} close={shut} onConfirm={confirmClose} />,
-    [close.isPending, confirmClose],
-  );
-  const trigger = useMemo(() => <Button className="self-start">{m.poll_close()}</Button>, []);
   if (poll.state === "closed") {
     return <p className="text-base text-muted-foreground">{m.poll_closed_note()}</p>;
   }
-  const draft = poll.state === "draft";
-  const failure = draft ? open.error : close.error;
+  if (poll.state !== "draft") {
+    return <ClosePoll pollId={poll.id} refresh={refresh} />;
+  }
   return (
     <div className="flex flex-col gap-3">
-      {draft ? (
-        <>
-          <p className="max-w-(--container-prose) text-sm text-muted-foreground">{m.poll_open_hint()}</p>
-          <Button className="self-start" isPending={open.isPending} onPress={pressOpen}>
-            {m.poll_open()}
-          </Button>
-        </>
-      ) : (
-        <ModalDialog title={m.poll_close_title()} trigger={trigger} closeLabel={m.common_close()}>
-          {dialog}
-        </ModalDialog>
-      )}
-      {failure === null || isStudioSwitch(failure) ? undefined : (
-        <ErrorNote>{pollFailureMessage(failure, draft ? m.poll_open_failed : m.poll_close_failed)}</ErrorNote>
+      <p className="max-w-(--container-prose) text-sm text-muted-foreground">{m.poll_open_hint()}</p>
+      <Button className="self-start" isPending={open.isPending} onPress={pressOpen}>
+        {m.poll_open()}
+      </Button>
+      {open.error === null || isStudioSwitch(open.error) ? undefined : (
+        <ErrorNote>{pollFailureMessage(open.error, m.poll_open_failed)}</ErrorNote>
       )}
     </div>
   );
