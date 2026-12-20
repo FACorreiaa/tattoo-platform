@@ -21,6 +21,7 @@ const say = copy("pt-PT");
 const STUDIO_NAME = "Estúdio Tinta Demo";
 const POST_HUE = 210;
 
+test.beforeAll(reseed);
 test.afterAll(reseed);
 
 function isRecord(value: unknown): value is Record<string, unknown> {

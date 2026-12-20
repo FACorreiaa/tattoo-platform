@@ -66,6 +66,7 @@ test("the owner opens the insights from the nav and sees the status chart and wh
 
   // The numbers behind the chart, one row per month under the header.
   await chart.getByRole("button", { name: say("insights_chart_numbers") }).click();
+  // The header row plus the 12 months the API always sends.
   await expect(chart.getByRole("table").getByRole("row")).toHaveCount(13);
   expect(await seriousViolations(page), "axe on /app/insights with the numbers open").toStrictEqual([]);
 

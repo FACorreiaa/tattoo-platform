@@ -108,7 +108,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 - [ ] Confirm before cancelling a guest spot (cancelling cannot be undone)
 - [ ] Production database collation is not `C` (accent-insensitive client search)
-- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); also Recharts (shadcn chart, Phase 2d)
+- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`

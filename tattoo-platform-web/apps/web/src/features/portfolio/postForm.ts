@@ -61,8 +61,9 @@ function altsOf(post: Post | undefined): Record<string, string> {
 
 /**
  * The tags to send: those still listed as active, in the order picked. The API refuses an archived style
- * even when it is already on the post, so one archived since it was tagged goes (the owner-approved
- * behaviour). Until the list is known nothing is said, and the API leaves the tags as they are.
+ * even when it is already on the post, so the editor sends only styles `listPublicStyles` names and one
+ * archived since it was tagged is dropped rather than failing the save. Until the list is known nothing
+ * is said, and the API leaves the tags as they are.
  */
 function styleIdsToSend(selected: readonly string[], listed: readonly PublicStyle[] | undefined): string[] | undefined {
   if (listed === undefined) {
