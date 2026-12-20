@@ -56,7 +56,7 @@ function PollPage({ slug, pollId }: { slug: string; pollId: string }): ReactElem
     <CenteredPage corner={Preferences}>
       <PollBody step={step} retry={retry}>
         {step.kind === "open" && (
-          <VoteForm poll={step.poll} vote={vote} onVoted={voted} onClosed={closed} onGone={gone} />
+          <VoteForm poll={step.poll} vote={vote} onVoted={voted} onClosed={closed} onGone={gone} onReload={retry} />
         )}
       </PollBody>
     </CenteredPage>

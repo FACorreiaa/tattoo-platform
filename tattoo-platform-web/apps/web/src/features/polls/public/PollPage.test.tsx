@@ -170,6 +170,25 @@ describe(PollPage, () => {
     expect(votes(seen)).toStrictEqual([{ optionId: "o1" }]);
   });
 
+  it("reloads the poll, now asking for a handle, when a known visitor's link died after the page loaded", async () => {
+    expect.assertions(3);
+
+    let answer = poll({ visitor: { known: true, firstName: "Ana" } });
+    const seen = visit({
+      [POLL]: (request) => answer(request),
+      [VOTE]: () => {
+        answer = poll();
+        return Response.json({ code: "invalid_instagram", message: "x" }, { status: 422 });
+      },
+    });
+    await choose("Rosas");
+    submit();
+
+    await expect(screen.findByLabelText(m.public_poll_handle_label())).resolves.toBeDefined();
+    expect(screen.queryByText(m.public_poll_voting_as({ name: "Ana" }))).toBeNull();
+    expect(votes(seen)).toStrictEqual([{ optionId: "o1" }]);
+  });
+
   it("puts the API's refusal of the handle on the handle field, and lets the visitor try again", async () => {
     expect.assertions(3);
 

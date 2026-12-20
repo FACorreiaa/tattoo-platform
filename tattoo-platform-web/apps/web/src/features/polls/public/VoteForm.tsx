@@ -72,13 +72,15 @@ interface VoteFormProps {
   onClosed: () => void;
   /** The poll, or the studio, is gone. */
   onGone: () => void;
+  /** Loads the poll again: the visitor's personal link stopped working after the page loaded. */
+  onReload: () => void;
 }
 
 /**
  * The poll's options and, for someone the studio does not know, an Instagram handle and an optional
  * name. Nothing is sent until an option is chosen and, when one is needed, a handle is typed.
  */
-function VoteForm({ poll, vote, onVoted, onClosed, onGone }: VoteFormProps): ReactElement {
+function VoteForm({ poll, vote, onVoted, onClosed, onGone, onReload }: VoteFormProps): ReactElement {
   const { known } = poll.visitor;
   const [optionId, setOptionId] = useState("");
   const [handle, setHandle] = useState("");
@@ -101,11 +103,15 @@ function VoteForm({ poll, vote, onVoted, onClosed, onGone }: VoteFormProps): Rea
         onClosed();
       } else if (answer.code === "poll_not_found" || answer.code === "studio_not_found") {
         onGone();
+      } else if (known && answer.code === "invalid_instagram") {
+        // The link died between load and vote: the API wants a handle this form has no field for. Loading
+        // the poll again comes back unknown, with the handle fields.
+        onReload();
       } else {
         setErrors(errorsOf(answer.code));
       }
     },
-    [vote, onVoted, onClosed, onGone],
+    [vote, known, onVoted, onClosed, onGone, onReload],
   );
   const submit = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
