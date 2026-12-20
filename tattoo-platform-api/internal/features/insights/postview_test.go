@@ -123,6 +123,54 @@ func TestPostViewAttributedAndAnonymous(t *testing.T) {
 	}
 }
 
+// A post_view from a cookie that does not name a consenting client of this studio attributes
+// nothing: no client_signals row, only the anonymous counters. The three ways it can fail are
+// another studio's cookie, a revoked link and a withdrawn consent (as for style_view).
+func TestPostViewUnattributedVisitors(t *testing.T) {
+	s := newSite(t)
+	styleB := s.style(t, s.b, "Blackwork")
+	postB := s.post(t, s.b, "published", "Cobra", styleB)
+
+	// A's consenting visitor, under B's slug.
+	rawA := s.mint(t, s.clientA)
+	want204(t, s.consent(t, "alpha", rawA, true))
+	want204(t, s.postView(t, "bravo", rawA, postB))
+
+	// A's own visitor after the link is revoked, and after consent is withdrawn.
+	styleA := s.style(t, s.a, "Fine line")
+	postA := s.post(t, s.a, "published", "Rosa", styleA)
+	revoked := s.mint(t, s.clientA)
+	want204(t, s.consent(t, "alpha", revoked, true))
+	if rec := s.call(t, http.MethodPost, "/clients/"+s.clientA.String()+"/link/revoke", s.owner); rec.Code != http.StatusNoContent {
+		t.Fatalf("revoke: %d", rec.Code)
+	}
+	want204(t, s.postView(t, "alpha", revoked, postA))
+	want204(t, s.postView(t, "alpha", rawA, postA))
+
+	withdrawn := s.mint(t, s.clientA)
+	want204(t, s.consent(t, "alpha", withdrawn, true))
+	want204(t, s.consent(t, "alpha", withdrawn, false))
+	want204(t, s.postView(t, "alpha", withdrawn, postA))
+
+	for name, tn := range map[string]sqlc.Tenant{"A": s.a, "B": s.b} {
+		if n := s.count(t, tn, `SELECT count(*) FROM client_signals WHERE kind IN ('post_view', 'style_view')`); n != 0 {
+			t.Errorf("%s client signals = %d, want 0", name, n)
+		}
+	}
+	if n := s.postViews(t, s.b); n != 1 {
+		t.Errorf("B anonymous post views = %d, want 1", n)
+	}
+	if n := s.postViews(t, s.a); n != 3 {
+		t.Errorf("A anonymous post views = %d, want 3", n)
+	}
+	if n := s.styleViews(t, s.b, styleB); n != 1 {
+		t.Errorf("B anonymous views of the tag = %d, want 1", n)
+	}
+	if n := s.styleViews(t, s.a, styleA); n != 3 {
+		t.Errorf("A anonymous views of the tag = %d, want 3", n)
+	}
+}
+
 func TestDraftPostViewDropped(t *testing.T) {
 	s := newSite(t)
 	raw := s.mint(t, s.clientA)
