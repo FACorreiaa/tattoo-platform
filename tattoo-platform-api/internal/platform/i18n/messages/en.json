@@ -63,5 +63,13 @@
   "styles.default.greek_mythology": "Greek mythology",
   "styles.default.roman": "Roman",
   "styles.default.freestyle": "Freestyle",
-  "styles.default.lettering": "Lettering"
+  "styles.default.lettering": "Lettering",
+  "styles.group.style": "Style",
+  "styles.group.subject": "Subject",
+  "styles.group.photo": "Type",
+  "styles.default.animals": "Animals",
+  "styles.photo.healed": "Healed",
+  "styles.photo.fresh": "Fresh",
+  "styles.photo.flash": "Flash",
+  "styles.photo.sketch": "Sketch"
 }

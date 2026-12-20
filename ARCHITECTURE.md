@@ -645,6 +645,14 @@ Nothing deploys from this repo by itself. Manifests live in
   studio that exists. Do it once, right after the promote PR that first carries 00015 (the
   merge of PR #8, a856e5c) is merged: until then the live studio's public style list is
   empty and every view signal is dropped as an unknown style.
+- **Operator step after deploy (the gallery tags release).** Migration 00019 adds
+  `style_groups` empty. Right after the promote PR that first carries 00019 is merged, run
+  `task studio -- -slug <live slug> -name … -owner …` once per live studio. It creates Estilo,
+  Assunto and Tipo, moves every ungrouped value into Estilo (Assunto for the Greek mythology and
+  Roman defaults) and adds Animals and the four photo values, and it prints
+  `skipped (name taken): …` for any default whose name the studio already uses. It acts only on
+  a studio with no group, so a re-run changes nothing; values the old image writes after that
+  stay ungrouped and the owner places them from "Sem grupo".
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only

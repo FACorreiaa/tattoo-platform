@@ -122,6 +122,9 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		if err := styles.NewService(runner).EnsureDefaultStyles(ctx, id, demoLocale); err != nil {
 			return fmt.Errorf("default styles of %s: %w", slug, err)
 		}
+		if _, err := styles.NewService(runner).EnsureDefaultGroups(ctx, id, demoLocale); err != nil {
+			return fmt.Errorf("default style groups of %s: %w", slug, err)
+		}
 	}
 	if err := seedDemoActivity(ctx, runner, ids["demo"]); err != nil {
 		return err

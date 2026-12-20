@@ -1,5 +1,5 @@
 // Command create-studio sets up a new studio: the studio itself, its owner's account and
-// the default VIP tiers and styles. An operator runs it; nothing in the API creates studios. It
+// the default VIP tiers, styles and style groups. An operator runs it; nothing in the API creates studios. It
 // connects as app_runtime (DATABASE_URL), so it runs wherever the server does.
 //
 //	create-studio -slug casa-negra -name "Casa Negra" -owner owner@example.com
@@ -9,7 +9,8 @@
 //
 // It sends no email: the owner signs in by asking for a link with that address. A run that
 // failed half way is finished by running it again with the same slug and owner. It never
-// changes a studio that already exists, beyond giving it the default tiers and styles if it has none.
+// changes a studio that already exists, beyond giving it the default tiers and styles if it has none, and the default style groups
+// if it has no group.
 // After a deploy that adds a default set (styles came with migration 00015), run it once for
 // each studio that is already live to give it that set.
 package main
@@ -66,6 +67,9 @@ type result struct {
 	Slug, Owner string
 	Locale      string
 	Created     bool
+	// Skipped are the default tag values that were not added because the studio already
+	// had a value of that name.
+	Skipped []string
 }
 
 func main() {
@@ -103,7 +107,10 @@ func run(ctx context.Context, in studio) error {
 	}
 	msg := "studio created"
 	if !got.Created {
-		msg = "studio already existed; only missing default tiers and styles were added"
+		msg = "studio already existed; only missing default tiers, styles and groups were added"
+	}
+	if len(got.Skipped) > 0 {
+		fmt.Printf("skipped (name taken): %s\n", strings.Join(got.Skipped, ", "))
 	}
 	slog.Info(msg, "id", got.ID, "slug", got.Slug, "owner", got.Owner)
 	slog.Info("no email was sent: tell the owner to ask for a sign-in link with that address")
@@ -125,8 +132,13 @@ func create(ctx context.Context, r *rls.Runner, in studio) (result, error) {
 	if err := vip.NewService(r, time.Now).EnsureDefaultTiers(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its tiers failed; run this again: %w", out.Slug, err)
 	}
-	if err := styles.NewService(r).EnsureDefaultStyles(ctx, out.ID, out.Locale); err != nil {
+	svc := styles.NewService(r)
+	if err := svc.EnsureDefaultStyles(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its styles failed; run this again: %w", out.Slug, err)
+	}
+	// Only a studio with no groups gets them, once; a re-run changes nothing.
+	if out.Skipped, err = svc.EnsureDefaultGroups(ctx, out.ID, out.Locale); err != nil {
+		return result{}, fmt.Errorf("studio %s exists, but its style groups failed; run this again: %w", out.Slug, err)
 	}
 	return out, nil
 }

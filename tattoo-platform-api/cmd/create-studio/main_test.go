@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"testing"
 
@@ -196,7 +197,8 @@ func TestCreateRefusesBadInput(t *testing.T) {
 	}
 }
 
-// The studio starts with the ten default styles, named in its locale, and a second run adds none.
+// The studio starts with the ten default styles, named in its locale, plus Animals and the
+// four photo values, and a second run adds none.
 func TestCreateStudioAddsStyles(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -217,8 +219,8 @@ func TestCreateStudioAddsStyles(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(names) != 10 || names[2] != "Realismo" || names[4] != "Neotradicional" {
-			t.Fatalf("styles = %v, want ten in es", names)
+		if len(names) != 15 || !slices.Contains(names, "Realismo") || !slices.Contains(names, "Neotradicional") {
+			t.Fatalf("styles = %v, want fifteen in es", names)
 		}
 	}
 }
@@ -267,5 +269,136 @@ func TestCreateAgainGivesAnExistingStudioItsStyles(t *testing.T) {
 	}
 	if n != 10 {
 		t.Errorf("%d styles after the second run, want the ten defaults", n)
+	}
+}
+
+// groupsOf maps each group's name to the names of its values, and lists the ungrouped ones.
+func groupsOf(t *testing.T, r *rls.Runner, id uuid.UUID) (map[string][]string, []string) {
+	t.Helper()
+	ctx := context.Background()
+	out := map[string][]string{}
+	var ungrouped []string
+	err := r.WithTenant(ctx, rls.System(id), func(q *sqlc.Queries) error {
+		groups, err := q.ListStyleGroups(ctx)
+		if err != nil {
+			return err
+		}
+		byID := map[uuid.UUID]string{}
+		for i := range groups {
+			g := groups[i]
+			byID[g.ID] = g.Name
+			out[g.Name] = nil
+		}
+		rows, err := q.ListStyles(ctx)
+		for _, s := range rows {
+			if s.GroupID == nil {
+				ungrouped = append(ungrouped, s.Name)
+			} else {
+				out[byID[*s.GroupID]] = append(out[byID[*s.GroupID]], s.Name)
+			}
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range out {
+		slices.Sort(v)
+	}
+	return out, ungrouped
+}
+
+// A new studio gets the three groups, named in its own language.
+func TestCreateStudioAddsGroups(t *testing.T) {
+	d := testdb.New(t)
+	r := rls.New(d.Runtime)
+	got, err := create(context.Background(), r, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Skipped) != 0 {
+		t.Errorf("skipped = %v, want none", got.Skipped)
+	}
+	groups, ungrouped := groupsOf(t, r, got.ID)
+	if len(ungrouped) != 0 {
+		t.Errorf("ungrouped = %v", ungrouped)
+	}
+	want := map[string][]string{
+		"Estilo": {"Blackwork", "Fineline", "Freestyle", "Japonés", "Lettering", "Neotradicional", "Old school", "Realismo"},
+		"Tema":   {"Animales", "Mitología griega", "Romano"},
+		"Tipo":   {"Cicatrizado", "Boceto", "Flash", "Reciente"},
+	}
+	slices.Sort(want["Tipo"])
+	if !maps.EqualFunc(groups, want, slices.Equal[[]string]) {
+		t.Errorf("groups = %v, want %v", groups, want)
+	}
+}
+
+// A studio from before the groups is grouped by running create again; a renamed value stays in
+// Estilo, and a default whose name is taken is skipped.
+func TestCreateAgainGroupsAnExistingStudio(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	r := rls.New(d.Runtime)
+	first, err := create(ctx, r, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Back to how the studio was before the groups existed, on the owner pool: app_runtime
+	// may not delete them.
+	tx, err := d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, first.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`DELETE FROM styles WHERE group_id IN (SELECT id FROM style_groups WHERE target = 'photo')`,
+		`UPDATE styles SET group_id = NULL`,
+		`DELETE FROM style_groups`,
+		`UPDATE styles SET name = 'Grego' WHERE name = 'Mitología griega'`,
+		`UPDATE styles SET name = 'Flash' WHERE name = 'Lettering'`,
+		`DELETE FROM styles WHERE name = 'Animales'`,
+	} {
+		if _, err := tx.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got, err := create(ctx, r, input())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Created || got.ID != first.ID {
+		t.Fatalf("second run = %+v, want the same studio, not created", got)
+	}
+	if !slices.Equal(got.Skipped, []string{"Flash"}) {
+		t.Errorf("skipped = %v, want [Flash]", got.Skipped)
+	}
+	groups, ungrouped := groupsOf(t, r, first.ID)
+	if len(ungrouped) != 0 {
+		t.Errorf("ungrouped = %v", ungrouped)
+	}
+	if !slices.Contains(groups["Estilo"], "Grego") || !slices.Contains(groups["Estilo"], "Flash") {
+		t.Errorf("Estilo = %v, want Grego and Flash in it", groups["Estilo"])
+	}
+	if n := len(groups["Estilo"]) + len(groups["Tema"]); n != 10+1 {
+		t.Errorf("Estilo and Tema hold %d values, want the 10 styles and Animales", n)
+	}
+	wantTipo := []string{"Boceto", "Cicatrizado", "Reciente"}
+	if !slices.Equal(groups["Tipo"], wantTipo) {
+		t.Errorf("Tipo = %v, want %v", groups["Tipo"], wantTipo)
+	}
+	// A third run changes nothing.
+	again, err := create(ctx, r, input())
+	if err != nil || len(again.Skipped) != 0 {
+		t.Fatalf("third run = %+v, %v", again, err)
+	}
+	if after, _ := groupsOf(t, r, first.ID); !maps.EqualFunc(after, groups, slices.Equal[[]string]) {
+		t.Errorf("a third run changed the groups: %v, then %v", groups, after)
 	}
 }

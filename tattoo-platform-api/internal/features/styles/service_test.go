@@ -3,6 +3,7 @@ package styles_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -102,5 +103,103 @@ func TestCreateStyleValidates(t *testing.T) {
 	}
 	if _, err := svc.Create(ctx, p, "one too many", nil); err != nil {
 		t.Errorf("after archiving: %v", err)
+	}
+}
+
+// groupNames maps each group's name to the names of its active values, read as the system scope.
+func groupNames(t *testing.T, d testdb.DB, tn sqlc.Tenant) (map[string][]string, []string) {
+	t.Helper()
+	ctx := context.Background()
+	out := map[string][]string{}
+	var ungrouped []string
+	err := rls.New(d.Runtime).WithTenant(ctx, rls.System(tn.ID), func(q *sqlc.Queries) error {
+		groups, err := q.ListStyleGroups(ctx)
+		if err != nil {
+			return err
+		}
+		names := map[uuid.UUID]string{}
+		for i := range groups {
+			g := groups[i]
+			names[g.ID] = g.Name
+			out[g.Name] = nil
+		}
+		all, err := q.ListStyles(ctx)
+		if err != nil {
+			return err
+		}
+		for _, s := range all {
+			if s.GroupID == nil {
+				ungrouped = append(ungrouped, s.Name)
+				continue
+			}
+			out[names[*s.GroupID]] = append(out[names[*s.GroupID]], s.Name)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out, ungrouped
+}
+
+// A new studio gets Estilo, Assunto and Tipo, with every default in its group.
+func TestEnsureDefaultGroupsNewStudio(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	svc := styles.NewService(rls.New(d.Runtime))
+	tn := tenant(t, d, "groups-new")
+	if err := svc.EnsureDefaultStyles(ctx, tn.ID, "pt-PT"); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := svc.EnsureDefaultGroups(ctx, tn.ID, "pt-PT")
+	if err != nil || len(skipped) != 0 {
+		t.Fatalf("EnsureDefaultGroups = %v, %v; want nothing skipped", skipped, err)
+	}
+	got, ungrouped := groupNames(t, d, tn)
+	if len(ungrouped) != 0 {
+		t.Errorf("ungrouped: %v", ungrouped)
+	}
+	want := map[string][]string{
+		"Estilo":  {"Fineline", "Blackwork", "Realismo", "Old school", "Neo-tradicional", "Japonês", "Freestyle", "Lettering"}, //nolint:misspell // pt-PT
+		"Assunto": {"Mitologia grega", "Romano", "Animais"},
+		"Tipo":    {"Cicatrizada", "Fresca", "Flash", "Esboço"},
+	}
+	for g, names := range want {
+		slices.Sort(names)
+		slices.Sort(got[g])
+		if !slices.Equal(got[g], names) {
+			t.Errorf("%s = %v, want %v", g, got[g], names)
+		}
+	}
+	if len(got) != 3 {
+		t.Errorf("groups = %v, want three", got)
+	}
+}
+
+// The second call changes nothing, and a value made in between stays ungrouped.
+func TestEnsureDefaultGroupsOnce(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	svc := styles.NewService(rls.New(d.Runtime))
+	tn := tenant(t, d, "groups-once")
+	if err := svc.EnsureDefaultStyles(ctx, tn.ID, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.EnsureDefaultGroups(ctx, tn.ID, "en"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, owner(tn), "Dotwork", nil); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := svc.EnsureDefaultGroups(ctx, tn.ID, "en")
+	if err != nil || len(skipped) != 0 {
+		t.Fatalf("second call = %v, %v", skipped, err)
+	}
+	got, ungrouped := groupNames(t, d, tn)
+	if !slices.Equal(ungrouped, []string{"Dotwork"}) {
+		t.Errorf("ungrouped = %v, want [Dotwork]", ungrouped)
+	}
+	if len(got) != 3 || len(got["Type"]) != 4 || len(got["Subject"]) != 3 {
+		t.Errorf("groups after the second call = %v", got)
 	}
 }
