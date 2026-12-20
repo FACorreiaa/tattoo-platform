@@ -157,6 +157,11 @@ function isBlank(node: React.ReactNode): boolean {
   return node === undefined || node === null || node === false || node === "";
 }
 
+/** Recharts types a missing value as `undefined`, but a `null` datum arrives as it is. */
+function isNull(value: unknown): boolean {
+  return value === null;
+}
+
 function valueText(value: TooltipValueType): string {
   if (typeof value === "number") {
     return value.toLocaleString();
@@ -222,7 +227,7 @@ function TooltipItemBody({
           {nestLabel ? tooltipLabel : undefined}
           <span className="text-muted-foreground">{itemConfig?.label ?? item.name}</span>
         </div>
-        {item.value === undefined ? undefined : (
+        {item.value === undefined || isNull(item.value) ? undefined : (
           <span className="font-medium text-popover-foreground tabular-nums">{valueText(item.value)}</span>
         )}
       </div>

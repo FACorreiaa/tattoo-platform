@@ -27,6 +27,7 @@ test("the owner sees the demo studio's guest spots grouped by where they stand",
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
+    say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),
   ]);
@@ -78,6 +79,7 @@ test("the guest sees only their own clients, and switches to their studio and ba
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
+    say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),
   ]);

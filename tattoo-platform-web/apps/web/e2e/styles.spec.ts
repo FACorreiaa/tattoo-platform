@@ -2,12 +2,18 @@ import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
+import { reseed } from "./global-setup.ts";
 import { copy, signIn } from "./support.ts";
 
 // The styles screen and the client page's interest and personal link (Phase 2d, Task 11a). Read-only:
-// the seed never deletes a style, so nothing is added here. One owner sign-in for the file.
+// the seed never deletes a style, so nothing is added here. One owner sign-in for the file, with a
+// reseed on each side: it sorts late in the run, when the owner's five links an hour may be spent, and
+// the specs after it sign the owner in too.
 
 const say = copy("pt-PT");
+
+test.beforeAll(reseed);
+test.afterAll(reseed);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
