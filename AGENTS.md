@@ -254,7 +254,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      studio, public, visitor (the consent notice and view beacons
                                      of the public pages), polls/public (the public poll page),
                                      styles (`/app/styles`), insights (a client's interest and
-                                     personal link on the client page))
+                                     personal link on the client page; `screen/` is `/app/insights`,
+                                     the only code that may import Recharts))
   apps/web/src/components/ui/        vendored shadcn/ui (Radix) components, restyled to DESIGN.md
   apps/web/src/ui/                   primitives wrapping them: Button, TextField, Select, DateField,
                                      ModalDialog, Combobox, Badge, Shell…
