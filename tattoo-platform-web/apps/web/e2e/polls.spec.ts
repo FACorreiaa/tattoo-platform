@@ -34,8 +34,8 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
   await expect(page.getByText(say("poll_error_question"))).toBeVisible();
   await page.getByLabel(say("poll_editor_question_label")).fill(question);
-  await page.getByLabel(say("poll_editor_option_label", { number: "1" })).fill("Rosas");
-  await page.getByLabel(say("poll_editor_option_label", { number: "2" })).fill("Cobras");
+  await page.getByLabel(say("poll_editor_option_label", { number: "1" }), { exact: true }).fill("Rosas");
+  await page.getByLabel(say("poll_editor_option_label", { number: "2" }), { exact: true }).fill("Cobras");
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
   await page.waitForURL(PAGE_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
@@ -46,7 +46,7 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await page.getByRole("button", { name: say("poll_open") }).click();
   await expect(page.getByRole("button", { name: say("poll_link_copy") })).toBeVisible();
   await expect(page.getByLabel(say("poll_editor_question_label"))).toHaveCount(0);
-  const link = await page.getByLabel(say("poll_link_field")).inputValue();
+  const link = await page.getByRole("textbox", { name: say("poll_link_field") }).inputValue();
   expect(new URL(link).pathname).toBe(`/demo/poll/${pollId}`);
   expect(await seriousViolations(page), "axe on the open poll").toStrictEqual([]);
 
