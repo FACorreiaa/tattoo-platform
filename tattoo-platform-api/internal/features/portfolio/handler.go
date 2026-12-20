@@ -197,6 +197,7 @@ var (
 	errPostNotFound    = api.Error{Code: "post_not_found", Message: "no such post"}
 	errNotPostArtist   = api.Error{Code: "not_post_artist", Message: "only the post's artist or the studio owner can change it"}
 	errMediaNotReady   = api.Error{Code: "media_not_ready", Message: "an image is still being processed"}
+	errTooManyTags     = api.Error{Code: "too_many_tags", Message: "a post has at most 10 tags"}
 	errMediaNotVisible = api.Error{Code: "media_not_found", Message: "an image is not one you can use"}
 	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "no such studio"}
 	errInvalidCursor   = api.Error{Code: "invalid_cursor", Message: "start again from the first page"}
@@ -218,6 +219,8 @@ func postError(err error) (status int, body api.Error, ok bool) {
 		return http.StatusForbidden, errNotPostArtist, true
 	case errors.Is(err, ErrMediaNotReady):
 		return http.StatusUnprocessableEntity, errMediaNotReady, true
+	case errors.Is(err, ErrTooManyTags):
+		return http.StatusUnprocessableEntity, errTooManyTags, true
 	case errors.Is(err, ErrNotFound):
 		return http.StatusUnprocessableEntity, errMediaNotVisible, true
 	case errors.As(err, &field):
@@ -229,7 +232,7 @@ func postError(err error) (status int, body api.Error, ok bool) {
 func imageInputs(in []api.PostMediaInput) []ImageInput {
 	out := make([]ImageInput, 0, len(in))
 	for _, m := range in {
-		img := ImageInput{MediaID: m.MediaId}
+		img := ImageInput{MediaID: m.MediaId, PhotoStyleID: m.PhotoStyleId}
 		if m.Alt != nil {
 			img.Alt = *m.Alt
 		}
@@ -541,9 +544,10 @@ func postToAPI(p *Post) api.Post {
 		Title: optional(p.Title), Credit: optional(p.Credit),
 		StyleIds: append(make([]uuid.UUID, 0, len(p.StyleIDs)), p.StyleIDs...),
 	}
-	for _, img := range p.Images {
+	for i := range p.Images {
+		img := &p.Images[i]
 		pm := api.PostMedia{
-			MediaId: img.ID, Alt: optional(img.Alt), State: api.PostMediaState(img.State), Sources: consoleSources(img.Media),
+			MediaId: img.ID, Alt: optional(img.Alt), PhotoStyleId: img.PhotoStyleID, State: api.PostMediaState(img.State), Sources: consoleSources(img.Media),
 		}
 		if img.Width > 0 {
 			w, hgt := img.Width, img.Height

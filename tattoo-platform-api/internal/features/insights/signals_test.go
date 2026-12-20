@@ -56,6 +56,22 @@ func (s site) style(t *testing.T, tn sqlc.Tenant, name string) uuid.UUID {
 	return id
 }
 
+// styleIn creates an active value in a new group of target ("post" or "photo") in tn, and
+// returns the value and the group.
+func (s site) styleIn(t *testing.T, tn sqlc.Tenant, target, name string) (style, group uuid.UUID) {
+	t.Helper()
+	s.owned(t, tn, func(ctx context.Context, q *sqlc.Queries) error {
+		g, err := q.CreateStyleGroup(ctx, sqlc.CreateStyleGroupParams{TenantID: tn.ID, Name: name + " group", Target: target})
+		if err != nil {
+			return err
+		}
+		st, err := q.CreateStyle(ctx, sqlc.CreateStyleParams{TenantID: tn.ID, Name: name, Position: 1, GroupID: &g.ID})
+		group, style = g.ID, st.ID
+		return err
+	})
+	return style, group
+}
+
 func (s site) archive(t *testing.T, tn sqlc.Tenant, id uuid.UUID) {
 	t.Helper()
 	ctx := context.Background()
@@ -232,5 +248,30 @@ func TestSignalDropped(t *testing.T) {
 	want204(t, s.public(t, http.MethodPost, "/public/studios/alpha/signals", "", map[string]any{"kind": "poll_vote"})) // unknown kind
 	if n := s.views(t, s.a) + s.views(t, s.b); n != 0 {
 		t.Errorf("views = %d, want every one dropped", n)
+	}
+}
+
+// A Tipo value is not a style: a tap on one records nothing, and neither does a value of
+// an archived group.
+func TestTipoIsNotAStyle(t *testing.T) {
+	s := newSite(t)
+	tipo, _ := s.styleIn(t, s.a, "photo", "Cicatrizada")
+	inGone, group := s.styleIn(t, s.a, "post", "Tinta")
+	s.owned(t, s.a, func(ctx context.Context, q *sqlc.Queries) error {
+		_, err := q.ArchiveStyleGroup(ctx, sqlc.ArchiveStyleGroupParams{ID: group, Archived: true})
+		return err
+	})
+	live := s.style(t, s.a, "Fine line")
+	want204(t, s.view(t, "alpha", "", tipo))
+	want204(t, s.view(t, "alpha", "", inGone))
+	if n := s.views(t, s.a); n != 0 {
+		t.Errorf("views after a Tipo tap and an archived group's value = %d, want 0", n)
+	}
+	want204(t, s.view(t, "alpha", "", live))
+	if n := s.views(t, s.a); n != 1 {
+		t.Errorf("views after an ungrouped value's tap = %d, want 1", n)
+	}
+	if n := s.count(t, s.a, `SELECT count(*) FROM style_view_daily WHERE style_id IN ($1, $2)`, tipo, inGone); n != 0 {
+		t.Errorf("style_view_daily rows for them = %d, want 0", n)
 	}
 }

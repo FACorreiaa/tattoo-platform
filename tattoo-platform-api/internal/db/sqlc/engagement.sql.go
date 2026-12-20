@@ -342,6 +342,7 @@ SELECT s.id AS style_id, s.name, s.archived_at,
        coalesce(a.clients, 0)::bigint AS clients,
        coalesce(d.n, 0)::bigint AS anonymous
 FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
 LEFT JOIN (
     SELECT tenant_id, style_id, count(*) AS n, count(DISTINCT client_id) AS clients
     FROM client_signals
@@ -355,6 +356,8 @@ LEFT JOIN (
     GROUP BY tenant_id, style_id
 ) d ON d.tenant_id = s.tenant_id AND d.style_id = s.id
 WHERE coalesce(a.n, 0) + coalesce(d.n, 0) > 0
+  AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL))
 ORDER BY coalesce(a.n, 0) + coalesce(d.n, 0) DESC, s.name
 `
 
@@ -369,7 +372,9 @@ type TopStylesRow struct {
 
 // Views per style over the 90 days (today and the 89 before) up to the today argument (the studio's calendar day, worked out by
 // the caller): attributed (a client's own link: days with a view, and how many clients) and
-// anonymous (style_view_daily), most viewed first. Styles with no view are left out.
+// anonymous (style_view_daily), most viewed first. Styles with no view are left out, and so
+// is anything that is not an active post-group value: an archived value, a value of an
+// archived group and a photo-group value (ruling 20).
 func (q *Queries) TopStyles(ctx context.Context, today time.Time) ([]TopStylesRow, error) {
 	rows, err := q.db.Query(ctx, topStyles, today)
 	if err != nil {

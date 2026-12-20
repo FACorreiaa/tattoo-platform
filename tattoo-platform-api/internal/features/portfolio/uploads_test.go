@@ -53,7 +53,10 @@ type studio struct {
 	offset *atomic.Int64
 	// sessions
 	owner, artist, artist2, guest, ownerB string
-	ownerID, artistID, guestID, ownerBID  uuid.UUID
+	// signIn signs in another user and returns their session. Sign in before any upload:
+	// see the comment on studio.
+	signIn                               func(email string) string
+	ownerID, artistID, guestID, ownerBID uuid.UUID
 }
 
 func newStudio(t *testing.T) studio {
@@ -113,6 +116,7 @@ func newStudioOn(t *testing.T, store storage.Store) studio {
 	s.ownerBID = s.member(t, s.b, "owner@bravo.test", "owner")
 	s.guestID = s.activeGuest(t, s.a, "guest@elsewhere.test")
 	signIn := func(email string) string { return identitytest.SignIn(t, d, idSvc, outbox, email) }
+	s.signIn = signIn
 	s.owner, s.artist, s.guest, s.ownerB = signIn("owner@alpha.test"), signIn("artist@alpha.test"), signIn("guest@elsewhere.test"), signIn("owner@bravo.test")
 	s.artist2 = signIn("artist2@alpha.test")
 	return s

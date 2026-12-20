@@ -265,7 +265,7 @@ func (q *Queries) ListPostLinks(ctx context.Context, postID uuid.UUID) ([]ListPo
 const listPostMedia = `-- name: ListPostMedia :many
 SELECT pm.post_id, pm.media_id, pm.position, pm.alt,
        m.kind, m.state, m.width, m.height, m.widths, m.variant_widths, m.variant_heights,
-       m.variant_format
+       m.variant_format, m.photo_style_id
 FROM post_media pm
 JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
 WHERE pm.post_id = ANY ($1::uuid[])
@@ -285,6 +285,7 @@ type ListPostMediaRow struct {
 	VariantWidths  []int32
 	VariantHeights []int32
 	VariantFormat  *string
+	PhotoStyleID   *uuid.UUID
 }
 
 // The media of post_ids, each post's in position order, with what is needed to build
@@ -311,6 +312,7 @@ func (q *Queries) ListPostMedia(ctx context.Context, postIds []uuid.UUID) ([]Lis
 			&i.VariantWidths,
 			&i.VariantHeights,
 			&i.VariantFormat,
+			&i.PhotoStyleID,
 		); err != nil {
 			return nil, err
 		}
@@ -360,7 +362,9 @@ const listPostStyles = `-- name: ListPostStyles :many
 SELECT ps.post_id, s.id AS style_id, s.name
 FROM post_styles ps
 JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
 WHERE ps.post_id = ANY ($1::uuid[]) AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL))
 ORDER BY ps.post_id, s.position, lower(s.name)
 `
 
@@ -370,8 +374,9 @@ type ListPostStylesRow struct {
 	Name    string
 }
 
-// The active styles post_ids are tagged with, each post's in the studio's order. For the
-// public page: call it in a staff scope, a guest's reads no style.
+// The active post-group values post_ids are tagged with, each post's in the studio's
+// order: an archived value, a value of an archived group and a photo-group value are left
+// out. For the public page and the view signals.
 func (q *Queries) ListPostStyles(ctx context.Context, postIds []uuid.UUID) ([]ListPostStylesRow, error) {
 	rows, err := q.db.Query(ctx, listPostStyles, postIds)
 	if err != nil {
@@ -487,6 +492,42 @@ func (q *Queries) ListPublishedPosts(ctx context.Context, arg ListPublishedPosts
 			&i.UpdatedAt,
 			&i.PinPosition,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaggableStyles = `-- name: ListTaggableStyles :many
+SELECT s.id, coalesce(g.target, 'post')::text AS target,
+       (s.archived_at IS NULL AND g.archived_at IS NULL)::bool AS active
+FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+`
+
+type ListTaggableStylesRow struct {
+	ID     uuid.UUID
+	Target string
+	Active bool
+}
+
+// Every style of the studio, for the service to check the ids of a write against: its
+// target ('post' for an ungrouped value) and whether the value and its group are both not
+// archived.
+func (q *Queries) ListTaggableStyles(ctx context.Context) ([]ListTaggableStylesRow, error) {
+	rows, err := q.db.Query(ctx, listTaggableStyles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaggableStylesRow{}
+	for rows.Next() {
+		var i ListTaggableStylesRow
+		if err := rows.Scan(&i.ID, &i.Target, &i.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

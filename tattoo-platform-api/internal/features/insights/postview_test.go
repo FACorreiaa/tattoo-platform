@@ -285,3 +285,33 @@ func TestOverviewTopPosts(t *testing.T) {
 		}
 	}
 }
+
+// A post_view counts the post's post-group tags only: a Tipo value or a value of an
+// archived group tagged on it (the running image could write one) gets no view.
+func TestPostViewCountsPostGroupTagsOnly(t *testing.T) {
+	s := newSite(t)
+	raw := s.mint(t, s.clientA)
+	x := s.style(t, s.a, "Fine line")
+	tipo, _ := s.styleIn(t, s.a, "photo", "Cicatrizada")
+	inGone, group := s.styleIn(t, s.a, "post", "Tinta")
+	post := s.post(t, s.a, "published", "Rosa", x, tipo, inGone)
+	s.owned(t, s.a, func(ctx context.Context, q *sqlc.Queries) error {
+		_, err := q.ArchiveStyleGroup(ctx, sqlc.ArchiveStyleGroupParams{ID: group, Archived: true})
+		return err
+	})
+
+	want204(t, s.postView(t, "alpha", "", post))
+	if n := s.styleViews(t, s.a, x); n != 1 {
+		t.Errorf("views of the post-group tag = %d, want 1", n)
+	}
+	for name, id := range map[string]uuid.UUID{"Tipo": tipo, "archived group": inGone} {
+		if n := s.styleViews(t, s.a, id); n != 0 {
+			t.Errorf("views of the %s value = %d, want 0", name, n)
+		}
+	}
+	want204(t, s.consent(t, "alpha", raw, true))
+	want204(t, s.postView(t, "alpha", raw, post))
+	if n := s.signalRows(t, s.a, "style_view"); n != 1 {
+		t.Errorf("style_view signals = %d, want 1 (the post-group tag)", n)
+	}
+}

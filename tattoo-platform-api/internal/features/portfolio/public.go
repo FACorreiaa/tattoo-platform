@@ -246,7 +246,8 @@ func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows [
 		if p.PublishedAt != nil {
 			pp.PublishedAt = *p.PublishedAt
 		}
-		for _, img := range p.Images {
+		for i := range p.Images {
+			img := &p.Images[i]
 			// Not a guard: a published post can hold an image that is not ready, a staff
 			// image the owner placed in a guest's post that the guest's publish could not
 			// check (ruling T15). Its file is not served either (PublicMediaVisible).

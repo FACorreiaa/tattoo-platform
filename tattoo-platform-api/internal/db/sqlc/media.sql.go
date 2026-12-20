@@ -145,6 +145,36 @@ func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
 	return i, err
 }
 
+const listMediaPhotoStyles = `-- name: ListMediaPhotoStyles :many
+SELECT id AS media_id, photo_style_id FROM media WHERE id = ANY ($1::uuid[])
+`
+
+type ListMediaPhotoStylesRow struct {
+	MediaID      uuid.UUID
+	PhotoStyleID *uuid.UUID
+}
+
+// The Tipo of each of media_ids the scope can see, NULL when none.
+func (q *Queries) ListMediaPhotoStyles(ctx context.Context, mediaIds []uuid.UUID) ([]ListMediaPhotoStylesRow, error) {
+	rows, err := q.db.Query(ctx, listMediaPhotoStyles, mediaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMediaPhotoStylesRow{}
+	for rows.Next() {
+		var i ListMediaPhotoStylesRow
+		if err := rows.Scan(&i.MediaID, &i.PhotoStyleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSweepableMedia = `-- name: ListSweepableMedia :many
 SELECT m.id, m.state, m.widths, m.variant_format
 FROM media m
@@ -340,4 +370,25 @@ func (q *Queries) PublicMediaVisible(ctx context.Context, arg PublicMediaVisible
 	var visible bool
 	err := row.Scan(&visible)
 	return visible, err
+}
+
+const setMediaPhotoStyles = `-- name: SetMediaPhotoStyles :exec
+UPDATE media m
+SET photo_style_id = nullif(($1::uuid[])[v.ord], '00000000-0000-0000-0000-000000000000'::uuid),
+    updated_at = now()
+FROM unnest($2::uuid[]) WITH ORDINALITY AS v (media_id, ord)
+WHERE m.id = v.media_id
+`
+
+type SetMediaPhotoStylesParams struct {
+	StyleIds []uuid.UUID
+	MediaIds []uuid.UUID
+}
+
+// Gives each of media_ids the Tipo at the same index, the zero UUID meaning none, in one
+// statement run in the caller's scope: a media it cannot see (a guest's view of the
+// owner's photo) is not updated.
+func (q *Queries) SetMediaPhotoStyles(ctx context.Context, arg SetMediaPhotoStylesParams) error {
+	_, err := q.db.Exec(ctx, setMediaPhotoStyles, arg.StyleIds, arg.MediaIds)
+	return err
 }

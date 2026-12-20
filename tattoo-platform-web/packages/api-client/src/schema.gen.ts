@@ -1258,7 +1258,7 @@ export interface paths {
         put?: never;
         /**
          * Create a post from uploaded images, as a draft or published
-         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Its style tags are active styles of the studio. Send X-Tp-Tenant.
+         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Its tags are active post-group values of the studio, at most 10, and each image may carry a Tipo (photoStyleId). Send X-Tp-Tenant.
          */
         post: operations["createPost"];
         delete?: never;
@@ -1287,7 +1287,7 @@ export interface paths {
         head?: never;
         /**
          * Change a post's text or images (its artist or the owner)
-         * @description Fields left out are kept. An empty title or credit clears it. media replaces the whole list. Send X-Tp-Tenant.
+         * @description Fields left out are kept. An empty title or credit clears it. media replaces the whole list, and each listed image's photoStyleId with it: one left out means none. Send X-Tp-Tenant.
          */
         patch: operations["updatePost"];
         trace?: never;
@@ -1398,6 +1398,11 @@ export interface components {
             mediaId: string;
             /** @description What the image shows, for screen readers; at most 300 characters. */
             alt?: string;
+            /**
+             * Format: uuid
+             * @description The image's Tipo: an active value of the studio's photo group, or the one the photo already has. Left out means none, so send it back to keep it.
+             */
+            photoStyleId?: string;
         };
         CreatePostRequest: {
             /** @description At most 120 characters. */
@@ -1408,7 +1413,7 @@ export interface components {
             credit?: string;
             /** @description 1 to 20 images, in order. */
             media: components["schemas"]["PostMediaInput"][];
-            /** @description The post's style tags: 0 to 3 active styles of the studio (listPublicStyles), none when left out. */
+            /** @description The post's tags: 0 to 10 active post-group values of the studio (listStyleGroups), none when left out. */
             styleIds?: string[];
             /** @description Publish at once; a draft when false or left out. */
             publish?: boolean;
@@ -1418,13 +1423,18 @@ export interface components {
             caption?: string;
             credit?: string;
             media?: components["schemas"]["PostMediaInput"][];
-            /** @description Replaces the post's style tags when given: 0 to 3 active styles of the studio (listPublicStyles). A style archived since the post was tagged is refused like any other archived one, so leave it out. */
+            /** @description Replaces the post's tags when given: 0 to 10 active post-group values of the studio (listStyleGroups), each one the post already has kept even if archived since. */
             styleIds?: string[];
         };
         PostMedia: {
             /** Format: uuid */
             mediaId: string;
             alt?: string;
+            /**
+             * Format: uuid
+             * @description The image's Tipo. An archived one stays listed and may be sent back; the owner can clear or change it.
+             */
+            photoStyleId?: string;
             /** @enum {string} */
             state: "pending" | "processing" | "ready" | "failed";
             width?: number;
@@ -1448,7 +1458,7 @@ export interface components {
             /** Format: uuid */
             artistUserId: string;
             media: components["schemas"]["PostMedia"][];
-            /** @description The post's style tags. One whose style was archived since is still listed, and listPublicStyles does not name it: drop it before sending styleIds back. */
+            /** @description The post's tags. An archived one stays listed and may be sent back; the public page hides it. */
             styleIds: string[];
         };
         PostList: {
@@ -7015,7 +7025,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), too_many_tags (more than 10 tags), invalid_style (one listed twice, a Tipo value, or one that is neither an active post-group value of the studio nor one the post already has), invalid_photo_style (a photoStyleId that is neither an active Tipo value of the studio nor the one the photo already has), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -7218,7 +7228,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), too_many_tags (more than 10 tags), invalid_style (one listed twice, a Tipo value, or one that is neither an active post-group value of the studio nor one the post already has), invalid_photo_style (a photoStyleId that is neither an active Tipo value of the studio nor the one the photo already has), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;

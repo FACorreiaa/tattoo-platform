@@ -83,7 +83,7 @@ FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS v (media_id, ord);
 -- their sources. A media the scope cannot see is left out.
 SELECT pm.post_id, pm.media_id, pm.position, pm.alt,
        m.kind, m.state, m.width, m.height, m.widths, m.variant_widths, m.variant_heights,
-       m.variant_format
+       m.variant_format, m.photo_style_id
 FROM post_media pm
 JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
 WHERE pm.post_id = ANY (@post_ids::uuid[])
@@ -121,12 +121,15 @@ WHERE post_id = ANY (@post_ids::uuid[])
 ORDER BY post_id, style_id;
 
 -- name: ListPostStyles :many
--- The active styles post_ids are tagged with, each post's in the studio's order. For the
--- public page: call it in a staff scope, a guest's reads no style.
+-- The active post-group values post_ids are tagged with, each post's in the studio's
+-- order: an archived value, a value of an archived group and a photo-group value are left
+-- out. For the public page and the view signals.
 SELECT ps.post_id, s.id AS style_id, s.name
 FROM post_styles ps
 JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
 WHERE ps.post_id = ANY (@post_ids::uuid[]) AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL))
 ORDER BY ps.post_id, s.position, lower(s.name);
 
 -- name: DeletePostStylesExcept :exec
@@ -138,3 +141,12 @@ DELETE FROM post_styles WHERE post_id = @post_id AND style_id <> ALL (@keep::uui
 INSERT INTO post_styles (tenant_id, post_id, style_id)
 SELECT @tenant_id::uuid, @post_id::uuid, unnest(@style_ids::uuid[])
 ON CONFLICT DO NOTHING;
+
+-- name: ListTaggableStyles :many
+-- Every style of the studio, for the service to check the ids of a write against: its
+-- target ('post' for an ungrouped value) and whether the value and its group are both not
+-- archived.
+SELECT s.id, coalesce(g.target, 'post')::text AS target,
+       (s.archived_at IS NULL AND g.archived_at IS NULL)::bool AS active
+FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id;

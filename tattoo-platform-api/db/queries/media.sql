@@ -105,3 +105,17 @@ SELECT EXISTS (
                WHERE sp.tenant_id = m.tenant_id
                  AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id)))
 )::bool AS visible;
+
+-- name: ListMediaPhotoStyles :many
+-- The Tipo of each of media_ids the scope can see, NULL when none.
+SELECT id AS media_id, photo_style_id FROM media WHERE id = ANY (@media_ids::uuid[]);
+
+-- name: SetMediaPhotoStyles :exec
+-- Gives each of media_ids the Tipo at the same index, the zero UUID meaning none, in one
+-- statement run in the caller's scope: a media it cannot see (a guest's view of the
+-- owner's photo) is not updated.
+UPDATE media m
+SET photo_style_id = nullif((@style_ids::uuid[])[v.ord], '00000000-0000-0000-0000-000000000000'::uuid),
+    updated_at = now()
+FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS v (media_id, ord)
+WHERE m.id = v.media_id;

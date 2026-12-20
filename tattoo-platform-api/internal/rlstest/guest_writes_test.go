@@ -622,7 +622,8 @@ func TestPortfolioGuestWrites(t *testing.T) {
 
 // TestPostStylesGuestWrites proves post_styles_guest itself, which the fixture cannot reach
 // (a guest cannot create the style a fixture needs). A guest tags and untags only their own
-// posts, with a style they cannot read; an inactive guest and another studio tag nothing.
+// posts, with a style they read but cannot change; an inactive guest and another studio tag
+// nothing.
 func TestPostStylesGuestWrites(t *testing.T) {
 	w := newGuestWriteWorld(t)
 	ctx := context.Background()
