@@ -59,6 +59,8 @@ The artist then gets a lead card in the console with the references and the croq
 
 Each has a default that this plan builds unless you say otherwise.
 
+**Answered 2026-12-20:** the owner accepted all eight defaults as written. The style step (ruling 15) will read the gallery tags design (`docs/superpowers/specs/2026-12-20-gallery-tags-design.md`) once it lands.
+
 1. **Hard-no defaults for a studio.** Default: nothing excluded, cover-ups accepted, no minimum price (`0`), until the owner sets them in `/app/studio`. The pilot studio's values come from the pilot artist (concierge setup).
 2. **Minimum-price UX.** Default:
    - Step 3 shows "Sessão mínima: 80 €" above the budget, with a required checkbox "Sei que o mínimo é 80 €".
