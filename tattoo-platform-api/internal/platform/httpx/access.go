@@ -150,6 +150,7 @@ var operationAccess = map[string]access{
 	// The public gallery and its images name the studio by slug, not by the session, so
 	// they are not in staleTabOps (as GetPublicStudio).
 	"ListPublicPosts": accessOpen,
+	"ListPublicTags":  accessOpen,
 	"GetPublicPost":   accessOpen,
 	"GetPublicMedia":  accessOpen,
 }

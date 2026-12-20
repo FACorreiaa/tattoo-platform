@@ -38,6 +38,7 @@ const POST: PublicPost = {
   publishedAt: "2026-12-01T10:00:00Z",
   images: [image("um", 600, 800), image("dois", 800, 600), image("tres", 700, 700)],
   styles: [],
+  cover: 0,
 };
 
 /** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */

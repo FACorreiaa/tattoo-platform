@@ -219,6 +219,48 @@ func (q *Queries) InsertPostStyles(ctx context.Context, arg InsertPostStylesPara
 	return err
 }
 
+const listPostCovers = `-- name: ListPostCovers :many
+SELECT DISTINCT ON (pm.post_id) pm.post_id, pm.media_id
+FROM post_media pm
+JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+WHERE pm.post_id = ANY ($1::uuid[])
+  AND m.state = 'ready' AND cardinality(m.widths) > 0
+  AND m.photo_style_id = ANY ($2::uuid[])
+ORDER BY pm.post_id, pm.position
+`
+
+type ListPostCoversParams struct {
+	PostIds       []uuid.UUID
+	PhotoStyleIds []uuid.UUID
+}
+
+type ListPostCoversRow struct {
+	PostID  uuid.UUID
+	MediaID uuid.UUID
+}
+
+// For each of post_ids, the lowest-position ready photo that carries one of
+// photo_style_ids: its cover when the gallery is filtered by a Tipo.
+func (q *Queries) ListPostCovers(ctx context.Context, arg ListPostCoversParams) ([]ListPostCoversRow, error) {
+	rows, err := q.db.Query(ctx, listPostCovers, arg.PostIds, arg.PhotoStyleIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostCoversRow{}
+	for rows.Next() {
+		var i ListPostCoversRow
+		if err := rows.Scan(&i.PostID, &i.MediaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPostLinks = `-- name: ListPostLinks :many
 SELECT pm.media_id, pm.position, pm.alt, (m.id IS NOT NULL)::bool AS visible
 FROM post_media pm
@@ -438,59 +480,68 @@ func (q *Queries) ListPosts(ctx context.Context, state *string) ([]Post, error) 
 	return items, nil
 }
 
-const listPublishedPosts = `-- name: ListPublishedPosts :many
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
-FROM posts
-WHERE state = 'published'
-  AND ($1::timestamptz IS NULL
-       OR (published_at, id) < ($1::timestamptz, $2::uuid))
-  AND ($3::uuid IS NULL OR EXISTS (
-       SELECT 1
-       FROM post_styles ps
-       JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
-       WHERE ps.tenant_id = posts.tenant_id AND ps.post_id = posts.id
-         AND ps.style_id = $3::uuid AND s.archived_at IS NULL))
-ORDER BY published_at DESC, id DESC
-LIMIT $4
+const listPublicTagFacets = `-- name: ListPublicTagFacets :many
+WITH visible AS (
+    SELECT p.tenant_id, p.id
+    FROM posts p
+    WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
+), carried AS (
+    SELECT ps.style_id, ps.post_id, 'post'::text AS via
+    FROM post_styles ps
+    JOIN visible v ON v.tenant_id = ps.tenant_id AND v.id = ps.post_id
+    UNION
+    SELECT m.photo_style_id, pm.post_id, 'photo'::text
+    FROM post_media pm
+    JOIN visible v ON v.tenant_id = pm.tenant_id AND v.id = pm.post_id
+    JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+    WHERE m.photo_style_id IS NOT NULL AND m.state = 'ready' AND cardinality(m.widths) > 0
+)
+SELECT g.id AS group_id, g.name AS group_name, g.position AS group_position,
+       coalesce(g.target, 'post')::text AS target,
+       s.id AS style_id, s.name, count(*)::int AS count
+FROM carried c
+JOIN styles s ON s.id = c.style_id
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.archived_at IS NULL AND (s.group_id IS NULL OR g.archived_at IS NULL)
+  AND c.via = coalesce(g.target, 'post')
+GROUP BY g.id, g.name, g.position, g.target, s.id, s.name, s.position
+ORDER BY g.position NULLS LAST, g.id NULLS LAST, s.position, lower(s.name), s.id
 `
 
-type ListPublishedPostsParams struct {
-	AfterPublishedAt *time.Time
-	AfterID          *uuid.UUID
-	StyleID          *uuid.UUID
-	RowLimit         int32
+type ListPublicTagFacetsRow struct {
+	GroupID       *uuid.UUID
+	GroupName     *string
+	GroupPosition *int16
+	Target        string
+	StyleID       uuid.UUID
+	Name          string
+	Count         int32
 }
 
-// The public gallery: published posts, newest published_at first, ties by id descending.
-// Keyset: pass the last row's published_at and id to get the page after it, or NULL for
-// the first page.
-// With style_id, only the posts tagged with that style, and none when it is archived.
-func (q *Queries) ListPublishedPosts(ctx context.Context, arg ListPublishedPostsParams) ([]Post, error) {
-	rows, err := q.db.Query(ctx, listPublishedPosts,
-		arg.AfterPublishedAt,
-		arg.AfterID,
-		arg.StyleID,
-		arg.RowLimit,
-	)
+// Each active value of an active group, or ungrouped, that at least one visible post
+// carries, with how many do. A photo-group value counts through a ready photo, a
+// post-group value through post_styles. group_id, group_name and group_position are NULL
+// for the ungrouped values. Visible is the fragment of ListVisiblePosts.
+func (q *Queries) ListPublicTagFacets(ctx context.Context) ([]ListPublicTagFacetsRow, error) {
+	rows, err := q.db.Query(ctx, listPublicTagFacets)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Post{}
+	items := []ListPublicTagFacetsRow{}
 	for rows.Next() {
-		var i Post
+		var i ListPublicTagFacetsRow
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.ID,
-			&i.ArtistUserID,
-			&i.Title,
-			&i.Caption,
-			&i.Credit,
-			&i.State,
-			&i.PublishedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.PinPosition,
+			&i.GroupID,
+			&i.GroupName,
+			&i.GroupPosition,
+			&i.Target,
+			&i.StyleID,
+			&i.Name,
+			&i.Count,
 		); err != nil {
 			return nil, err
 		}
@@ -538,6 +589,92 @@ func (q *Queries) ListTaggableStyles(ctx context.Context) ([]ListTaggableStylesR
 	return items, nil
 }
 
+const listVisiblePosts = `-- name: ListVisiblePosts :many
+SELECT p.tenant_id, p.id, p.artist_user_id, p.title, p.caption, p.credit, p.state, p.published_at, p.created_at, p.updated_at, p.pin_position
+FROM posts p
+WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
+  AND ($1::timestamptz IS NULL
+       OR (p.published_at, p.id) < ($1::timestamptz, $2::uuid))
+  AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT coalesce(s.group_id, '00000000-0000-0000-0000-000000000000'::uuid) AS gid,
+                   coalesce(g.target, 'post')::text AS target,
+                   array_agg(s.id) AS ids
+            FROM styles s
+            LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE s.id = ANY ($3::uuid[])
+            GROUP BY 1, 2
+        ) tg
+        WHERE NOT CASE WHEN tg.target = 'photo'
+            THEN EXISTS (
+                SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+                WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+                  AND m.state = 'ready' AND cardinality(m.widths) > 0
+                  AND m.photo_style_id = ANY (tg.ids))
+            ELSE EXISTS (
+                SELECT 1 FROM post_styles ps
+                WHERE ps.tenant_id = p.tenant_id AND ps.post_id = p.id AND ps.style_id = ANY (tg.ids))
+            END)
+ORDER BY p.published_at DESC, p.id DESC
+LIMIT $4
+`
+
+type ListVisiblePostsParams struct {
+	AfterPublishedAt *time.Time
+	AfterID          *uuid.UUID
+	TagIds           []uuid.UUID
+	RowLimit         int32
+}
+
+// The public gallery: visible posts, newest published_at first, ties by id descending.
+// A visible post is published with at least one ready image; the same fragment is in
+// ListPublicTagFacets, so a count and a page agree. Keyset: pass the last row's
+// published_at and id to get the page after it, or NULL for the first page.
+// tag_ids are active values the service has already checked; empty means no filter. The
+// tags are grouped by their group (ungrouped values are one group) and the post needs a
+// match in every group: a post_styles row for a post group, a ready photo for the photo
+// group. A value that is not in styles matches nothing, which the service rules out.
+func (q *Queries) ListVisiblePosts(ctx context.Context, arg ListVisiblePostsParams) ([]Post, error) {
+	rows, err := q.db.Query(ctx, listVisiblePosts,
+		arg.AfterPublishedAt,
+		arg.AfterID,
+		arg.TagIds,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Post{}
+	for rows.Next() {
+		var i Post
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ArtistUserID,
+			&i.Title,
+			&i.Caption,
+			&i.Credit,
+			&i.State,
+			&i.PublishedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.PinPosition,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const movePostLinks = `-- name: MovePostLinks :exec
 UPDATE post_media pm
 SET position = ($1::smallint[])[v.ord], alt = nullif(($2::text[])[v.ord], '')
@@ -563,6 +700,43 @@ func (q *Queries) MovePostLinks(ctx context.Context, arg MovePostLinksParams) er
 		arg.MediaIds,
 	)
 	return err
+}
+
+const resolvePublicTags = `-- name: ResolvePublicTags :many
+SELECT s.id, s.name, coalesce(g.target, 'post')::text AS target
+FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.id = ANY ($1::uuid[]) AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR g.archived_at IS NULL)
+`
+
+type ResolvePublicTagsRow struct {
+	ID     uuid.UUID
+	Name   string
+	Target string
+}
+
+// Which of ids are active values of this studio, with their name and group's target
+// ('post' for an ungrouped value). Unknown, archived and other studios' ids (the policy
+// hides them) are left out: this is how the public filter drops them.
+func (q *Queries) ResolvePublicTags(ctx context.Context, ids []uuid.UUID) ([]ResolvePublicTagsRow, error) {
+	rows, err := q.db.Query(ctx, resolvePublicTags, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResolvePublicTagsRow{}
+	for rows.Next() {
+		var i ResolvePublicTagsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Target); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setPostState = `-- name: SetPostState :one

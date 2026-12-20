@@ -13,7 +13,14 @@ const STUDIO: PublicStudio = {
   guestSpots: [],
 };
 
-const POST: PublicPost = { id: "p1", caption: "", publishedAt: "2026-12-01T10:00:00Z", images: [], styles: [] };
+const POST: PublicPost = {
+  id: "p1",
+  caption: "",
+  publishedAt: "2026-12-01T10:00:00Z",
+  images: [],
+  styles: [],
+  cover: 0,
+};
 const NOT_FOUND = { code: "studio_not_found", message: "no" };
 
 describe(loadStudioPage, () => {

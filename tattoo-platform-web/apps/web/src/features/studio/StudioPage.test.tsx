@@ -28,7 +28,7 @@ const STUDIO: PublicStudio = {
   guestSpots: [],
 };
 
-const NO_POSTS: PublicPostList = { items: [] };
+const NO_POSTS: PublicPostList = { items: [], applied: [], sort: "recent" };
 
 const ONE_POST: PublicPostList = {
   items: [
@@ -45,8 +45,11 @@ const ONE_POST: PublicPostList = {
         },
       ],
       styles: [],
+      cover: 0,
     },
   ],
+  applied: [],
+  sort: "recent",
 };
 
 function show(lookup: StudioPageLookup): void {

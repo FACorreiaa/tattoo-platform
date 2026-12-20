@@ -286,6 +286,11 @@ func (h *handlers) ListPublicPosts(ctx context.Context, req api.ListPublicPostsR
 	return h.portfolio.ListPublicPosts(ctx, req)
 }
 
+// ListPublicTags lists the tag values a studio's visible posts carry, by slug.
+func (h *handlers) ListPublicTags(ctx context.Context, req api.ListPublicTagsRequestObject) (api.ListPublicTagsResponseObject, error) {
+	return h.portfolio.ListPublicTags(ctx, req)
+}
+
 // GetPublicPost returns one published post of a studio by slug.
 func (h *handlers) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
 	return h.portfolio.GetPublicPost(ctx, req)

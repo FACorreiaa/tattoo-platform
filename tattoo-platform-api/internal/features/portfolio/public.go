@@ -2,12 +2,10 @@ package portfolio
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +23,7 @@ import (
 const (
 	defaultPageSize = 12
 	maxPageSize     = 24
+	maxPublicTags   = 20 // the first this many distinct ?tag= values apply (ruling 11)
 )
 
 var (
@@ -39,6 +38,7 @@ type PublicImage struct {
 	Width, Height int
 	Alt           string
 	Sources       []PublicSource
+	Tag           *PublicStyle // the photo's active Tipo, nil when it has none
 }
 
 // PublicSource is one variant of a public image: its label in the URL and its real size.
@@ -55,6 +55,7 @@ type PublicPost struct {
 	PublishedAt   time.Time
 	Images        []PublicImage
 	Styles        []PublicStyle
+	Cover         int // the index in Images of the cover: 0 unless the list was filtered by a Tipo
 }
 
 // PublicStyle is one active style a published post is tagged with.
@@ -76,15 +77,35 @@ func (s *Service) studio(ctx context.Context, slug string) (tenancy.Studio, erro
 	return st, nil
 }
 
-// ListPublicPosts is a page of a studio's published posts, newest published_at first, ties
-// by id. limit is clamped to 1..24 (0 means 12); next is empty after the last page. With
-// style, only the posts tagged with that active style: an id that is malformed, unknown,
-// archived or another studio's matches none.
-func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor, style string, limit int) (posts []PublicPost, next string, err error) {
-	after, err := decodeCursor(cursor)
+// PublicQuery is a request for a page of the public list.
+type PublicQuery struct {
+	Cursor, Sort string
+	Tags         []string // raw ?tag= values; at most the first 20 distinct ones apply
+	Limit        int
+}
+
+// PublicPage is a page of the public list.
+type PublicPage struct {
+	Posts   []PublicPost
+	Next    string // empty after the last page
+	Sort    string
+	Applied []PublicStyle // the tags the filter applied, in the order they were sent
+}
+
+// ListPublicPosts is a page of a studio's visible posts, newest published_at first, ties
+// by id. Limit is clamped to 1..24 (0 means 12); Next is empty after the last page. Of
+// in.Tags only the first 20 distinct values count, and one that is malformed, unknown,
+// archived, of an archived group or another studio's is ignored, so a shared link never
+// fails: the rest filter. Values of one group widen the result (OR) and groups narrow it
+// (AND). A post is visible when it is published and has a ready image, which the query
+// decides, so a page is full whenever more visible posts remain.
+func (s *Service) ListPublicPosts(ctx context.Context, slug string, in PublicQuery) (PublicPage, error) {
+	sort := sortRecent // the only sort of slice 1; another is taken as it
+	after, err := decodeCursor(in.Cursor, sort)
 	if err != nil {
-		return nil, "", err
+		return PublicPage{}, err
 	}
+	limit := in.Limit
 	switch {
 	case limit <= 0:
 		limit = defaultPageSize
@@ -93,43 +114,145 @@ func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor, style strin
 	}
 	st, err := s.studio(ctx, slug)
 	if err != nil {
-		return nil, "", err
+		return PublicPage{}, err
 	}
-	var styleID *uuid.UUID
-	if style != "" {
-		// A malformed id is a style no studio has; the slug is resolved first, so an
-		// unknown studio still says so.
-		id, ok := parseID(style)
-		if !ok {
-			return nil, "", nil
-		}
-		styleID = &id
-	}
+	wanted := wantedTags(in.Tags)
+	page := PublicPage{Sort: sort, Applied: []PublicStyle{}}
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
-		params := sqlc.ListPublishedPostsParams{RowLimit: int32(limit + 1), StyleID: styleID} //nolint:gosec // at most 25
+		var tagIDs, photoIDs []uuid.UUID
+		if len(wanted) > 0 {
+			rows, err := q.ResolvePublicTags(ctx, wanted)
+			if err != nil {
+				return err
+			}
+			byID := make(map[uuid.UUID]sqlc.ResolvePublicTagsRow, len(rows))
+			for _, r := range rows {
+				byID[r.ID] = r
+			}
+			for _, id := range wanted { // in the order they were sent
+				r, ok := byID[id]
+				if !ok {
+					continue
+				}
+				tagIDs = append(tagIDs, id)
+				page.Applied = append(page.Applied, PublicStyle{ID: id, Name: r.Name})
+				if r.Target == targetPhoto {
+					photoIDs = append(photoIDs, id)
+				}
+			}
+		}
+		params := sqlc.ListVisiblePostsParams{TagIds: tagIDs, RowLimit: int32(limit + 1)} //nolint:gosec // at most 25
 		if after != nil {
 			params.AfterPublishedAt, params.AfterID = &after.at, &after.id
 		}
-		rows, err := q.ListPublishedPosts(ctx, params)
+		rows, err := q.ListVisiblePosts(ctx, params)
 		if err != nil {
 			return err
 		}
 		if len(rows) > limit {
 			rows = rows[:limit]
 			last := rows[limit-1]
-			next = encodeCursor(*last.PublishedAt, last.ID)
+			page.Next = encodeCursor(cursor{sort: sort, at: *last.PublishedAt, id: last.ID})
 		}
-		posts, err = publicPosts(ctx, q, st, rows)
-		// A post with no ready image has nothing to show. This can happen: a guest's
-		// publish checks only the images the guest can see, not a staff image the owner
-		// placed in their post (ruling T15).
-		posts = slices.DeleteFunc(posts, func(p PublicPost) bool { return len(p.Images) == 0 })
+		page.Posts, err = publicPosts(ctx, q, st, rows, photoIDs)
 		return err
 	})
 	if err != nil {
-		return nil, "", fmt.Errorf("portfolio: list public posts: %w", err)
+		return PublicPage{}, fmt.Errorf("portfolio: list public posts: %w", err)
 	}
-	return posts, next, nil
+	return page, nil
+}
+
+// wantedTags are the ids among raw that can apply: of the first 20 distinct values, the
+// well-formed ones, in order. The bound is on what is read, so a long query costs nothing.
+func wantedTags(raw []string) []uuid.UUID {
+	seen := make(map[string]struct{}, maxPublicTags)
+	var out []uuid.UUID
+	for _, r := range raw {
+		if _, dup := seen[r]; dup {
+			continue
+		}
+		if len(seen) == maxPublicTags {
+			break
+		}
+		seen[r] = struct{}{}
+		if id, ok := parseID(r); ok && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// PublicTagGroup is a group of the public filter with the values that tag a visible post.
+// ID is nil and Name empty for the ungrouped values.
+type PublicTagGroup struct {
+	ID     *uuid.UUID
+	Name   string
+	Photo  bool // the photo group (Tipo)
+	Values []PublicTagValue
+}
+
+// PublicTagValue is a value of the public filter and the number of visible posts that
+// carry it.
+type PublicTagValue struct {
+	ID    uuid.UUID
+	Name  string
+	Count int
+}
+
+// ListPublicTags is the facets of a studio's public filter: the post groups in position
+// order, then the photo group, then the ungrouped values (a group with no ID and no name).
+// Only active values that at least one visible post carries are listed.
+func (s *Service) ListPublicTags(ctx context.Context, slug string) ([]PublicTagGroup, error) {
+	st, err := s.studio(ctx, slug)
+	if err != nil {
+		return nil, err
+	}
+	var rows []sqlc.ListPublicTagFacetsRow
+	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
+		var err error
+		rows, err = q.ListPublicTagFacets(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("portfolio: list public tags: %w", err)
+	}
+	// The rows come by group position, ungrouped last; the photo group goes after the
+	// post groups, and the ungrouped values after it.
+	out := []PublicTagGroup{}
+	var photo, ungrouped *PublicTagGroup
+	index := map[uuid.UUID]int{}
+	for i := range rows {
+		r := &rows[i]
+		v := PublicTagValue{ID: r.StyleID, Name: r.Name, Count: int(r.Count)}
+		switch {
+		case r.GroupID == nil:
+			if ungrouped == nil {
+				ungrouped = &PublicTagGroup{}
+			}
+			ungrouped.Values = append(ungrouped.Values, v)
+		case r.Target == targetPhoto:
+			if photo == nil {
+				photo = &PublicTagGroup{ID: r.GroupID, Name: deref(r.GroupName), Photo: true}
+			}
+			photo.Values = append(photo.Values, v)
+		default:
+			at, ok := index[*r.GroupID]
+			if !ok {
+				at = len(out)
+				index[*r.GroupID] = at
+				out = append(out, PublicTagGroup{ID: r.GroupID, Name: deref(r.GroupName)})
+			}
+			out[at].Values = append(out[at].Values, v)
+		}
+	}
+	if photo != nil {
+		out = append(out, *photo)
+	}
+	if ungrouped != nil {
+		out = append(out, *ungrouped)
+	}
+	return out, nil
 }
 
 // GetPublicPost is one published post of a studio.
@@ -147,7 +270,7 @@ func (s *Service) GetPublicPost(ctx context.Context, slug string, id uuid.UUID) 
 		if err != nil {
 			return err
 		}
-		posts, err := publicPosts(ctx, q, st, []sqlc.Post{row})
+		posts, err := publicPosts(ctx, q, st, []sqlc.Post{row}, nil)
 		if err != nil {
 			return err
 		}
@@ -219,10 +342,12 @@ func storeError(err error) error {
 	return fmt.Errorf("portfolio: open public media: %w", err)
 }
 
-// publicPosts builds the public posts of rows with their ready images and their active
-// styles, in the studio's order. An image's alt falls
+// publicPosts builds the public posts of rows with their ready images, each with its
+// active Tipo, and their active styles, in the studio's order. An image's alt falls
 // back to the post's title, then to the studio's name (DESIGN.md §9: never a filename).
-func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows []sqlc.Post) ([]PublicPost, error) {
+// With coverTipos (the photo-group values the list is filtered by), a post's cover is its
+// first ready photo carrying one of them, else 0.
+func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows []sqlc.Post, coverTipos []uuid.UUID) ([]PublicPost, error) {
 	posts, err := withImages(ctx, q, rows)
 	if err != nil {
 		return nil, err
@@ -238,6 +363,20 @@ func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows [
 	styles := make(map[uuid.UUID][]PublicStyle, len(rows))
 	for _, t := range tags {
 		styles[t.PostID] = append(styles[t.PostID], PublicStyle{ID: t.StyleID, Name: t.Name})
+	}
+	tipos, err := activeTipos(ctx, q, posts)
+	if err != nil {
+		return nil, err
+	}
+	covers := map[uuid.UUID]uuid.UUID{}
+	if len(coverTipos) > 0 {
+		found, err := q.ListPostCovers(ctx, sqlc.ListPostCoversParams{PostIds: ids, PhotoStyleIds: coverTipos})
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range found {
+			covers[r.PostID] = r.MediaID
+		}
 	}
 	out := make([]PublicPost, 0, len(posts))
 	for i := range posts {
@@ -262,6 +401,14 @@ func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows [
 				alt = st.Name
 			}
 			pi := PublicImage{Width: img.Width, Height: img.Height, Alt: alt}
+			if img.PhotoStyleID != nil {
+				if tipo, ok := tipos[*img.PhotoStyleID]; ok {
+					pi.Tag = &tipo
+				}
+			}
+			if covers[p.ID] == img.ID {
+				pp.Cover = len(pp.Images)
+			}
 			for _, v := range img.Variants {
 				pi.Sources = append(pi.Sources, PublicSource{
 					Box: v.Box, Width: v.Width, Height: v.Height, URL: media.PublicPath(st.Slug, img.ID, v.Box, v.Ext),
@@ -274,37 +421,28 @@ func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows [
 	return out, nil
 }
 
-// cursorAt is the last post of a page: its published_at, to the microsecond Postgres keeps,
-// and its id.
-type cursorAt struct {
-	at time.Time
-	id uuid.UUID
-}
-
-func encodeCursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id.String()))
-}
-
-// decodeCursor reads a cursor; empty is the first page.
-func decodeCursor(c string) (*cursorAt, error) {
-	if c == "" {
-		return nil, nil //nolint:nilnil // no cursor: the first page
+// activeTipos are the active photo-group values the images of posts carry, by id.
+func activeTipos(ctx context.Context, q *sqlc.Queries, posts []Post) (map[uuid.UUID]PublicStyle, error) {
+	var ids []uuid.UUID
+	for i := range posts {
+		for j := range posts[i].Images {
+			if id := posts[i].Images[j].PhotoStyleID; id != nil && !slices.Contains(ids, *id) {
+				ids = append(ids, *id)
+			}
+		}
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(c)
+	out := make(map[uuid.UUID]PublicStyle, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := q.ResolvePublicTags(ctx, ids)
 	if err != nil {
-		return nil, ErrInvalidCursor
+		return nil, err
 	}
-	micros, idText, ok := strings.Cut(string(raw), ".")
-	if !ok {
-		return nil, ErrInvalidCursor
+	for _, r := range rows {
+		if r.Target == targetPhoto {
+			out[r.ID] = PublicStyle{ID: r.ID, Name: r.Name}
+		}
 	}
-	n, err := strconv.ParseInt(micros, 10, 64)
-	if err != nil {
-		return nil, ErrInvalidCursor
-	}
-	id, err := uuid.Parse(idText)
-	if err != nil {
-		return nil, ErrInvalidCursor
-	}
-	return &cursorAt{at: time.UnixMicro(n), id: id}, nil
+	return out, nil
 }

@@ -1341,9 +1341,29 @@ export interface paths {
         };
         /**
          * A studio's published posts, newest first
-         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last. With style, only the posts tagged with that style.
+         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last. With tag, only the posts that match: a post matches when it carries one of the tags of each group the tags come from (OR within a group, AND across groups); a photo-group tag (a Tipo) matches through a ready photo. Only the first 20 distinct tags apply; applied lists those that did.
          */
         get: operations["listPublicPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tag values a studio's visible posts carry, with counts
+         * @description Open to anyone. The filter's facets: each active value of an active group, or ungrouped, that at least one visible post carries, with the number of such posts. Post groups in position order, then the photo group (Tipo), then the ungrouped values as a group with no id and no name. A value of the photo group counts through a ready photo.
+         */
+        get: operations["listPublicTags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1472,6 +1492,7 @@ export interface components {
             alt: string;
             /** @description The public URLs of the variants, smallest first. */
             sources: components["schemas"]["MediaSource"][];
+            tag?: components["schemas"]["PublicStyle"];
         };
         PublicPost: {
             /** Format: uuid */
@@ -1484,11 +1505,17 @@ export interface components {
             images: components["schemas"]["PublicImage"][];
             /** @description The post's active style tags, in the studio's order; empty when it has none. */
             styles: components["schemas"]["PublicStyle"][];
+            /** @description The index in images of the post's cover: the first ready photo carrying a photo-group value that the request filtered by, else 0. The images keep their order. */
+            cover: number;
         };
         PublicPostList: {
             items: components["schemas"]["PublicPost"][];
             /** @description Absent after the last page. */
             nextCursor?: string;
+            /** @description The tags the filter applied, with their names, in the order they were sent. */
+            applied: components["schemas"]["PublicStyle"][];
+            /** @description The order the list is in. */
+            sort: string;
         };
         CreateMediaUploadRequest: {
             /** @enum {string} */
@@ -2207,6 +2234,28 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        PublicTagValue: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description How many visible posts carry the value. */
+            count: number;
+        };
+        PublicTagGroup: {
+            /**
+             * Format: uuid
+             * @description Absent for the ungrouped values.
+             */
+            id?: string;
+            /** @description Absent for the ungrouped values. */
+            name?: string;
+            /** @enum {string} */
+            target: "post" | "photo";
+            values: components["schemas"]["PublicTagValue"][];
+        };
+        PublicTagList: {
+            groups: components["schemas"]["PublicTagGroup"][];
         };
         PublicStyleList: {
             items: components["schemas"]["PublicStyle"][];
@@ -7385,8 +7434,10 @@ export interface operations {
     listPublicPosts: {
         parameters: {
             query?: {
-                /** @description A style's id (listPublicStyles). One the studio does not have, an archived one or a malformed one matches no post. */
-                style?: string;
+                /** @description A value's id (listPublicTags), repeated for each value. Declared as strings, not uuids: one the studio does not have, an archived one, one of an archived group and a malformed one are all ignored, never an error, so a shared link still opens. */
+                tag?: string[];
+                /** @description The order of the list. Only recent for now, which is also the default. */
+                sort?: "recent";
                 cursor?: string;
                 /** @description Posts per page, 1 to 24 (more is taken as 24); 12 when left out. */
                 limit?: number;
@@ -7415,6 +7466,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has the slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublicTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTagList"];
                 };
             };
             /** @description No studio has the slug (code studio_not_found). */

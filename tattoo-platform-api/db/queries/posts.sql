@@ -89,24 +89,101 @@ JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
 WHERE pm.post_id = ANY (@post_ids::uuid[])
 ORDER BY pm.post_id, pm.position;
 
--- name: ListPublishedPosts :many
--- The public gallery: published posts, newest published_at first, ties by id descending.
--- Keyset: pass the last row's published_at and id to get the page after it, or NULL for
--- the first page.
--- With style_id, only the posts tagged with that style, and none when it is archived.
-SELECT *
-FROM posts
-WHERE state = 'published'
+-- name: ListVisiblePosts :many
+-- The public gallery: visible posts, newest published_at first, ties by id descending.
+-- A visible post is published with at least one ready image; the same fragment is in
+-- ListPublicTagFacets, so a count and a page agree. Keyset: pass the last row's
+-- published_at and id to get the page after it, or NULL for the first page.
+-- tag_ids are active values the service has already checked; empty means no filter. The
+-- tags are grouped by their group (ungrouped values are one group) and the post needs a
+-- match in every group: a post_styles row for a post group, a ready photo for the photo
+-- group. A value that is not in styles matches nothing, which the service rules out.
+SELECT p.*
+FROM posts p
+WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
   AND (sqlc.narg(after_published_at)::timestamptz IS NULL
-       OR (published_at, id) < (sqlc.narg(after_published_at)::timestamptz, sqlc.narg(after_id)::uuid))
-  AND (sqlc.narg(style_id)::uuid IS NULL OR EXISTS (
-       SELECT 1
-       FROM post_styles ps
-       JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
-       WHERE ps.tenant_id = posts.tenant_id AND ps.post_id = posts.id
-         AND ps.style_id = sqlc.narg(style_id)::uuid AND s.archived_at IS NULL))
-ORDER BY published_at DESC, id DESC
+       OR (p.published_at, p.id) < (sqlc.narg(after_published_at)::timestamptz, sqlc.narg(after_id)::uuid))
+  AND NOT EXISTS (
+        SELECT 1
+        FROM (
+            SELECT coalesce(s.group_id, '00000000-0000-0000-0000-000000000000'::uuid) AS gid,
+                   coalesce(g.target, 'post')::text AS target,
+                   array_agg(s.id) AS ids
+            FROM styles s
+            LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE s.id = ANY (@tag_ids::uuid[])
+            GROUP BY 1, 2
+        ) tg
+        WHERE NOT CASE WHEN tg.target = 'photo'
+            THEN EXISTS (
+                SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+                WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+                  AND m.state = 'ready' AND cardinality(m.widths) > 0
+                  AND m.photo_style_id = ANY (tg.ids))
+            ELSE EXISTS (
+                SELECT 1 FROM post_styles ps
+                WHERE ps.tenant_id = p.tenant_id AND ps.post_id = p.id AND ps.style_id = ANY (tg.ids))
+            END)
+ORDER BY p.published_at DESC, p.id DESC
 LIMIT @row_limit;
+
+-- name: ResolvePublicTags :many
+-- Which of ids are active values of this studio, with their name and group's target
+-- ('post' for an ungrouped value). Unknown, archived and other studios' ids (the policy
+-- hides them) are left out: this is how the public filter drops them.
+SELECT s.id, s.name, coalesce(g.target, 'post')::text AS target
+FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.id = ANY (@ids::uuid[]) AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR g.archived_at IS NULL);
+
+-- name: ListPostCovers :many
+-- For each of post_ids, the lowest-position ready photo that carries one of
+-- photo_style_ids: its cover when the gallery is filtered by a Tipo.
+SELECT DISTINCT ON (pm.post_id) pm.post_id, pm.media_id
+FROM post_media pm
+JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+WHERE pm.post_id = ANY (@post_ids::uuid[])
+  AND m.state = 'ready' AND cardinality(m.widths) > 0
+  AND m.photo_style_id = ANY (@photo_style_ids::uuid[])
+ORDER BY pm.post_id, pm.position;
+
+-- name: ListPublicTagFacets :many
+-- Each active value of an active group, or ungrouped, that at least one visible post
+-- carries, with how many do. A photo-group value counts through a ready photo, a
+-- post-group value through post_styles. group_id, group_name and group_position are NULL
+-- for the ungrouped values. Visible is the fragment of ListVisiblePosts.
+WITH visible AS (
+    SELECT p.tenant_id, p.id
+    FROM posts p
+    WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
+), carried AS (
+    SELECT ps.style_id, ps.post_id, 'post'::text AS via
+    FROM post_styles ps
+    JOIN visible v ON v.tenant_id = ps.tenant_id AND v.id = ps.post_id
+    UNION
+    SELECT m.photo_style_id, pm.post_id, 'photo'::text
+    FROM post_media pm
+    JOIN visible v ON v.tenant_id = pm.tenant_id AND v.id = pm.post_id
+    JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+    WHERE m.photo_style_id IS NOT NULL AND m.state = 'ready' AND cardinality(m.widths) > 0
+)
+SELECT g.id AS group_id, g.name AS group_name, g.position AS group_position,
+       coalesce(g.target, 'post')::text AS target,
+       s.id AS style_id, s.name, count(*)::int AS count
+FROM carried c
+JOIN styles s ON s.id = c.style_id
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.archived_at IS NULL AND (s.group_id IS NULL OR g.archived_at IS NULL)
+  AND c.via = coalesce(g.target, 'post')
+GROUP BY g.id, g.name, g.position, g.target, s.id, s.name, s.position
+ORDER BY g.position NULLS LAST, g.id NULLS LAST, s.position, lower(s.name), s.id;
 
 -- name: GetPublishedPost :one
 -- No row: no such post, or it is not published.
