@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
+import { Route as AppInsightsRouteImport } from './routes/app.insights'
 import { Route as AppStudioRouteImport } from './routes/app.studio'
 import { Route as AppStylesRouteImport } from './routes/app.styles'
 import { Route as AppVipRouteImport } from './routes/app.vip'
@@ -63,6 +64,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppGuestsRoute = AppGuestsRouteImport.update({
   id: '/guests',
   path: '/guests',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInsightsRoute = AppInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
   getParentRoute: () => AppRoute,
 } as any)
 const AppStudioRoute = AppStudioRouteImport.update({
@@ -168,6 +174,7 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -194,6 +201,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -222,6 +230,7 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -251,6 +260,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -277,6 +287,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -304,6 +315,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -380,6 +392,13 @@ declare module '@tanstack/react-router' {
       path: '/guests'
       fullPath: '/app/guests'
       preLoaderRoute: typeof AppGuestsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/insights': {
+      id: '/app/insights'
+      path: '/insights'
+      fullPath: '/app/insights'
+      preLoaderRoute: typeof AppInsightsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/studio': {
@@ -520,6 +539,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
+  AppInsightsRoute: typeof AppInsightsRoute
   AppStudioRoute: typeof AppStudioRoute
   AppStylesRoute: typeof AppStylesRoute
   AppVipRoute: typeof AppVipRoute
@@ -540,6 +560,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
+  AppInsightsRoute: AppInsightsRoute,
   AppStudioRoute: AppStudioRoute,
   AppStylesRoute: AppStylesRoute,
   AppVipRoute: AppVipRoute,

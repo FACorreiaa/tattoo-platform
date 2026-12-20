@@ -23,6 +23,7 @@ type Destination =
   | "/app/guests"
   | "/app/vip"
   | "/app/campaigns"
+  | "/app/insights"
   | "/app/polls"
   | "/app/styles"
   | "/app/studio";
@@ -50,6 +51,7 @@ const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), curren
 const MY_CLIENTS: Item = { to: "/app/clients", label: () => m.nav_my_clients(), current: under("/app/clients") };
 const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: under("/app/vip") };
 const CAMPAIGNS: Item = { to: "/app/campaigns", label: () => m.nav_campaigns(), current: under("/app/campaigns") };
+const INSIGHTS: Item = { to: "/app/insights", label: () => m.nav_insights(), current: under("/app/insights") };
 const POLLS: Item = { to: "/app/polls", label: () => m.nav_polls(), current: under("/app/polls") };
 const STYLES: Item = { to: "/app/styles", label: () => m.nav_styles(), current: under("/app/styles") };
 const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: under("/app/guests") };
@@ -57,15 +59,18 @@ const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: 
 
 /**
  * The home and the portfolio lead (Task 10, a draft for the owner's verdict). All staff then see the
- * clients, the VIP ranking, the campaigns and the styles (the owner's to change, the others' to read, as the
- * screen itself); owners also run the guest spots and the studio's page. A guest posts during their spot
- * and sees their own clients, and nothing of the ranking, the campaigns or the styles.
+ * clients, the VIP ranking, the campaigns, the insights, the polls and the styles (the owner's to change, the
+ * others' to read, as the screen itself); owners also run the guest spots and the studio's page. A guest posts
+ * during their spot and sees their own clients, and nothing of the ranking, the campaigns, the insights, the
+ * polls or the styles.
  */
 function roleItems(role: MemberRole): readonly Item[] {
   if (role === "owner") {
-    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, POLLS, STYLES, GUESTS, STUDIO];
+    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES, GUESTS, STUDIO];
   }
-  return role === "guest" ? [HOME, PORTFOLIO, MY_CLIENTS] : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, POLLS, STYLES];
+  return role === "guest"
+    ? [HOME, PORTFOLIO, MY_CLIENTS]
+    : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES];
 }
 
 /** The role's items; without uploads there is no portfolio to lead with, so it is left out (ruling T26). */

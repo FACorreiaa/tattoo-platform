@@ -3,7 +3,6 @@ import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
-import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ModalDialog } from "@/ui/Dialog.tsx";
@@ -11,7 +10,9 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
 import type { CopiedLink } from "./clientLink.ts";
-import { copyPersonalLink, revokeClientLinks } from "./clientLink.ts";
+import { revokeClientLinks } from "./clientLink.ts";
+import type { CopyPersonalLink } from "./useCopyPersonalLink.ts";
+import { useCopyPersonalLink } from "./useCopyPersonalLink.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
 
@@ -44,7 +45,7 @@ function ConfirmRevoke({ isPending, error, onConfirm, close }: ConfirmRevokeProp
 }
 
 /** What the last copy gave: the link in a field (to check, or to copy by hand) and whether it was copied. */
-function Copied({ link }: { link: CopiedLink }): ReactElement {
+function CopiedLinkNote({ link }: { link: CopiedLink }): ReactElement {
   return (
     <div className="flex flex-col gap-2">
       <TextField label={m.client_link_field()} value={link.url} isReadOnly />
@@ -55,25 +56,26 @@ function Copied({ link }: { link: CopiedLink }): ReactElement {
   );
 }
 
+/** What the last press of "Copiar link pessoal" gave: the link, or that it could not be made. */
+function CopyOutcome({ copy }: { copy: CopyPersonalLink["copy"] }): ReactElement | undefined {
+  if (copy.isSuccess) {
+    return <CopiedLinkNote link={copy.data} />;
+  }
+  // A studio switched in another tab is said once, by the console's notice.
+  return copy.isError && !isStudioSwitch(copy.error) ? <ErrorNote>{m.client_link_failed()}</ErrorNote> : undefined;
+}
+
 /**
  * A client's personal link: "Copiar link pessoal" mints a new one on every press and copies it (the
  * earlier ones keep working), and "Revogar" ends them all after a dialog asks. Staff only: the API
  * refuses a guest, so never render it for one.
  */
 function PersonalLink({ clientId }: { clientId: string }): ReactElement {
-  const copy = useMutation({ mutationFn: (pending: Promise<CopiedLink>) => pending, retry: false });
   const revoke = useMutation({ mutationFn: () => revokeClientLinks(clientId), retry: false });
-  const flight = useSingleFlight();
-  const { mutate: settleCopy, reset: resetCopy } = copy;
   const { mutate: sendRevoke, reset: resetRevoke } = revoke;
-  const pressCopy = useCallback(() => {
-    if (!flight.begin()) {
-      return;
-    }
-    resetRevoke();
-    // Started here, inside the press, so the clipboard write is the user's own gesture.
-    settleCopy(copyPersonalLink(clientId), { onSettled: flight.end });
-  }, [clientId, flight, resetRevoke, settleCopy]);
+  // A new copy clears what the last revoke said.
+  const { copy, press: pressCopy } = useCopyPersonalLink(clientId, resetRevoke);
+  const { reset: resetCopy } = copy;
   const confirmRevoke = useCallback(
     (done: () => void) => {
       sendRevoke(undefined, {
@@ -121,8 +123,7 @@ function PersonalLink({ clientId }: { clientId: string }): ReactElement {
           {dialog}
         </ModalDialog>
       </div>
-      {copy.isSuccess ? <Copied link={copy.data} /> : undefined}
-      {copy.isError && !isStudioSwitch(copy.error) ? <ErrorNote>{m.client_link_failed()}</ErrorNote> : undefined}
+      <CopyOutcome copy={copy} />
       {revoke.isSuccess ? (
         <output className="text-sm text-muted-foreground">{m.client_link_revoked()}</output>
       ) : undefined}
@@ -130,4 +131,4 @@ function PersonalLink({ clientId }: { clientId: string }): ReactElement {
   );
 }
 
-export { PersonalLink };
+export { CopyOutcome, PersonalLink };
