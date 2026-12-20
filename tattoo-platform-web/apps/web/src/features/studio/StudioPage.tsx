@@ -19,6 +19,13 @@ const Gallery = lazy(async () => {
   return { default: module.Gallery };
 });
 
+// The visitor's part of the footer (the consent notice, "Deixar de partilhar"), in its own chunk: it asks
+// who the visitor is after the page has painted, and costs the first load nothing but this stub.
+const VisitorFooter = lazy(async () => {
+  const module = await import("@/features/visitor/VisitorFooter.tsx");
+  return { default: module.VisitorFooter };
+});
+
 /** `/{slug}`: the studio's public page. Phone first; visitors arrive from an Instagram bio link. */
 function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPostList }): ReactElement {
   useDocumentTitle(studio.name);
@@ -46,7 +53,10 @@ function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPost
           </div>
         )}
       </main>
-      <footer className="mx-auto flex w-full max-w-page justify-end px-4 pt-24 pb-8 sm:px-6">
+      <footer className="mx-auto flex w-full max-w-page flex-wrap items-start justify-end gap-4 px-4 pt-24 pb-8 sm:px-6">
+        <Suspense>
+          <VisitorFooter slug={studio.slug} studio={studio.name} />
+        </Suspense>
         <Preferences />
       </footer>
     </div>

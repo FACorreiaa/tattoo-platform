@@ -2,14 +2,16 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { beacon } from "@/features/visitor/beacon.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { useMediaQuery } from "@/ui/useMediaQuery.ts";
 
-import type { PublicImage, PublicPost, PublicPostList } from "./loadStudio.ts";
+import type { PublicImage, PublicPost, PublicPostList, PublicStyle } from "./loadStudio.ts";
 import { loadPosts } from "./loadStudio.ts";
 import { StudioImage } from "./StudioImage.tsx";
+import { StyleChips } from "./StyleChips.tsx";
 
 /** Three columns from `md` up, two on a phone (DESIGN.md section 5). */
 const WIDE = "(min-width: 48rem)";
@@ -85,35 +87,87 @@ interface NextPage {
   failed: boolean;
   /** The first post of the page just added, until it has taken focus. */
   focusId: string | undefined;
+  /** The chosen style's id; all the work when absent. */
+  style: string | undefined;
+  /** Every style seen on an unfiltered page, in the order met: the chips stay when one is chosen. */
+  styles: PublicStyle[];
+  /** Asking for the chosen style's first page failed; what was shown is still shown. */
+  filterFailed: boolean;
   focused: () => void;
   loadMore: () => void;
+  select: (style: string | undefined) => void;
 }
 
-/** The posts shown so far, and "Ver mais": the next page after the cursor, added in place. */
+/** `known` plus any style of `posts` not in it yet. */
+function withStylesOf(known: PublicStyle[], posts: PublicPost[]): PublicStyle[] {
+  const added = new Map<string, PublicStyle>();
+  for (const style of posts.flatMap((post) => post.styles)) {
+    if (!known.some((seen) => seen.id === style.id)) {
+      added.set(style.id, style);
+    }
+  }
+  return added.size === 0 ? known : [...known, ...added.values()];
+}
+
+/** What the gallery shows: the posts so far, where the next page starts, and the style they are filtered to. */
+interface View {
+  posts: PublicPost[];
+  cursor: string | undefined;
+  style?: string | undefined;
+}
+
+/** `view` with the next page added at its foot. */
+function withNextPage(view: View, page: PublicPostList | undefined): View {
+  return { ...view, posts: [...view.posts, ...(page?.items ?? [])], cursor: page?.nextCursor };
+}
+
+/** A page, or undefined when asking failed. The page is itself undefined for an unknown slug. */
+async function tryLoad(
+  slug: string,
+  cursor: string | undefined,
+  style: string | undefined,
+): Promise<{ page: PublicPostList | undefined } | undefined> {
+  try {
+    return { page: await loadPosts(slug, cursor, style) };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The posts shown so far, "Ver mais" (the next page after the cursor, added in place), and the style
+ * filter: choosing a style asks the API for that style's first page (`?style=`), "Todos" goes back to the
+ * page the studio loaded with. An answer that arrives after another choice is dropped.
+ */
 function useNextPage(slug: string, initial: PublicPostList): NextPage {
-  const [posts, setPosts] = useState(initial.items);
-  const [cursor, setCursor] = useState(initial.nextCursor);
+  const [view, setView] = useState<View>(() => ({ posts: initial.items, cursor: initial.nextCursor }));
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
   const [focusId, setFocusId] = useState<string | undefined>();
+  const [styles, setStyles] = useState(() => withStylesOf([], initial.items));
+  const [filterFailed, setFilterFailed] = useState(false);
+  // Counts the filter's changes, so a slow answer for an earlier choice is not shown.
+  const choice = useRef(0);
+  const { posts, cursor, style } = view;
 
   const load = useCallback(async () => {
     if (cursor === undefined) {
       return;
     }
+    const mine = choice.current;
     setPending(true);
     setFailed(false);
-    try {
-      const page = await loadPosts(slug, cursor);
-      const items = page?.items ?? [];
-      setPosts((shown) => [...shown, ...items]);
-      setCursor(page?.nextCursor);
-      setFocusId(tilesOf(items)[0]?.post.id);
-    } catch {
-      setFailed(true);
+    const answer = await tryLoad(slug, cursor, style);
+    if (mine !== choice.current) {
+      return;
     }
     setPending(false);
-  }, [slug, cursor]);
+    const items = answer?.page?.items ?? [];
+    setFailed(answer === undefined);
+    setView((current) => (answer === undefined ? current : withNextPage(current, answer.page)));
+    setFocusId(tilesOf(items)[0]?.post.id);
+    setStyles((known) => (style === undefined ? withStylesOf(known, items) : known));
+  }, [slug, cursor, style]);
   const loadMore = useCallback(() => {
     void load();
   }, [load]);
@@ -121,22 +175,59 @@ function useNextPage(slug: string, initial: PublicPostList): NextPage {
     setFocusId(undefined);
   }, []);
 
-  return { posts, cursor, pending, failed, focusId, focused, loadMore };
+  const select = useCallback(
+    async (next: string | undefined) => {
+      choice.current += 1;
+      const mine = choice.current;
+      setFilterFailed(false);
+      setFailed(false);
+      setPending(false);
+      const answer = next === undefined ? { page: initial } : await tryLoad(slug, undefined, next);
+      if (mine !== choice.current) {
+        return;
+      }
+      setFilterFailed(answer === undefined);
+      if (answer !== undefined) {
+        setView({ posts: answer.page?.items ?? [], cursor: answer.page?.nextCursor, style: next });
+      }
+    },
+    [slug, initial],
+  );
+  const choose = useCallback(
+    (next: string | undefined) => {
+      // Picking a style is a view of it; going back to all the work is not.
+      if (next !== undefined) {
+        beacon(slug, { kind: "style_view", styleId: next });
+      }
+      void select(next);
+    },
+    [slug, select],
+  );
+
+  return { posts, cursor, pending, failed, focusId, style, styles, filterFailed, focused, loadMore, select: choose };
 }
 
 /**
  * The studio's work on `/{slug}`: each post's first image, newest first, linking to its page. "Ver mais"
- * adds the next page in place and moves focus to its first tile. Loaded after the hero, in its own chunk.
+ * adds the next page in place and moves focus to its first tile; the style chips above narrow it to one
+ * style. Loaded after the hero, in its own chunk.
  * The caller leaves it out when there is nothing published: an empty state is for the owner, not a visitor.
  */
 function Gallery({ slug, initial }: { slug: string; initial: PublicPostList }): ReactElement {
-  const { posts, cursor, pending, failed, focusId, focused, loadMore } = useNextPage(slug, initial);
+  const { posts, cursor, pending, failed, focusId, style, styles, filterFailed, focused, loadMore, select } =
+    useNextPage(slug, initial);
   const columns = columnsOf(tilesOf(posts), useMediaQuery(WIDE) ? WIDE_COLUMNS : PHONE_COLUMNS);
   return (
     <section aria-labelledby="studio-gallery" className="flex flex-col gap-8">
       <h2 id="studio-gallery" className="sr-only">
         {m.studio_gallery_title()}
       </h2>
+      {styles.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <StyleChips styles={styles} value={style} onChange={select} />
+          {filterFailed && <ErrorNote>{m.studio_gallery_filter_failed()}</ErrorNote>}
+        </div>
+      )}
       <div className="grid grid-cols-2 items-start gap-2 md:grid-cols-3 md:gap-4">
         {columns.map((column, index) => (
           // oxlint-disable-next-line react/no-array-index-key -- a column is its position

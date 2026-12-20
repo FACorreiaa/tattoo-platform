@@ -54,6 +54,13 @@ type PublicPost struct {
 	Caption       string
 	PublishedAt   time.Time
 	Images        []PublicImage
+	Styles        []PublicStyle
+}
+
+// PublicStyle is one active style a published post is tagged with.
+type PublicStyle struct {
+	ID   uuid.UUID
+	Name string
 }
 
 // studio resolves a slug the way the public studio lookup does. The tenant always comes
@@ -70,8 +77,10 @@ func (s *Service) studio(ctx context.Context, slug string) (tenancy.Studio, erro
 }
 
 // ListPublicPosts is a page of a studio's published posts, newest published_at first, ties
-// by id. limit is clamped to 1..24 (0 means 12); next is empty after the last page.
-func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor string, limit int) (posts []PublicPost, next string, err error) {
+// by id. limit is clamped to 1..24 (0 means 12); next is empty after the last page. With
+// style, only the posts tagged with that active style: an id that is malformed, unknown,
+// archived or another studio's matches none.
+func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor, style string, limit int) (posts []PublicPost, next string, err error) {
 	after, err := decodeCursor(cursor)
 	if err != nil {
 		return nil, "", err
@@ -86,8 +95,18 @@ func (s *Service) ListPublicPosts(ctx context.Context, slug, cursor string, limi
 	if err != nil {
 		return nil, "", err
 	}
+	var styleID *uuid.UUID
+	if style != "" {
+		// A malformed id is a style no studio has; the slug is resolved first, so an
+		// unknown studio still says so.
+		id, ok := parseID(style)
+		if !ok {
+			return nil, "", nil
+		}
+		styleID = &id
+	}
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
-		params := sqlc.ListPublishedPostsParams{RowLimit: int32(limit + 1)} //nolint:gosec // at most 25
+		params := sqlc.ListPublishedPostsParams{RowLimit: int32(limit + 1), StyleID: styleID} //nolint:gosec // at most 25
 		if after != nil {
 			params.AfterPublishedAt, params.AfterID = &after.at, &after.id
 		}
@@ -200,17 +219,30 @@ func storeError(err error) error {
 	return fmt.Errorf("portfolio: open public media: %w", err)
 }
 
-// publicPosts builds the public posts of rows with their ready images. An image's alt falls
+// publicPosts builds the public posts of rows with their ready images and their active
+// styles, in the studio's order. An image's alt falls
 // back to the post's title, then to the studio's name (DESIGN.md §9: never a filename).
 func publicPosts(ctx context.Context, q *sqlc.Queries, st tenancy.Studio, rows []sqlc.Post) ([]PublicPost, error) {
 	posts, err := withImages(ctx, q, rows)
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for i := range rows {
+		ids = append(ids, rows[i].ID)
+	}
+	tags, err := q.ListPostStyles(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	styles := make(map[uuid.UUID][]PublicStyle, len(rows))
+	for _, t := range tags {
+		styles[t.PostID] = append(styles[t.PostID], PublicStyle{ID: t.StyleID, Name: t.Name})
+	}
 	out := make([]PublicPost, 0, len(posts))
 	for i := range posts {
 		p := &posts[i]
-		pp := PublicPost{ID: p.ID, Title: p.Title, Credit: p.Credit, Caption: p.Caption}
+		pp := PublicPost{ID: p.ID, Title: p.Title, Credit: p.Credit, Caption: p.Caption, Styles: styles[p.ID]}
 		if p.PublishedAt != nil {
 			pp.PublishedAt = *p.PublishedAt
 		}

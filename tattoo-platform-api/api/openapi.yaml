@@ -121,9 +121,11 @@ paths:
       summary: Record that the visitor viewed something (a beacon)
       description: >-
         Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown
-        or archived style, an unknown kind and a caller over the rate limit are all dropped
-        silently. A visitor with a live link of this studio and a granted insights consent
-        is recorded as a client signal; anyone else only moves the anonymous counter.
+        or archived style, a post that is not published, an unknown kind and a caller over
+        the rate limit are all dropped silently. A visitor with a live link of this studio
+        and a granted insights consent is recorded as a client signal; anyone else only
+        moves the anonymous counter. A post_view also counts as a style_view of each of the
+        post's styles, for the client or on the anonymous counters alike.
       parameters:
         - $ref: "#/components/parameters/StudioSlug"
         - $ref: "#/components/parameters/VisitorCookie"
@@ -1616,8 +1618,8 @@ paths:
         months are the last 12 calendar months, oldest first, ending with the current one.
         Each counts the studio's clients by status as of the month's last day (today for the
         current month), from signals and non-voided ledger events, in the studio's time zone;
-        clients with no activity yet are left out. topStyles are the 10 most viewed styles of
-        the last 90 days. computedAt is when the engagement job last ran, null before it has.
+        clients with no activity yet are left out. topStyles and topPosts are the 10 most viewed
+        styles and posts of the last 90 days. computedAt is when the engagement job last ran, null before it has.
       responses:
         "200":
           description: The overview.
@@ -2297,6 +2299,59 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /styles/{styleId}/restore:
+    post:
+      operationId: restoreStyle
+      summary: Bring an archived style back (owner only)
+      description: >-
+        The style is active again, at the position it had. A studio has at most 40 active
+        styles. Restoring a style that is not archived changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleId"
+      responses:
+        "200":
+          description: The style, active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Style"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no style with this id (code style_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The studio already has 40 active styles (code too_many_styles).
           content:
             application/json:
               schema:
@@ -3183,8 +3238,8 @@ paths:
       summary: Create a post from uploaded images, as a draft or published
       description: >-
         The caller is the post's artist. Its images are post uploads the caller may see,
-        in no other post, in order. With publish true every image must be ready. Send
-        X-Tp-Tenant.
+        in no other post, in order. With publish true every image must be ready. Its
+        style tags are active styles of the studio. Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -3223,7 +3278,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
+          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
           content:
             application/json:
               schema:
@@ -3317,7 +3372,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
+          description: A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)).
           content:
             application/json:
               schema:
@@ -3463,9 +3518,18 @@ paths:
       summary: A studio's published posts, newest first
       description: >-
         Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as
-        cursor for the next page; there is none after the last.
+        cursor for the next page; there is none after the last. With style, only the posts
+        tagged with that style.
       parameters:
         - $ref: "#/components/parameters/StudioSlug"
+        - name: style
+          in: query
+          required: false
+          description: >-
+            A style's id (listPublicStyles). One the studio does not have, an archived one
+            or a malformed one matches no post.
+          schema:
+            type: string
         - name: cursor
           in: query
           required: false
@@ -3697,6 +3761,14 @@ components:
           description: 1 to 20 images, in order.
           items:
             $ref: "#/components/schemas/PostMediaInput"
+        styleIds:
+          type: array
+          description: >-
+            The post's style tags: 0 to 3 active styles of the studio (listPublicStyles),
+            none when left out.
+          items:
+            type: string
+            format: uuid
         publish:
           type: boolean
           description: Publish at once; a draft when false or left out.
@@ -3713,6 +3785,15 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PostMediaInput"
+        styleIds:
+          type: array
+          description: >-
+            Replaces the post's style tags when given: 0 to 3 active styles of the studio
+            (listPublicStyles). A style archived since the post was tagged is refused like
+            any other archived one, so leave it out.
+          items:
+            type: string
+            format: uuid
     PostMedia:
       type: object
       required: [mediaId, state, sources]
@@ -3736,7 +3817,7 @@ components:
             $ref: "#/components/schemas/MediaSource"
     Post:
       type: object
-      required: [id, caption, state, artistUserId, media]
+      required: [id, caption, state, artistUserId, media, styleIds]
       properties:
         id:
           type: string
@@ -3761,6 +3842,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PostMedia"
+        styleIds:
+          type: array
+          description: >-
+            The post's style tags. One whose style was archived since is still listed, and
+            listPublicStyles does not name it: drop it before sending styleIds back.
+          items:
+            type: string
+            format: uuid
     PostList:
       type: object
       required: [items, total]
@@ -3789,7 +3878,7 @@ components:
             $ref: "#/components/schemas/MediaSource"
     PublicPost:
       type: object
-      required: [id, caption, publishedAt, images]
+      required: [id, caption, publishedAt, images, styles]
       properties:
         id:
           type: string
@@ -3807,6 +3896,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicImage"
+        styles:
+          type: array
+          description: The post's active style tags, in the studio's order; empty when it has none.
+          items:
+            $ref: "#/components/schemas/PublicStyle"
     PublicPostList:
       type: object
       required: [items]
@@ -4852,9 +4946,28 @@ components:
         anonymousViews:
           type: integer
           description: Views by visitors who are not known clients (a real count).
+    TopPost:
+      type: object
+      required: [postId, clients, attributedViews, anonymousViews]
+      properties:
+        postId: {type: string, format: uuid}
+        title:
+          type: string
+          description: Absent when the post has none.
+        clients:
+          type: integer
+          description: Clients with a personal link who viewed the post in the last 90 days.
+        attributedViews:
+          type: integer
+          description: >-
+            Days on which a client viewed this post, summed over clients (a client's
+            repeat views on one day count once).
+        anonymousViews:
+          type: integer
+          description: Views by visitors who are not known clients (a real count).
     InsightsOverview:
       type: object
-      required: [computedAt, months, topStyles]
+      required: [computedAt, months, topStyles, topPosts]
       properties:
         computedAt:
           type: string
@@ -4868,6 +4981,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/TopStyle"
+        topPosts:
+          type: array
+          description: The 10 most viewed posts of the last 90 days, most viewed first.
+          items:
+            $ref: "#/components/schemas/TopPost"
     EngagementItem:
       type: object
       required: [clientId, name, score, status]
@@ -5105,8 +5223,11 @@ components:
       properties:
         kind:
           type: string
-          description: Slice 1 accepts style_view only; anything else is dropped.
+          description: style_view (with styleId) or post_view (with postId); anything else is dropped.
         styleId:
+          type: string
+          format: uuid
+        postId:
           type: string
           format: uuid
     UnsubscribeState:
@@ -5293,7 +5414,7 @@ components:
     CampaignMessage:
       type: object
       description: A WhatsApp message waiting in the queue.
-      required: [id, clientId, clientName, status, body, waLink]
+      required: [id, clientId, clientName, status, body, waLink, phone]
       properties:
         id:
           type: string
@@ -5313,6 +5434,11 @@ components:
           description: >-
             https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when
             the body uses {page}: that link needs a fresh personal link, from openCampaignMessage.
+        phone:
+          type: string
+          description: >-
+            The client's phone in E.164 form (+351…), the number waLink opens; it says whom a
+            message with an empty waLink is for. Empty when the client has none any more.
     CampaignMessageLink:
       type: object
       required: [waLink]

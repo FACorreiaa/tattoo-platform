@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { useEffect, useRef } from "react";
 
 import { ConsentPanel } from "@/features/consent/ConsentPanel.tsx";
+import { ClientInsights } from "@/features/insights/ClientInsights.tsx";
 import { ClientActivity } from "@/features/vip/ClientActivity.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -28,7 +29,10 @@ function isStaff(role: MemberRole | undefined): boolean {
   return role !== undefined && role !== "guest";
 }
 
-/** The client page in view mode: facts, artists, consent, then the VIP sections. */
+/**
+ * The client page in view mode: facts, artists, consent, for staff the interest and the personal link,
+ * then the VIP sections.
+ */
 function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost }: ClientViewProps): ReactElement {
   const editButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -61,6 +65,7 @@ function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost
         )}
       </section>
       <ConsentPanel studioSlug={studioSlug} clientId={client.id} />
+      {isStaff(role) ? <ClientInsights studioSlug={studioSlug} clientId={client.id} /> : undefined}
       <ClientActivity studioSlug={studioSlug} clientId={client.id} showScore={isStaff(role)} />
     </>
   );

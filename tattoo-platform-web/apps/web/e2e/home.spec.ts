@@ -67,6 +67,9 @@ test("the owner's navigation leads with Início and Portfólio, and ends with Es
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
+    say("nav_insights"),
+    say("nav_polls"),
+    say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),
   ]);

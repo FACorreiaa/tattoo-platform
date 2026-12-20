@@ -12,6 +12,7 @@ type MediaSource = components["schemas"]["MediaSource"];
 type MediaUpload = components["schemas"]["MediaUpload"];
 type Post = components["schemas"]["Post"];
 type PostMediaInput = components["schemas"]["PostMediaInput"];
+type PublicStyle = components["schemas"]["PublicStyle"];
 type PostState = Post["state"];
 type FailureReason = NonNullable<Media["failureReason"]>;
 
@@ -24,6 +25,8 @@ const MAX_TITLE = 120;
 const MAX_CAPTION = 2200;
 const MAX_CREDIT = 80;
 const MAX_ALT = 300;
+/** The API takes at most three style tags on a post. */
+const MAX_POST_STYLES = 3;
 const ASTRAL = /[\u{10000}-\u{10FFFF}]/gu;
 
 /** Each refusal a media, post or profile operation can get, in words. The API's own message is never shown. */
@@ -40,6 +43,7 @@ const PORTFOLIO_REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_caption: () => m.post_error_caption(),
   invalid_credit: () => m.post_error_credit(),
   invalid_alt: () => m.post_error_alt(),
+  invalid_style: () => m.post_error_style(),
   invalid_bio: () => m.profile_error_bio(),
   invalid_links: () => m.profile_error_links(),
   post_not_found: () => m.post_not_found_console(),
@@ -145,12 +149,34 @@ function postQuery(studioSlug: string, postId: string) {
   });
 }
 
+/** `GET /public/studios/{slug}/styles`: the active styles, open to anyone, so guest artists can use it too. */
+async function fetchPublicStyles(studioSlug: string): Promise<PublicStyle[]> {
+  const { data, error, response } = await apiClient.GET("/public/studios/{slug}/styles", {
+    params: { path: { slug: studioSlug } },
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("GET /public/studios/{slug}/styles", response, error);
+  }
+  return data.items;
+}
+
+// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- as above
+function publicStylesQuery(studioSlug: string) {
+  return queryOptions({
+    queryKey: [...postsKey(studioSlug), "styles"],
+    queryFn: () => fetchPublicStyles(studioSlug),
+    retry: retryOnlyFailures,
+  });
+}
+
 interface PostFields {
   title: string;
   caption: string;
   credit: string;
   /** Every image, in order: the server applies the difference (ruling T10). */
   media: PostMediaInput[];
+  /** The style tags, active ones only. Left out, the API keeps a post's tags as they are (and a new post has none). */
+  styleIds?: string[];
 }
 
 /** Creates the post, as a draft or published at once. */
@@ -201,7 +227,7 @@ const STATE_LABELS: Readonly<Record<PostState, () => string>> = {
   unpublished: () => m.post_state_unpublished(),
 };
 
-export type { FailureReason, Media, MediaKind, MediaSource, MediaUpload, Post, PostFields, PostState };
+export type { FailureReason, Media, MediaKind, MediaSource, MediaUpload, Post, PostFields, PostState, PublicStyle };
 export {
   ACCEPTED_TYPES,
   characterCount,
@@ -216,11 +242,13 @@ export {
   MAX_CAPTION,
   MAX_CREDIT,
   MAX_POST_IMAGES,
+  MAX_POST_STYLES,
   MAX_TITLE,
   portfolioFailureMessage,
   postQuery,
   postsKey,
   postsQuery,
+  publicStylesQuery,
   setPublished,
   smallestSource,
   srcSetOf,

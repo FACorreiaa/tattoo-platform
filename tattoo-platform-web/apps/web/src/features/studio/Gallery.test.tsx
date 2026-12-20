@@ -1,18 +1,24 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import type { Signal } from "@/features/visitor/beacon.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { Gallery } from "./Gallery.tsx";
 import type { PublicPost, PublicPostList } from "./loadStudio.ts";
+
+// The view beacons go to a spy: the test DOM has no `navigator.sendBeacon`.
+const beacon = vi.hoisted(() => vi.fn<(slug: string, signal: Signal) => void>());
+vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon }));
 
 function post(id: string, overrides: Partial<PublicPost> = {}): PublicPost {
   return {
     id,
     caption: "",
     publishedAt: "2026-12-01T10:00:00Z",
+    styles: [],
     images: [
       {
         width: 1200,
@@ -132,5 +138,111 @@ describe(Gallery, () => {
 
     expect(alert.textContent).toBe(m.studio_gallery_more_failed());
     expect(screen.getByRole("button", { name: m.studio_gallery_more() })).toBeDefined();
+  });
+
+  describe("style chips", () => {
+    const FINE = { id: "s-fine", name: "Fine line" };
+    const BLACK = { id: "s-black", name: "Blackwork" };
+
+    it("offers no chips when no post has a style", async () => {
+      expect.hasAssertions();
+
+      renderGallery({ items: [post("p1")] });
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      expect(screen.queryByRole("radiogroup", { name: m.studio_gallery_styles() })).toBeNull();
+    });
+
+    it("builds one chip per style present on the posts, after an all chip that starts on", async () => {
+      expect.hasAssertions();
+
+      renderGallery({
+        items: [post("p1", { styles: [FINE, BLACK] }), post("p2", { styles: [FINE] })],
+      });
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      const group = screen.getByRole("radiogroup", { name: m.studio_gallery_styles() });
+      const chips = within(group).getAllByRole("radio");
+
+      expect(chips.map((chip) => chip.textContent)).toStrictEqual([
+        m.studio_gallery_style_all(),
+        "Fine line",
+        "Blackwork",
+      ]);
+      expect(screen.getByRole("radio", { name: m.studio_gallery_style_all() }).getAttribute("aria-checked")).toBe(
+        "true",
+      );
+    });
+
+    it("asks the API for one style and shows only what it answers, then goes back to all", async () => {
+      expect.hasAssertions();
+
+      const seen = stubApi({
+        "GET /public/studios/demo/posts": json(200, { items: [post("p2", { styles: [FINE] })] }),
+      });
+      renderGallery({ items: [post("p1", { styles: [BLACK] }), post("p2", { styles: [FINE] })] });
+      fireEvent.click(await screen.findByRole("radio", { name: "Fine line" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("img", { name: "Trabalho p1" })).toBeNull();
+      });
+
+      expect(seen.map((request) => request.query)).toStrictEqual([`?style=${FINE.id}`]);
+      expect(screen.getByRole("img", { name: "Trabalho p2" })).toBeDefined();
+      // The chips stay, so another style can be picked.
+      expect(screen.getByRole("radio", { name: "Blackwork" })).toBeDefined();
+
+      fireEvent.click(screen.getByRole("radio", { name: m.studio_gallery_style_all() }));
+
+      await expect(screen.findByRole("img", { name: "Trabalho p1" })).resolves.toBeDefined();
+    });
+
+    it("tells the API a style was viewed when its chip is picked, and nothing for all", async () => {
+      expect.hasAssertions();
+
+      beacon.mockClear();
+      stubApi({ "GET /public/studios/demo/posts": json(200, { items: [post("p2", { styles: [FINE] })] }) });
+      renderGallery({ items: [post("p1", { styles: [BLACK] }), post("p2", { styles: [FINE] })] });
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      expect(beacon).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByRole("radio", { name: "Fine line" }));
+      await waitFor(() => {
+        expect(screen.queryByRole("img", { name: "Trabalho p1" })).toBeNull();
+      });
+      fireEvent.click(screen.getByRole("radio", { name: m.studio_gallery_style_all() }));
+      await screen.findByRole("img", { name: "Trabalho p1" });
+
+      expect(beacon.mock.calls).toStrictEqual([["demo", { kind: "style_view", styleId: FINE.id }]]);
+    });
+
+    it("sends the chosen style with the next page's cursor", async () => {
+      expect.hasAssertions();
+
+      const second = { items: [post("p2", { styles: [FINE] })], nextCursor: "c2" };
+      const third = { items: [post("p3", { styles: [FINE] })] };
+      const seen = stubApi({
+        "GET /public/studios/demo/posts": onceThen(json(200, second), json(200, third)),
+      });
+      renderGallery({ items: [post("p1", { styles: [FINE] })] });
+      fireEvent.click(await screen.findByRole("radio", { name: "Fine line" }));
+      fireEvent.click(await screen.findByRole("button", { name: m.studio_gallery_more() }));
+      await screen.findByRole("link", { name: "Trabalho p3" });
+
+      expect(seen.map((request) => request.query)).toStrictEqual([`?style=${FINE.id}`, `?cursor=c2&style=${FINE.id}`]);
+    });
+
+    it("says so when the filter fails, and keeps what was shown", async () => {
+      expect.hasAssertions();
+
+      stubApi({ "GET /public/studios/demo/posts": json(500, { code: "internal", message: "x" }) });
+      renderGallery({ items: [post("p1", { styles: [FINE] })] });
+      fireEvent.click(await screen.findByRole("radio", { name: "Fine line" }));
+
+      const alert = await screen.findByRole("alert");
+
+      expect(alert.textContent).toBe(m.studio_gallery_filter_failed());
+      expect(screen.getByRole("img", { name: "Trabalho p1" })).toBeDefined();
+    });
   });
 });

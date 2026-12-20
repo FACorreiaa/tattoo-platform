@@ -277,7 +277,7 @@ func (h *Handler) CreatePost(ctx context.Context, req api.CreatePostRequestObjec
 	imgs := imageInputs(req.Body.Media)
 	post, err := h.svc.CreatePost(ctx, p, PostInput{
 		Title: req.Body.Title, Caption: &req.Body.Caption, Credit: req.Body.Credit,
-		Images: &imgs, Publish: req.Body.Publish != nil && *req.Body.Publish,
+		Images: &imgs, StyleIDs: req.Body.StyleIds, Publish: req.Body.Publish != nil && *req.Body.Publish,
 	})
 	if err == nil {
 		return api.CreatePost201JSONResponse(postToAPI(&post)), nil
@@ -325,7 +325,7 @@ func (h *Handler) UpdatePost(ctx context.Context, req api.UpdatePostRequestObjec
 	if req.Body == nil {
 		return api.UpdatePost400JSONResponse(errNoBody), nil
 	}
-	in := PostInput{Title: req.Body.Title, Caption: req.Body.Caption, Credit: req.Body.Credit}
+	in := PostInput{Title: req.Body.Title, Caption: req.Body.Caption, Credit: req.Body.Credit, StyleIDs: req.Body.StyleIds}
 	if req.Body.Media != nil {
 		imgs := imageInputs(*req.Body.Media)
 		in.Images = &imgs
@@ -424,14 +424,17 @@ func (h *Handler) DeletePost(ctx context.Context, req api.DeletePostRequestObjec
 
 // ListPublicPosts is a page of a studio's published posts.
 func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRequestObject) (api.ListPublicPostsResponseObject, error) {
-	cursor, limit := "", 0
+	cursor, style, limit := "", "", 0
 	if req.Params.Cursor != nil {
 		cursor = *req.Params.Cursor
+	}
+	if req.Params.Style != nil {
+		style = *req.Params.Style
 	}
 	if req.Params.Limit != nil {
 		limit = *req.Params.Limit
 	}
-	posts, next, err := h.svc.ListPublicPosts(ctx, req.Slug, cursor, limit)
+	posts, next, err := h.svc.ListPublicPosts(ctx, req.Slug, cursor, style, limit)
 	switch {
 	case errors.Is(err, ErrInvalidCursor):
 		return api.ListPublicPosts400JSONResponse(errInvalidCursor), nil
@@ -536,6 +539,7 @@ func postToAPI(p *Post) api.Post {
 		Id: p.ID, Caption: p.Caption, State: api.PostState(p.State), PublishedAt: p.PublishedAt,
 		ArtistUserId: p.ArtistUserID, Media: make([]api.PostMedia, 0, len(p.Images)),
 		Title: optional(p.Title), Credit: optional(p.Credit),
+		StyleIds: append(make([]uuid.UUID, 0, len(p.StyleIDs)), p.StyleIDs...),
 	}
 	for _, img := range p.Images {
 		pm := api.PostMedia{
@@ -554,6 +558,10 @@ func publicPostToAPI(p *PublicPost) api.PublicPost {
 	out := api.PublicPost{
 		Id: p.ID, Caption: p.Caption, PublishedAt: p.PublishedAt, Title: optional(p.Title), Credit: optional(p.Credit),
 		Images: make([]api.PublicImage, 0, len(p.Images)),
+		Styles: make([]api.PublicStyle, 0, len(p.Styles)),
+	}
+	for _, st := range p.Styles {
+		out.Styles = append(out.Styles, api.PublicStyle{Id: st.ID, Name: st.Name})
 	}
 	for _, img := range p.Images {
 		pi := api.PublicImage{Width: img.Width, Height: img.Height, Alt: img.Alt, Sources: make([]api.MediaSource, 0, len(img.Sources))}

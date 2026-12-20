@@ -619,3 +619,100 @@ func TestPortfolioGuestWrites(t *testing.T) {
 		t.Errorf("guest moving their post's media into a staff post: err = %v, want a row-level security violation", err)
 	}
 }
+
+// TestPostStylesGuestWrites proves post_styles_guest itself, which the fixture cannot reach
+// (a guest cannot create the style a fixture needs). A guest tags and untags only their own
+// posts, with a style they cannot read; an inactive guest and another studio tag nothing.
+func TestPostStylesGuestWrites(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	g := w.guest.UserID
+	staffUser, err := sqlc.New(w.d.Owner).CreateUser(ctx, sqlc.CreateUserParams{Email: "staff-" + uuid.NewString() + "@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := rls.System(seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8]))
+
+	var style, style2, staffPost, myPost uuid.UUID
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		var err error
+		if style, err = fixtureStyle(ctx, q, w.tenant); err != nil {
+			return err
+		}
+		if style2, err = fixtureStyle(ctx, q, w.tenant); err != nil {
+			return err
+		}
+		if staffPost, err = fixturePost(ctx, q, w.tenant, staffUser.ID); err != nil {
+			return err
+		}
+		if myPost, err = fixturePost(ctx, q, w.tenant, g); err != nil {
+			return err
+		}
+		return q.InsertPostStyles(ctx, sqlc.InsertPostStylesParams{TenantID: w.tenant, PostID: staffPost, StyleIds: []uuid.UUID{style}})
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	const insertTag = `INSERT INTO post_styles (tenant_id, post_id, style_id) VALUES ($1, $2, $3)`
+	for _, tc := range []struct {
+		name string
+		s    rls.Scope
+		post uuid.UUID
+	}{
+		{"guest tagging a staff post", w.guest, staffPost},
+		{"inactive guest tagging their own post", w.inactive, myPost},
+		{"another studio tagging this studio's post", other, staffPost},
+	} {
+		if err := w.exec(t, tc.s, insertTag, w.tenant, tc.post, style2); !isRLSViolation(err) {
+			t.Errorf("%s: err = %v, want a row-level security violation", tc.name, err)
+		}
+	}
+
+	// The guest's own post, through the queries the API uses.
+	tags := func(s rls.Scope, post uuid.UUID) []uuid.UUID {
+		t.Helper()
+		var got []uuid.UUID
+		if err := w.r.WithTenant(ctx, s, func(q *sqlc.Queries) error {
+			rows, err := q.ListPostStyleIDs(ctx, []uuid.UUID{post})
+			for _, r := range rows {
+				got = append(got, r.StyleID)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		return q.InsertPostStyles(ctx, sqlc.InsertPostStylesParams{TenantID: w.tenant, PostID: myPost, StyleIds: []uuid.UUID{style, style2}})
+	}); err != nil {
+		t.Fatalf("guest tagging their own post: %v", err)
+	}
+	if got := tags(w.guest, myPost); len(got) != 2 {
+		t.Errorf("guest reads %v of their post's tags, want both", got)
+	}
+	if got := tags(w.guest, staffPost); len(got) != 0 {
+		t.Errorf("guest reads a staff post's tags: %v", got)
+	}
+	if got := tags(w.inactive, myPost); len(got) != 0 {
+		t.Errorf("inactive guest reads their post's tags: %v", got)
+	}
+	if err := w.exec(t, w.guest, `UPDATE post_styles SET post_id = $1 WHERE post_id = $2 AND style_id = $3`, staffPost, myPost, style2); !isRLSViolation(err) {
+		t.Errorf("guest moving a tag onto a staff post: err = %v, want a row-level security violation", err)
+	}
+	// A delete the policy hides is no error and removes nothing.
+	if err := w.r.WithTenant(ctx, w.guest, func(q *sqlc.Queries) error {
+		if err := q.DeletePostStylesExcept(ctx, sqlc.DeletePostStylesExceptParams{PostID: staffPost, Keep: []uuid.UUID{}}); err != nil {
+			return err
+		}
+		return q.DeletePostStylesExcept(ctx, sqlc.DeletePostStylesExceptParams{PostID: myPost, Keep: []uuid.UUID{style}})
+	}); err != nil {
+		t.Fatalf("guest untagging: %v", err)
+	}
+	if got := tags(rls.System(w.tenant), staffPost); len(got) != 1 {
+		t.Errorf("the staff post has %d tags after a guest's delete, want its 1", len(got))
+	}
+	if got := tags(w.guest, myPost); len(got) != 1 || got[0] != style {
+		t.Errorf("the guest's post has tags %v after untagging, want %v", got, style)
+	}
+}

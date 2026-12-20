@@ -171,6 +171,7 @@ type queueBody struct {
 		ClientName string    `json:"clientName"`
 		Body       string    `json:"body"`
 		WaLink     string    `json:"waLink"`
+		Phone      *string   `json:"phone"`
 		Status     string    `json:"status"`
 	} `json:"items"`
 	Total int `json:"total"`
@@ -369,6 +370,29 @@ func httpxServer(runtime *rls.Runner, idSvc *identity.Service, outbox *mailer.Ou
 		Campaigns: campaigns.NewHandler(campaigns.NewService(runtime, outbox, testConfig)),
 		Outbox:    outbox,
 	})
+}
+
+// TestQueueMessageHasPhone: every queued WhatsApp message lists with the client's phone,
+// so a {page} message, whose waLink is empty until it is opened, still says whom it is for.
+func TestQueueMessageHasPhone(t *testing.T) {
+	s := newStudio(t)
+	gold := s.tier(t, s.a, 3, "Gold", 10)
+	s.client(t, s.a, person{name: "Ana", phone: "+447700900111", tier: gold, consents: []string{"whatsapp"}})
+	for body, wantLink := range map[string]string{
+		"Olá {name}, {page}": "",
+		"Olá {name}":         "https://wa.me/447700900111?text=Ol%C3%A1%20Ana",
+	} {
+		rec := s.call(t, http.MethodPost, "/campaigns", s.owner, s.a, campaignInput("promo", "whatsapp", []uuid.UUID{gold}, false, "", body))
+		wantStatus(t, rec, http.StatusCreated)
+		path := "/campaigns/" + decodeJSON[campaignBody](t, rec).ID.String()
+		wantStatus(t, s.call(t, http.MethodPost, path+"/send", s.owner, s.a, nil), http.StatusOK)
+		rec = s.call(t, http.MethodGet, path+"/queue", s.owner, uuid.Nil, nil)
+		wantStatus(t, rec, http.StatusOK)
+		q := decodeJSON[queueBody](t, rec)
+		if len(q.Items) != 1 || q.Items[0].Phone == nil || *q.Items[0].Phone != "+447700900111" || q.Items[0].WaLink != wantLink {
+			t.Errorf("%q: queue = %s, want phone +447700900111 and waLink %q", body, rec.Body, wantLink)
+		}
+	}
 }
 
 func TestOpenCampaignMessageOverHTTP(t *testing.T) {

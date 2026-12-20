@@ -59,7 +59,7 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 **Feature 5: portfolio**
 - [x] Posts, uploads, variants, public gallery (#15)
 - [ ] Instagram cross-post, token refresh job (2c)
-- [ ] *(feedback)* Posts tagged with styles; style filter on the public gallery
+- [x] *(feedback)* Posts tagged with styles; style filter on the public gallery
 
 **Feature 6: studio profile**
 - [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)
@@ -70,18 +70,18 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 **Feature 8: insights and polls**
 - [x] Style catalogue per studio, default set, owner edits: API (#8)
-- [ ] Style catalogue: owner screen
+- [x] Style catalogue: owner screen
 - [x] Personal client links (hash only, global id table), revoke; minted by the campaign email job and the WhatsApp open (`{page}`): API (#8)
-- [ ] Personal client links: copy/revoke on the client card, WhatsApp queue opens through `openCampaignMessage`
+- [x] Personal client links: copy/revoke on the client card, WhatsApp queue opens through `openCampaignMessage`
 - [x] Insights consent (`consents.channel = 'insights'`), grant and withdraw: API (#8)
-- [ ] Insights consent: notice on the first visit, withdraw link
+- [x] Insights consent: notice on the first visit, withdraw link
 - [x] View signals per style: attributed with consent, anonymous counts otherwise: API (#8)
-- [ ] View signals per post (needs Phase 2a's posts), and the page beacon
+- [x] View signals per post (needs Phase 2a's posts), and the page beacon
 - [x] Engagement score and status (new, active, fading, lost), daily recompute (#8)
 - [x] Insights read APIs: overview by month, top styles, most and least engaged, fading list, client insights (#8)
-- [ ] Insights screen: who sees what, most and least engaged, fading list, monthly graph
+- [x] Insights screen: who sees what, most and least engaged, fading list, monthly graph
 - [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
-- [ ] Polls: public poll page and the console screens
+- [x] Polls: public poll page and the console screens
 
 ## Phase 3: design shop
 
@@ -108,11 +108,11 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 - [ ] Confirm before cancelling a guest spot (cancelling cannot be undone)
 - [ ] Production database collation is not `C` (accent-insensitive client search)
-- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); also Recharts (shadcn chart, Phase 2d)
+- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
-- [ ] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
+- [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [ ] Polls: read consent before the vote's transaction, so a handle vote holds one connection (ARCHITECTURE.md, Known issues)
 
 ## Not in the MVP

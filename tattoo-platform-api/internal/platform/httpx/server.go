@@ -663,12 +663,17 @@ func (h *handlers) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequest
 	return h.styles.ArchiveStyle(ctx, req)
 }
 
+// RestoreStyle brings an archived style back.
+func (h *handlers) RestoreStyle(ctx context.Context, req api.RestoreStyleRequestObject) (api.RestoreStyleResponseObject, error) {
+	return h.styles.RestoreStyle(ctx, req)
+}
+
 // ListPublicStyles lists a studio's active styles by slug.
 func (h *handlers) ListPublicStyles(ctx context.Context, req api.ListPublicStylesRequestObject) (api.ListPublicStylesResponseObject, error) {
 	return h.styles.ListPublicStyles(ctx, req)
 }
 
-// GetInsightsOverview is the studio's engagement by month and its top styles.
+// GetInsightsOverview is the studio's engagement by month and its top styles and posts.
 func (h *handlers) GetInsightsOverview(ctx context.Context, req api.GetInsightsOverviewRequestObject) (api.GetInsightsOverviewResponseObject, error) {
 	return h.insights.GetInsightsOverview(ctx, req)
 }

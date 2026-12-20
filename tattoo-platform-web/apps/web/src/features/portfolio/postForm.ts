@@ -1,10 +1,10 @@
 import { m } from "@/paraglide/messages.js";
 
-import type { Post, PostFields } from "./portfolioQueries.ts";
+import type { Post, PostFields, PublicStyle } from "./portfolioQueries.ts";
 import { characterCount, MAX_ALT, MAX_CAPTION, MAX_CREDIT, MAX_TITLE } from "./portfolioQueries.ts";
 import type { UploadItem } from "./uploadSteps.ts";
 
-type PostField = "title" | "caption" | "credit" | "images";
+type PostField = "title" | "caption" | "credit" | "images" | "styles";
 type PostErrors = Partial<Record<PostField, string>>;
 /** What the artist asked for: keep it as a draft, put it on the page, save a published post, or take it off. */
 type PostAction = "draft" | "publish" | "save" | "unpublish";
@@ -24,6 +24,7 @@ const FIELD_OF_CODE: Readonly<Record<string, PostField>> = {
   invalid_caption: "caption",
   invalid_credit: "credit",
   invalid_alt: "images",
+  invalid_style: "styles",
   invalid_media: "images",
   invalid_media_count: "images",
   media_not_found: "images",
@@ -56,6 +57,25 @@ function itemsOf(post: Post | undefined): UploadItem[] {
 /** A saved post's alt texts, by the image's id in the uploader. */
 function altsOf(post: Post | undefined): Record<string, string> {
   return Object.fromEntries((post?.media ?? []).map((media) => [media.mediaId, media.alt ?? ""]));
+}
+
+/**
+ * The tags to send: those still listed as active, in the order picked. The API refuses an archived style
+ * even when it is already on the post, so the editor sends only styles `listPublicStyles` names and one
+ * archived since it was tagged is dropped rather than failing the save. Until the list is known nothing
+ * is said, and the API leaves the tags as they are.
+ */
+function styleIdsToSend(selected: readonly string[], listed: readonly PublicStyle[] | undefined): string[] | undefined {
+  if (listed === undefined) {
+    return undefined;
+  }
+  const active = new Set(listed.map((style) => style.id));
+  return selected.filter((id) => active.has(id));
+}
+
+/** `fields` with the style tags when they are known to send; without them the API leaves the tags alone. */
+function withStyles(fields: PostFields, styleIds: string[] | undefined): PostFields {
+  return styleIds === undefined ? fields : { ...fields, styleIds };
 }
 
 /** The body for the API: the text, and every image that has a media, in order, with its alt text. */
@@ -116,4 +136,4 @@ function readinessOf(items: readonly UploadItem[]): Readiness {
 }
 
 export type { PostAction, PostErrors, PostField, PostNote, PostText, ProblemOptions, Readiness };
-export { altsOf, FIELD_OF_CODE, fieldsOf, itemsOf, NOTE_TEXTS, problems, readinessOf };
+export { altsOf, FIELD_OF_CODE, fieldsOf, itemsOf, NOTE_TEXTS, problems, readinessOf, styleIdsToSend, withStyles };

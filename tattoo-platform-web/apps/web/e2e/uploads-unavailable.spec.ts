@@ -85,6 +85,9 @@ test("the owner's navigation has no Portfólio", async () => {
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
+    say("nav_insights"),
+    say("nav_polls"),
+    say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),
   ]);

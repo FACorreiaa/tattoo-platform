@@ -93,14 +93,48 @@ ORDER BY pm.post_id, pm.position;
 -- The public gallery: published posts, newest published_at first, ties by id descending.
 -- Keyset: pass the last row's published_at and id to get the page after it, or NULL for
 -- the first page.
+-- With style_id, only the posts tagged with that style, and none when it is archived.
 SELECT *
 FROM posts
 WHERE state = 'published'
   AND (sqlc.narg(after_published_at)::timestamptz IS NULL
        OR (published_at, id) < (sqlc.narg(after_published_at)::timestamptz, sqlc.narg(after_id)::uuid))
+  AND (sqlc.narg(style_id)::uuid IS NULL OR EXISTS (
+       SELECT 1
+       FROM post_styles ps
+       JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+       WHERE ps.tenant_id = posts.tenant_id AND ps.post_id = posts.id
+         AND ps.style_id = sqlc.narg(style_id)::uuid AND s.archived_at IS NULL))
 ORDER BY published_at DESC, id DESC
 LIMIT @row_limit;
 
 -- name: GetPublishedPost :one
 -- No row: no such post, or it is not published.
 SELECT * FROM posts WHERE id = @id AND state = 'published';
+
+-- name: ListPostStyleIDs :many
+-- The style tags of post_ids, by id alone: styles is hidden from a guest, post_styles is
+-- not. Archived styles are included.
+SELECT post_id, style_id
+FROM post_styles
+WHERE post_id = ANY (@post_ids::uuid[])
+ORDER BY post_id, style_id;
+
+-- name: ListPostStyles :many
+-- The active styles post_ids are tagged with, each post's in the studio's order. For the
+-- public page: call it in a staff scope, a guest's reads no style.
+SELECT ps.post_id, s.id AS style_id, s.name
+FROM post_styles ps
+JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+WHERE ps.post_id = ANY (@post_ids::uuid[]) AND s.archived_at IS NULL
+ORDER BY ps.post_id, s.position, lower(s.name);
+
+-- name: DeletePostStylesExcept :exec
+-- Removes the post's tags that are not in keep.
+DELETE FROM post_styles WHERE post_id = @post_id AND style_id <> ALL (@keep::uuid[]);
+
+-- name: InsertPostStyles :exec
+-- Tags the post with style_ids; one it already has is left as it is.
+INSERT INTO post_styles (tenant_id, post_id, style_id)
+SELECT @tenant_id::uuid, @post_id::uuid, unnest(@style_ids::uuid[])
+ON CONFLICT DO NOTHING;

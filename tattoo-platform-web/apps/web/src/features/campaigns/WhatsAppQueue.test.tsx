@@ -6,7 +6,7 @@ import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { empty, gated, json, pause, stubApi } from "@/testing/stubApi.ts";
+import { empty, gated, held, json, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { ANA_MESSAGE, BEA_MESSAGE, CAMPAIGN_ID } from "./campaignFixtures.ts";
 import { WhatsAppQueue } from "./WhatsAppQueue.tsx";
@@ -14,6 +14,30 @@ import { WhatsAppQueue } from "./WhatsAppQueue.tsx";
 const QUEUE = `GET /campaigns/${CAMPAIGN_ID}/queue`;
 const MARK_ANA = `POST /campaign-messages/${ANA_MESSAGE.id}/status`;
 const MARK_BEA = `POST /campaign-messages/${BEA_MESSAGE.id}/status`;
+
+/** A message whose text uses {page}: no stored link, since each open mints a fresh personal link. */
+const PAGE_MESSAGE = { ...ANA_MESSAGE, body: "Olá Ana, vê a tua página: {page}", waLink: "" };
+const OPEN_ANA = `POST /campaigns/${CAMPAIGN_ID}/messages/${ANA_MESSAGE.id}/open`;
+const FRESH_LINK = "https://wa.me/351912345678?text=Ol%C3%A1%20Ana%20https%3A%2F%2Ftp.test%2Fc%2Ftoken";
+
+interface FakeTab {
+  opener: unknown;
+  location: { replace: ReturnType<typeof vi.fn> };
+  close: ReturnType<typeof vi.fn>;
+}
+
+/** Stands in for the tab `window.open` returns; `blocked` is a browser that refused the popup. */
+function stubOpen(blocked = false): { open: ReturnType<typeof vi.fn>; tab: FakeTab } {
+  const tab: FakeTab = {
+    opener: {},
+    location: { replace: vi.fn<(url: string) => void>() },
+    close: vi.fn<() => void>(),
+  };
+  // oxlint-disable-next-line unicorn/no-null -- a blocked popup is `null`
+  const open = vi.fn<(url: string, target: string) => FakeTab | null>(() => (blocked ? null : tab));
+  vi.stubGlobal("open", open);
+  return { open, tab };
+}
 
 function Page(): ReactElement {
   return <WhatsAppQueue studioSlug="demo" campaignId={CAMPAIGN_ID} />;
@@ -23,6 +47,10 @@ function show(routes: Routes): ReturnType<typeof stubApi> {
   const seen = stubApi({ [QUEUE]: json(200, { items: [ANA_MESSAGE, BEA_MESSAGE], total: 2 }), ...routes });
   renderRoutes({ "/app/campaigns/$campaignId/queue": Page }, `/app/campaigns/${CAMPAIGN_ID}/queue`);
   return seen;
+}
+
+function showPage(routes: Routes): ReturnType<typeof stubApi> {
+  return show({ [QUEUE]: json(200, { items: [PAGE_MESSAGE, BEA_MESSAGE], total: 2 }), ...routes });
 }
 
 describe(WhatsAppQueue, () => {
@@ -141,5 +169,102 @@ describe(WhatsAppQueue, () => {
     show({ [QUEUE]: json(200, { items: [], total: 0 }) });
 
     await expect(screen.findByText(m.queue_empty())).resolves.toBeDefined();
+  });
+
+  describe("a message with a personal link ({page})", () => {
+    it("shows the phone from the message, with no stored link to read it from", async () => {
+      expect.assertions(2);
+
+      showPage({});
+
+      await expect(screen.findByText("+351912345678")).resolves.toBeDefined();
+      expect(screen.queryByRole("link", { name: m.queue_open_whatsapp() })).toBeNull();
+    });
+
+    it("opens a tab at once, before the link is back, then sends it to the fresh link", async () => {
+      expect.hasAssertions();
+
+      const { open, tab } = stubOpen();
+      const answer = held();
+      const seen = showPage({ [OPEN_ANA]: answer.handler });
+      fireEvent.click(await screen.findByRole("button", { name: m.queue_open_whatsapp() }));
+
+      // Inside the click itself: a window opened after an await is a blocked popup on a phone.
+      expect(open.mock.calls).toStrictEqual([["", "_blank"]]);
+      expect(tab.opener).toBeNull();
+      expect(tab.location.replace).not.toHaveBeenCalled();
+
+      answer.release(Response.json({ waLink: FRESH_LINK }));
+
+      await waitFor(() => {
+        expect(tab.location.replace.mock.calls).toStrictEqual([[FRESH_LINK]]);
+      });
+
+      expect(seen.filter(({ key }) => key === OPEN_ANA)).toHaveLength(1);
+    });
+
+    it("asks for one link when the button is pressed twice", async () => {
+      expect.hasAssertions();
+
+      const { open } = stubOpen();
+      const answer = gated(json(200, { waLink: FRESH_LINK }));
+      const seen = showPage({ [OPEN_ANA]: answer.handler });
+      const button = await screen.findByRole("button", { name: m.queue_open_whatsapp() });
+      fireEvent.click(button);
+      fireEvent.click(button);
+      await pause(50);
+
+      expect(open).toHaveBeenCalledTimes(1);
+      expect(seen.filter(({ key }) => key === OPEN_ANA)).toHaveLength(1);
+
+      answer.open();
+    });
+
+    it("closes the tab and says why when the client withdrew consent, keeping the card", async () => {
+      expect.assertions(3);
+
+      const { tab } = stubOpen();
+      showPage({ [OPEN_ANA]: json(409, { code: "consent_withdrawn", message: "withdrawn" }) });
+      fireEvent.click(await screen.findByRole("button", { name: m.queue_open_whatsapp() }));
+
+      await expect(screen.findByText(m.queue_consent_withdrawn())).resolves.toBeDefined();
+      expect(tab.close).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole("button", { name: m.queue_skip() })).toBeDefined();
+    });
+
+    it("closes the tab and moves on when someone else already handled the message", async () => {
+      expect.assertions(2);
+
+      const { tab } = stubOpen();
+      showPage({ [OPEN_ANA]: json(409, { code: "message_not_queued", message: "not queued" }) });
+      fireEvent.click(await screen.findByRole("button", { name: m.queue_open_whatsapp() }));
+
+      await expect(screen.findByRole("heading", { level: 2, name: "Beatriz Lima" })).resolves.toBeDefined();
+      expect(tab.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("says the message could not be opened on any other failure", async () => {
+      expect.assertions(2);
+
+      const { tab } = stubOpen();
+      showPage({ [OPEN_ANA]: json(500, { code: "internal", message: "boom" }) });
+      fireEvent.click(await screen.findByRole("button", { name: m.queue_open_whatsapp() }));
+
+      await expect(screen.findByText(m.whatsapp_open_failed())).resolves.toBeDefined();
+      expect(tab.close).toHaveBeenCalledTimes(1);
+    });
+
+    it("offers the fresh link to press when the browser blocked the new tab", async () => {
+      expect.assertions(3);
+
+      stubOpen(true);
+      showPage({ [OPEN_ANA]: json(200, { waLink: FRESH_LINK }) });
+      fireEvent.click(await screen.findByRole("button", { name: m.queue_open_whatsapp() }));
+      const link = await screen.findByRole("link", { name: m.queue_open_whatsapp() });
+
+      expect(link.getAttribute("href")).toBe(FRESH_LINK);
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(screen.getByText(m.whatsapp_open_blocked())).toBeDefined();
+    });
   });
 });

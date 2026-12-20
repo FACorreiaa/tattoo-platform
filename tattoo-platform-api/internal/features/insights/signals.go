@@ -16,6 +16,7 @@ import (
 const (
 	kindLinkOpen  = "link_open"
 	kindStyleView = "style_view"
+	kindPostView  = "post_view"
 )
 
 // signalsPerMinute is how many signals one caller bucket may send a minute. Over it, a
@@ -99,6 +100,74 @@ func (s *Service) RecordStyleView(ctx context.Context, slug, cookie, bucket stri
 		return q.IncrementStyleView(ctx, sqlc.IncrementStyleViewParams{TenantID: st.ID, StyleID: styleID, Day: day})
 	})
 	return wrap("style view", err)
+}
+
+// RecordPostView records that someone viewed a published post of the studio named by slug,
+// which is also a view of each active style the post is tagged with. As RecordStyleView, it
+// returns no error for anything that is the caller's doing: an unknown studio, a post that
+// is unknown, another studio's, a draft or unpublished, a caller over the limit are dropped.
+// It spends one of the same allowance as a style view, whatever the number of tags, before
+// anything is read or written. A visitor with a live link of this studio and a granted
+// consent gets a post_view signal and a style_view signal per tag, each once a day; anyone
+// else moves the post's counter and the tags' counters.
+func (s *Service) RecordPostView(ctx context.Context, slug, cookie, bucket string, postID uuid.UUID) error {
+	if !s.limiter.Allow(bucket) {
+		return nil
+	}
+	st, err := s.publicStudio(ctx, slug)
+	if errors.Is(err, ErrStudioNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	v, known, err := s.visitor(ctx, st, cookie)
+	if err != nil {
+		return err
+	}
+	day := st.today(s.now())
+	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
+		if _, err := q.GetPublishedPost(ctx, postID); errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		tags, err := q.ListPostStyles(ctx, []uuid.UUID{postID})
+		if err != nil {
+			return err
+		}
+		if known {
+			c, err := consentOf(ctx, q, v.ClientID)
+			if err != nil {
+				return err
+			}
+			if c == consentGranted {
+				if _, err := q.InsertSignal(ctx, sqlc.InsertSignalParams{
+					TenantID: st.ID, ClientID: v.ClientID, Kind: kindPostView, SubjectID: &postID, Day: day,
+				}); err != nil {
+					return err
+				}
+				for _, t := range tags {
+					if _, err := q.InsertSignal(ctx, sqlc.InsertSignalParams{
+						TenantID: st.ID, ClientID: v.ClientID, Kind: kindStyleView, StyleID: &t.StyleID, Day: day,
+					}); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+		}
+		if err := q.IncrementPostView(ctx, sqlc.IncrementPostViewParams{TenantID: st.ID, PostID: postID, Day: day}); err != nil {
+			return err
+		}
+		for _, t := range tags {
+			if err := q.IncrementStyleView(ctx, sqlc.IncrementStyleViewParams{TenantID: st.ID, StyleID: t.StyleID, Day: day}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return wrap("post view", err)
 }
 
 // logDropped is for failures a beacon cannot report: the handler still answers 204.

@@ -25,6 +25,13 @@ function show(routes: Routes, role: MemberRole): ReturnType<typeof stubApi> {
     [`GET /clients/${ANA_ID}/events`]: json(200, NO_EVENTS),
     [SCORE]: json(200, UNSCORED),
     [`GET /clients/${ANA_ID}/consents`]: json(200, NO_CONSENTS),
+    [`GET /clients/${ANA_ID}/insights`]: json(200, {
+      score: 0,
+      status: "never",
+      consent: "unasked",
+      styles: [],
+      recent: [],
+    }),
     ...routes,
   });
   function Page(): ReactElement {

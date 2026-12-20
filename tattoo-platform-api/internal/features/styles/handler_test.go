@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -168,6 +169,69 @@ func TestStylesOverHTTP(t *testing.T) {
 	}
 	if n := len(decode[listBody](t, s.call(t, http.MethodGet, "/styles?archived=true", s.owner, nil)).Items); n != 11 {
 		t.Errorf("list with archived has %d, want 11", n)
+	}
+}
+
+// The owner brings an archived style back, unless that would be a 41st active style.
+func TestRestoreStyle(t *testing.T) {
+	s := newSite(t)
+	create := func(name string) styleBody {
+		t.Helper()
+		rec := s.call(t, http.MethodPost, "/styles", s.owner, map[string]any{"name": name})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", name, rec.Code, rec.Body)
+		}
+		return decode[styleBody](t, rec)
+	}
+	post := func(session string, id uuid.UUID, action string) *httptest.ResponseRecorder {
+		t.Helper()
+		return s.call(t, http.MethodPost, "/styles/"+id.String()+"/"+action, session, nil)
+	}
+	active := func() int {
+		t.Helper()
+		return len(decode[listBody](t, s.call(t, http.MethodGet, "/styles", s.owner, nil)).Items)
+	}
+
+	dot := create("Dotwork")
+	if rec := post(s.owner, dot.ID, "archive"); rec.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, post(s.artist, dot.ID, "restore"), http.StatusForbidden, "owner_only")
+	wantError(t, post(s.guest, dot.ID, "restore"), http.StatusForbidden, "owner_only")
+	wantError(t, post(s.owner, uuid.New(), "restore"), http.StatusNotFound, "style_not_found")
+	if n := active(); n != 10 {
+		t.Fatalf("active = %d before the restore, want 10", n)
+	}
+	for range 2 { // restoring an active style changes nothing
+		rec := post(s.owner, dot.ID, "restore")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("restore: %d %s", rec.Code, rec.Body)
+		}
+		if got := decode[styleBody](t, rec); got.ID != dot.ID || got.Name != "Dotwork" || got.Position != dot.Position || got.Archived {
+			t.Fatalf("restored = %+v, want Dotwork active at %d", got, dot.Position)
+		}
+	}
+	if n := active(); n != 11 {
+		t.Fatalf("active = %d after the restore, want 11", n)
+	}
+
+	// With 40 active, an archived style cannot come back; an active one still answers 200.
+	if rec := post(s.owner, dot.ID, "archive"); rec.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body)
+	}
+	var last styleBody
+	for i := 10; i < 40; i++ {
+		last = create(fmt.Sprintf("Estilo %d", i))
+	}
+	wantError(t, post(s.owner, dot.ID, "restore"), http.StatusUnprocessableEntity, "too_many_styles")
+	if rec := post(s.owner, last.ID, "restore"); rec.Code != http.StatusOK || decode[styleBody](t, rec).Archived {
+		t.Fatalf("restoring an active style at the cap: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post(s.owner, last.ID, "archive"); rec.Code != http.StatusOK {
+		t.Fatalf("archive: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post(s.owner, dot.ID, "restore"); rec.Code != http.StatusOK || decode[styleBody](t, rec).Archived {
+		t.Fatalf("restore with room again: %d %s", rec.Code, rec.Body)
 	}
 }
 

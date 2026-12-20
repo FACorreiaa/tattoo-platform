@@ -27,6 +27,7 @@ const (
 	maxAlt     = 300
 	minImages  = 1
 	maxImages  = 20
+	maxStyles  = 3
 )
 
 // Post states, as the posts table spells them.
@@ -48,7 +49,7 @@ var (
 )
 
 // ErrInvalidField names the first bad field of a post: title, caption, credit, alt,
-// media_count or media. The API's code is "invalid_" + Field.
+// media_count, media or style. The API's code is "invalid_" + Field.
 type ErrInvalidField struct{ Field string }
 
 func (e ErrInvalidField) Error() string { return "portfolio: invalid " + e.Field }
@@ -60,10 +61,11 @@ type ImageInput struct {
 }
 
 // PostInput is a post's fields. On update a nil field is kept; an empty title or credit
-// clears it. Images replaces the whole list when not nil.
+// clears it. Images replaces the whole list when not nil, and StyleIDs the style tags.
 type PostInput struct {
 	Title, Caption, Credit *string
 	Images                 *[]ImageInput
+	StyleIDs               *[]uuid.UUID
 	Publish                bool // create only
 }
 
@@ -82,6 +84,7 @@ type Post struct {
 	PublishedAt   *time.Time
 	ArtistUserID  uuid.UUID
 	Images        []Image
+	StyleIDs      []uuid.UUID // its style tags, archived styles included
 }
 
 // fields is a post's text, validated and in stored form.
@@ -146,6 +149,10 @@ func (s *Service) CreatePost(ctx context.Context, p tenancy.Principal, in PostIn
 	if err := validateImages(images); err != nil {
 		return Post{}, err
 	}
+	active, err := s.activeStyles(ctx, p.TenantID, in.StyleIDs)
+	if err != nil {
+		return Post{}, err
+	}
 	var out Post
 	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		row, err := q.CreatePost(ctx, sqlc.CreatePostParams{
@@ -156,6 +163,11 @@ func (s *Service) CreatePost(ctx context.Context, p tenancy.Principal, in PostIn
 		}
 		if err := setImages(ctx, q, p.TenantID, row.ID, images, in.Publish); err != nil {
 			return err
+		}
+		if in.StyleIDs != nil {
+			if err := setStyles(ctx, q, p.TenantID, row.ID, *in.StyleIDs, active); err != nil {
+				return err
+			}
 		}
 		if in.Publish {
 			if row, err = q.SetPostState(ctx, sqlc.SetPostStateParams{State: postPublished, ID: row.ID}); err != nil {
@@ -172,8 +184,13 @@ func (s *Service) CreatePost(ctx context.Context, p tenancy.Principal, in PostIn
 // found first: a caller who may not change it (another artist, or a guest who cannot see
 // it) learns nothing about whether the rest of the request was valid.
 func (s *Service) UpdatePost(ctx context.Context, p tenancy.Principal, id uuid.UUID, in PostInput) (Post, error) {
+	// Read before the post is found, judged only after it: see activeStyles.
+	active, err := s.activeStyles(ctx, p.TenantID, in.StyleIDs)
+	if err != nil {
+		return Post{}, err
+	}
 	var out Post
-	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		row, err := s.changeable(ctx, q, p, id)
 		if err != nil {
 			return err
@@ -195,6 +212,11 @@ func (s *Service) UpdatePost(ctx context.Context, p tenancy.Principal, id uuid.U
 		}
 		if in.Images != nil {
 			if err := setImages(ctx, q, p.TenantID, id, *in.Images, row.State == postPublished); err != nil {
+				return err
+			}
+		}
+		if in.StyleIDs != nil {
+			if err := setStyles(ctx, q, p.TenantID, id, *in.StyleIDs, active); err != nil {
 				return err
 			}
 		}
@@ -425,6 +447,55 @@ func setImages(ctx context.Context, q *sqlc.Queries, tenantID, postID uuid.UUID,
 	return nil
 }
 
+// activeStyles reads the ids of the studio's active styles, for setStyles to check ids
+// against. It reads as the system scope, in its own transaction before the write's: styles
+// is hidden from a guest (00015), who tags posts all the same, and a second transaction
+// inside the write's would hold two connections at once. It reads nothing when ids names
+// no style, and it judges nothing: the caller's right to change the post comes first. A
+// style archived between the two transactions is still accepted; the tag is then an
+// archived one, as if it had been archived a moment later.
+func (s *Service) activeStyles(ctx context.Context, tenantID uuid.UUID, ids *[]uuid.UUID) (map[uuid.UUID]bool, error) {
+	if ids == nil || len(*ids) == 0 {
+		return nil, nil //nolint:nilnil // no style to check
+	}
+	active := make(map[uuid.UUID]bool)
+	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+		rows, err := q.ListActiveStyles(ctx)
+		for i := range rows {
+			active[rows[i].ID] = true
+		}
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("portfolio: active styles: %w", err)
+	}
+	return active, nil
+}
+
+// setStyles makes ids the post's style tags: at most three, none twice, and each in
+// active (activeStyles). An unknown, archived or other studio's style is refused, one the
+// post already has included: a tag whose style was archived later stays only until the
+// tags are sent again.
+func setStyles(ctx context.Context, q *sqlc.Queries, tenantID, postID uuid.UUID, ids []uuid.UUID, active map[uuid.UUID]bool) error {
+	if len(ids) > maxStyles {
+		return ErrInvalidField{Field: "style"}
+	}
+	keep := make([]uuid.UUID, 0, len(ids)) // never nil: a NULL array would delete nothing
+	for _, id := range ids {
+		if slices.Contains(keep, id) || !active[id] {
+			return ErrInvalidField{Field: "style"}
+		}
+		keep = append(keep, id)
+	}
+	if err := q.DeletePostStylesExcept(ctx, sqlc.DeletePostStylesExceptParams{PostID: postID, Keep: keep}); err != nil {
+		return err
+	}
+	if len(keep) == 0 {
+		return nil
+	}
+	return q.InsertPostStyles(ctx, sqlc.InsertPostStylesParams{TenantID: tenantID, PostID: postID, StyleIds: keep})
+}
+
 // linkChanges are post_media rows to write, as the parallel arrays the queries take.
 type linkChanges struct {
 	ids       []uuid.UUID
@@ -517,7 +588,8 @@ func withImage(ctx context.Context, q *sqlc.Queries, row sqlc.Post) (Post, error
 	return out[0], nil
 }
 
-// withImages builds the console posts of rows with their images, read in one query.
+// withImages builds the console posts of rows with their images and their style tags,
+// each read in one query.
 func withImages(ctx context.Context, q *sqlc.Queries, rows []sqlc.Post) ([]Post, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for i := range rows {
@@ -532,12 +604,20 @@ func withImages(ctx context.Context, q *sqlc.Queries, rows []sqlc.Post) ([]Post,
 		r := &images[i]
 		byPost[r.PostID] = append(byPost[r.PostID], Image{Alt: deref(r.Alt), Media: mediaOf(r)})
 	}
+	tags, err := q.ListPostStyleIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	styles := make(map[uuid.UUID][]uuid.UUID, len(rows))
+	for _, t := range tags {
+		styles[t.PostID] = append(styles[t.PostID], t.StyleID)
+	}
 	out := make([]Post, 0, len(rows))
 	for i := range rows {
 		r := &rows[i]
 		out = append(out, Post{
 			ID: r.ID, Title: deref(r.Title), Caption: r.Caption, Credit: deref(r.Credit), State: r.State,
-			PublishedAt: r.PublishedAt, ArtistUserID: r.ArtistUserID, Images: byPost[r.ID],
+			PublishedAt: r.PublishedAt, ArtistUserID: r.ArtistUserID, Images: byPost[r.ID], StyleIDs: styles[r.ID],
 		})
 	}
 	return out, nil

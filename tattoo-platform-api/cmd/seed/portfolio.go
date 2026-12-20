@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/media"
@@ -131,7 +133,8 @@ func uploadReady(ctx context.Context, svc *portfolio.Service, store storage.Stor
 // files, files over the upload limit and anything else are skipped, and said so in the log. The title is the key: a file whose title a post of
 // the studio already has is skipped, so a second run publishes nothing. The title is
 // public, so name the files as the posts should be called. Files go in name order, so the
-// last name is the newest post.
+// last name is the newest post. Each of the folder's posts is then tagged with one or two
+// of the studio's styles (tagDemoPosts), the ones from an earlier run too.
 func PublishMediaDir(ctx context.Context, ownerPool *pgxpool.Pool, store storage.Store, dir string) (int, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -154,10 +157,15 @@ func PublishMediaDir(ctx context.Context, ownerPool *pgxpool.Pool, store storage
 		titles[posts[i].Title] = true
 	}
 	published := 0
+	fromDir := make(map[string]bool, len(entries))
 	for _, e := range entries {
 		name := e.Name()
 		title := strings.TrimSpace(strings.TrimSuffix(name, filepath.Ext(name)))
-		if !e.Type().IsRegular() || strings.HasPrefix(name, ".") || title == "" || titles[title] {
+		if !e.Type().IsRegular() || strings.HasPrefix(name, ".") || title == "" {
+			continue
+		}
+		if titles[title] {
+			fromDir[title] = true // published by an earlier run
 			continue
 		}
 		info, err := e.Info()
@@ -186,7 +194,45 @@ func PublishMediaDir(ctx context.Context, ownerPool *pgxpool.Pool, store storage
 			return published, fmt.Errorf("media dir: %s: %w", name, err)
 		}
 		titles[title] = true
+		fromDir[title] = true
 		published++
 	}
+	if err := tagDemoPosts(ctx, svc, rls.New(ownerPool), owner, fromDir); err != nil {
+		return published, err
+	}
 	return published, nil
+}
+
+// tagDemoPosts gives each of the demo studio's posts titled in titles, and tagged with no
+// style yet, one or two of the studio's active styles: the first post in title order the
+// first style, the second the second and third, and so on round the list. A post that has
+// a tag is left alone, so a second run changes nothing.
+func tagDemoPosts(ctx context.Context, svc *portfolio.Service, runner *rls.Runner, owner tenancy.Principal, titles map[string]bool) error {
+	active, err := styles.NewService(runner).ListActive(ctx, owner.TenantID)
+	if err != nil {
+		return fmt.Errorf("tag posts: %w", err)
+	}
+	posts, err := svc.ListPosts(ctx, owner, "")
+	if err != nil {
+		return fmt.Errorf("tag posts: %w", err)
+	}
+	posts = slices.DeleteFunc(posts, func(p portfolio.Post) bool { return !titles[p.Title] })
+	slices.SortFunc(posts, func(a, b portfolio.Post) int { return strings.Compare(a.Title, b.Title) })
+	next := 0
+	for i := range posts {
+		count := 1 + i%2
+		if len(active) < count || len(posts[i].StyleIDs) > 0 {
+			next += count
+			continue
+		}
+		ids := make([]uuid.UUID, 0, count)
+		for range count {
+			ids = append(ids, active[next%len(active)].ID)
+			next++
+		}
+		if _, err := svc.UpdatePost(ctx, owner, posts[i].ID, portfolio.PostInput{StyleIDs: &ids}); err != nil {
+			return fmt.Errorf("tag posts: %s: %w", posts[i].Title, err)
+		}
+	}
+	return nil
 }

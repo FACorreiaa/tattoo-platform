@@ -1,0 +1,48 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import type { ReactElement } from "react";
+import { useMemo } from "react";
+
+import { m } from "@/paraglide/messages.js";
+import { Badge } from "@/ui/Badge.tsx";
+
+import { PollLoadState } from "./PollLoadState.tsx";
+import type { Poll } from "./pollQueries.ts";
+import { pollsQuery } from "./pollQueries.ts";
+import { stateLabel } from "./pollState.ts";
+
+function PollRow({ poll }: { poll: Poll }): ReactElement {
+  const params = useMemo(() => ({ pollId: poll.id }), [poll.id]);
+  return (
+    <li className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-4">
+      <Link
+        to="/app/polls/$pollId"
+        params={params}
+        className="min-w-0 flex-1 self-start text-base font-semibold break-words text-foreground hover:text-primary-text"
+      >
+        {poll.question}
+      </Link>
+      <Badge>{stateLabel(poll.state)}</Badge>
+    </li>
+  );
+}
+
+/** The studio's polls, newest first: the question, linking to its page, and its state. */
+function PollList({ studioSlug }: { studioSlug: string }): ReactElement {
+  const polls = useQuery(pollsQuery(studioSlug));
+  if (polls.isPending || polls.isError) {
+    return <PollLoadState isPending={polls.isPending} error={polls.error} failed={m.polls_failed} />;
+  }
+  if (polls.data.length === 0) {
+    return <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.polls_empty()}</p>;
+  }
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {polls.data.map((poll) => (
+        <PollRow key={poll.id} poll={poll} />
+      ))}
+    </ul>
+  );
+}
+
+export { PollList };

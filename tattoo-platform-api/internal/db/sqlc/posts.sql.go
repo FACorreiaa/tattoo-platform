@@ -85,6 +85,21 @@ func (q *Queries) DeletePostLinks(ctx context.Context, arg DeletePostLinksParams
 	return err
 }
 
+const deletePostStylesExcept = `-- name: DeletePostStylesExcept :exec
+DELETE FROM post_styles WHERE post_id = $1 AND style_id <> ALL ($2::uuid[])
+`
+
+type DeletePostStylesExceptParams struct {
+	PostID uuid.UUID
+	Keep   []uuid.UUID
+}
+
+// Removes the post's tags that are not in keep.
+func (q *Queries) DeletePostStylesExcept(ctx context.Context, arg DeletePostStylesExceptParams) error {
+	_, err := q.db.Exec(ctx, deletePostStylesExcept, arg.PostID, arg.Keep)
+	return err
+}
+
 const getPost = `-- name: GetPost :one
 SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at FROM posts WHERE id = $1
 `
@@ -179,6 +194,24 @@ func (q *Queries) InsertPostLinks(ctx context.Context, arg InsertPostLinksParams
 		arg.Alts,
 		arg.MediaIds,
 	)
+	return err
+}
+
+const insertPostStyles = `-- name: InsertPostStyles :exec
+INSERT INTO post_styles (tenant_id, post_id, style_id)
+SELECT $1::uuid, $2::uuid, unnest($3::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type InsertPostStylesParams struct {
+	TenantID uuid.UUID
+	PostID   uuid.UUID
+	StyleIds []uuid.UUID
+}
+
+// Tags the post with style_ids; one it already has is left as it is.
+func (q *Queries) InsertPostStyles(ctx context.Context, arg InsertPostStylesParams) error {
+	_, err := q.db.Exec(ctx, insertPostStyles, arg.TenantID, arg.PostID, arg.StyleIds)
 	return err
 }
 
@@ -285,6 +318,76 @@ func (q *Queries) ListPostMedia(ctx context.Context, postIds []uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const listPostStyleIDs = `-- name: ListPostStyleIDs :many
+SELECT post_id, style_id
+FROM post_styles
+WHERE post_id = ANY ($1::uuid[])
+ORDER BY post_id, style_id
+`
+
+type ListPostStyleIDsRow struct {
+	PostID  uuid.UUID
+	StyleID uuid.UUID
+}
+
+// The style tags of post_ids, by id alone: styles is hidden from a guest, post_styles is
+// not. Archived styles are included.
+func (q *Queries) ListPostStyleIDs(ctx context.Context, postIds []uuid.UUID) ([]ListPostStyleIDsRow, error) {
+	rows, err := q.db.Query(ctx, listPostStyleIDs, postIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostStyleIDsRow{}
+	for rows.Next() {
+		var i ListPostStyleIDsRow
+		if err := rows.Scan(&i.PostID, &i.StyleID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostStyles = `-- name: ListPostStyles :many
+SELECT ps.post_id, s.id AS style_id, s.name
+FROM post_styles ps
+JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+WHERE ps.post_id = ANY ($1::uuid[]) AND s.archived_at IS NULL
+ORDER BY ps.post_id, s.position, lower(s.name)
+`
+
+type ListPostStylesRow struct {
+	PostID  uuid.UUID
+	StyleID uuid.UUID
+	Name    string
+}
+
+// The active styles post_ids are tagged with, each post's in the studio's order. For the
+// public page: call it in a staff scope, a guest's reads no style.
+func (q *Queries) ListPostStyles(ctx context.Context, postIds []uuid.UUID) ([]ListPostStylesRow, error) {
+	rows, err := q.db.Query(ctx, listPostStyles, postIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPostStylesRow{}
+	for rows.Next() {
+		var i ListPostStylesRow
+		if err := rows.Scan(&i.PostID, &i.StyleID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPosts = `-- name: ListPosts :many
 SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
 FROM posts
@@ -331,21 +434,34 @@ FROM posts
 WHERE state = 'published'
   AND ($1::timestamptz IS NULL
        OR (published_at, id) < ($1::timestamptz, $2::uuid))
+  AND ($3::uuid IS NULL OR EXISTS (
+       SELECT 1
+       FROM post_styles ps
+       JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+       WHERE ps.tenant_id = posts.tenant_id AND ps.post_id = posts.id
+         AND ps.style_id = $3::uuid AND s.archived_at IS NULL))
 ORDER BY published_at DESC, id DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListPublishedPostsParams struct {
 	AfterPublishedAt *time.Time
 	AfterID          *uuid.UUID
+	StyleID          *uuid.UUID
 	RowLimit         int32
 }
 
 // The public gallery: published posts, newest published_at first, ties by id descending.
 // Keyset: pass the last row's published_at and id to get the page after it, or NULL for
 // the first page.
+// With style_id, only the posts tagged with that style, and none when it is archived.
 func (q *Queries) ListPublishedPosts(ctx context.Context, arg ListPublishedPostsParams) ([]Post, error) {
-	rows, err := q.db.Query(ctx, listPublishedPosts, arg.AfterPublishedAt, arg.AfterID, arg.RowLimit)
+	rows, err := q.db.Query(ctx, listPublishedPosts,
+		arg.AfterPublishedAt,
+		arg.AfterID,
+		arg.StyleID,
+		arg.RowLimit,
+	)
 	if err != nil {
 		return nil, err
 	}

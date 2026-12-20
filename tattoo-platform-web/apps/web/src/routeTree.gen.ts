@@ -15,16 +15,21 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
+import { Route as AppInsightsRouteImport } from './routes/app.insights'
 import { Route as AppStudioRouteImport } from './routes/app.studio'
+import { Route as AppStylesRouteImport } from './routes/app.styles'
 import { Route as AppVipRouteImport } from './routes/app.vip'
 import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as UTokenRouteImport } from './routes/u.$token'
 import { Route as SlugPPostIdRouteImport } from './routes/$slug.p.$postId'
+import { Route as SlugPollPollIdRouteImport } from './routes/$slug.poll.$pollId'
 import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsIndexRouteImport } from './routes/app.clients.index'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
 import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
+import { Route as AppPollsIndexRouteImport } from './routes/app.polls.index'
+import { Route as AppPollsPollIdRouteImport } from './routes/app.polls.$pollId'
 import { Route as AppPortfolioIndexRouteImport } from './routes/app.portfolio.index'
 import { Route as AppPortfolioPostIdRouteImport } from './routes/app.portfolio.$postId'
 import { Route as AppPortfolioNewRouteImport } from './routes/app.portfolio.new'
@@ -61,9 +66,19 @@ const AppGuestsRoute = AppGuestsRouteImport.update({
   path: '/guests',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInsightsRoute = AppInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStudioRoute = AppStudioRouteImport.update({
   id: '/studio',
   path: '/studio',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppStylesRoute = AppStylesRouteImport.update({
+  id: '/styles',
+  path: '/styles',
   getParentRoute: () => AppRoute,
 } as any)
 const AppVipRoute = AppVipRouteImport.update({
@@ -84,6 +99,11 @@ const UTokenRoute = UTokenRouteImport.update({
 const SlugPPostIdRoute = SlugPPostIdRouteImport.update({
   id: '/$slug/p/$postId',
   path: '/$slug/p/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugPollPollIdRoute = SlugPollPollIdRouteImport.update({
+  id: '/$slug/poll/$pollId',
+  path: '/$slug/poll/$pollId',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppCampaignsIndexRoute = AppCampaignsIndexRouteImport.update({
@@ -109,6 +129,16 @@ const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
 const AppClientsNewRoute = AppClientsNewRouteImport.update({
   id: '/clients/new',
   path: '/clients/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPollsIndexRoute = AppPollsIndexRouteImport.update({
+  id: '/polls/',
+  path: '/polls/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppPollsPollIdRoute = AppPollsPollIdRouteImport.update({
+  id: '/polls/$pollId',
+  path: '/polls/$pollId',
   getParentRoute: () => AppRoute,
 } as any)
 const AppPortfolioIndexRoute = AppPortfolioIndexRouteImport.update({
@@ -144,20 +174,25 @@ export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
+  '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
+  '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
+  '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
@@ -166,20 +201,25 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
+  '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
   '/$slug': typeof SlugIndexRoute
   '/app': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
+  '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns': typeof AppCampaignsIndexRoute
   '/app/clients': typeof AppClientsIndexRoute
+  '/app/polls': typeof AppPollsIndexRoute
   '/app/portfolio': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId': typeof AppCampaignsCampaignIdIndexRoute
@@ -190,20 +230,25 @@ export interface FileRoutesById {
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/app/guests': typeof AppGuestsRoute
+  '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
+  '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
   '/auth/verify': typeof AuthVerifyRoute
   '/u/$token': typeof UTokenRoute
   '/$slug/': typeof SlugIndexRoute
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
+  '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
+  '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
@@ -215,20 +260,25 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
+    | '/app/styles'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
     | '/$slug/'
     | '/app/'
     | '/$slug/p/$postId'
+    | '/$slug/poll/$pollId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns/'
     | '/app/clients/'
+    | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId/'
@@ -237,20 +287,25 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
+    | '/app/styles'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
     | '/$slug'
     | '/app'
     | '/$slug/p/$postId'
+    | '/$slug/poll/$pollId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns'
     | '/app/clients'
+    | '/app/polls'
     | '/app/portfolio'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId'
@@ -260,20 +315,25 @@ export interface FileRouteTypes {
     | '/app'
     | '/login'
     | '/app/guests'
+    | '/app/insights'
     | '/app/studio'
+    | '/app/styles'
     | '/app/vip'
     | '/auth/verify'
     | '/u/$token'
     | '/$slug/'
     | '/app/'
     | '/$slug/p/$postId'
+    | '/$slug/poll/$pollId'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns/'
     | '/app/clients/'
+    | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
     | '/app/campaigns/$campaignId/'
@@ -287,6 +347,7 @@ export interface RootRouteChildren {
   UTokenRoute: typeof UTokenRoute
   SlugIndexRoute: typeof SlugIndexRoute
   SlugPPostIdRoute: typeof SlugPPostIdRoute
+  SlugPollPollIdRoute: typeof SlugPollPollIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -333,11 +394,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppGuestsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/insights': {
+      id: '/app/insights'
+      path: '/insights'
+      fullPath: '/app/insights'
+      preLoaderRoute: typeof AppInsightsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/studio': {
       id: '/app/studio'
       path: '/studio'
       fullPath: '/app/studio'
       preLoaderRoute: typeof AppStudioRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/styles': {
+      id: '/app/styles'
+      path: '/styles'
+      fullPath: '/app/styles'
+      preLoaderRoute: typeof AppStylesRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/vip': {
@@ -366,6 +441,13 @@ declare module '@tanstack/react-router' {
       path: '/$slug/p/$postId'
       fullPath: '/$slug/p/$postId'
       preLoaderRoute: typeof SlugPPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/poll/$pollId': {
+      id: '/$slug/poll/$pollId'
+      path: '/$slug/poll/$pollId'
+      fullPath: '/$slug/poll/$pollId'
+      preLoaderRoute: typeof SlugPollPollIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/campaigns/': {
@@ -401,6 +483,20 @@ declare module '@tanstack/react-router' {
       path: '/clients/new'
       fullPath: '/app/clients/new'
       preLoaderRoute: typeof AppClientsNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/polls/': {
+      id: '/app/polls/'
+      path: '/polls'
+      fullPath: '/app/polls/'
+      preLoaderRoute: typeof AppPollsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/polls/$pollId': {
+      id: '/app/polls/$pollId'
+      path: '/polls/$pollId'
+      fullPath: '/app/polls/$pollId'
+      preLoaderRoute: typeof AppPollsPollIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/portfolio/': {
@@ -443,16 +539,20 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
+  AppInsightsRoute: typeof AppInsightsRoute
   AppStudioRoute: typeof AppStudioRoute
+  AppStylesRoute: typeof AppStylesRoute
   AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
   AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
+  AppPollsPollIdRoute: typeof AppPollsPollIdRoute
   AppPortfolioPostIdRoute: typeof AppPortfolioPostIdRoute
   AppPortfolioNewRoute: typeof AppPortfolioNewRoute
   AppCampaignsIndexRoute: typeof AppCampaignsIndexRoute
   AppClientsIndexRoute: typeof AppClientsIndexRoute
+  AppPollsIndexRoute: typeof AppPollsIndexRoute
   AppPortfolioIndexRoute: typeof AppPortfolioIndexRoute
   AppCampaignsCampaignIdQueueRoute: typeof AppCampaignsCampaignIdQueueRoute
   AppCampaignsCampaignIdIndexRoute: typeof AppCampaignsCampaignIdIndexRoute
@@ -460,16 +560,20 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
+  AppInsightsRoute: AppInsightsRoute,
   AppStudioRoute: AppStudioRoute,
+  AppStylesRoute: AppStylesRoute,
   AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
   AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,
+  AppPollsPollIdRoute: AppPollsPollIdRoute,
   AppPortfolioPostIdRoute: AppPortfolioPostIdRoute,
   AppPortfolioNewRoute: AppPortfolioNewRoute,
   AppCampaignsIndexRoute: AppCampaignsIndexRoute,
   AppClientsIndexRoute: AppClientsIndexRoute,
+  AppPollsIndexRoute: AppPollsIndexRoute,
   AppPortfolioIndexRoute: AppPortfolioIndexRoute,
   AppCampaignsCampaignIdQueueRoute: AppCampaignsCampaignIdQueueRoute,
   AppCampaignsCampaignIdIndexRoute: AppCampaignsCampaignIdIndexRoute,
@@ -485,6 +589,7 @@ const rootRouteChildren: RootRouteChildren = {
   UTokenRoute: UTokenRoute,
   SlugIndexRoute: SlugIndexRoute,
   SlugPPostIdRoute: SlugPPostIdRoute,
+  SlugPollPollIdRoute: SlugPollPollIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

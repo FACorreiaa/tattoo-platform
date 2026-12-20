@@ -56,12 +56,41 @@ describe(ConsoleNav, () => {
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),
+        m.nav_insights(),
+        m.nav_polls(),
+        m.nav_styles(),
         m.nav_guests(),
         m.nav_studio(),
       ],
     ],
-    ["artist", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
-    ["assistant", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    [
+      "artist",
+      false,
+      () => [
+        m.nav_home(),
+        m.nav_portfolio(),
+        m.nav_clients(),
+        m.nav_vip(),
+        m.nav_campaigns(),
+        m.nav_insights(),
+        m.nav_polls(),
+        m.nav_styles(),
+      ],
+    ],
+    [
+      "assistant",
+      false,
+      () => [
+        m.nav_home(),
+        m.nav_portfolio(),
+        m.nav_clients(),
+        m.nav_vip(),
+        m.nav_campaigns(),
+        m.nav_insights(),
+        m.nav_polls(),
+        m.nav_styles(),
+      ],
+    ],
     ["guest", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_my_clients()]],
     ["guest", true, () => []],
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
@@ -74,8 +103,32 @@ describe(ConsoleNav, () => {
   });
 
   it.each<[MemberRole, () => string[]]>([
-    ["owner", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns(), m.nav_guests(), m.nav_studio()]],
-    ["artist", () => [m.nav_home(), m.nav_clients(), m.nav_vip(), m.nav_campaigns()]],
+    [
+      "owner",
+      () => [
+        m.nav_home(),
+        m.nav_clients(),
+        m.nav_vip(),
+        m.nav_campaigns(),
+        m.nav_insights(),
+        m.nav_polls(),
+        m.nav_styles(),
+        m.nav_guests(),
+        m.nav_studio(),
+      ],
+    ],
+    [
+      "artist",
+      () => [
+        m.nav_home(),
+        m.nav_clients(),
+        m.nav_vip(),
+        m.nav_campaigns(),
+        m.nav_insights(),
+        m.nav_polls(),
+        m.nav_styles(),
+      ],
+    ],
     ["guest", () => [m.nav_home(), m.nav_my_clients()]],
   ])("gives a %s no Portfólio while the server cannot take uploads (ruling T26)", async (role, expected) => {
     expect.assertions(1);

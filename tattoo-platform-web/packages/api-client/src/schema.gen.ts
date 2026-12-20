@@ -109,7 +109,7 @@ export interface paths {
         put?: never;
         /**
          * Record that the visitor viewed something (a beacon)
-         * @description Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown or archived style, an unknown kind and a caller over the rate limit are all dropped silently. A visitor with a live link of this studio and a granted insights consent is recorded as a client signal; anyone else only moves the anonymous counter.
+         * @description Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown or archived style, a post that is not published, an unknown kind and a caller over the rate limit are all dropped silently. A visitor with a live link of this studio and a granted insights consent is recorded as a client signal; anyone else only moves the anonymous counter. A post_view also counts as a style_view of each of the post's styles, for the client or on the anonymous counters alike.
          */
         post: operations["recordSignal"];
         delete?: never;
@@ -636,7 +636,7 @@ export interface paths {
         };
         /**
          * The studio's engagement by month and its most viewed styles (staff only)
-         * @description months are the last 12 calendar months, oldest first, ending with the current one. Each counts the studio's clients by status as of the month's last day (today for the current month), from signals and non-voided ledger events, in the studio's time zone; clients with no activity yet are left out. topStyles are the 10 most viewed styles of the last 90 days. computedAt is when the engagement job last ran, null before it has.
+         * @description months are the last 12 calendar months, oldest first, ending with the current one. Each counts the studio's clients by status as of the month's last day (today for the current month), from signals and non-voided ledger events, in the studio's time zone; clients with no activity yet are left out. topStyles and topPosts are the 10 most viewed styles and posts of the last 90 days. computedAt is when the engagement job last ran, null before it has.
          */
         get: operations["getInsightsOverview"];
         put?: never;
@@ -863,6 +863,26 @@ export interface paths {
          * @description An archived style leaves the public list and new choices, and stays on what already names it. Archiving an archived style changes nothing. Send X-Tp-Tenant.
          */
         post: operations["archiveStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/styles/{styleId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived style back (owner only)
+         * @description The style is active again, at the position it had. A studio has at most 40 active styles. Restoring a style that is not archived changes nothing. Send X-Tp-Tenant.
+         */
+        post: operations["restoreStyle"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1154,7 +1174,7 @@ export interface paths {
         put?: never;
         /**
          * Create a post from uploaded images, as a draft or published
-         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Send X-Tp-Tenant.
+         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Its style tags are active styles of the studio. Send X-Tp-Tenant.
          */
         post: operations["createPost"];
         delete?: never;
@@ -1237,7 +1257,7 @@ export interface paths {
         };
         /**
          * A studio's published posts, newest first
-         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last.
+         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last. With style, only the posts tagged with that style.
          */
         get: operations["listPublicPosts"];
         put?: never;
@@ -1304,6 +1324,8 @@ export interface components {
             credit?: string;
             /** @description 1 to 20 images, in order. */
             media: components["schemas"]["PostMediaInput"][];
+            /** @description The post's style tags: 0 to 3 active styles of the studio (listPublicStyles), none when left out. */
+            styleIds?: string[];
             /** @description Publish at once; a draft when false or left out. */
             publish?: boolean;
         };
@@ -1312,6 +1334,8 @@ export interface components {
             caption?: string;
             credit?: string;
             media?: components["schemas"]["PostMediaInput"][];
+            /** @description Replaces the post's style tags when given: 0 to 3 active styles of the studio (listPublicStyles). A style archived since the post was tagged is refused like any other archived one, so leave it out. */
+            styleIds?: string[];
         };
         PostMedia: {
             /** Format: uuid */
@@ -1340,6 +1364,8 @@ export interface components {
             /** Format: uuid */
             artistUserId: string;
             media: components["schemas"]["PostMedia"][];
+            /** @description The post's style tags. One whose style was archived since is still listed, and listPublicStyles does not name it: drop it before sending styleIds back. */
+            styleIds: string[];
         };
         PostList: {
             items: components["schemas"]["Post"][];
@@ -1362,6 +1388,8 @@ export interface components {
             /** Format: date-time */
             publishedAt: string;
             images: components["schemas"]["PublicImage"][];
+            /** @description The post's active style tags, in the studio's order; empty when it has none. */
+            styles: components["schemas"]["PublicStyle"][];
         };
         PublicPostList: {
             items: components["schemas"]["PublicPost"][];
@@ -1960,11 +1988,25 @@ export interface components {
             /** @description Views by visitors who are not known clients (a real count). */
             anonymousViews: number;
         };
+        TopPost: {
+            /** Format: uuid */
+            postId: string;
+            /** @description Absent when the post has none. */
+            title?: string;
+            /** @description Clients with a personal link who viewed the post in the last 90 days. */
+            clients: number;
+            /** @description Days on which a client viewed this post, summed over clients (a client's repeat views on one day count once). */
+            attributedViews: number;
+            /** @description Views by visitors who are not known clients (a real count). */
+            anonymousViews: number;
+        };
         InsightsOverview: {
             /** Format: date-time */
             computedAt: string | null;
             months: components["schemas"]["InsightsMonth"][];
             topStyles: components["schemas"]["TopStyle"][];
+            /** @description The 10 most viewed posts of the last 90 days, most viewed first. */
+            topPosts: components["schemas"]["TopPost"][];
         };
         EngagementItem: {
             /** Format: uuid */
@@ -2096,10 +2138,12 @@ export interface components {
             granted: boolean;
         };
         SignalInput: {
-            /** @description Slice 1 accepts style_view only; anything else is dropped. */
+            /** @description style_view (with styleId) or post_view (with postId); anything else is dropped. */
             kind: string;
             /** Format: uuid */
             styleId?: string;
+            /** Format: uuid */
+            postId?: string;
         };
         /** @description What an unsubscribe link is for. It never names the client. */
         UnsubscribeState: {
@@ -2213,6 +2257,8 @@ export interface components {
             body: string;
             /** @description https://wa.me/<number>?text=<the body>, to open on the member's phone. Empty when the body uses {page}: that link needs a fresh personal link, from openCampaignMessage. */
             waLink: string;
+            /** @description The client's phone in E.164 form (+351…), the number waLink opens; it says whom a message with an empty waLink is for. Empty when the client has none any more. */
+            phone: string;
         };
         CampaignMessageLink: {
             /** @description https://wa.me/<number>?text=<the body with {page} replaced by a fresh personal link>. */
@@ -5266,6 +5312,82 @@ export interface operations {
             };
         };
     };
+    restoreStyle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                styleId: components["parameters"]["StyleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The style, active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Style"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no style with this id (code style_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio already has 40 active styles (code too_many_styles). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     listVipTiers: {
         parameters: {
             query?: never;
@@ -6424,7 +6546,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6627,7 +6749,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6784,6 +6906,8 @@ export interface operations {
     listPublicPosts: {
         parameters: {
             query?: {
+                /** @description A style's id (listPublicStyles). One the studio does not have, an archived one or a malformed one matches no post. */
+                style?: string;
                 cursor?: string;
                 /** @description Posts per page, 1 to 24 (more is taken as 24); 12 when left out. */
                 limit?: number;

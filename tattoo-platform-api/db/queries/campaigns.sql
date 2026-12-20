@@ -97,7 +97,8 @@ RETURNING id;
 -- name: ListQueuedWhatsAppMessages :many
 -- A campaign's WhatsApp messages still to send, by client name, then id. The caller drops
 -- those whose client no longer has current granted consent (CurrentClientConsent).
-SELECT m.id, m.client_id, c.name AS client_name, m.status, m.body, m.wa_link
+-- phone_e164 is the client's phone now, not the one the message was written with.
+SELECT m.id, m.client_id, c.name AS client_name, c.phone_e164, m.status, m.body, m.wa_link
 FROM campaign_messages m
 JOIN clients c ON c.tenant_id = m.tenant_id AND c.id = m.client_id
 WHERE m.campaign_id = @campaign_id AND m.channel = 'whatsapp' AND m.status = 'queued'
