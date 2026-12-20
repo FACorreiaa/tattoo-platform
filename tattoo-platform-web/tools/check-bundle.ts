@@ -19,8 +19,9 @@ import { gzipSync } from "node:zlib";
  * shadcn component on a public page needs it. Lower it as the stack allows; never raise it again
  * without a decision. Phase 2a, Task 8: 113.1 with the hero, bio, links and guest spots; the gallery and
  * its "Ver mais" button are a lazy chunk fetched after the hero, outside this first load.
+ * Owner decision 2026-12-20: measured 114.7 after Phase 2d; raised to 120 so Phase 2b's routes have room.
  */
-const PUBLIC_BUDGET_KIB = 115;
+const PUBLIC_BUDGET_KIB = 120;
 /** The console's first load: the `/app` layout and its index page. */
 const CONSOLE_BUDGET_KIB = 200;
 /**
@@ -33,8 +34,9 @@ const UNSUBSCRIBE_BUDGET_KIB = 120;
  * A studio's post page, `/$slug/p/$postId`: public, opened from the gallery and shared on its own.
  * Phase 2a gates it at its measured first load (112.7 KiB, Task 8) rounded up to the next 5 KiB
  * (ruling C25).
+ * Owner decision 2026-12-20: measured 114.7 after Phase 2d; raised to 120 so Phase 2b's routes have room.
  */
-const POST_BUDGET_KIB = 115;
+const POST_BUDGET_KIB = 120;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
