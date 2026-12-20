@@ -37,6 +37,11 @@ const UNSUBSCRIBE_BUDGET_KIB = 120;
  * Owner decision 2026-12-20: measured 114.7 after Phase 2d; raised to 120 so Phase 2b's routes have room.
  */
 const POST_BUDGET_KIB = 120;
+/**
+ * The poll page, `/$slug/poll/$pollId`: public, opened from an Instagram story. Reported in Phase 2d
+ * (ruling R5), gated at 135 KiB (measured 132.1). Owner decision 2026-12-20.
+ */
+const POLL_BUDGET_KIB = 135;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
@@ -68,8 +73,7 @@ const ROUTES: Route[] = [
   // page is gated above because every campaign email links to it.
   { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
-  // Reported, not gated (Phase 2d, ruling R5): the poll page, opened from an Instagram story.
-  { name: "/$slug/poll/$pollId (public)", sources: ["src/routes/$slug.poll.$pollId.tsx"], budgetKiB: undefined },
+  { name: "/$slug/poll/$pollId (public)", sources: ["src/routes/$slug.poll.$pollId.tsx"], budgetKiB: POLL_BUDGET_KIB },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);
