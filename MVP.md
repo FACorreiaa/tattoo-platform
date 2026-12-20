@@ -82,6 +82,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Insights screen: who sees what, most and least engaged, fading list, monthly graph
 - [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
 - [x] Polls: public poll page and the console screens
+- [ ] Polls: show and edit a poll's closing date (`closesAt`) in the console editor (today it is kept on save but not shown)
 
 ## Phase 3: design shop
 
