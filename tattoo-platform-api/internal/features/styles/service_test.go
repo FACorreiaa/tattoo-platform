@@ -54,7 +54,7 @@ func TestEnsureDefaultStylesOnce(t *testing.T) {
 	}
 	// A studio with styles of its own is left alone.
 	other := tenant(t, d, "bravo")
-	if _, err := svc.Create(ctx, owner(other), "Dotwork"); err != nil {
+	if _, err := svc.Create(ctx, owner(other), "Dotwork", nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.EnsureDefaultStyles(ctx, other.ID, "en"); err != nil {
@@ -73,26 +73,26 @@ func TestCreateStyleValidates(t *testing.T) {
 	p := owner(tn)
 
 	for name, in := range map[string]string{"empty": "  ", "41 runes": strings.Repeat("é", 41)} {
-		if _, err := svc.Create(ctx, p, in); !errors.Is(err, styles.ErrBadName) {
+		if _, err := svc.Create(ctx, p, in, nil); !errors.Is(err, styles.ErrBadName) {
 			t.Errorf("%s: err = %v, want ErrBadName", name, err)
 		}
 	}
-	if _, err := svc.Create(ctx, p, strings.Repeat("é", 40)); err != nil {
+	if _, err := svc.Create(ctx, p, strings.Repeat("é", 40), nil); err != nil {
 		t.Fatalf("40 runes: %v", err)
 	}
-	if _, err := svc.Create(ctx, p, "Dotwork"); err != nil {
+	if _, err := svc.Create(ctx, p, "Dotwork", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, p, " DOTWORK "); !errors.Is(err, styles.ErrNameTaken) {
+	if _, err := svc.Create(ctx, p, " DOTWORK ", nil); !errors.Is(err, styles.ErrNameTaken) {
 		t.Errorf("duplicate with other case: err = %v, want ErrNameTaken", err)
 	}
 	// 2 active so far; fill to 40, the 41st is refused.
 	for i := range 38 {
-		if _, err := svc.Create(ctx, p, "s"+strings.Repeat("x", i+1)); err != nil {
+		if _, err := svc.Create(ctx, p, "s"+strings.Repeat("x", i+1), nil); err != nil {
 			t.Fatalf("style %d: %v", i, err)
 		}
 	}
-	if _, err := svc.Create(ctx, p, "one too many"); !errors.Is(err, styles.ErrTooMany) {
+	if _, err := svc.Create(ctx, p, "one too many", nil); !errors.Is(err, styles.ErrTooMany) {
 		t.Errorf("41st: err = %v, want ErrTooMany", err)
 	}
 	// Archiving one frees a place.
@@ -100,7 +100,7 @@ func TestCreateStyleValidates(t *testing.T) {
 	if _, err := svc.Archive(ctx, p, list[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, p, "one too many"); err != nil {
+	if _, err := svc.Create(ctx, p, "one too many", nil); err != nil {
 		t.Errorf("after archiving: %v", err)
 	}
 }

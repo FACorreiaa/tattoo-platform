@@ -2113,7 +2113,7 @@ paths:
       operationId: listStyles
       summary: The studio's tattoo styles (staff only)
       description: >-
-        Active styles in position order. archived=true lists the archived ones after them.
+        Values of the post groups, and values with no group, in group then position order; the photo group's values are not listed. archived=true lists the archived values after them.
       parameters:
         - name: archived
           in: query
@@ -2153,7 +2153,7 @@ paths:
       summary: Add a style (owner only)
       description: >-
         The name is 1 to 40 characters after trimming, unique in the studio ignoring case.
-        A studio has at most 40 active styles. The new style goes last. Send X-Tp-Tenant.
+        A group has at most 40 active values (values with no group count as one group). The new value goes last in its group. Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -2193,7 +2193,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or 40 active styles already (too_many_styles).
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), a group that is unknown or archived (invalid_style_group), or 40 active values in the group already (too_many_styles).
           content:
             application/json:
               schema:
@@ -2245,13 +2245,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
-          description: The active studio changed in another tab (code studio_changed).
+          description: The value moves into or out of the photo group (code photo_group_locked), or the active studio changed in another tab (studio_changed).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), or a bad position (invalid_style_position).
+          description: A bad name (code invalid_style_name), a name the studio has (style_name_taken), a bad position (invalid_style_position), a group that is unknown or archived (invalid_style_group), or 40 active values in the new group already (too_many_styles).
           content:
             application/json:
               schema:
@@ -2351,7 +2351,258 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: The studio already has 40 active styles (code too_many_styles).
+          description: The value's group already has 40 active values (code too_many_styles).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /style-groups:
+    get:
+      operationId: listStyleGroups
+      summary: The studio's tag groups and their values (staff and active guests)
+      description: >-
+        Every group, the photo group (Tipo) included, in position order, each with its values
+        in position order, and the values that belong to no group in ungrouped. By default
+        archived groups and archived values are left out; archived=true lists them after the
+        active ones, with their values. A guest reads it to tag their own posts.
+      parameters:
+        - name: archived
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The groups.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleGroupList"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was
+            sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createStyleGroup
+      summary: Add a tag group (owner only)
+      description: >-
+        The name is 1 to 40 characters after trimming, unique in the studio ignoring case.
+        The group targets posts and goes last. A studio has at most 10 active post groups.
+        Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleGroupInput"
+      responses:
+        "201":
+          description: The group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleGroup"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_group_name), a name the studio has (style_group_name_taken), or 10 active post groups already (too_many_style_groups).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /style-groups/{groupId}:
+    patch:
+      operationId: updateStyleGroup
+      summary: Rename or move a tag group (owner only)
+      description: >-
+        Either field may be absent. The photo group can be renamed. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleGroupId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleGroupUpdate"
+      responses:
+        "200":
+          description: The group as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleGroup"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no group with this id (code style_group_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: A bad name (code invalid_style_group_name), a name the studio has (style_group_name_taken), or a bad position (invalid_style_position).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /style-groups/{groupId}/archive:
+    post:
+      operationId: archiveStyleGroup
+      summary: Archive a tag group (owner only)
+      description: >-
+        An archived group and its values leave the pickers and the public list, and stay on what already names them. Archiving an archived group changes nothing. The photo group cannot be archived. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleGroupId"
+      responses:
+        "200":
+          description: The archived group.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleGroup"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no group with this id (code style_group_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The group is the photo group (code photo_group_locked), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /style-groups/{groupId}/restore:
+    post:
+      operationId: restoreStyleGroup
+      summary: Bring an archived tag group back (owner only)
+      description: >-
+        The group is active again, at the position it had. A studio has at most 10 active post groups. Restoring a group that is not archived changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/StyleGroupId"
+      responses:
+        "200":
+          description: The group, active.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StyleGroup"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no group with this id (code style_group_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The studio already has 10 active post groups (code too_many_style_groups).
           content:
             application/json:
               schema:
@@ -3699,6 +3950,13 @@ components:
         format: uuid
     StyleId:
       name: styleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    StyleGroupId:
+      name: groupId
       in: path
       required: true
       schema:
@@ -5067,6 +5325,60 @@ components:
           type: integer
         archived:
           type: boolean
+        groupId:
+          type: string
+          format: uuid
+          description: The value's group; absent for a value that belongs to no group.
+    StyleGroup:
+      type: object
+      required: [id, name, target, position, archived, values]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        target:
+          type: string
+          enum: [post, photo]
+          description: What the group's values tag, a post or one photo of a post (the Tipo).
+        position:
+          type: integer
+        archived:
+          type: boolean
+        values:
+          type: array
+          items:
+            $ref: "#/components/schemas/Style"
+    StyleGroupList:
+      type: object
+      required: [items, ungrouped]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/StyleGroup"
+        ungrouped:
+          type: array
+          description: Values that belong to no group.
+          items:
+            $ref: "#/components/schemas/Style"
+    StyleGroupInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+    StyleGroupUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 1 to 40 characters after trimming.
+        position:
+          type: integer
+          description: 0 or more.
     StyleList:
       type: object
       required: [items]
@@ -5082,6 +5394,10 @@ components:
         name:
           type: string
           description: 1 to 40 characters after trimming.
+        groupId:
+          type: string
+          format: uuid
+          description: An active group of the studio. Absent means no group.
     StyleUpdate:
       type: object
       properties:
@@ -5091,6 +5407,12 @@ components:
         position:
           type: integer
           description: 0 or more.
+        groupId:
+          type: string
+          format: uuid
+          description: >-
+            Moves the value to this active post group, last unless position is given. The
+            photo group takes no values from outside and gives none away.
     PublicStyle:
       type: object
       required: [id, name]
