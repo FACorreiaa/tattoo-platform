@@ -16,7 +16,7 @@ const createPost = `-- name: CreatePost :one
 
 INSERT INTO posts (tenant_id, artist_user_id, title, caption, credit)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
 `
 
 type CreatePostParams struct {
@@ -52,6 +52,7 @@ func (q *Queries) CreatePost(ctx context.Context, arg CreatePostParams) (Post, e
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }
@@ -101,7 +102,7 @@ func (q *Queries) DeletePostStylesExcept(ctx context.Context, arg DeletePostStyl
 }
 
 const getPost = `-- name: GetPost :one
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at FROM posts WHERE id = $1
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position FROM posts WHERE id = $1
 `
 
 func (q *Queries) GetPost(ctx context.Context, id uuid.UUID) (Post, error) {
@@ -118,12 +119,13 @@ func (q *Queries) GetPost(ctx context.Context, id uuid.UUID) (Post, error) {
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }
 
 const getPostForUpdate = `-- name: GetPostForUpdate :one
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at FROM posts WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position FROM posts WHERE id = $1 FOR UPDATE
 `
 
 // GetPost for a change: the row stays locked until the transaction ends, so a publish and
@@ -142,12 +144,13 @@ func (q *Queries) GetPostForUpdate(ctx context.Context, id uuid.UUID) (Post, err
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }
 
 const getPublishedPost = `-- name: GetPublishedPost :one
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at FROM posts WHERE id = $1 AND state = 'published'
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position FROM posts WHERE id = $1 AND state = 'published'
 `
 
 // No row: no such post, or it is not published.
@@ -165,6 +168,7 @@ func (q *Queries) GetPublishedPost(ctx context.Context, id uuid.UUID) (Post, err
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }
@@ -389,7 +393,7 @@ func (q *Queries) ListPostStyles(ctx context.Context, postIds []uuid.UUID) ([]Li
 }
 
 const listPosts = `-- name: ListPosts :many
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
 FROM posts
 WHERE $1::text IS NULL OR state = $1::text
 ORDER BY updated_at DESC, id DESC
@@ -417,6 +421,7 @@ func (q *Queries) ListPosts(ctx context.Context, state *string) ([]Post, error) 
 			&i.PublishedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PinPosition,
 		); err != nil {
 			return nil, err
 		}
@@ -429,7 +434,7 @@ func (q *Queries) ListPosts(ctx context.Context, state *string) ([]Post, error) 
 }
 
 const listPublishedPosts = `-- name: ListPublishedPosts :many
-SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
+SELECT tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
 FROM posts
 WHERE state = 'published'
   AND ($1::timestamptz IS NULL
@@ -480,6 +485,7 @@ func (q *Queries) ListPublishedPosts(ctx context.Context, arg ListPublishedPosts
 			&i.PublishedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PinPosition,
 		); err != nil {
 			return nil, err
 		}
@@ -524,7 +530,7 @@ SET state = $1::text,
     published_at = CASE WHEN $1::text = 'published' THEN coalesce(published_at, now()) ELSE published_at END,
     updated_at = now()
 WHERE id = $2
-RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
 `
 
 type SetPostStateParams struct {
@@ -548,6 +554,7 @@ func (q *Queries) SetPostState(ctx context.Context, arg SetPostStateParams) (Pos
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }
@@ -556,7 +563,7 @@ const updatePost = `-- name: UpdatePost :one
 UPDATE posts
 SET title = $1, caption = $2, credit = $3, updated_at = now()
 WHERE id = $4
-RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, title, caption, credit, state, published_at, created_at, updated_at, pin_position
 `
 
 type UpdatePostParams struct {
@@ -586,6 +593,7 @@ func (q *Queries) UpdatePost(ctx context.Context, arg UpdatePostParams) (Post, e
 		&i.PublishedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PinPosition,
 	)
 	return i, err
 }

@@ -16,7 +16,7 @@ UPDATE styles
 SET archived_at = CASE WHEN $1::boolean THEN coalesce(archived_at, now()) END,
     updated_at = now()
 WHERE id = $2
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type ArchiveStyleParams struct {
@@ -37,6 +37,7 @@ func (q *Queries) ArchiveStyle(ctx context.Context, arg ArchiveStyleParams) (Sty
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
@@ -55,7 +56,7 @@ func (q *Queries) CountActiveStyles(ctx context.Context) (int64, error) {
 const createStyle = `-- name: CreateStyle :one
 INSERT INTO styles (tenant_id, name, position)
 VALUES ($1, $2, $3)
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type CreateStyleParams struct {
@@ -76,12 +77,49 @@ func (q *Queries) CreateStyle(ctx context.Context, arg CreateStyleParams) (Style
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
+	)
+	return i, err
+}
+
+const createStyleGroup = `-- name: CreateStyleGroup :one
+INSERT INTO style_groups (tenant_id, name, target, position)
+VALUES ($1, $2, $3, $4)
+RETURNING tenant_id, id, name, target, position, archived_at, created_at, updated_at
+`
+
+type CreateStyleGroupParams struct {
+	TenantID uuid.UUID
+	Name     string
+	Target   string
+	Position int16
+}
+
+// A group of tag values (00019_gallery_tags.sql). tenant_id is passed explicitly; the
+// policy's WITH CHECK rejects any other tenant's id, and any role but staff.
+func (q *Queries) CreateStyleGroup(ctx context.Context, arg CreateStyleGroupParams) (StyleGroup, error) {
+	row := q.db.QueryRow(ctx, createStyleGroup,
+		arg.TenantID,
+		arg.Name,
+		arg.Target,
+		arg.Position,
+	)
+	var i StyleGroup
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Target,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const getStyle = `-- name: GetStyle :one
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles WHERE id = $1
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles WHERE id = $1
 `
 
 func (q *Queries) GetStyle(ctx context.Context, id uuid.UUID) (Style, error) {
@@ -95,12 +133,13 @@ func (q *Queries) GetStyle(ctx context.Context, id uuid.UUID) (Style, error) {
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
 
 const listActiveStyles = `-- name: ListActiveStyles :many
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles WHERE archived_at IS NULL ORDER BY position, lower(name)
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles WHERE archived_at IS NULL ORDER BY position, lower(name)
 `
 
 func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
@@ -120,6 +159,7 @@ func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -133,7 +173,7 @@ func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
 
 const listStyles = `-- name: ListStyles :many
 
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles ORDER BY archived_at IS NOT NULL, position, lower(name)
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles ORDER BY archived_at IS NOT NULL, position, lower(name)
 `
 
 // Queries for the studio's styles (00015_styles_and_signals.sql). A tenant table: call
@@ -155,6 +195,7 @@ func (q *Queries) ListStyles(ctx context.Context) ([]Style, error) {
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -169,7 +210,7 @@ func (q *Queries) ListStyles(ctx context.Context) ([]Style, error) {
 const updateStyle = `-- name: UpdateStyle :one
 UPDATE styles SET name = $1, position = $2, updated_at = now()
 WHERE id = $3
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type UpdateStyleParams struct {
@@ -189,6 +230,7 @@ func (q *Queries) UpdateStyle(ctx context.Context, arg UpdateStyleParams) (Style
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }

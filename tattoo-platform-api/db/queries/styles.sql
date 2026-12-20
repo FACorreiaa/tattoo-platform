@@ -16,6 +16,13 @@ INSERT INTO styles (tenant_id, name, position)
 VALUES (@tenant_id, @name, @position)
 RETURNING *;
 
+-- name: CreateStyleGroup :one
+-- A group of tag values (00019_gallery_tags.sql). tenant_id is passed explicitly; the
+-- policy's WITH CHECK rejects any other tenant's id, and any role but staff.
+INSERT INTO style_groups (tenant_id, name, target, position)
+VALUES (@tenant_id, @name, @target, @position)
+RETURNING *;
+
 -- name: UpdateStyle :one
 UPDATE styles SET name = @name, position = @position, updated_at = now()
 WHERE id = @id

@@ -16,7 +16,7 @@ const createMedia = `-- name: CreateMedia :one
 
 INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id
 `
 
 type CreateMediaParams struct {
@@ -56,6 +56,7 @@ func (q *Queries) CreateMedia(ctx context.Context, arg CreateMediaParams) (Media
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoStyleID,
 	)
 	return i, err
 }
@@ -116,7 +117,7 @@ func (q *Queries) FailStuckMedia(ctx context.Context, now time.Time) (int64, err
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at FROM media WHERE id = $1
+SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id FROM media WHERE id = $1
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
@@ -139,6 +140,7 @@ func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoStyleID,
 	)
 	return i, err
 }
@@ -223,7 +225,7 @@ const markMediaProcessing = `-- name: MarkMediaProcessing :one
 UPDATE media
 SET state = 'processing', updated_at = now()
 WHERE id = $1 AND state = 'pending'
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id
 `
 
 // The upload is complete. No row (pgx.ErrNoRows): no such media, or it was completed
@@ -248,6 +250,7 @@ func (q *Queries) MarkMediaProcessing(ctx context.Context, id uuid.UUID) (Media,
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PhotoStyleID,
 	)
 	return i, err
 }
