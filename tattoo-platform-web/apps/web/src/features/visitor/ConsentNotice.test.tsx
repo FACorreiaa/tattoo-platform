@@ -36,4 +36,19 @@ describe(ConsentNotice, () => {
 
     expect(screen.getByText(m.visitor_notice_failed())).toBeDefined();
   });
+
+  it("leaves a spacer as tall as the notice, so the footer can scroll clear of it", () => {
+    expect.assertions(2);
+
+    const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(132);
+    const ignore = vi.fn<() => void>();
+    render(<ConsentNotice studio={STUDIO} onAccept={ignore} onLater={ignore} isPending={false} failed={false} />);
+
+    const spacer = screen.getByTestId("consent-notice-spacer");
+
+    expect(spacer.style.height).toBe("132px");
+    expect(spacer.getAttribute("aria-hidden")).toBe("true");
+
+    height.mockRestore();
+  });
 });
