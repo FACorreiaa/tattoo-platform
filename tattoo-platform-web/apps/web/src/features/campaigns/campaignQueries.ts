@@ -58,12 +58,15 @@ function movedOn(error: Error): boolean {
   return MOVED_ON.has(codeOf(error) ?? "");
 }
 
-/** What a failed mark says on its card; undefined when the queue moves on or the studio was switched. */
-function markRefusal(error: Error | null): string | undefined {
+/**
+ * What a failed mark, or a failed open of a `{page}` message, says on its card; undefined when the queue
+ * moves on or the studio was switched. `fallback` is for a failure with no words of its own.
+ */
+function markRefusal(error: Error | null, fallback: () => string = () => m.queue_mark_failed()): string | undefined {
   if (error === null || movedOn(error) || isStudioSwitch(error)) {
     return undefined;
   }
-  return campaignFailureMessage(error, () => m.queue_mark_failed());
+  return campaignFailureMessage(error, fallback);
 }
 
 /** Every campaign key starts with these two, so a write refreshes one studio's campaigns at once. */
@@ -208,6 +211,20 @@ async function markMessage(messageId: string, status: MessageStatus): Promise<vo
 }
 
 /**
+ * The `wa.me` link of a queued message whose text uses `{page}`. Every call mints a new personal link for
+ * the client, so ask once per press and never retry by itself.
+ */
+async function openMessage(campaignId: string, messageId: string): Promise<string> {
+  const { data, error, response } = await apiClient.POST("/campaigns/{campaignId}/messages/{messageId}/open", {
+    params: { path: { campaignId, messageId } },
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("POST /campaigns/{campaignId}/messages/{messageId}/open", response, error);
+  }
+  return data.waLink;
+}
+
+/**
  * An email campaign's messages are sent in the background after the send, usually within seconds. Its
  * counts are read again now and after each of these delays, so the summary catches up without a reload.
  */
@@ -243,16 +260,6 @@ function useRefreshCampaigns(studioSlug: string): () => void {
   }, [queryClient, studioSlug]);
 }
 
-/** The client's number as the queue's `waLink` carries it (`https://wa.me/351…`), with its +. */
-function phoneOf(waLink: string): string | undefined {
-  try {
-    const digits = new URL(waLink).pathname.replaceAll("/", "");
-    return /^\d+$/u.test(digits) ? `+${digits}` : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export type {
   Campaign,
   CampaignChannel,
@@ -276,7 +283,7 @@ export {
   markMessage,
   markRefusal,
   movedOn,
-  phoneOf,
+  openMessage,
   previewQuery,
   queueQuery,
   saveCampaign,

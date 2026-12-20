@@ -51,6 +51,7 @@ const MEMBERS = "GET /studio/members";
 const EVENTS = `GET /clients/${ANA_ID}/events`;
 const SCORE = `GET /clients/${ANA_ID}/score`;
 const CONSENTS = `GET /clients/${ANA_ID}/consents`;
+const INSIGHTS = `GET /clients/${ANA_ID}/insights`;
 
 const sessionLost = vi.fn<() => void>();
 
@@ -60,6 +61,7 @@ function show(routes: Routes, role: MemberRole = "owner"): ReturnType<typeof stu
     [EVENTS]: json(200, NO_EVENTS),
     [SCORE]: json(200, UNSCORED),
     [CONSENTS]: json(200, NO_CONSENTS),
+    [INSIGHTS]: json(200, { score: 0, status: "never", consent: "unasked", styles: [], recent: [] }),
     ...routes,
   });
   function Page(): ReactElement {
