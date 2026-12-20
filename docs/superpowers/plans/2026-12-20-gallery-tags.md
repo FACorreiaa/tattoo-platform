@@ -95,6 +95,8 @@ This plan changes that code; it does not build it again.
 
 Each has a default that this plan builds unless you say otherwise.
 
+**Answered 2026-12-20:** the owner accepted all three defaults.
+
 1. **`00019` beside `00018`, or `00018` rewritten?** Default: a new `00019_gallery_tags.sql`, with 2b at `00020`/`00021`. Rewriting `00018` is possible only while it is undeployed, and every local and CI database at version 18 would have to be rebuilt.
 2. **Can assistants pin?** Default: no, only the owner and artists, as the spec says.
 3. **A cap of 10 post groups?** Default: 10.
