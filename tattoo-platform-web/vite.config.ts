@@ -204,6 +204,48 @@ export default defineConfig({
         },
       },
       {
+        // shadcn's chart, kept as upstream wrote it (shadcn 4.24.1) so `shadcn add chart --diff` shows only
+        // our restyle. These are the rules upstream's code breaks, off for this one file and no other:
+        // the rest of src/components/ui keeps them, and so does everything outside it.
+        files: ["apps/web/src/components/ui/chart.tsx"],
+        rules: {
+          // `return null`, `createContext<… | null>(null)` and `!= null`.
+          "unicorn/no-null": "off",
+          "eslint/no-eq-null": "off",
+          "eslint/eqeqeq": "off",
+          // Truthiness tests on nodes, strings and optional props (`!value`, `payload?.length`).
+          "typescript/strict-boolean-expressions": "off",
+          "unicorn/explicit-length-check": "off",
+          "eslint/no-negated-condition": "off",
+          "unicorn/no-negated-condition": "off",
+          // Recharts types a payload's datum as `any`, and upstream reads and casts it.
+          "typescript/no-unsafe-type-assertion": "off",
+          "typescript/no-unsafe-assignment": "off",
+          "typescript/no-unsafe-member-access": "off",
+          "typescript/no-unsafe-argument": "off",
+          "typescript/no-unnecessary-type-assertion": "off",
+          "typescript/restrict-template-expressions": "off",
+          // Recharts 3.11 deprecates the legend's `verticalAlign`, which upstream still reads.
+          "typescript/no-deprecated": "off",
+          // Inline `style` objects, a context value built in render, and index keys for payload rows.
+          "react-perf/jsx-no-new-object-as-prop": "off",
+          "react/jsx-no-constructed-context-values": "off",
+          "react/no-array-index-key": "off",
+          // The chart's colour variables go into a <style> through dangerouslySetInnerHTML. They come from
+          // the `config` prop: pass constants and contract variables only, never text a person typed.
+          "react/no-danger": "off",
+          // Upstream's order and shape: helpers after their callers, an arrow component, an early export.
+          "eslint/no-use-before-define": "off",
+          "react/function-component-definition": "off",
+          "import/exports-last": "off",
+          "eslint/no-shadow": "off",
+          "eslint/complexity": "off",
+          // `uniqueId.replace(/:/g, "")`.
+          "unicorn/prefer-string-replace-all": "off",
+          "eslint/require-unicode-regexp": "off",
+        },
+      },
+      {
         // Vitest rules apply to Vitest files only.
         files: testFiles,
         plugins: ["vitest"],
