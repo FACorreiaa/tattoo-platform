@@ -1,7 +1,7 @@
 # Gallery tags: groups, per-photo Tipo, sort and pins (design)
 
 Status: draft for the owner's approval, 2026-12-20.
-It replaces the tag half of Phase 2d Task 9 (`post_styles`, 0–3 styles per post). It also replaces the style filter chips of Task 10 and the styles screen of Task 11.
+It replaces the tag half of Phase 2d Task 9 (`post_styles`, 0–3 styles per post). The limit becomes 10 tags per post, so that task's `invalid_style` rule and `TestPostStylesValidate` are rewritten, not reused. It also replaces the style filter chips of Task 10 and the styles screen of Task 11.
 
 ## Why
 
@@ -65,10 +65,21 @@ The migration only adds things, so the image that is still running keeps working
   - `target`, either `post` or `photo`;
   - `position`, `archived_at`, `created_at`, `updated_at`.
 
-  It has the same RLS shape and guest stance as `styles`: readable by the studio's roles, writable by staff only. Each studio has **exactly one active `photo` group**, enforced by a partial unique index on `(tenant_id) WHERE target = 'photo' AND archived_at IS NULL`. That group can be renamed but not archived.
+  It has the RLS shape of `styles`, with this guest stance (my call): guests may `SELECT`, because they tag their own posts, and only staff may write.
+  - The migration splits the guest policy into a `FOR SELECT` policy, `app_is_staff() OR app_current_role() = 'guest'`, and staff-only write policies.
+  - It changes `styles_guest` the same way. Today `styles_guest` denies guests reads too (00015:52-56).
+  - Isolation fixtures follow the new stance.
+
+  Each studio has **exactly one active `photo` group**, enforced by a partial unique index on `(tenant_id) WHERE target = 'photo' AND archived_at IS NULL`. That group can be renamed but not archived.
 - **`styles.group_id`** is a nullable foreign key to `style_groups (tenant_id, id)`.
-  - Null means the studio's first `post` group (Estilo). This covers rows written by the old image during the rollout and studios not yet upgraded.
+  - Null means **ungrouped** (my call): a post-level value that sits in no group. It never means "the first group by position", because a reorder would then move values silently.
+  - Null covers rows written by the old image during the rollout and studios whose `create-studio` has not been re-run.
+  - Every consumer treats an ungrouped value as a post-group value, so the intake, polls and insights keep working as today.
+  - The console lists ungrouped values under "Sem grupo" for the owner to place. Public facets show them under "Outros".
   - A later release makes the column `NOT NULL` once every row has a group.
+- **Limits** (my call):
+  - The 40-active cap (`styles.MaxActive`) becomes 40 active values **per group**, with ungrouped values counted as one group.
+  - Value names stay unique per studio across all groups (the existing index), so a chip is never ambiguous.
 - **`post_styles(tenant_id, post_id, style_id)`** links a post to post-group values.
   - The primary key is `(tenant_id, post_id, style_id)`, and deleting a post cascades to its links.
   - The guest stance is scoped like `post_media`: a guest touches only the links of their own posts.
@@ -78,9 +89,11 @@ The migration only adds things, so the image that is still running keeps working
   - A CHECK keeps it null unless `kind = 'post'`.
   - The value must belong to the studio's `photo` group, which the service checks.
   - There is one Tipo per photo: a photo is healed *or* fresh *or* flash *or* a sketch.
-- **`posts.pin_position`** is a `smallint` from 0 to 11, null when the post is not pinned. `UNIQUE (tenant_id, pin_position) DEFERRABLE` lets a reorder swap two pins in one statement.
+- **`posts.pin_position`** is a `smallint` from 0 to 11, null when the post is not pinned.
+  - It has `UNIQUE (tenant_id, pin_position) DEFERRABLE INITIALLY IMMEDIATE`, like `post_media`'s position key. A reorder runs `SET CONSTRAINTS … DEFERRED` in its transaction, or swaps the pins in one statement, the way `post_media` reorders.
   - Only published posts can be pinned.
   - Unpublishing a post clears its pin.
+  - Guests cannot pin. RLS cannot restrict a column, so a `SECURITY INVOKER` trigger refuses a guest's change to `pin_position` with SQLSTATE 42501 (the AGENTS.md §3 pattern, `00007_guest_write_guards.sql`).
 - **`post_view_daily(tenant_id, post_id, day, views)`** stays as Phase 2d Task 9 described it, with the guest stance denied.
 
 **Groups for existing studios** (my call). The migration creates no rows, because it cannot translate names. `create-studio`, re-run per studio, is already the documented way to "add what a release added".
@@ -103,13 +116,24 @@ A new studio gets the same result directly. Run it for `loulopesbeta` after prom
 | Poll options' `style_id` | `post` groups only |
 | `style_view` signals, `topStyles`, the client card's style interest | `post` groups only |
 
-A Tipo id where a post-group value is expected gets 422 `invalid_style`. A filter tap on a Tipo chip records no signal: a photo's state is not a visitor's interest.
+A Tipo id where a post-group value is expected gets 422 `invalid_style`.
+
+**Archiving** (my call):
+- An archived value, or any value of an archived group, counts as archived everywhere. It is hidden from:
+  - the pickers;
+  - the intake's `/styles` step and new poll options;
+  - the facets, the filters and the tags on the public post page;
+  - `topStyles`.
+- The links (`post_styles` rows, `media.photo_style_id`) are kept, so a restore brings everything back.
+- In the console, an archived value still shows on its post or photo, marked as archived, and the owner can clear or change it. A filter tap on a Tipo chip records no signal: a photo's state is not a visitor's interest.
 
 ### Public gallery
 
 **API.** `listPublicPosts` gains `tag` (repeatable, at most 20) and `sort` (`featured` by default, `recent` or `popular`). Its `cursor` becomes opaque.
 - An unknown, archived or foreign tag id is ignored, so an old shared link still opens.
 - The answer echoes the tags it applied, so the web can show what is active.
+
+**Visible posts, one predicate** (my call). Today `ListPublicPosts` drops posts with no ready image after paging (`portfolio/public.go:104-107`). The new query moves that test into SQL as one predicate: published, with at least one ready image. The filter, the facet counts and the cursor all use it, so no page comes back short and no chip counts a post nobody can see. A photo-group match counts ready photos only.
 
 **Matching.** The tags are grouped by their group: a post must match at least one value in every group that has a selected value.
 - A post-group value matches through `post_styles`.
