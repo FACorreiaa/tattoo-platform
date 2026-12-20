@@ -1,0 +1,77 @@
+import { expect, test } from "@playwright/test";
+
+import { seriousViolations } from "./axe.ts";
+import { reseed } from "./global-setup.ts";
+import { copy, navLinks, signIn } from "./support.ts";
+
+// The insights screen (Phase 2d, Task 11c), as the owner opens it on the phone the console is designed
+// for first. It leans on the seed's signals (cmd/seed/insights.go): clients in every status, so the
+// chart has bars and "A perder atenção" has rows. Only their presence is asserted, never a count: the
+// statuses move with the calendar, and other specs leave clients and polls behind. Read-only, with one
+// owner sign-in and a reseed on each side, as `styles.spec.ts`.
+
+const say = copy("pt-PT");
+
+test.beforeAll(reseed);
+test.afterAll(reseed);
+
+test("the owner opens the insights from the nav and sees the status chart and who is fading", async ({ page }) => {
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+  expect(await navLinks(page, say)).toContain(say("nav_insights"));
+
+  await page.goto("/app/insights");
+  await expect(page.getByRole("heading", { level: 1, name: say("insights_title") })).toBeVisible();
+
+  // The chart: a labelled figure with drawn bars, its legend in words, and the same numbers as a table.
+  const chart = page.getByRole("region", { name: say("insights_chart_title") });
+  const figure = chart.getByRole("figure", { name: say("insights_chart_label") });
+  await expect(figure).toBeVisible();
+  await expect(figure.locator(".recharts-bar-rectangle path").first()).toBeVisible();
+  const legend = figure.getByRole("list", { name: say("insights_col_status") });
+  await expect(legend.getByRole("listitem")).toHaveText([
+    say("client_engagement_new"),
+    say("client_engagement_active"),
+    say("client_engagement_fading"),
+    say("client_engagement_lost"),
+  ]);
+
+  // The fading list: at least one client, each with a link to their page and a personal link to copy.
+  const fading = page.getByRole("region", { name: say("insights_fading_title") });
+  const firstRow = fading.getByRole("row").nth(1);
+  await expect(firstRow.getByRole("link")).toBeVisible();
+  await expect(firstRow.getByRole("button", { name: say("client_link_copy") })).toBeVisible();
+
+  // The rankings and what people look at.
+  await expect(
+    page
+      .getByRole("region", { name: say("insights_most_title") })
+      .getByRole("row")
+      .nth(1),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: say("insights_least_title") })
+      .getByRole("row")
+      .nth(1),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: say("insights_styles_title") })
+      .getByRole("row")
+      .nth(1),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: say("insights_posts_title") })).toBeVisible();
+  expect(await seriousViolations(page), "axe on /app/insights").toStrictEqual([]);
+
+  // The numbers behind the chart, one row per month under the header.
+  await chart.getByRole("button", { name: say("insights_chart_numbers") }).click();
+  await expect(chart.getByRole("table").getByRole("row")).toHaveCount(13);
+  expect(await seriousViolations(page), "axe on /app/insights with the numbers open").toStrictEqual([]);
+
+  // A fading client's personal link: minted on the press and shown, copied or to copy by hand.
+  await firstRow.getByRole("button", { name: say("client_link_copy") }).click();
+  const link = await fading.getByRole("textbox", { name: say("client_link_field") }).inputValue();
+  expect(new URL(link).pathname).toMatch(/^\/c\/[\w-]+$/u);
+  expect(await seriousViolations(page), "axe on /app/insights with a copied link").toStrictEqual([]);
+});

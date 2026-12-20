@@ -184,6 +184,8 @@ interface NewPost {
   title?: string;
   caption: string;
   credit?: string;
+  /** The post's style tags: ids of active styles of the studio, at most three. */
+  styleIds?: string[];
   images: { jpeg: Buffer; alt?: string }[];
 }
 

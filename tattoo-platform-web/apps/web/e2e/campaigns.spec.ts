@@ -1,9 +1,9 @@
-import { randomUUID } from "node:crypto";
-
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
+import type { Draft } from "./campaignSteps.ts";
+import { CAMPAIGN_PAGE, composeDraft, eligible, runTag, send, termValue } from "./campaignSteps.ts";
 import { reseed } from "./global-setup.ts";
 import {
   campaignCounts,
@@ -34,80 +34,14 @@ const SILVER_EMAIL = "diogo.martins@example.test";
 const TIERS = ["Bronze", "Silver", "Gold", "Black"] as const;
 const WA_ME = "https://wa.me/447700900";
 const UNSUBSCRIBE_PATH = /\/u\/[\w-]+/u;
+/** A client's personal link, as `{page}` renders it. */
+const PERSONAL_LINK = /\/c\/[\w-]+/u;
+/** A seeded client's number, as the queue card prints it. */
+const PHONE = /^\+447700900\d+$/u;
 
 test.beforeEach(reseed);
 // The specs after this one start from the seed too, with the hour's sign-in links back.
 test.afterAll(reseed);
-
-const CAMPAIGN_PAGE = /\/app\/campaigns\/(?<id>[\da-f-]{36})$/u;
-
-/** A tag that makes this run's campaign, and its mail, tell apart from any earlier run's. */
-function runTag(): string {
-  return randomUUID().slice(0, 8);
-}
-
-interface Draft {
-  channel: "email" | "whatsapp";
-  name: string;
-  tiers: readonly string[];
-  untiered: boolean;
-  subject?: string;
-  body: string;
-}
-
-/** Fills the composer at `/app/campaigns/new` and saves the draft; ends on its page, with the preview. */
-async function composeDraft(page: Page, draft: Draft): Promise<void> {
-  await page.goto("/app/campaigns/new");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("campaign_new_title"));
-  await page.getByLabel(say("campaign_kind_label")).selectOption("promo");
-  await page.getByLabel(say("campaign_channel_label")).selectOption(draft.channel);
-  await page.getByLabel(say("campaign_name_label"), { exact: true }).fill(draft.name);
-  const audience = page.getByRole("group", { name: say("campaign_audience_label") });
-  const labels = draft.untiered ? [...draft.tiers, say("campaign_audience_untiered")] : draft.tiers;
-  for (const label of labels) {
-    // The input is visually hidden: a person taps the row, its label included.
-    // oxlint-disable-next-line eslint/no-await-in-loop -- one checkbox after another
-    await audience.getByText(label, { exact: true }).click();
-    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-    await expect(audience.getByRole("checkbox", { name: label, exact: true })).toBeChecked();
-  }
-  if (draft.subject !== undefined) {
-    await page.getByLabel(say("campaign_subject_label")).fill(draft.subject);
-  }
-  await page.getByLabel(say("campaign_body_label")).fill(draft.body);
-  expect(await seriousViolations(page), "axe on the composer").toStrictEqual([]);
-  await page.getByRole("button", { name: say("campaign_save") }).click();
-  await page.waitForURL(CAMPAIGN_PAGE);
-  await expect(page.getByRole("heading", { level: 2, name: say("campaign_preview_title") })).toBeVisible();
-}
-
-/** The preview's count of clients a send would reach, as "Chega a {count} clientes." says it. */
-async function eligible(page: Page): Promise<number> {
-  const preview = page.getByRole("region", { name: say("campaign_preview_title") });
-  const line = preview.getByText(/^Chega a \d+ clientes?\.$/u);
-  await expect(line).toBeVisible();
-  return Number(/\d+/u.exec((await line.textContent()) ?? "")?.[0]);
-}
-
-/** The number a term list (`dl`) shows for the term `label`. */
-async function termValue(page: Page, label: string): Promise<number> {
-  const value = page.locator("dl > div", { has: page.getByText(label, { exact: true }) }).locator("dd");
-  await expect(value).toHaveText(/^\d+$/u);
-  return Number(await value.textContent());
-}
-
-/** "Enviar", then the confirm dialog's "Enviar"; ends on the sent campaign's summary. */
-async function send(page: Page, name: string, count: number): Promise<void> {
-  await page.getByRole("button", { name: say("campaign_send") }).click();
-  const dialog = page.getByRole("dialog", {
-    name: say(count === 1 ? "campaign_send_confirm_one" : "campaign_send_confirm_other", { count: String(count) }),
-  });
-  await expect(dialog).toBeVisible();
-  expect(await seriousViolations(page), "axe on the send dialog").toStrictEqual([]);
-  await dialog.getByRole("button", { name: say("campaign_send_confirm_action") }).click();
-  await expect(page.getByRole("heading", { level: 2, name: say("campaign_counts_title") })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
-}
 
 /** A Gold and Black email promo whose subject and text carry `{tier}` and `{discount}`. */
 function tieredPromo(tag: string): Draft & { subject: string } {
@@ -263,6 +197,52 @@ test.describe("Phase 1 exit journeys", () => {
     expect(await termValue(page, say("campaign_preview_no_consent")), "excluded for no consent").toBe(
       noConsentBefore + 1,
     );
+  });
+
+  test("5. a WhatsApp message that uses {page} opens with a fresh personal link", async ({ page, context }) => {
+    // Nothing leaves the machine: WhatsApp's own page is answered here.
+    await context.route("https://wa.me/**", (route) =>
+      route.fulfill({ status: 200, contentType: "text/html", body: "<title>WhatsApp</title>" }),
+    );
+    await signIn(page, say);
+    await page.waitForURL("**/app");
+    const tag = runTag();
+    const name = `Promo com link ${tag}`;
+    await composeDraft(page, {
+      channel: "whatsapp",
+      name,
+      tiers: TIERS,
+      untiered: true,
+      body: `Olá {name}! Vê o que há de novo: {page} (${tag})`,
+    });
+    const reach = await eligible(page);
+    expect(reach, "clients with WhatsApp consent").toBeGreaterThan(0);
+    await send(page, name, reach);
+    await page.getByRole("link", { name: say("campaign_open_queue") }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("queue_title"));
+
+    // The message has no stored link: the card offers a button, not a link to nowhere, and the number.
+    const card = page.getByRole("article");
+    const open = card.getByRole("button", { name: say("queue_open_whatsapp") });
+    await expect(open).toBeVisible();
+    await expect(card.getByRole("link", { name: say("queue_open_whatsapp") })).toHaveCount(0);
+    await expect(card.getByText(PHONE)).toBeVisible();
+    expect(await seriousViolations(page), "axe on a {page} card").toStrictEqual([]);
+
+    // The press opens a tab and sends it to wa.me, with the personal link in place of `{page}`.
+    const [tab] = await Promise.all([page.waitForEvent("popup"), open.click()]);
+    await tab.waitForURL((url) => url.href.startsWith(WA_ME));
+    const text = new URL(tab.url()).searchParams.get("text") ?? "";
+    expect(text).toMatch(PERSONAL_LINK);
+    expect(text).not.toContain("{page}");
+    expect(text).toContain(tag);
+    await tab.close();
+
+    // The card is still there to mark: the queue moves on only then.
+    await card.getByRole("button", { name: say("queue_mark_sent") }).click();
+    const next = page.getByText(say("queue_progress", { index: "2", total: `${reach}` }));
+    const done = page.getByRole("heading", { level: 2, name: say("queue_done") });
+    await expect(next.or(done)).toBeVisible();
   });
 
   test("4. the guest sees neither VIP nor campaigns", async ({ page }) => {
