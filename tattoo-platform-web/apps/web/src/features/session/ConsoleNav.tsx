@@ -23,6 +23,7 @@ type Destination =
   | "/app/guests"
   | "/app/vip"
   | "/app/campaigns"
+  | "/app/polls"
   | "/app/styles"
   | "/app/studio";
 
@@ -49,6 +50,7 @@ const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), curren
 const MY_CLIENTS: Item = { to: "/app/clients", label: () => m.nav_my_clients(), current: under("/app/clients") };
 const VIP: Item = { to: "/app/vip", label: () => m.nav_vip(), current: under("/app/vip") };
 const CAMPAIGNS: Item = { to: "/app/campaigns", label: () => m.nav_campaigns(), current: under("/app/campaigns") };
+const POLLS: Item = { to: "/app/polls", label: () => m.nav_polls(), current: under("/app/polls") };
 const STYLES: Item = { to: "/app/styles", label: () => m.nav_styles(), current: under("/app/styles") };
 const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: under("/app/guests") };
 const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: under("/app/studio") };
@@ -61,9 +63,9 @@ const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: 
  */
 function roleItems(role: MemberRole): readonly Item[] {
   if (role === "owner") {
-    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, STYLES, GUESTS, STUDIO];
+    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, POLLS, STYLES, GUESTS, STUDIO];
   }
-  return role === "guest" ? [HOME, PORTFOLIO, MY_CLIENTS] : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, STYLES];
+  return role === "guest" ? [HOME, PORTFOLIO, MY_CLIENTS] : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, POLLS, STYLES];
 }
 
 /** The role's items; without uploads there is no portfolio to lead with, so it is left out (ruling T26). */
