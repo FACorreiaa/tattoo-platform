@@ -138,5 +138,6 @@ the pilot. Fix one with a test, then tick it here with its PR.
 
 The spec's non-goals: native apps, live video, AI mockups, WhatsApp Cloud API, Instagram DM inbox, client
 accounts, multi-location studios, platform subscription billing, payouts to guests.
-Also after the pilot: the self-serve backoffice (profile editor, shop catalogue manager). During the pilot
+Also after the pilot: the self-serve backoffice (profile editor, shop catalogue manager) and studio onboarding
+(a guided first run for the owner: Stripe, profile, hard no's, availability). During the pilot
 the platform team sets studios up by hand (concierge setup, CLI commands).
