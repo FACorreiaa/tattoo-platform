@@ -116,6 +116,24 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
 
+## Minor findings (Phase 2d reviews, not blocking)
+
+Left by the slice 1 and polls reviews (PR #8) and still true on `main` on 2026-12-21. None blocks
+the pilot. Fix one with a test, then tick it here with its PR.
+
+**Polls** (`internal/features/polls`, `db/queries/polls.sql`)
+- [ ] One person counted twice: "add as client" (`LinkVotesToClient`) leaves a handle vote unlinked in a poll where the client already voted through their link, so the results show two voters for one client
+- [ ] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
+- [ ] Rare 500: "add as client" locks `handle:<h>` and a vote locks `<poll>:handle:<h>` or `<poll>:client:<id>`, so the two can race into a unique violation (23505)
+- [ ] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open` (today only through the API, see the `closesAt` line in Phase 2d)
+- [ ] The handles `.` and `..` pass `contact.NormalizeInstagram`, but as a path segment (`/polls/{pollId}/voters/{handle}/client`) the URL collapses, so the web cannot add them as clients
+- [ ] `studio`, `today` and `publicStudio` are written twice, in polls and in insights (`visitor.go`)
+
+**Insights** (`internal/features/insights`)
+- [ ] The top-10 styles are cut in Go (`read.go`, `rows[:topStylesCount]`), not with a `LIMIT` in `TopStyles`
+- [ ] The overview builds each client's status for each of 12 months in memory (clients × 12 × activities): fine at pilot size, slow for a large studio
+- [ ] Link previews: the generic `bot` substring in `preview.go` also matches some Cubot phones' in-app browsers, so their link opens are not counted (2 points each)
+
 ## Not in the MVP
 
 The spec's non-goals: native apps, live video, AI mockups, WhatsApp Cloud API, Instagram DM inbox, client
