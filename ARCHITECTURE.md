@@ -672,19 +672,7 @@ The full checklist is in the spec under "Phase 4 deploy checklist".
 Accepted when they shipped, each with its trigger and its fix. The change that fixes one
 removes its entry here and ticks its line under "Before the pilot" in MVP.md.
 
-- **Handle votes hold two pooled connections (Phase 2d polls).** `polls.Service.Vote`
-  (`internal/features/polls/service.go`, the `s.visitors.Consent` call inside the vote's
-  `WithTenant`) asks insights for the matched client's consent while its own transaction is
-  open. insights opens a second `WithTenant`, so each vote matched by Instagram handle holds
-  one connection while it waits for another.
-  - *Trigger.* At least `DB_MAX_CONNS` (default 20) handle votes in flight at the same
-    moment, from different address buckets (each bucket is limited to 20 votes an hour).
-  - *Effect.* Every pooled connection waits for a second one; the votes stall until their
-    request contexts time out, and other requests queue behind them. Nothing is written
-    wrongly. Unlikely at pilot scale.
-  - *Fix.* Read the consent before opening the vote's transaction (the client is already
-    matched by handle there), or add a consent query that runs on the vote transaction's own
-    `q`. Add a test that runs the vote path with `DB_MAX_CONNS=1`.
+None open.
 
 ## Decision log
 
