@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -549,4 +551,53 @@ func TestPollIsolation(t *testing.T) {
 	if n := s.count(t, s.b, `SELECT count(*) FROM poll_votes`); n != 0 {
 		t.Errorf("votes stored in bravo: %d", n)
 	}
+}
+
+// A vote matched by handle holds one pooled connection: with a pool of one, it still
+// completes, consent check included (ARCHITECTURE.md, Known issues).
+// TestOneConnection runs the public poll paths on a pool of one connection: none may hold
+// its connection while it waits for a second (a nested transaction would wait until the
+// context expires).
+func TestOneConnection(t *testing.T) {
+	s := newSite(t)
+	p := s.open(t)
+	raw := s.mint(t, s.clientA)
+	s.consent(t, raw, true)
+	small := rls.New(s.d.RuntimePool(t, 1))
+	svc := polls.NewService(small, time.Now, insights.NewService(small, time.Now, baseURL))
+	run := func(t *testing.T, f func(ctx context.Context) error) {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := f(ctx); err != nil {
+			t.Fatalf("on a one-connection pool: %v", err)
+		}
+	}
+
+	t.Run("handle vote", func(t *testing.T) {
+		run(t, func(ctx context.Context) error {
+			return svc.Vote(ctx, "alpha", "", "bucket", p.ID, polls.VoteInput{OptionID: p.Options[0].ID, Handle: "ana.silva"})
+		})
+		if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND client_id = $2`, p.ID, s.clientA); n != 1 {
+			t.Errorf("stored votes for the matched client: %d", n)
+		}
+		if n := s.count(t, s.a, `SELECT count(*) FROM client_signals WHERE client_id = $1 AND kind = 'poll_vote'`, s.clientA); n != 1 {
+			t.Errorf("poll_vote signals: %d", n)
+		}
+	})
+	t.Run("link vote", func(t *testing.T) {
+		run(t, func(ctx context.Context) error {
+			return svc.Vote(ctx, "alpha", raw, "bucket", p.ID, polls.VoteInput{OptionID: p.Options[1].ID})
+		})
+		// The link vote replaces Ana's handle vote: still one vote, now for the second option.
+		if n := s.count(t, s.a, `SELECT count(*) FROM poll_votes WHERE poll_id = $1 AND client_id = $2 AND option_id = $3`, p.ID, s.clientA, p.Options[1].ID); n != 1 {
+			t.Errorf("stored link votes for the client: %d", n)
+		}
+	})
+	t.Run("public poll", func(t *testing.T) {
+		run(t, func(ctx context.Context) error {
+			_, err := svc.Public(ctx, "alpha", raw, p.ID)
+			return err
+		})
+	})
 }
