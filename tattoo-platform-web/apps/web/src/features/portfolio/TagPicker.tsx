@@ -35,7 +35,7 @@ function TagGroup({ name, values, sent, choose }: TagGroupProps): ReactElement {
   );
   return (
     <div className="flex flex-col gap-2">
-      <span id={labelId} className="text-base font-medium">
+      <span id={labelId} className="text-sm font-medium text-muted-foreground">
         {name}
       </span>
       <ToggleGroup type="multiple" variant="outline" aria-labelledby={labelId} value={pressed} onValueChange={change}>
