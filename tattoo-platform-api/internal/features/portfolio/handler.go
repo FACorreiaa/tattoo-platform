@@ -197,6 +197,7 @@ var (
 	errPostNotFound    = api.Error{Code: "post_not_found", Message: "no such post"}
 	errNotPostArtist   = api.Error{Code: "not_post_artist", Message: "only the post's artist or the studio owner can change it"}
 	errMediaNotReady   = api.Error{Code: "media_not_ready", Message: "an image is still being processed"}
+	errTooManyTags     = api.Error{Code: "too_many_tags", Message: "a post has at most 10 tags"}
 	errMediaNotVisible = api.Error{Code: "media_not_found", Message: "an image is not one you can use"}
 	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "no such studio"}
 	errInvalidCursor   = api.Error{Code: "invalid_cursor", Message: "start again from the first page"}
@@ -218,6 +219,8 @@ func postError(err error) (status int, body api.Error, ok bool) {
 		return http.StatusForbidden, errNotPostArtist, true
 	case errors.Is(err, ErrMediaNotReady):
 		return http.StatusUnprocessableEntity, errMediaNotReady, true
+	case errors.Is(err, ErrTooManyTags):
+		return http.StatusUnprocessableEntity, errTooManyTags, true
 	case errors.Is(err, ErrNotFound):
 		return http.StatusUnprocessableEntity, errMediaNotVisible, true
 	case errors.As(err, &field):
@@ -229,7 +232,7 @@ func postError(err error) (status int, body api.Error, ok bool) {
 func imageInputs(in []api.PostMediaInput) []ImageInput {
 	out := make([]ImageInput, 0, len(in))
 	for _, m := range in {
-		img := ImageInput{MediaID: m.MediaId}
+		img := ImageInput{MediaID: m.MediaId, PhotoStyleID: m.PhotoStyleId}
 		if m.Alt != nil {
 			img.Alt = *m.Alt
 		}
@@ -424,17 +427,20 @@ func (h *Handler) DeletePost(ctx context.Context, req api.DeletePostRequestObjec
 
 // ListPublicPosts is a page of a studio's published posts.
 func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRequestObject) (api.ListPublicPostsResponseObject, error) {
-	cursor, style, limit := "", "", 0
+	var in PublicQuery
 	if req.Params.Cursor != nil {
-		cursor = *req.Params.Cursor
+		in.Cursor = *req.Params.Cursor
 	}
-	if req.Params.Style != nil {
-		style = *req.Params.Style
+	if req.Params.Tag != nil {
+		in.Tags = *req.Params.Tag
+	}
+	if req.Params.Sort != nil {
+		in.Sort = string(*req.Params.Sort)
 	}
 	if req.Params.Limit != nil {
-		limit = *req.Params.Limit
+		in.Limit = *req.Params.Limit
 	}
-	posts, next, err := h.svc.ListPublicPosts(ctx, req.Slug, cursor, style, limit)
+	page, err := h.svc.ListPublicPosts(ctx, req.Slug, in)
 	switch {
 	case errors.Is(err, ErrInvalidCursor):
 		return api.ListPublicPosts400JSONResponse(errInvalidCursor), nil
@@ -443,12 +449,43 @@ func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRe
 	case err != nil:
 		return nil, err
 	}
-	out := api.ListPublicPosts200JSONResponse{Items: make([]api.PublicPost, 0, len(posts))}
-	for i := range posts {
-		out.Items = append(out.Items, publicPostToAPI(&posts[i]))
+	out := api.ListPublicPosts200JSONResponse{
+		Items:      make([]api.PublicPost, 0, len(page.Posts)),
+		Applied:    make([]api.PublicStyle, 0, len(page.Applied)),
+		Sort:       page.Sort,
+		Filterable: page.Filterable,
 	}
-	if next != "" {
-		out.NextCursor = &next
+	for i := range page.Posts {
+		out.Items = append(out.Items, publicPostToAPI(&page.Posts[i]))
+	}
+	for _, st := range page.Applied {
+		out.Applied = append(out.Applied, api.PublicStyle{Id: st.ID, Name: st.Name})
+	}
+	if page.Next != "" {
+		out.NextCursor = &page.Next
+	}
+	return out, nil
+}
+
+// ListPublicTags is the facets of a studio's public filter.
+func (h *Handler) ListPublicTags(ctx context.Context, req api.ListPublicTagsRequestObject) (api.ListPublicTagsResponseObject, error) {
+	groups, err := h.svc.ListPublicTags(ctx, req.Slug)
+	switch {
+	case errors.Is(err, ErrStudioNotFound):
+		return api.ListPublicTags404JSONResponse(errStudioNotFound), nil
+	case err != nil:
+		return nil, err
+	}
+	out := api.ListPublicTags200JSONResponse{Groups: make([]api.PublicTagGroup, 0, len(groups))}
+	for _, g := range groups {
+		ag := api.PublicTagGroup{Id: g.ID, Name: optional(g.Name), Target: api.PublicTagGroupTargetPost, Values: make([]api.PublicTagValue, 0, len(g.Values))}
+		if g.Photo {
+			ag.Target = api.PublicTagGroupTargetPhoto
+		}
+		for _, v := range g.Values {
+			ag.Values = append(ag.Values, api.PublicTagValue{Id: v.ID, Name: v.Name, Count: v.Count})
+		}
+		out.Groups = append(out.Groups, ag)
 	}
 	return out, nil
 }
@@ -541,9 +578,10 @@ func postToAPI(p *Post) api.Post {
 		Title: optional(p.Title), Credit: optional(p.Credit),
 		StyleIds: append(make([]uuid.UUID, 0, len(p.StyleIDs)), p.StyleIDs...),
 	}
-	for _, img := range p.Images {
+	for i := range p.Images {
+		img := &p.Images[i]
 		pm := api.PostMedia{
-			MediaId: img.ID, Alt: optional(img.Alt), State: api.PostMediaState(img.State), Sources: consoleSources(img.Media),
+			MediaId: img.ID, Alt: optional(img.Alt), PhotoStyleId: img.PhotoStyleID, State: api.PostMediaState(img.State), Sources: consoleSources(img.Media),
 		}
 		if img.Width > 0 {
 			w, hgt := img.Width, img.Height
@@ -558,7 +596,7 @@ func publicPostToAPI(p *PublicPost) api.PublicPost {
 	out := api.PublicPost{
 		Id: p.ID, Caption: p.Caption, PublishedAt: p.PublishedAt, Title: optional(p.Title), Credit: optional(p.Credit),
 		Images: make([]api.PublicImage, 0, len(p.Images)),
-		Styles: make([]api.PublicStyle, 0, len(p.Styles)),
+		Styles: make([]api.PublicStyle, 0, len(p.Styles)), Cover: p.Cover,
 	}
 	for _, st := range p.Styles {
 		out.Styles = append(out.Styles, api.PublicStyle{Id: st.ID, Name: st.Name})
@@ -567,6 +605,9 @@ func publicPostToAPI(p *PublicPost) api.PublicPost {
 		pi := api.PublicImage{Width: img.Width, Height: img.Height, Alt: img.Alt, Sources: make([]api.MediaSource, 0, len(img.Sources))}
 		for _, src := range img.Sources {
 			pi.Sources = append(pi.Sources, api.MediaSource{Box: src.Box, Width: src.Width, Height: src.Height, Url: src.URL})
+		}
+		if img.Tag != nil {
+			pi.Tag = &api.PublicStyle{Id: img.Tag.ID, Name: img.Tag.Name}
 		}
 		out.Images = append(out.Images, pi)
 	}

@@ -96,12 +96,17 @@ var operationAccess = map[string]access{
 	"OpenCampaignMessage": accessStaff,
 	// The style catalogue: staff read it, the owner changes it. The public list names its
 	// studio by slug, so it is not in staleTabOps.
-	"ListStyles":       accessStaff,
-	"CreateStyle":      accessOwner,
-	"UpdateStyle":      accessOwner,
-	"ArchiveStyle":     accessOwner,
-	"RestoreStyle":     accessOwner,
-	"ListPublicStyles": accessOpen,
+	"ListStyles":        accessStaff,
+	"CreateStyle":       accessOwner,
+	"UpdateStyle":       accessOwner,
+	"ArchiveStyle":      accessOwner,
+	"RestoreStyle":      accessOwner,
+	"ListStyleGroups":   accessMember,
+	"CreateStyleGroup":  accessOwner,
+	"UpdateStyleGroup":  accessOwner,
+	"ArchiveStyleGroup": accessOwner,
+	"RestoreStyleGroup": accessOwner,
+	"ListPublicStyles":  accessOpen,
 	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,
@@ -145,6 +150,7 @@ var operationAccess = map[string]access{
 	// The public gallery and its images name the studio by slug, not by the session, so
 	// they are not in staleTabOps (as GetPublicStudio).
 	"ListPublicPosts": accessOpen,
+	"ListPublicTags":  accessOpen,
 	"GetPublicPost":   accessOpen,
 	"GetPublicMedia":  accessOpen,
 }

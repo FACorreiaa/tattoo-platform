@@ -814,13 +814,13 @@ export interface paths {
         };
         /**
          * The studio's tattoo styles (staff only)
-         * @description Active styles in position order. archived=true lists the archived ones after them.
+         * @description Values of the post groups, and values with no group, in group then position order; the photo group's values are not listed. archived=true lists the archived values after them.
          */
         get: operations["listStyles"];
         put?: never;
         /**
          * Add a style (owner only)
-         * @description The name is 1 to 40 characters after trimming, unique in the studio ignoring case. A studio has at most 40 active styles. The new style goes last. Send X-Tp-Tenant.
+         * @description The name is 1 to 40 characters after trimming, unique in the studio ignoring case. A group has at most 40 active values (values with no group count as one group). The new value goes last in its group. Send X-Tp-Tenant.
          */
         post: operations["createStyle"];
         delete?: never;
@@ -883,6 +883,90 @@ export interface paths {
          * @description The style is active again, at the position it had. A studio has at most 40 active styles. Restoring a style that is not archived changes nothing. Send X-Tp-Tenant.
          */
         post: operations["restoreStyle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/style-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The studio's tag groups and their values (staff and active guests)
+         * @description Every group, the photo group (Tipo) included, in position order, each with its values in position order, and the values that belong to no group in ungrouped. By default archived groups and archived values are left out; archived=true lists them after the active ones, with their values. A guest reads it to tag their own posts.
+         */
+        get: operations["listStyleGroups"];
+        put?: never;
+        /**
+         * Add a tag group (owner only)
+         * @description The name is 1 to 40 characters after trimming, unique in the studio ignoring case. The group targets posts and goes last. A studio has at most 10 active post groups. Send X-Tp-Tenant.
+         */
+        post: operations["createStyleGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/style-groups/{groupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename or move a tag group (owner only)
+         * @description Either field may be absent. The photo group can be renamed. Send X-Tp-Tenant.
+         */
+        patch: operations["updateStyleGroup"];
+        trace?: never;
+    };
+    "/style-groups/{groupId}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a tag group (owner only)
+         * @description An archived group and its values leave the pickers and the public list, and stay on what already names them. Archiving an archived group changes nothing. The photo group cannot be archived. Send X-Tp-Tenant.
+         */
+        post: operations["archiveStyleGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/style-groups/{groupId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bring an archived tag group back (owner only)
+         * @description The group is active again, at the position it had. A studio has at most 10 active post groups. Restoring a group that is not archived changes nothing. Send X-Tp-Tenant.
+         */
+        post: operations["restoreStyleGroup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1174,7 +1258,7 @@ export interface paths {
         put?: never;
         /**
          * Create a post from uploaded images, as a draft or published
-         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Its style tags are active styles of the studio. Send X-Tp-Tenant.
+         * @description The caller is the post's artist. Its images are post uploads the caller may see, in no other post, in order. With publish true every image must be ready. Its tags are active post-group values of the studio, at most 10, and each image may carry a Tipo (photoStyleId). Send X-Tp-Tenant.
          */
         post: operations["createPost"];
         delete?: never;
@@ -1203,7 +1287,7 @@ export interface paths {
         head?: never;
         /**
          * Change a post's text or images (its artist or the owner)
-         * @description Fields left out are kept. An empty title or credit clears it. media replaces the whole list. Send X-Tp-Tenant.
+         * @description Fields left out are kept. An empty title or credit clears it. media replaces the whole list, and each listed image's photoStyleId with it: one left out means none. Send X-Tp-Tenant.
          */
         patch: operations["updatePost"];
         trace?: never;
@@ -1257,9 +1341,29 @@ export interface paths {
         };
         /**
          * A studio's published posts, newest first
-         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last. With style, only the posts tagged with that style.
+         * @description Open to anyone. Newest publishedAt first, ties by id. Pass nextCursor back as cursor for the next page; there is none after the last. With tag, only the posts that match: a post matches when it carries one of the tags of each group the tags come from (OR within a group, AND across groups); a photo-group tag (a Tipo) matches through a ready photo. Only the first 20 distinct tags apply; applied lists those that did.
          */
         get: operations["listPublicPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tag values a studio's visible posts carry, with counts
+         * @description Open to anyone. The filter's facets: each active value of an active group, or ungrouped, that at least one visible post carries, with the number of such posts. Post groups in position order, then the photo group (Tipo), then the ungrouped values as a group with no id and no name. A value of the photo group counts through a ready photo.
+         */
+        get: operations["listPublicTags"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1314,6 +1418,11 @@ export interface components {
             mediaId: string;
             /** @description What the image shows, for screen readers; at most 300 characters. */
             alt?: string;
+            /**
+             * Format: uuid
+             * @description The image's Tipo: an active value of the studio's photo group, or the one the photo already has. Left out means none, so send it back to keep it.
+             */
+            photoStyleId?: string;
         };
         CreatePostRequest: {
             /** @description At most 120 characters. */
@@ -1324,7 +1433,7 @@ export interface components {
             credit?: string;
             /** @description 1 to 20 images, in order. */
             media: components["schemas"]["PostMediaInput"][];
-            /** @description The post's style tags: 0 to 3 active styles of the studio (listPublicStyles), none when left out. */
+            /** @description The post's tags: 0 to 10 active post-group values of the studio (listStyleGroups), none when left out. */
             styleIds?: string[];
             /** @description Publish at once; a draft when false or left out. */
             publish?: boolean;
@@ -1334,13 +1443,18 @@ export interface components {
             caption?: string;
             credit?: string;
             media?: components["schemas"]["PostMediaInput"][];
-            /** @description Replaces the post's style tags when given: 0 to 3 active styles of the studio (listPublicStyles). A style archived since the post was tagged is refused like any other archived one, so leave it out. */
+            /** @description Replaces the post's tags when given: 0 to 10 active post-group values of the studio (listStyleGroups), each one the post already has kept even if archived since. */
             styleIds?: string[];
         };
         PostMedia: {
             /** Format: uuid */
             mediaId: string;
             alt?: string;
+            /**
+             * Format: uuid
+             * @description The image's Tipo. An archived one stays listed and may be sent back; the owner can clear or change it.
+             */
+            photoStyleId?: string;
             /** @enum {string} */
             state: "pending" | "processing" | "ready" | "failed";
             width?: number;
@@ -1364,7 +1478,7 @@ export interface components {
             /** Format: uuid */
             artistUserId: string;
             media: components["schemas"]["PostMedia"][];
-            /** @description The post's style tags. One whose style was archived since is still listed, and listPublicStyles does not name it: drop it before sending styleIds back. */
+            /** @description The post's tags. An archived one stays listed and may be sent back; the public page hides it. */
             styleIds: string[];
         };
         PostList: {
@@ -1378,6 +1492,7 @@ export interface components {
             alt: string;
             /** @description The public URLs of the variants, smallest first. */
             sources: components["schemas"]["MediaSource"][];
+            tag?: components["schemas"]["PublicStyle"];
         };
         PublicPost: {
             /** Format: uuid */
@@ -1390,11 +1505,19 @@ export interface components {
             images: components["schemas"]["PublicImage"][];
             /** @description The post's active style tags, in the studio's order; empty when it has none. */
             styles: components["schemas"]["PublicStyle"][];
+            /** @description The index in images of the post's cover: the first ready photo carrying a photo-group value that the request filtered by, else 0. The images keep their order. */
+            cover: number;
         };
         PublicPostList: {
             items: components["schemas"]["PublicPost"][];
             /** @description Absent after the last page. */
             nextCursor?: string;
+            /** @description The tags the filter applied, with their names, in the order they were sent. */
+            applied: components["schemas"]["PublicStyle"][];
+            /** @description Whether the studio has anything to filter by: a visible post carries an active tag, so listPublicTags lists something. It does not depend on the tags sent. Only on the first page, the one asked for with no cursor. */
+            filterable?: boolean;
+            /** @description The order the list is in. */
+            sort: string;
         };
         CreateMediaUploadRequest: {
             /** @enum {string} */
@@ -2052,6 +2175,39 @@ export interface components {
             name: string;
             position: number;
             archived: boolean;
+            /**
+             * Format: uuid
+             * @description The value's group; absent for a value that belongs to no group.
+             */
+            groupId?: string;
+        };
+        StyleGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /**
+             * @description What the group's values tag, a post or one photo of a post (the Tipo).
+             * @enum {string}
+             */
+            target: "post" | "photo";
+            position: number;
+            archived: boolean;
+            values: components["schemas"]["Style"][];
+        };
+        StyleGroupList: {
+            items: components["schemas"]["StyleGroup"][];
+            /** @description Values that belong to no group. */
+            ungrouped: components["schemas"]["Style"][];
+        };
+        StyleGroupInput: {
+            /** @description 1 to 40 characters after trimming. */
+            name: string;
+        };
+        StyleGroupUpdate: {
+            /** @description 1 to 40 characters after trimming. */
+            name?: string;
+            /** @description 0 or more. */
+            position?: number;
         };
         StyleList: {
             items: components["schemas"]["Style"][];
@@ -2059,17 +2215,49 @@ export interface components {
         StyleInput: {
             /** @description 1 to 40 characters after trimming. */
             name: string;
+            /**
+             * Format: uuid
+             * @description An active group of the studio. Absent means no group.
+             */
+            groupId?: string;
         };
         StyleUpdate: {
             /** @description 1 to 40 characters after trimming. */
             name?: string;
             /** @description 0 or more. */
             position?: number;
+            /**
+             * Format: uuid
+             * @description Moves the value to this active post group, last unless position is given. The photo group takes no values from outside and gives none away.
+             */
+            groupId?: string;
         };
         PublicStyle: {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        PublicTagValue: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description How many visible posts carry the value. */
+            count: number;
+        };
+        PublicTagGroup: {
+            /**
+             * Format: uuid
+             * @description Absent for the ungrouped values.
+             */
+            id?: string;
+            /** @description Absent for the ungrouped values. */
+            name?: string;
+            /** @enum {string} */
+            target: "post" | "photo";
+            values: components["schemas"]["PublicTagValue"][];
+        };
+        PublicTagList: {
+            groups: components["schemas"]["PublicTagGroup"][];
         };
         PublicStyleList: {
             items: components["schemas"]["PublicStyle"][];
@@ -2290,6 +2478,7 @@ export interface components {
         UserId: string;
         PollId: string;
         StyleId: string;
+        StyleGroupId: string;
         SpotId: string;
         EventId: string;
         CampaignId: string;
@@ -5154,7 +5343,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad name (code invalid_style_name), a name the studio has (style_name_taken), or 40 active styles already (too_many_styles). */
+            /** @description A bad name (code invalid_style_name), a name the studio has (style_name_taken), a group that is unknown or archived (invalid_style_group), or 40 active values in the group already (too_many_styles). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5225,7 +5414,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The active studio changed in another tab (code studio_changed). */
+            /** @description The value moves into or out of the photo group (code photo_group_locked), or the active studio changed in another tab (studio_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5234,7 +5423,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad name (code invalid_style_name), a name the studio has (style_name_taken), or a bad position (invalid_style_position). */
+            /** @description A bad name (code invalid_style_name), a name the studio has (style_name_taken), a bad position (invalid_style_position), a group that is unknown or archived (invalid_style_group), or 40 active values in the new group already (too_many_styles). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5377,7 +5566,348 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The studio already has 40 active styles (code too_many_styles). */
+            /** @description The value's group already has 40 active values (code too_many_styles). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listStyleGroups: {
+        parameters: {
+            query?: {
+                archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleGroupList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createStyleGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleGroupInput"];
+            };
+        };
+        responses: {
+            /** @description The group. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleGroup"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bad name (code invalid_style_group_name), a name the studio has (style_group_name_taken), or 10 active post groups already (too_many_style_groups). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateStyleGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["StyleGroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StyleGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description The group as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleGroup"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no group with this id (code style_group_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A bad name (code invalid_style_group_name), a name the studio has (style_group_name_taken), or a bad position (invalid_style_position). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    archiveStyleGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["StyleGroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived group. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleGroup"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no group with this id (code style_group_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The group is the photo group (code photo_group_locked), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    restoreStyleGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                groupId: components["parameters"]["StyleGroupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The group, active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StyleGroup"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no group with this id (code style_group_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio already has 10 active post groups (code too_many_style_groups). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6546,7 +7076,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), too_many_tags (more than 10 tags), invalid_style (one listed twice, a Tipo value, or one that is neither an active post-group value of the studio nor one the post already has), invalid_photo_style (a photoStyleId that is neither an active Tipo value of the studio nor the one the photo already has), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6749,7 +7279,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), invalid_style (more than 3 styles, one listed twice, or one that is not an active style of the studio), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
+            /** @description A field is invalid, and the code names it (invalid_title, invalid_caption, invalid_credit (too long, or empty when a guest publishes or changes a published post), invalid_alt, invalid_media_count, invalid_media (not a post image, listed twice, or already in another post), too_many_tags (more than 10 tags), invalid_style (one listed twice, a Tipo value, or one that is neither an active post-group value of the studio nor one the post already has), invalid_photo_style (a photoStyleId that is neither an active Tipo value of the studio nor the one the photo already has), media_not_found (an image the caller may not see; unknown, another studio's, or for a guest one they did not upload), or media_not_ready (publishing, or changing a published post, with an image that is not ready)). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6906,8 +7436,10 @@ export interface operations {
     listPublicPosts: {
         parameters: {
             query?: {
-                /** @description A style's id (listPublicStyles). One the studio does not have, an archived one or a malformed one matches no post. */
-                style?: string;
+                /** @description A value's id (listPublicTags), repeated for each value. Declared as strings, not uuids: one the studio does not have, an archived one, one of an archived group and a malformed one are all ignored, never an error, so a shared link still opens. */
+                tag?: string[];
+                /** @description The order of the list. Only recent for now, which is also the default. */
+                sort?: "recent";
                 cursor?: string;
                 /** @description Posts per page, 1 to 24 (more is taken as 24); 12 when left out. */
                 limit?: number;
@@ -6936,6 +7468,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has the slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublicTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The groups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTagList"];
                 };
             };
             /** @description No studio has the slug (code studio_not_found). */

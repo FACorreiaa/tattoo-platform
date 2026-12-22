@@ -34,6 +34,10 @@ const (
 	denied stance = "denied"
 	// scoped: an active guest sees and writes only the rows assigned to them.
 	scoped stance = "scoped"
+	// read: an active guest sees every row of the studio and writes none. The policy's USING
+	// is guestReadUsing and its WITH CHECK guestReadCheck. USING alone governs DELETE, so a
+	// read table also has DELETE revoked from app_runtime (noDelete).
+	read stance = "read"
 )
 
 // fixture inserts one row into a tenant table for tenantID and returns its id. insert
@@ -55,12 +59,17 @@ const (
 // onePerTenant marks a table whose primary key is tenant_id alone (studio_profiles): a
 // second insert for the same studio updates its one row, so TestGuestStance expects one
 // row where it would otherwise expect two. Only a denied table may set it.
+//
+// noDelete marks a table app_runtime may read, insert and update but never delete from
+// (rows are archived instead). TestTenantCannotModifyOtherTenant then expects permission
+// denied for DELETE, and still 0 rows for another studio's UPDATE.
 type fixture struct {
 	table        string
 	stance       stance
 	idColumn     string
 	appendOnly   bool
 	onePerTenant bool
+	noDelete     bool
 	insert       func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
 }
 
@@ -227,10 +236,19 @@ var fixtures = []fixture{
 		},
 	},
 	{
-		table:  "styles",
-		stance: denied, // the studio's style list; guests see none
+		table:    "styles",
+		stance:   read, // the studio's tag values; guests read them to tag their own posts
+		noDelete: true, // archived, never deleted: signals and tags point at them
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
 			return fixtureStyle(ctx, q, tenantID)
+		},
+	},
+	{
+		table:    "style_groups",
+		stance:   read, // the groups of the studio's tag values; guests read them too
+		noDelete: true, // archived, never deleted: values point at them
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return fixtureStyleGroup(ctx, q, tenantID)
 		},
 	},
 	{
@@ -366,10 +384,10 @@ var fixtures = []fixture{
 		stance:   scoped, // a guest sees and writes the style tags of their own posts
 		idColumn: "post_id",
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
-			// The post comes first and belongs to the assignee. A guest cannot create a
-			// style (styles is denied), so a guest's refused write of this fixture is
-			// refused by posts' or styles' policy; post_styles' own is proved by
-			// TestPostStylesGuestWrites.
+			// The post comes first and belongs to the assignee. A guest reads styles but
+			// cannot create one (styles is read), so a guest's refused write of this
+			// fixture is refused by posts' or styles' policy; post_styles' own is proved
+			// by TestPostStylesGuestWrites.
 			user, err := userOrStranger(ctx, q, assignee)
 			if err != nil {
 				return uuid.Nil, err
@@ -440,6 +458,14 @@ func fixturePoll(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (poll
 func fixtureStyle(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
 	s, err := q.CreateStyle(ctx, sqlc.CreateStyleParams{TenantID: tenantID, Name: "Style " + uuid.NewString()[:8], Position: 1})
 	return s.ID, err
+}
+
+// fixtureStyleGroup creates a post group named uniquely, as (tenant, lower(name)) is unique.
+func fixtureStyleGroup(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+	g, err := q.CreateStyleGroup(ctx, sqlc.CreateStyleGroupParams{
+		TenantID: tenantID, Name: "Group " + uuid.NewString()[:8], Target: "post", Position: 1,
+	})
+	return g.ID, err
 }
 
 // fixtureMedia creates a pending post upload for tenantID by user and returns its id.
@@ -519,6 +545,18 @@ const tenantPolicyExpr = `(tenant_id = (NULLIF(current_setting('app.tenant_id'::
 // a denied table, as pg_policies stores it. It was read back from clients_guest in
 // db/migrations/00005_guest_roles.sql, not typed by hand.
 const guestDeniedExpr = `app_is_staff()`
+
+// guestReadUsing and guestReadCheck are the USING and WITH CHECK expressions of the
+// <table>_guest policy of a read table, as pg_policies stores them: staff or an active guest
+// read, staff alone write. They were read back from styles_guest in
+// db/migrations/00019_gallery_tags.sql, not typed by hand. The source form is
+//
+//	USING (app_is_staff() OR app_current_role() = 'guest')
+//	WITH CHECK (app_is_staff())
+const (
+	guestReadUsing = `(app_is_staff() OR (app_current_role() = 'guest'::text))`
+	guestReadCheck = guestDeniedExpr
+)
 
 // guestScopedPrefix is how the <table>_guest expression of every scoped table begins, as
 // pg_policies stores it: staff, or a guest (never guest_inactive) and then the table's
@@ -633,6 +671,7 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				t.Errorf("table %s: has %d restrictive policies, want exactly one (%s_guest)", table, len(guestPolicies), table)
 			}
 			i := slices.IndexFunc(fixtures, func(f fixture) bool { return f.table == table })
+			isRead := i >= 0 && fixtures[i].stance == read
 			for _, p := range guestPolicies {
 				if p.name != table+"_guest" {
 					t.Errorf("table %s: restrictive policy is named %s, want %s_guest", table, p.name, table)
@@ -641,6 +680,17 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 				case p.using == nil || p.check == nil:
 					t.Errorf("table %s: policy %s USING = %s and WITH CHECK = %s, want both",
 						table, p.name, show(p.using), show(p.check))
+				case isRead:
+					// The one stance whose USING and WITH CHECK differ by design: guests
+					// read, only staff write.
+					if *p.using != guestReadUsing {
+						t.Errorf("table %s: fixture says read but policy %s USING = %s, want %s",
+							table, p.name, *p.using, guestReadUsing)
+					}
+					if *p.check != guestReadCheck {
+						t.Errorf("table %s: fixture says read but policy %s WITH CHECK = %s, want %s",
+							table, p.name, *p.check, guestReadCheck)
+					}
 				case table == postMediaTable:
 					// USING with the own-media EXISTS ANDed into the guest arm: the guest arm
 					// is USING's last two closing parentheses' contents.
@@ -685,8 +735,13 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 			if f.insert == nil {
 				t.Errorf("fixture for %s has no insert function", f.table)
 			}
-			if f.stance != denied && f.stance != scoped {
-				t.Errorf("fixture for %s has stance %q, want %q or %q", f.table, f.stance, denied, scoped)
+			if f.stance != denied && f.stance != scoped && f.stance != read {
+				t.Errorf("fixture for %s has stance %q, want %q, %q or %q", f.table, f.stance, denied, scoped, read)
+			}
+			if f.stance == read && !f.noDelete {
+				// USING governs DELETE, and a read table's USING lets an active guest see
+				// every row: without the REVOKE a guest could delete them all.
+				t.Errorf("fixture for %s is read but not noDelete; revoke DELETE from app_runtime", f.table)
 			}
 			if f.onePerTenant && f.stance != denied {
 				// A scoped table needs a row a guest owns beside one they do not.
@@ -793,7 +848,8 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 
 // TestTenantCannotModifyOtherTenant: B's UPDATE and DELETE reach none of A's rows, and A
 // cannot move its own row to B. On an append-only table UPDATE and DELETE are refused
-// outright, and A cannot copy its row into B either.
+// outright, and A cannot copy its row into B either. On a noDelete table DELETE is refused
+// outright, for A and B alike.
 func TestTenantCannotModifyOtherTenant(t *testing.T) {
 	d := testdb.New(t)
 	r := rls.New(d.Runtime)
@@ -810,7 +866,17 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 			if n := execAs(t, d.Runtime, b, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id"); n != 0 {
 				t.Errorf("tenant B updated %d rows of %s belonging to tenant A, want 0", n, f.table)
 			}
-			if n := execAs(t, d.Runtime, b, "DELETE FROM "+ident(f.table)); n != 0 {
+			if f.noDelete {
+				for _, tenant := range []uuid.UUID{b, a} {
+					err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
+						_, err := tx.Exec(context.Background(), "DELETE FROM "+ident(f.table))
+						return err
+					})
+					if !isPermissionDenied(err) {
+						t.Errorf("DELETE on noDelete %s: err = %v, want permission denied", f.table, err)
+					}
+				}
+			} else if n := execAs(t, d.Runtime, b, "DELETE FROM "+ident(f.table)); n != 0 {
 				t.Errorf("tenant B deleted %d rows of %s belonging to tenant A, want 0", n, f.table)
 			}
 

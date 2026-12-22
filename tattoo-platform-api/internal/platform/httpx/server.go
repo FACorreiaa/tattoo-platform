@@ -286,6 +286,11 @@ func (h *handlers) ListPublicPosts(ctx context.Context, req api.ListPublicPostsR
 	return h.portfolio.ListPublicPosts(ctx, req)
 }
 
+// ListPublicTags lists the tag values a studio's visible posts carry, by slug.
+func (h *handlers) ListPublicTags(ctx context.Context, req api.ListPublicTagsRequestObject) (api.ListPublicTagsResponseObject, error) {
+	return h.portfolio.ListPublicTags(ctx, req)
+}
+
 // GetPublicPost returns one published post of a studio by slug.
 func (h *handlers) GetPublicPost(ctx context.Context, req api.GetPublicPostRequestObject) (api.GetPublicPostResponseObject, error) {
 	return h.portfolio.GetPublicPost(ctx, req)
@@ -666,6 +671,31 @@ func (h *handlers) ArchiveStyle(ctx context.Context, req api.ArchiveStyleRequest
 // RestoreStyle brings an archived style back.
 func (h *handlers) RestoreStyle(ctx context.Context, req api.RestoreStyleRequestObject) (api.RestoreStyleResponseObject, error) {
 	return h.styles.RestoreStyle(ctx, req)
+}
+
+// ListStyleGroups lists the studio's tag groups with their values.
+func (h *handlers) ListStyleGroups(ctx context.Context, req api.ListStyleGroupsRequestObject) (api.ListStyleGroupsResponseObject, error) {
+	return h.styles.ListStyleGroups(ctx, req)
+}
+
+// CreateStyleGroup adds a tag group.
+func (h *handlers) CreateStyleGroup(ctx context.Context, req api.CreateStyleGroupRequestObject) (api.CreateStyleGroupResponseObject, error) {
+	return h.styles.CreateStyleGroup(ctx, req)
+}
+
+// UpdateStyleGroup renames or moves a tag group.
+func (h *handlers) UpdateStyleGroup(ctx context.Context, req api.UpdateStyleGroupRequestObject) (api.UpdateStyleGroupResponseObject, error) {
+	return h.styles.UpdateStyleGroup(ctx, req)
+}
+
+// ArchiveStyleGroup archives a tag group.
+func (h *handlers) ArchiveStyleGroup(ctx context.Context, req api.ArchiveStyleGroupRequestObject) (api.ArchiveStyleGroupResponseObject, error) {
+	return h.styles.ArchiveStyleGroup(ctx, req)
+}
+
+// RestoreStyleGroup brings an archived tag group back.
+func (h *handlers) RestoreStyleGroup(ctx context.Context, req api.RestoreStyleGroupRequestObject) (api.RestoreStyleGroupResponseObject, error) {
+	return h.styles.RestoreStyleGroup(ctx, req)
 }
 
 // ListPublicStyles lists a studio's active styles by slug.

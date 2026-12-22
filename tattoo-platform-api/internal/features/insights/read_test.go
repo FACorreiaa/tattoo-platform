@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -208,6 +209,33 @@ func TestOverviewTopStyles(t *testing.T) {
 	}
 	if y.Name != "Fine line" || y.Clients != 0 || y.AttributedViews != 0 || y.AnonymousViews != 2 {
 		t.Errorf("second = %+v, want Fine line with 0, 0, 2", y)
+	}
+}
+
+// An archived value, a value of an archived group and a Tipo value are not listed, views or
+// not (ruling 20).
+func TestOverviewTopStylesHidesWhatIsNotAPostTag(t *testing.T) {
+	r := newReadSite(t)
+	archived := r.style(t, r.a, "Antigo")
+	r.archive(t, r.a, archived)
+	inGone, group := r.styleIn(t, r.a, "post", "Tinta")
+	r.owned(t, r.a, func(ctx context.Context, q *sqlc.Queries) error {
+		_, err := q.ArchiveStyleGroup(ctx, sqlc.ArchiveStyleGroupParams{ID: group, Archived: true})
+		return err
+	})
+	tipo, _ := r.styleIn(t, r.a, "photo", "Cicatrizada")
+	grouped, _ := r.styleIn(t, r.a, "post", "Realismo")
+	for _, id := range []uuid.UUID{archived, inGone, tipo} {
+		r.anonymousViews(t, r.a, id, "2026-12-07", 20)
+	}
+	r.anonymousViews(t, r.a, grouped, "2026-12-07", 1)
+	got := decode[overviewBody](t, r.call(t, http.MethodGet, "/insights/overview", r.owner))
+	var names []string
+	for _, s := range got.TopStyles {
+		names = append(names, s.Name)
+	}
+	if want := []string{"Blackwork", "Fine line", "Realismo"}; !slices.Equal(names, want) {
+		t.Errorf("topStyles = %v, want %v (no archived value, archived group's value or Tipo)", names, want)
 	}
 }
 

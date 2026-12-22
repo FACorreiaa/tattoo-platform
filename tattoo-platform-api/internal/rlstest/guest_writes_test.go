@@ -622,7 +622,8 @@ func TestPortfolioGuestWrites(t *testing.T) {
 
 // TestPostStylesGuestWrites proves post_styles_guest itself, which the fixture cannot reach
 // (a guest cannot create the style a fixture needs). A guest tags and untags only their own
-// posts, with a style they cannot read; an inactive guest and another studio tag nothing.
+// posts, with a style they read but cannot change; an inactive guest and another studio tag
+// nothing.
 func TestPostStylesGuestWrites(t *testing.T) {
 	w := newGuestWriteWorld(t)
 	ctx := context.Background()
@@ -714,5 +715,260 @@ func TestPostStylesGuestWrites(t *testing.T) {
 	}
 	if got := tags(w.guest, myPost); len(got) != 1 || got[0] != style {
 		t.Errorf("the guest's post has tags %v after untagging, want %v", got, style)
+	}
+}
+
+// pinGuard is the message of posts_pin_guest_guard (00019_gallery_tags.sql).
+const pinGuard = "only staff may pin a post"
+
+// isConstraintViolation reports a Postgres error of code on the named constraint or index.
+func isConstraintViolation(err error, code, constraint string) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == code && pgErr.ConstraintName == constraint
+}
+
+// staffUser creates a user nobody is signed in as, through the owner pool (users is global).
+func (w guestWriteWorld) staffUser(t *testing.T) uuid.UUID {
+	t.Helper()
+	u, err := sqlc.New(w.d.Owner).CreateUser(context.Background(), sqlc.CreateUserParams{Email: "staff-" + uuid.NewString() + "@example.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.ID
+}
+
+// publishedPost creates a post credited to artist and publishes it, as the system scope.
+func (w guestWriteWorld) publishedPost(t *testing.T, artist uuid.UUID) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	var id uuid.UUID
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		var err error
+		id, err = fixturePost(ctx, q, w.tenant, artist)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.exec(t, rls.System(w.tenant), `UPDATE posts SET state = 'published', published_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatalf("publish post: %v", err)
+	}
+	return id
+}
+
+// postPin reads a post's state and pin_position, as the system scope.
+func (w guestWriteWorld) postPin(t *testing.T, id uuid.UUID) (state string, pin *int16) {
+	t.Helper()
+	if err := inTenantTx(t, w.d.Runtime, w.tenant, func(tx pgx.Tx) error {
+		return tx.QueryRow(context.Background(), "SELECT state, pin_position FROM posts WHERE id = $1", id).Scan(&state, &pin)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return state, pin
+}
+
+// TestStyleGroupsGuestRead: styles and style_groups are read tables (planning ruling 2). A
+// guest reads the groups and values of their own studio, to tag their own posts, and
+// changes neither: archiving a value or renaming a group is a row-level security refusal.
+func TestStyleGroupsGuestRead(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	other := rls.System(seedTenant(t, w.d, "other-"+strings.ReplaceAll(uuid.NewString(), "-", "")[:8]))
+
+	var group, style uuid.UUID
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		var err error
+		if group, err = fixtureStyleGroup(ctx, q, w.tenant); err != nil {
+			return err
+		}
+		style, err = fixtureStyle(ctx, q, w.tenant)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.exec(t, rls.System(w.tenant), `UPDATE styles SET group_id = $1 WHERE id = $2`, group, style); err != nil {
+		t.Fatalf("put the style in its group: %v", err)
+	}
+	// Another studio's group and value, which the guest must not see.
+	if err := w.r.WithTenant(ctx, other, func(q *sqlc.Queries) error {
+		if _, err := fixtureStyleGroup(ctx, q, other.TenantID); err != nil {
+			return err
+		}
+		_, err := fixtureStyle(ctx, q, other.TenantID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if ids := idsIn(t, w.d, w.guest, fixture{table: "style_groups"}); len(ids) != 1 || ids[0] != group {
+		t.Errorf("guest reads style_groups %v, want only their studio's %s", ids, group)
+	}
+	if ids := idsIn(t, w.d, w.guest, fixture{table: "styles"}); len(ids) != 1 || ids[0] != style {
+		t.Errorf("guest reads styles %v, want only their studio's %s", ids, style)
+	}
+	var groupOfStyle uuid.UUID
+	if err := inScopeTx(t, w.d.Runtime, w.guest, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT g.id FROM styles s JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id WHERE s.id = $1`, style).Scan(&groupOfStyle)
+	}); err != nil || groupOfStyle != group {
+		t.Errorf("guest reading a value's group: %s, err %v; want %s", groupOfStyle, err, group)
+	}
+
+	if err := w.exec(t, w.guest, `UPDATE styles SET archived_at = now() WHERE id = $1`, style); !isRLSViolation(err) {
+		t.Errorf("guest archiving a value: err = %v, want a row-level security violation", err)
+	}
+	if err := w.exec(t, w.guest, `UPDATE style_groups SET name = 'Renamed' WHERE id = $1`, group); !isRLSViolation(err) {
+		t.Errorf("guest renaming a group: err = %v, want a row-level security violation", err)
+	}
+	if ids := idsIn(t, w.d, w.inactive, fixture{table: "style_groups"}); len(ids) != 0 {
+		t.Errorf("inactive guest reads style_groups %v, want none", ids)
+	}
+}
+
+// TestPinGuestGuard: RLS cannot restrict a column, so posts_pin_guest_guard keeps a guest's
+// hands off pin_position even on their own post (planning ruling 16). The one change a guest
+// may make is to clear it while unpublishing, as the service does. Staff pin and unpin.
+func TestPinGuestGuard(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	g := w.guest.UserID
+	staff := rls.Scope{TenantID: w.tenant, UserID: w.staffUser(t), Role: rls.RoleOwner}
+	mine := w.publishedPost(t, g)
+
+	if err := w.exec(t, w.guest, `UPDATE posts SET pin_position = 0 WHERE id = $1`, mine); !isGuardViolation(err, pinGuard) {
+		t.Errorf("guest pinning their own published post: err = %v, want the pin guard", err)
+	}
+	if err := w.exec(t, w.guest, `INSERT INTO posts (tenant_id, artist_user_id, pin_position) VALUES ($1, $2, 0)`, w.tenant, g); !isGuardViolation(err, pinGuard) {
+		t.Errorf("guest inserting a pinned post: err = %v, want the pin guard", err)
+	}
+
+	// Staff pin, unpin and pin again.
+	for _, sql := range []string{
+		`UPDATE posts SET pin_position = 0 WHERE id = $1`,
+		`UPDATE posts SET pin_position = NULL WHERE id = $1`,
+		`UPDATE posts SET pin_position = 0 WHERE id = $1`,
+	} {
+		if err := w.exec(t, staff, sql, mine); err != nil {
+			t.Fatalf("staff: %s: %v", sql, err)
+		}
+	}
+
+	for _, tc := range []struct{ name, sql string }{
+		{"guest moving their pin", `UPDATE posts SET pin_position = 1 WHERE id = $1`},
+		{"guest clearing their pin on a published post", `UPDATE posts SET pin_position = NULL WHERE id = $1`},
+	} {
+		if err := w.exec(t, w.guest, tc.sql, mine); !isGuardViolation(err, pinGuard) {
+			t.Errorf("%s: err = %v, want the pin guard", tc.name, err)
+		}
+	}
+
+	// Other changes to a pinned post leave the pin alone and are the guest's to make.
+	if err := w.exec(t, w.guest, `UPDATE posts SET caption = 'Edited' WHERE id = $1`, mine); err != nil {
+		t.Errorf("guest editing the caption of their pinned post: %v", err)
+	}
+	if _, pin := w.postPin(t, mine); pin == nil || *pin != 0 {
+		t.Fatalf("pin after the guest's refused changes = %v, want 0", pin)
+	}
+
+	// Unpublishing clears the pin in the same statement.
+	if err := w.exec(t, w.guest, `UPDATE posts SET state = 'unpublished', pin_position = NULL WHERE id = $1`, mine); err != nil {
+		t.Fatalf("guest unpublishing their pinned post and clearing its pin: %v", err)
+	}
+	if state, pin := w.postPin(t, mine); state != "unpublished" || pin != nil {
+		t.Errorf("after the guest's unpublish: state %s, pin %v; want unpublished, no pin", state, pin)
+	}
+}
+
+// TestPinUniqueDeferrable: posts_pin is checked at the end of each statement, so two pinned
+// posts trade places in one UPDATE, as a reorder does; a duplicate pin is still refused.
+func TestPinUniqueDeferrable(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	sys := rls.System(w.tenant)
+	artist := w.staffUser(t)
+	p0, p1, p2 := w.publishedPost(t, artist), w.publishedPost(t, artist), w.publishedPost(t, artist)
+	if err := w.exec(t, sys, `UPDATE posts SET pin_position = 0 WHERE id = $1`, p0); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.exec(t, sys, `UPDATE posts SET pin_position = 1 WHERE id = $1`, p1); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.exec(t, sys, `UPDATE posts p SET pin_position = u.pin
+		FROM unnest($1::uuid[], $2::smallint[]) AS u(id, pin) WHERE p.id = u.id`,
+		[]uuid.UUID{p0, p1}, []int16{1, 0}); err != nil {
+		t.Fatalf("swapping two pins in one statement: %v", err)
+	}
+	if _, pin := w.postPin(t, p0); pin == nil || *pin != 1 {
+		t.Errorf("first post's pin after the swap = %v, want 1", pin)
+	}
+	if _, pin := w.postPin(t, p1); pin == nil || *pin != 0 {
+		t.Errorf("second post's pin after the swap = %v, want 0", pin)
+	}
+
+	if err := w.exec(t, sys, `UPDATE posts SET pin_position = 0 WHERE id = $1`, p2); !isConstraintViolation(err, "23505", "posts_pin") {
+		t.Errorf("a second post at pin 0: err = %v, want a unique violation of posts_pin", err)
+	}
+	if err := w.exec(t, sys, `UPDATE posts SET pin_position = 12 WHERE id = $1`, p2); !isConstraintViolation(err, "23514", "posts_pin_position_check") {
+		t.Errorf("pin 12: err = %v, want a check violation of posts_pin_position_check", err)
+	}
+}
+
+// TestPhotoStyleOnlyOnPostMedia: a Tipo belongs to a photo of a post, never to a logo or a
+// cover.
+func TestPhotoStyleOnlyOnPostMedia(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	user := w.staffUser(t)
+	var style, logo, photo uuid.UUID
+	if err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+		var err error
+		if style, err = fixtureStyle(ctx, q, w.tenant); err != nil {
+			return err
+		}
+		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{TenantID: w.tenant, Kind: "logo", ContentType: "image/png", Bytes: 1, CreatedBy: user})
+		if err != nil {
+			return err
+		}
+		logo = m.ID
+		photo, err = fixtureMedia(ctx, q, w.tenant, user)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := w.exec(t, rls.System(w.tenant), `UPDATE media SET photo_style_id = $1 WHERE id = $2`, style, logo); !isConstraintViolation(err, "23514", "media_photo_style_kind") {
+		t.Errorf("a Tipo on a logo: err = %v, want a check violation of media_photo_style_kind", err)
+	}
+	if err := w.exec(t, rls.System(w.tenant), `UPDATE media SET photo_style_id = $1 WHERE id = $2`, style, photo); err != nil {
+		t.Errorf("a Tipo on a post photo: %v", err)
+	}
+}
+
+// TestOnePhotoGroup: a studio has at most one active photo group, and it cannot be archived.
+func TestOnePhotoGroup(t *testing.T) {
+	w := newGuestWriteWorld(t)
+	ctx := context.Background()
+	create := func(name, target string) (uuid.UUID, error) {
+		var id uuid.UUID
+		err := w.r.WithTenant(ctx, rls.System(w.tenant), func(q *sqlc.Queries) error {
+			g, err := q.CreateStyleGroup(ctx, sqlc.CreateStyleGroupParams{TenantID: w.tenant, Name: name, Target: target, Position: 1})
+			id = g.ID
+			return err
+		})
+		return id, err
+	}
+
+	photo, err := create("Tipo", "photo")
+	if err != nil {
+		t.Fatalf("the first photo group: %v", err)
+	}
+	if _, err := create("Estilo", "post"); err != nil {
+		t.Fatalf("a post group beside it: %v", err)
+	}
+	if _, err := create("Outro tipo", "photo"); !isConstraintViolation(err, "23505", "style_groups_one_photo") {
+		t.Errorf("a second active photo group: err = %v, want a unique violation of style_groups_one_photo", err)
+	}
+	if err := w.exec(t, rls.System(w.tenant), `UPDATE style_groups SET archived_at = now() WHERE id = $1`, photo); !isConstraintViolation(err, "23514", "style_groups_photo_active") {
+		t.Errorf("archiving the photo group: err = %v, want a check violation of style_groups_photo_active", err)
+	}
+	if _, err := create("tipo", "post"); !isConstraintViolation(err, "23505", "style_groups_name") {
+		t.Errorf("a group named as another, ignoring case: err = %v, want a unique violation of style_groups_name", err)
 	}
 }

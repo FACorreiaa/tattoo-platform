@@ -1,48 +1,15 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { useMemo } from "react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ActiveSessionContext } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
-import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import type { Routes } from "@/testing/stubApi.ts";
-import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
+import { json, onceThen } from "@/testing/stubApi.ts";
 
-import { ALL, BLACK, FINE, REAL, sessionAs, TRIBAL } from "./stylesFixtures.ts";
-import { StylesPage } from "./StylesPage.tsx";
+import { BLACK, CATALOGUE, FINE, REAL, TRIBAL } from "./stylesFixtures.ts";
+import { activeNames, choose, LIST, sent, show, withStyles } from "./stylesHarness.tsx";
 import type { Style } from "./stylesQueries.ts";
-
-const LIST = "GET /styles";
 
 function patch(style: Style): string {
   return `PATCH /styles/${style.id}`;
-}
-
-function show(role: Parameters<typeof sessionAs>[0], routes: Routes = {}): ReturnType<typeof stubApi> {
-  const seen = stubApi({ [LIST]: json(200, { items: ALL }), ...routes });
-  function Page(): ReactElement {
-    const session = useMemo(() => sessionAs(role), []);
-    return (
-      <ActiveSessionContext value={session}>
-        <StylesPage />
-      </ActiveSessionContext>
-    );
-  }
-  renderRoutes({ "/app/styles": Page }, "/app/styles");
-  return seen;
-}
-
-/** The names in the active list, top to bottom. */
-async function activeNames(): Promise<(string | null)[]> {
-  const list = await screen.findByRole("list", { name: m.styles_list_label() });
-  return within(list)
-    .getAllByRole("listitem")
-    .map((row) => within(row).getByTestId("style-name").textContent);
-}
-
-function sent(seen: ReturnType<typeof stubApi>, method: string): { key: string; body: unknown }[] {
-  return seen.filter(({ key }) => key.startsWith(method)).map(({ key, body }) => ({ key, body }));
 }
 
 describe("the owner's styles", () => {
@@ -54,13 +21,11 @@ describe("the owner's styles", () => {
   it("moves a style down by swapping positions, and shows the new order at once", async () => {
     expect.hasAssertions();
 
+    const after = withStyles([{ ...BLACK, position: 0 }, { ...FINE, position: 1 }, REAL, TRIBAL]);
     const seen = show("owner", {
       [patch(FINE)]: json(200, { ...FINE, position: 1 }),
       [patch(BLACK)]: json(200, { ...BLACK, position: 0 }),
-      [LIST]: onceThen(
-        json(200, { items: ALL }),
-        json(200, { items: [{ ...BLACK, position: 0 }, { ...FINE, position: 1 }, REAL, TRIBAL] }),
-      ),
+      [LIST]: onceThen(json(200, CATALOGUE), json(200, after)),
     });
     fireEvent.click(await screen.findByRole("button", { name: m.styles_move_down({ name: "Fine line" }) }));
 
@@ -87,8 +52,9 @@ describe("the owner's styles", () => {
       { ...BLACK, position: 0 },
       { ...REAL, position: 5 },
     ];
+    const after = withStyles(tied);
     const seen = show("owner", {
-      [LIST]: json(200, { items: tied }),
+      [LIST]: json(200, after),
       [patch(FINE)]: json(200, FINE),
       [patch(BLACK)]: json(200, BLACK),
       [patch(REAL)]: json(200, REAL),
@@ -130,10 +96,11 @@ describe("the owner's styles", () => {
     expect.hasAssertions();
 
     const swapped = [{ ...BLACK, position: 0 }, { ...FINE, position: 1 }, REAL, TRIBAL];
+    const after = withStyles(swapped);
     show("owner", {
       [patch(FINE)]: json(200, FINE),
       [patch(BLACK)]: json(200, BLACK),
-      [LIST]: onceThen(json(200, { items: ALL }), json(200, { items: swapped })),
+      [LIST]: onceThen(json(200, CATALOGUE), json(200, after)),
     });
     const up = await screen.findByRole("button", { name: m.styles_move_up({ name: "Blackwork" }) });
     up.focus();
@@ -163,15 +130,16 @@ describe("the owner's styles", () => {
     expect.hasAssertions();
 
     const seen = show("owner", { [patch(BLACK)]: json(200, { ...BLACK, name: "Blackwork fino" }) });
-    fireEvent.click(await screen.findByRole("button", { name: m.styles_rename({ name: "Blackwork" }) }));
-    const dialog = await screen.findByRole("dialog", { name: m.styles_rename({ name: "Blackwork" }) });
-    const field = within(dialog).getByLabelText(m.styles_rename_label());
+    const { dialog } = await choose("Blackwork", m.styles_rename_short());
+    const field = dialog.getByLabelText(m.styles_rename_label());
+
+    expect(screen.getByRole("dialog", { name: m.styles_rename({ name: "Blackwork" }) })).toBeDefined();
 
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a labelled text field is an input
     expect((field as HTMLInputElement).value).toBe("Blackwork");
 
     fireEvent.change(field, { target: { value: "Blackwork fino" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: m.styles_save() }));
+    fireEvent.click(dialog.getByRole("button", { name: m.styles_save() }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -184,12 +152,11 @@ describe("the owner's styles", () => {
     expect.assertions(1);
 
     show("owner", { [patch(BLACK)]: json(422, { code: "style_name_taken", message: "taken" }) });
-    fireEvent.click(await screen.findByRole("button", { name: m.styles_rename({ name: "Blackwork" }) }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.change(within(dialog).getByLabelText(m.styles_rename_label()), { target: { value: "Fine line" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: m.styles_save() }));
+    const { dialog } = await choose("Blackwork", m.styles_rename_short());
+    fireEvent.change(dialog.getByLabelText(m.styles_rename_label()), { target: { value: "Fine line" } });
+    fireEvent.click(dialog.getByRole("button", { name: m.styles_save() }));
 
-    await expect(within(dialog).findByText(m.styles_error_taken())).resolves.toBeDefined();
+    await expect(dialog.findByText(m.styles_error_taken())).resolves.toBeDefined();
   });
 
   it("archives a style only after the dialog is confirmed", async () => {
@@ -197,13 +164,13 @@ describe("the owner's styles", () => {
 
     const archive = `POST /styles/${REAL.id}/archive`;
     const seen = show("owner", { [archive]: json(200, { ...REAL, archived: true }) });
-    fireEvent.click(await screen.findByRole("button", { name: m.styles_archive({ name: "Realismo" }) }));
-    const dialog = await screen.findByRole("dialog", { name: m.styles_archive_title({ name: "Realismo" }) });
+    const { dialog } = await choose("Realismo", m.styles_archive_confirm());
 
-    expect(within(dialog).getByText(m.styles_archive_body())).toBeDefined();
+    expect(screen.getByRole("dialog", { name: m.styles_archive_title({ name: "Realismo" }) })).toBeDefined();
+    expect(dialog.getByText(m.styles_archive_body())).toBeDefined();
     expect(sent(seen, "POST")).toStrictEqual([]);
 
-    fireEvent.click(within(dialog).getByRole("button", { name: m.styles_archive_confirm() }));
+    fireEvent.click(dialog.getByRole("button", { name: m.styles_archive_confirm() }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -216,9 +183,8 @@ describe("the owner's styles", () => {
     expect.hasAssertions();
 
     const seen = show("owner");
-    fireEvent.click(await screen.findByRole("button", { name: m.styles_archive({ name: "Realismo" }) }));
-    const dialog = await screen.findByRole("dialog");
-    fireEvent.click(within(dialog).getByRole("button", { name: m.common_cancel() }));
+    const { dialog } = await choose("Realismo", m.styles_archive_confirm());
+    fireEvent.click(dialog.getByRole("button", { name: m.common_cancel() }));
 
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
@@ -231,12 +197,10 @@ describe("the owner's styles", () => {
     expect.hasAssertions();
 
     const restore = `POST /styles/${TRIBAL.id}/restore`;
+    const after = withStyles([FINE, BLACK, REAL, { ...TRIBAL, archived: false }]);
     const seen = show("owner", {
       [restore]: json(200, { ...TRIBAL, archived: false }),
-      [LIST]: onceThen(
-        json(200, { items: ALL }),
-        json(200, { items: [FINE, BLACK, REAL, { ...TRIBAL, archived: false }] }),
-      ),
+      [LIST]: onceThen(json(200, CATALOGUE), json(200, after)),
     });
     fireEvent.click(await screen.findByRole("button", { name: m.styles_restore({ name: "Tribal" }) }));
 

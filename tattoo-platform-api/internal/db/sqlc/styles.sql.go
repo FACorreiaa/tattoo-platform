@@ -16,7 +16,7 @@ UPDATE styles
 SET archived_at = CASE WHEN $1::boolean THEN coalesce(archived_at, now()) END,
     updated_at = now()
 WHERE id = $2
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type ArchiveStyleParams struct {
@@ -37,36 +37,87 @@ func (q *Queries) ArchiveStyle(ctx context.Context, arg ArchiveStyleParams) (Sty
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
 
-const countActiveStyles = `-- name: CountActiveStyles :one
-SELECT count(*) FROM styles WHERE archived_at IS NULL
+const archiveStyleGroup = `-- name: ArchiveStyleGroup :one
+UPDATE style_groups
+SET archived_at = CASE WHEN $1::boolean THEN coalesce(archived_at, now()) END,
+    updated_at = now()
+WHERE id = $2
+RETURNING tenant_id, id, name, target, position, archived_at, created_at, updated_at
 `
 
-func (q *Queries) CountActiveStyles(ctx context.Context) (int64, error) {
-	row := q.db.QueryRow(ctx, countActiveStyles)
+type ArchiveStyleGroupParams struct {
+	Archived bool
+	ID       uuid.UUID
+}
+
+// Archives a group, or brings it back when archived is false. Archiving twice keeps the
+// first time.
+func (q *Queries) ArchiveStyleGroup(ctx context.Context, arg ArchiveStyleGroupParams) (StyleGroup, error) {
+	row := q.db.QueryRow(ctx, archiveStyleGroup, arg.Archived, arg.ID)
+	var i StyleGroup
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Target,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const countActivePostGroups = `-- name: CountActivePostGroups :one
+SELECT count(*) FROM style_groups WHERE target = 'post' AND archived_at IS NULL
+`
+
+func (q *Queries) CountActivePostGroups(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countActivePostGroups)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countActiveStylesInGroup = `-- name: CountActiveStylesInGroup :one
+SELECT count(*) FROM styles
+WHERE archived_at IS NULL AND group_id IS NOT DISTINCT FROM $1::uuid
+`
+
+// The cap counts per group; a NULL group_id counts the ungrouped values as one group.
+func (q *Queries) CountActiveStylesInGroup(ctx context.Context, groupID *uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveStylesInGroup, groupID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
 }
 
 const createStyle = `-- name: CreateStyle :one
-INSERT INTO styles (tenant_id, name, position)
-VALUES ($1, $2, $3)
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+INSERT INTO styles (tenant_id, name, position, group_id)
+VALUES ($1, $2, $3, $4::uuid)
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type CreateStyleParams struct {
 	TenantID uuid.UUID
 	Name     string
 	Position int16
+	GroupID  *uuid.UUID
 }
 
 // tenant_id is passed explicitly; the policy's WITH CHECK rejects any other tenant's id.
 func (q *Queries) CreateStyle(ctx context.Context, arg CreateStyleParams) (Style, error) {
-	row := q.db.QueryRow(ctx, createStyle, arg.TenantID, arg.Name, arg.Position)
+	row := q.db.QueryRow(ctx, createStyle,
+		arg.TenantID,
+		arg.Name,
+		arg.Position,
+		arg.GroupID,
+	)
 	var i Style
 	err := row.Scan(
 		&i.TenantID,
@@ -76,12 +127,73 @@ func (q *Queries) CreateStyle(ctx context.Context, arg CreateStyleParams) (Style
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
+	)
+	return i, err
+}
+
+const createStyleGroup = `-- name: CreateStyleGroup :one
+INSERT INTO style_groups (tenant_id, name, target, position)
+VALUES ($1, $2, $3, $4)
+RETURNING tenant_id, id, name, target, position, archived_at, created_at, updated_at
+`
+
+type CreateStyleGroupParams struct {
+	TenantID uuid.UUID
+	Name     string
+	Target   string
+	Position int16
+}
+
+// A group of tag values (00019_gallery_tags.sql). tenant_id is passed explicitly; the
+// policy's WITH CHECK rejects any other tenant's id, and any role but staff.
+func (q *Queries) CreateStyleGroup(ctx context.Context, arg CreateStyleGroupParams) (StyleGroup, error) {
+	row := q.db.QueryRow(ctx, createStyleGroup,
+		arg.TenantID,
+		arg.Name,
+		arg.Target,
+		arg.Position,
+	)
+	var i StyleGroup
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Target,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getActivePostStyle = `-- name: GetActivePostStyle :one
+SELECT s.tenant_id, s.id, s.name, s.position, s.archived_at, s.created_at, s.updated_at, s.group_id FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.id = $1 AND s.archived_at IS NULL
+  AND (s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL))
+`
+
+// No row: unknown, archived, in an archived group, or a photo-group value.
+func (q *Queries) GetActivePostStyle(ctx context.Context, id uuid.UUID) (Style, error) {
+	row := q.db.QueryRow(ctx, getActivePostStyle, id)
+	var i Style
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
 
 const getStyle = `-- name: GetStyle :one
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles WHERE id = $1
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles WHERE id = $1
 `
 
 func (q *Queries) GetStyle(ctx context.Context, id uuid.UUID) (Style, error) {
@@ -95,12 +207,71 @@ func (q *Queries) GetStyle(ctx context.Context, id uuid.UUID) (Style, error) {
 		&i.ArchivedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.GroupID,
 	)
 	return i, err
 }
 
+const getStyleGroup = `-- name: GetStyleGroup :one
+SELECT tenant_id, id, name, target, position, archived_at, created_at, updated_at FROM style_groups WHERE id = $1
+`
+
+func (q *Queries) GetStyleGroup(ctx context.Context, id uuid.UUID) (StyleGroup, error) {
+	row := q.db.QueryRow(ctx, getStyleGroup, id)
+	var i StyleGroup
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Target,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listActivePostStyles = `-- name: ListActivePostStyles :many
+SELECT s.tenant_id, s.id, s.name, s.position, s.archived_at, s.created_at, s.updated_at, s.group_id FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.archived_at IS NULL AND (s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL))
+ORDER BY g.position NULLS LAST, lower(g.name), s.position, lower(s.name)
+`
+
+// Active values of active post groups, and active ungrouped values: what every picker and
+// the public list offer.
+func (q *Queries) ListActivePostStyles(ctx context.Context) ([]Style, error) {
+	rows, err := q.db.Query(ctx, listActivePostStyles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Style{}
+	for rows.Next() {
+		var i Style
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Position,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.GroupID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveStyles = `-- name: ListActiveStyles :many
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles WHERE archived_at IS NULL ORDER BY position, lower(name)
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles WHERE archived_at IS NULL ORDER BY position, lower(name)
 `
 
 func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
@@ -120,6 +291,78 @@ func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GroupID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPostGroupStyles = `-- name: ListPostGroupStyles :many
+SELECT s.tenant_id, s.id, s.name, s.position, s.archived_at, s.created_at, s.updated_at, s.group_id FROM styles s
+LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+WHERE s.group_id IS NULL OR (g.target = 'post' AND g.archived_at IS NULL)
+ORDER BY s.archived_at IS NOT NULL, g.position NULLS LAST, lower(g.name), s.position, lower(s.name)
+`
+
+// The values the console lists: those of the active post groups and the ungrouped ones, the
+// archived values last. A group's position orders them, ungrouped last.
+func (q *Queries) ListPostGroupStyles(ctx context.Context) ([]Style, error) {
+	rows, err := q.db.Query(ctx, listPostGroupStyles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Style{}
+	for rows.Next() {
+		var i Style
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Position,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.GroupID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listStyleGroups = `-- name: ListStyleGroups :many
+SELECT tenant_id, id, name, target, position, archived_at, created_at, updated_at FROM style_groups ORDER BY archived_at IS NOT NULL, position, lower(name)
+`
+
+func (q *Queries) ListStyleGroups(ctx context.Context) ([]StyleGroup, error) {
+	rows, err := q.db.Query(ctx, listStyleGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []StyleGroup{}
+	for rows.Next() {
+		var i StyleGroup
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Name,
+			&i.Target,
+			&i.Position,
+			&i.ArchivedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -133,7 +376,7 @@ func (q *Queries) ListActiveStyles(ctx context.Context) ([]Style, error) {
 
 const listStyles = `-- name: ListStyles :many
 
-SELECT tenant_id, id, name, position, archived_at, created_at, updated_at FROM styles ORDER BY archived_at IS NOT NULL, position, lower(name)
+SELECT tenant_id, id, name, position, archived_at, created_at, updated_at, group_id FROM styles ORDER BY archived_at IS NOT NULL, position, lower(name)
 `
 
 // Queries for the studio's styles (00015_styles_and_signals.sql). A tenant table: call
@@ -155,6 +398,7 @@ func (q *Queries) ListStyles(ctx context.Context) ([]Style, error) {
 			&i.ArchivedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.GroupID,
 		); err != nil {
 			return nil, err
 		}
@@ -166,10 +410,38 @@ func (q *Queries) ListStyles(ctx context.Context) ([]Style, error) {
 	return items, nil
 }
 
+const moveStyle = `-- name: MoveStyle :one
+UPDATE styles SET group_id = $1::uuid, position = $2, updated_at = now()
+WHERE id = $3
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
+`
+
+type MoveStyleParams struct {
+	GroupID  *uuid.UUID
+	Position int16
+	ID       uuid.UUID
+}
+
+func (q *Queries) MoveStyle(ctx context.Context, arg MoveStyleParams) (Style, error) {
+	row := q.db.QueryRow(ctx, moveStyle, arg.GroupID, arg.Position, arg.ID)
+	var i Style
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.GroupID,
+	)
+	return i, err
+}
+
 const updateStyle = `-- name: UpdateStyle :one
 UPDATE styles SET name = $1, position = $2, updated_at = now()
 WHERE id = $3
-RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at
+RETURNING tenant_id, id, name, position, archived_at, created_at, updated_at, group_id
 `
 
 type UpdateStyleParams struct {
@@ -185,6 +457,35 @@ func (q *Queries) UpdateStyle(ctx context.Context, arg UpdateStyleParams) (Style
 		&i.TenantID,
 		&i.ID,
 		&i.Name,
+		&i.Position,
+		&i.ArchivedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.GroupID,
+	)
+	return i, err
+}
+
+const updateStyleGroup = `-- name: UpdateStyleGroup :one
+UPDATE style_groups SET name = $1, position = $2, updated_at = now()
+WHERE id = $3
+RETURNING tenant_id, id, name, target, position, archived_at, created_at, updated_at
+`
+
+type UpdateStyleGroupParams struct {
+	Name     string
+	Position int16
+	ID       uuid.UUID
+}
+
+func (q *Queries) UpdateStyleGroup(ctx context.Context, arg UpdateStyleGroupParams) (StyleGroup, error) {
+	row := q.db.QueryRow(ctx, updateStyleGroup, arg.Name, arg.Position, arg.ID)
+	var i StyleGroup
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Target,
 		&i.Position,
 		&i.ArchivedAt,
 		&i.CreatedAt,

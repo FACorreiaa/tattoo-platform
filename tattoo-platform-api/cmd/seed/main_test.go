@@ -613,7 +613,7 @@ func TestSeedRedatesEvents(t *testing.T) {
 	}
 }
 
-// Every seeded studio gets the ten default styles once, however often the seed runs.
+// Every seeded studio gets the ten default styles, grouped, once, however often the seed runs.
 func TestSeedAddsStyles(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
@@ -627,19 +627,33 @@ func TestSeedAddsStyles(t *testing.T) {
 		t.Fatal(err)
 	}
 	for slug, id := range ids {
-		var names []string
+		counts := map[string]int{}
+		var ungrouped int
 		err := rls.New(d.Owner).WithTenant(ctx, rls.System(id), func(q *sqlc.Queries) error {
+			groups, err := q.ListStyleGroups(ctx)
+			if err != nil {
+				return err
+			}
+			byID := map[uuid.UUID]string{}
+			for _, g := range groups {
+				byID[g.ID] = g.Name
+			}
 			rows, err := q.ListStyles(ctx)
 			for _, s := range rows {
-				names = append(names, s.Name)
+				if s.GroupID == nil {
+					ungrouped++
+					continue
+				}
+				counts[byID[*s.GroupID]]++
 			}
 			return err
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(names) != 10 || names[0] != "Fineline" {
-			t.Errorf("%s styles = %v, want the ten defaults", slug, names)
+		want := map[string]int{"Estilo": 8, "Assunto": 3, "Tipo": 4}
+		if ungrouped != 0 || !maps.Equal(counts, want) {
+			t.Errorf("%s: %d ungrouped, groups %v, want none ungrouped and %v", slug, ungrouped, counts, want)
 		}
 	}
 }

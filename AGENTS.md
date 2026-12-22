@@ -91,11 +91,14 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   `tenancy.PrincipalFrom(ctx)`; public `/{slug}` routes resolve the slug on the server;
   jobs read it from their arguments.
 - **Guest stance.** Every tenant table has a second policy, `<table>_guest`, RESTRICTIVE,
-  so it can only narrow the tenant policy. It is either *denied* (`app_is_staff()`: guests
-  see nothing) or *scoped* (`app_is_staff() OR (app_current_role() = 'guest' AND …)`:
-  a guest sees only rows assigned to them). Staff are `owner`, `artist`, `assistant` and
-  `system`. A guest outside their access window runs as `guest_inactive`, and a
-  transaction with no role reads nothing.
+  so it can only narrow the tenant policy. It is *denied* (`app_is_staff()`: guests
+  see nothing), *scoped* (`app_is_staff() OR (app_current_role() = 'guest' AND …)`:
+  a guest sees only rows assigned to them) or *read* (`USING (app_is_staff() OR
+  app_current_role() = 'guest')`, `WITH CHECK (app_is_staff())`: a guest reads every row
+  and writes none; `USING` alone governs `DELETE`, so a read table also has `DELETE` revoked
+  from `app_runtime` and its fixture sets `noDelete`; `styles` and `style_groups`). Staff
+  are `owner`, `artist`, `assistant` and `system`. A guest outside their access window runs
+  as `guest_inactive`, and a transaction with no role reads nothing.
 - **Guest access window.** A confirmed spot opens access at 00:00 on `starts_on` −
   `guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
   `guest_access_days_after` (default 7), both in `tenants.time_zone`. So access runs
@@ -278,9 +281,10 @@ llm, imaging); do not create them before a task needs them.
 1. **Migration.** `db/migrations/0000N_<name>.sql`. A tenant table needs `tenant_id uuid
    not null`, primary key `(tenant_id, id)`, `ENABLE` and `FORCE ROW LEVEL SECURITY`, a
    policy `<table>_tenant` `FOR ALL` with the constraint expression in both `USING` and
-   `WITH CHECK`, a RESTRICTIVE `<table>_guest`, denied or scoped (section 3), and grants to
-   `app_runtime`; the fixture's stance (step 8) must match. Copy `00002_clients.sql` and
-   the `clients_guest` policy in `00005_guest_roles.sql`.
+   `WITH CHECK`, a RESTRICTIVE `<table>_guest`, denied, scoped or read (section 3), and
+   grants to `app_runtime` (a read table's without `DELETE`); the fixture's stance (step 8)
+   must match. Copy `00002_clients.sql` and the `clients_guest` policy in
+   `00005_guest_roles.sql`.
 2. **Queries.** `db/queries/<feature>.sql`. Inserts pass `tenant_id` explicitly; the
    policy checks it.
 3. **sqlc.** `task gen`.
@@ -374,7 +378,7 @@ llm, imaging); do not create them before a task needs them.
 task db:up      # Postgres 18 + roles
 task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
-task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers and styles; run again to add what a release added
+task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers, styles and tag groups; run again to add what a release added
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
 task dev:api    # api only

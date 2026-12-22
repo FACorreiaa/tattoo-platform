@@ -12,6 +12,8 @@ import {
 import { render } from "@testing-library/react";
 import { StrictMode } from "react";
 
+import { stringifySearch } from "@/searchParams.ts";
+
 /** Path to the component shown there. */
 type Pages = Readonly<Record<string, RouteComponent>>;
 
@@ -36,7 +38,7 @@ function renderRoutes(pages: Pages, initial: string, mode: "browser" | "memory" 
     globalThis.history.replaceState(undefined, "", initial);
   }
   const history = mode === "browser" ? createBrowserHistory() : createMemoryHistory({ initialEntries: [initial] });
-  const router = createRouter({ routeTree: root.addChildren(children), history });
+  const router = createRouter({ routeTree: root.addChildren(children), history, stringifySearch });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
     <StrictMode>

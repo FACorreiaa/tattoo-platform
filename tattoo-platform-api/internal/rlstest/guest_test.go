@@ -43,8 +43,9 @@ func TestGuestStance(t *testing.T) {
 				t.Fatalf("system sees %d rows of %s after inserting two, want %d", n, f.table, want)
 			}
 
-			// (a) An unassigned row is invisible to a guest, and a guest cannot write one.
-			if ids := idsIn(t, d, guest, f); slices.Contains(ids, unassigned) {
+			// (a) An unassigned row is invisible to a guest (except in a read table, where
+			// they see every row), and a guest cannot write one.
+			if ids := idsIn(t, d, guest, f); f.stance != read && slices.Contains(ids, unassigned) {
 				t.Errorf("guest sees the unassigned row of %s", f.table)
 			}
 			err := r.WithTenant(ctx, guest, func(q *sqlc.Queries) error {
@@ -65,6 +66,26 @@ func TestGuestStance(t *testing.T) {
 				// (c) Not even a row assigned to the guest.
 				if n := countIn(t, d.Runtime, guest, f.table); n != 0 {
 					t.Errorf("guest sees %d rows of denied table %s, want 0", n, f.table)
+				}
+			case read:
+				// (c') Every row, and no write: the insert above was refused by WITH CHECK,
+				// an update of a row they see is too, and DELETE is not granted at all.
+				if ids := idsIn(t, d, guest, f); len(ids) != 2 || !slices.Contains(ids, unassigned) || !slices.Contains(ids, assigned) {
+					t.Errorf("guest sees %v of read table %s, want both rows (%s, %s)", ids, f.table, unassigned, assigned)
+				}
+				err := inScopeTx(t, d.Runtime, guest, func(tx pgx.Tx) error {
+					_, err := tx.Exec(ctx, "UPDATE "+ident(f.table)+" SET name = name")
+					return err
+				})
+				if !isRLSViolation(err) {
+					t.Errorf("guest updating read table %s: err = %v, want a row-level security violation", f.table, err)
+				}
+				err = inScopeTx(t, d.Runtime, guest, func(tx pgx.Tx) error {
+					_, err := tx.Exec(ctx, "DELETE FROM "+ident(f.table))
+					return err
+				})
+				if !isPermissionDenied(err) {
+					t.Errorf("guest deleting from read table %s: err = %v, want permission denied", f.table, err)
 				}
 			default:
 				t.Fatalf("fixture for %s has stance %q", f.table, f.stance)

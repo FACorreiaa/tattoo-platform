@@ -27,6 +27,7 @@ import (
 
 type site struct {
 	server               *echo.Echo
+	d                    testdb.DB
 	a                    sqlc.Tenant
 	owner, artist, guest string
 }
@@ -40,7 +41,7 @@ func newSite(t *testing.T) site {
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
 	svc := styles.NewService(runtime)
 	tenSvc := tenancy.NewService(runtime)
-	s := site{server: httpx.NewServer(httpx.Deps{
+	s := site{d: d, server: httpx.NewServer(httpx.Deps{
 		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox,
 		Styles: styles.NewHandler(svc, tenSvc),
 	})}
@@ -233,26 +234,6 @@ func TestRestoreStyle(t *testing.T) {
 	if rec := post(s.owner, dot.ID, "restore"); rec.Code != http.StatusOK || decode[styleBody](t, rec).Archived {
 		t.Fatalf("restore with room again: %d %s", rec.Code, rec.Body)
 	}
-}
-
-func TestPublicStylesHidesArchived(t *testing.T) {
-	s := newSite(t)
-	list := decode[listBody](t, s.call(t, http.MethodGet, "/styles", s.owner, nil)).Items
-	if rec := s.call(t, http.MethodPost, "/styles/"+list[0].ID.String()+"/archive", s.owner, nil); rec.Code != http.StatusOK {
-		t.Fatalf("archive: %d %s", rec.Code, rec.Body)
-	}
-	rec := s.call(t, http.MethodGet, "/public/studios/Alpha/styles", "", nil) // no session, any case
-	if rec.Code != http.StatusOK {
-		t.Fatalf("public list: %d %s", rec.Code, rec.Body)
-	}
-	got := decode[listBody](t, rec).Items
-	if len(got) != 9 || got[0].Name != "Blackwork" {
-		t.Fatalf("public list = %+v, want 9 starting at Blackwork", got)
-	}
-	if bytes.Contains(rec.Body.Bytes(), []byte("archived")) || bytes.Contains(rec.Body.Bytes(), []byte("position")) {
-		t.Errorf("public list leaks fields: %s", rec.Body)
-	}
-	wantError(t, s.call(t, http.MethodGet, "/public/studios/nope/styles", "", nil), http.StatusNotFound, "studio_not_found")
 }
 
 // activeGuest gives user a confirmed spot from yesterday to tomorrow in tn.

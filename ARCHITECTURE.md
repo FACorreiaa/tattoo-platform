@@ -122,6 +122,9 @@ tenant policy, so it can only narrow it:
 - **scoped**: `app_is_staff() OR (app_current_role() = 'guest' AND <row assigned to
   app_current_user_id()>)`. A guest sees and writes only their own rows. `guest_spots`
   also admits `guest_inactive`, so a guest can always see their own spots.
+- **read**: `USING (app_is_staff() OR app_current_role() = 'guest')`, `WITH CHECK
+  (app_is_staff())`, with `DELETE` revoked from `app_runtime`. An active guest reads every row
+  and writes none.
 
 `app_current_role()`, `app_current_user_id()` and `app_is_staff()` (migration 00005) read
 `app.role` and `app.user_id` the same way. Staff are `owner`, `artist`, `assistant` and
@@ -369,13 +372,19 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `styles` | tenant, denied | The studio's own tattoo styles: `name` (1 to 40 characters, unique per studio ignoring case), `position`, `archived_at`. Archived, never deleted |
+| `styles` | tenant, read | The studio's tag values: `name` (1 to 40 characters, unique per studio ignoring case, across groups), `position`, `archived_at`, `group_id` (its `style_groups` row; `NULL` for an ungrouped value, which tags posts). Staff and an active guest read; only staff write. Archived, never deleted (`app_runtime` has no `DELETE`) |
 | `client_signals` | tenant, denied | Append-only: what a client did through their link. `kind` `link_open`/`style_view`/`post_view`/`poll_vote`/`intake`, `style_id` (style views only), `subject_id` (post views and poll votes only), `day`. One row per client, kind, subject and day (`UNIQUE NULLS NOT DISTINCT`); a repeat is ignored |
 | `client_engagement` | tenant, denied | `score`, `status` `never`/`new`/`active`/`fading`/`lost`, `first_at`, `last_at`, `computed_at`. Written by the engagement recompute |
 | `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day |
 | `client_links` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `revoked_at`. Ids only; `app_runtime` may insert and stamp `revoked_at`, never delete |
 
 `consents.channel` also accepts `insights`, the opt-in to be tracked through the personal link.
+
+**Gallery tags (migration 00019):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `style_groups` | tenant, read | The groups of tag values: `name` (1 to 40 characters, unique per studio ignoring case), `target` `post`/`photo`, `position`, `archived_at`. Exactly one active `photo` group (the Tipo), never archived. Staff and an active guest read; only staff write. Archived, never deleted (`app_runtime` has no `DELETE`) |
 
 **Phase 2d (migration 00016, polls):**
 
@@ -389,10 +398,10 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`; `photo_style_id`, a post photo's one Tipo (a value of the photo group, which the service checks). Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
-| `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's style tags, at most 3 (the API's rule). A guest tags their own posts but cannot read `styles`, so the API checks a new tag against the active styles in a system-scope read first; a tag whose style was archived later stays until the tags are next sent (an archived id is refused then, `invalid_style`), and the public page hides it. Deleting a post removes these rows |
+| `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's tags, post-group values only, at most 10 (the API's rule). A new tag must be an active value; one archived since the post got it is kept while it is sent back, and the public page hides it. Deleting a post removes these rows |
 | `post_view_daily` | tenant, denied | Anonymous post views: one counter per post and day. Deleting a post removes them. A `post_view` beacon (published posts only) also counts a `style_view` for each active tag, as signals for a consenting client or on `style_view_daily` otherwise, and spends one of the caller's 120 signals a minute |
 | `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
 
@@ -645,6 +654,16 @@ Nothing deploys from this repo by itself. Manifests live in
   studio that exists. Do it once, right after the promote PR that first carries 00015 (the
   merge of PR #8, a856e5c) is merged: until then the live studio's public style list is
   empty and every view signal is dropped as an unknown style.
+- **Operator step after deploy (the gallery tags release).** Migration 00019 adds
+  `style_groups` empty. Right after the promote PR that first carries 00019 is merged, run
+  `task studio -- -slug <live slug> -name … -owner …` once per live studio. It creates Estilo,
+  Assunto and Tipo, moves every ungrouped value into Estilo (Assunto for the Greek mythology and
+  Roman defaults) and adds Animals and the four photo values, and it prints
+  `skipped (name taken): …` for any default whose name the studio already uses. A studio whose
+  owner made a group first gets only the photo group, Tipo, with its values; if the owner has a
+  "Tipo" of their own it is called "Tipo da foto", and if that is taken too the command fails and
+  names both. A studio that has its photo group is left alone, so a re-run changes nothing;
+  values the old image writes after that stay ungrouped and the owner places them from "Sem grupo".
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only

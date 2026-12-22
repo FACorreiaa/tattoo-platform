@@ -127,6 +127,7 @@ type Media struct {
 	CreatedBy      uuid.UUID
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	PhotoStyleID   *uuid.UUID
 }
 
 type Membership struct {
@@ -167,6 +168,7 @@ type Post struct {
 	PublishedAt  *time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	PinPosition  *int16
 }
 
 type StudioProfile struct {
@@ -182,6 +184,18 @@ type Style struct {
 	TenantID   uuid.UUID
 	ID         uuid.UUID
 	Name       string
+	Position   int16
+	ArchivedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	GroupID    *uuid.UUID
+}
+
+type StyleGroup struct {
+	TenantID   uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	Target     string
 	Position   int16
 	ArchivedAt *time.Time
 	CreatedAt  time.Time

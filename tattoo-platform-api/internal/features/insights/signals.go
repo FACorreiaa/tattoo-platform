@@ -78,11 +78,11 @@ func (s *Service) RecordStyleView(ctx context.Context, slug, cookie, bucket stri
 	}
 	day := st.today(s.now())
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
-		style, err := q.GetStyle(ctx, styleID)
-		if errors.Is(err, pgx.ErrNoRows) || (err == nil && style.ArchivedAt != nil) {
+		// Only an active post-group value counts: a Tipo value, an archived one and a
+		// value of an archived group are dropped.
+		if _, err := q.GetActivePostStyle(ctx, styleID); errors.Is(err, pgx.ErrNoRows) {
 			return nil
-		}
-		if err != nil {
+		} else if err != nil {
 			return err
 		}
 		if known {

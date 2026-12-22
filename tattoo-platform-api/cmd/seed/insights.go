@@ -98,7 +98,7 @@ func seedDemoInsights(ctx context.Context, runner *rls.Runner, demoID uuid.UUID)
 		if err != nil {
 			return err
 		}
-		styles, err := q.ListActiveStyles(ctx)
+		styles, err := q.ListActivePostStyles(ctx)
 		if err != nil {
 			return err
 		}

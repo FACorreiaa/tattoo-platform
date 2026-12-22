@@ -2,81 +2,15 @@ import type { ReactElement } from "react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { m } from "@/paraglide/messages.js";
-import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
-import { TextField } from "@/ui/TextField.tsx";
 
+import type { Direction } from "./ImageControls.tsx";
+import { ImageControls } from "./ImageControls.tsx";
 import { MediaUploader } from "./MediaUploader.tsx";
 import { MAX_POST_IMAGES } from "./portfolioQueries.ts";
 import type { UploadItem } from "./uploadSteps.ts";
+import type { PhotoTipos } from "./usePhotoTipos.ts";
 import type { UseUpload } from "./useUpload.ts";
-
-type Direction = "earlier" | "later";
-
-interface ImageControlsProps {
-  item: UploadItem;
-  index: number;
-  total: number;
-  alt: string;
-  onAlt: (id: string, alt: string) => void;
-  onMove: (id: string, toIndex: number, direction: Direction) => void;
-  onRemove: (id: string) => void;
-}
-
-/**
- * Under one image: which one it is, its alt text, and earlier, later and remove. Buttons, never a drag
- * (DESIGN.md section 11), each naming its image for a screen reader.
- */
-function ImageControls({ item, index, total, alt, onAlt, onMove, onRemove }: ImageControlsProps): ReactElement {
-  const number = index + 1;
-  const changeAlt = useCallback(
-    (value: string) => {
-      onAlt(item.id, value);
-    },
-    [item.id, onAlt],
-  );
-  const earlier = useCallback(() => {
-    onMove(item.id, index - 1, "earlier");
-  }, [index, item.id, onMove]);
-  const later = useCallback(() => {
-    onMove(item.id, index + 1, "later");
-  }, [index, item.id, onMove]);
-  const remove = useCallback(() => {
-    onRemove(item.id);
-  }, [item.id, onRemove]);
-  return (
-    <>
-      <p className="text-sm font-medium text-muted-foreground">{m.post_image_label({ number, total })}</p>
-      <TextField
-        label={m.post_image_alt_label({ number })}
-        description={m.post_image_alt_hint()}
-        value={alt}
-        onChange={changeAlt}
-      />
-      <div className="flex flex-wrap gap-2">
-        <Button
-          data-move={`${item.id}:earlier`}
-          aria-label={m.post_image_earlier_named({ number })}
-          isDisabled={index === 0}
-          onPress={earlier}
-        >
-          {m.post_image_earlier()}
-        </Button>
-        <Button
-          data-move={`${item.id}:later`}
-          aria-label={m.post_image_later_named({ number })}
-          isDisabled={index === total - 1}
-          onPress={later}
-        >
-          {m.post_image_later()}
-        </Button>
-        <Button aria-label={m.post_image_remove_named({ number })} onPress={remove}>
-          {m.media_remove()}
-        </Button>
-      </div>
-    </>
-  );
-}
 
 /**
  * After a move the image's row is moved in the DOM and its button loses focus: give it back to the same
@@ -110,11 +44,12 @@ interface PostImagesProps {
   upload: UseUpload;
   alts: Readonly<Record<string, string>>;
   onAlt: (id: string, alt: string) => void;
+  tipos: PhotoTipos;
   error: string | undefined;
 }
 
-/** The post's images in order, each with its alt text and move buttons, and the picker for more. */
-function PostImages({ upload, alts, onAlt, error }: PostImagesProps): ReactElement {
+/** The post's images in order, each with its alt text, Tipo and move buttons, and the picker for more. */
+function PostImages({ upload, alts, onAlt, tipos, error }: PostImagesProps): ReactElement {
   const { items, move, remove } = upload;
   const [announced, setAnnounced] = useState("");
   const { list, remember } = useFocusAfterMove();
@@ -135,11 +70,12 @@ function PostImages({ upload, alts, onAlt, error }: PostImagesProps): ReactEleme
         total={total}
         alt={alts[item.id] ?? ""}
         onAlt={onAlt}
+        tipos={tipos}
         onMove={onMove}
         onRemove={remove}
       />
     ),
-    [alts, onAlt, onMove, remove, total],
+    [alts, onAlt, onMove, remove, tipos, total],
   );
   return (
     <section aria-labelledby="post-images-title" className="flex flex-col gap-4">

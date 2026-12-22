@@ -3,6 +3,7 @@ package portfolio_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"image/jpeg"
 	"net/http"
 	"net/http/httptest"
@@ -252,6 +253,11 @@ func TestListPublicPostsCursor(t *testing.T) {
 		t.Fatalf("default: %d items", len(page.Items))
 	}
 	wantError(t, s.get(t, "/public/studios/alpha/posts?cursor=garbage", nil), http.StatusBadRequest, "invalid_cursor")
+	// Well formed, but a time Postgres cannot hold or no post can have: 400, never a 500.
+	for _, micros := range []string{"-1000000000000000000", "-1", "9000000000000000000"} {
+		cur := base64.RawURLEncoding.EncodeToString([]byte("r." + micros + "." + uuid.NewString()))
+		wantError(t, s.get(t, "/public/studios/alpha/posts?cursor="+cur, nil), http.StatusBadRequest, "invalid_cursor")
+	}
 	wantError(t, s.get(t, "/public/studios/nobody/posts", nil), http.StatusNotFound, "studio_not_found")
 	wantError(t, s.get(t, "/public/studios/%00alpha/posts", nil), http.StatusNotFound, "studio_not_found")
 	if page := s.publicPosts(t, "bravo", ""); len(page.Items) != 0 || page.NextCursor != nil {
