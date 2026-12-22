@@ -3947,8 +3947,9 @@ paths:
       summary: What the studio's intake refuses (staff)
       description: >-
         A studio that never saved rules has the defaults: nothing excluded, cover-ups
-        accepted, no minimum, no reply time, no budget amounts and no privacy text. excludedStyleIds holds active styles only, so
-        an excluded style that was archived since is left out.
+        accepted, no minimum, no reply time, no budget amounts and no privacy text.
+        excludedStyleIds holds active styles only, so an excluded style that was archived
+        since is left out.
       responses:
         "200":
           description: The rules.
@@ -3982,8 +3983,8 @@ paths:
         minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none.
         Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2
         to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to
-        10000000. privacyText is at most 5000 characters; left out, empty or blank for none.
-        Send X-Tp-Tenant.
+        10000000. privacyText is at most 5000 characters; left out, or with nothing visible
+        in it, for none. Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -6530,9 +6531,9 @@ components:
         privacyText:
           type: string
           description: >-
-            1 to 5000 characters of plain text; left out, empty or blank for none. Line
-            breaks are kept, stored as "\n"; other control characters, tab included, are
-            refused.
+            1 to 5000 characters of plain text; left out, or with nothing visible in it, for
+            none. Line breaks are kept, stored as "\n", and a tab becomes a space; other
+            control characters are refused.
     IntakeBudgetOptions:
       type: array
       description: >-

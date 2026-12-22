@@ -477,6 +477,8 @@ func TestUpdatePrivacyText(t *testing.T) {
 		"markup, as it was typed": {"<b>Um</b> & dois", "<b>Um</b> & dois"},
 		"5000 characters":         {longest, longest},
 		"5000 with CRLF as one":   {longest[2:4998] + "\r\n" + longest[4998:], longest[2:4998] + "\n" + longest[4998:]},
+		"a tab as a space":        {"\tUm\tdois.\n\t\tTrês.\t", "Um dois.\n  Três."},
+		"zero-width among words":  {"Um\u200bdois", "Um\u200bdois"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			saved := decode[rulesBody](t, put(c.sent)).PrivacyText
@@ -490,7 +492,7 @@ func TestUpdatePrivacyText(t *testing.T) {
 
 	decode[rulesBody](t, put("Fica."))
 	for name, text := range map[string]string{
-		"5001 characters": longest + "a", "a tab": "Um\tdois", "a null": "Um\x00dois", "an escape": "Um\x1b[1mdois",
+		"5001 characters": longest + "a", "only a null": "\x00", "a null": "Um\x00dois", "an escape": "Um\x1b[1mdois",
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantError(t, put(text), http.StatusUnprocessableEntity, "invalid_privacy_text")
@@ -500,8 +502,12 @@ func TestUpdatePrivacyText(t *testing.T) {
 		t.Fatalf("privacy text after refusals = %q, want the one before", deref(got))
 	}
 
-	// Left out, empty and blank all mean none.
-	for name, text := range map[string]any{"left out": nil, "empty": "", "blank": " \r\n\t "} {
+	// Left out, empty and nothing anyone can see all mean none.
+	for name, text := range map[string]any{
+		"left out": nil, "empty": "", "blank": " \r\n\t ", "zero-width": "\u200b", "a byte order mark": "\ufeff",
+		"zero-width in blanks": " \u200b\r\n\t\u200d\u2060\u00a0\n", "variation selector": "\ufe0f",
+		"5001 zero-width": strings.Repeat("\u200b", 5001),
+	} {
 		t.Run(name, func(t *testing.T) {
 			decode[rulesBody](t, put("Fica."))
 			if saved := decode[rulesBody](t, put(text)).PrivacyText; saved != nil || read() != nil {

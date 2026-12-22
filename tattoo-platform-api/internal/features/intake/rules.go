@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -125,7 +127,7 @@ func (s *Service) UpdateRules(ctx context.Context, p tenancy.Principal, in Rules
 	if !validBudgetOptions(in.BudgetOptionsCents, in.MinSessionCents) {
 		return Rules{}, ErrInvalidBudgetOptions
 	}
-	privacy := lineBreaks.Replace(trimmed(in.PrivacyText))
+	privacy := privacyText(in.PrivacyText)
 	if privacy != "" && !fitsLines(privacy, maxPrivacyText) {
 		return Rules{}, ErrInvalidPrivacyText
 	}
@@ -229,6 +231,21 @@ func toRules(row sqlc.IntakeRule) Rules {
 		AcceptsCoverUps: row.AcceptsCoverUps, MinSessionCents: row.MinSessionCents, ReplyDays: row.ReplyDays,
 		BudgetOptionsCents: row.BudgetOptionsCents, PrivacyText: row.PrivacyText,
 	}
+}
+
+// pasted turns what a word processor puts in a text into what is stored: a tab is a space,
+// and every line break "\n".
+var pasted = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\t", " ")
+
+// privacyText is the studio's text as it is stored, "" for none: a text in which nothing
+// shows, only space and zero-width characters, is none.
+func privacyText(p *string) string {
+	text := pasted.Replace(trimmed(p))
+	shows := func(r rune) bool { return !unicode.IsSpace(r) && !unicode.In(r, unicode.Cf, unicode.M) }
+	if !strings.ContainsFunc(text, shows) {
+		return ""
+	}
+	return text
 }
 
 // validBudgetOptions says options are none, or 2 to 4 amounts, each larger than the one

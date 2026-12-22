@@ -1423,7 +1423,7 @@ export interface paths {
         get: operations["getIntakeRules"];
         /**
          * Replace the intake rules (owner only)
-         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2 to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to 10000000. privacyText is at most 5000 characters; left out, empty or blank for none. Send X-Tp-Tenant.
+         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2 to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to 10000000. privacyText is at most 5000 characters; left out, or with nothing visible in it, for none. Send X-Tp-Tenant.
          */
         put: operations["updateIntakeRules"];
         post?: never;
@@ -2729,7 +2729,7 @@ export interface components {
             replyDays?: number;
             /** @description Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from minSessionCents (at least 1) to 10000000. */
             budgetOptionsCents: number[];
-            /** @description 1 to 5000 characters of plain text; left out, empty or blank for none. Line breaks are kept, stored as "\n"; other control characters, tab included, are refused. */
+            /** @description 1 to 5000 characters of plain text; left out, or with nothing visible in it, for none. Line breaks are kept, stored as "\n", and a tab becomes a space; other control characters are refused. */
             privacyText?: string;
         };
         /** @description The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own. */
