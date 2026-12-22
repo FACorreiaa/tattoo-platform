@@ -5,12 +5,17 @@ import { Checkbox as ShadcnCheckbox } from "@/components/ui/checkbox.tsx";
 import { Label } from "@/components/ui/label.tsx";
 import { cn } from "@/lib/cn.ts";
 
+import { errorText, useFieldMessageIds } from "./fieldMessage.ts";
+import { FieldMessage } from "./FieldMessage.tsx";
+
 interface CheckboxProps {
   /** The visible label, next to the box; it is also the control's name. */
   label: string;
   isSelected: boolean;
   onChange: (isSelected: boolean) => void;
   name?: string | undefined;
+  /** Marks the box invalid and shows this message after the row, linked with `aria-describedby`. */
+  error?: string | undefined;
   className?: string | undefined;
 }
 
@@ -19,7 +24,9 @@ interface CheckboxProps {
  * `radius-sm` with an `input` border on `muted`; checked, it shows a tick in `foreground`. The ink stays
  * for the page's primary action. The shared focus ring is drawn on the box.
  */
-function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProps): ReactElement {
+function Checkbox({ label, isSelected, onChange, name, error, className }: CheckboxProps): ReactElement {
+  const message = errorText(error);
+  const ids = useFieldMessageIds(message, undefined);
   const change = useCallback(
     (checked: boolean | "indeterminate") => {
       onChange(checked === true);
@@ -27,10 +34,19 @@ function Checkbox({ label, isSelected, onChange, name, className }: CheckboxProp
     [onChange],
   );
   return (
-    <Label className={cn("min-h-11 cursor-pointer gap-3 text-base font-normal text-foreground", className)}>
-      <ShadcnCheckbox checked={isSelected} onCheckedChange={change} name={name} />
-      <span>{label}</span>
-    </Label>
+    <>
+      <Label className={cn("min-h-11 cursor-pointer gap-3 text-base font-normal text-foreground", className)}>
+        <ShadcnCheckbox
+          checked={isSelected}
+          onCheckedChange={change}
+          name={name}
+          aria-invalid={message === undefined ? undefined : true}
+          aria-describedby={ids.describedBy}
+        />
+        <span>{label}</span>
+      </Label>
+      <FieldMessage ids={ids} error={message} description={undefined} />
+    </>
   );
 }
 

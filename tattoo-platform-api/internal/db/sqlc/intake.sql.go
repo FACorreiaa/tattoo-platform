@@ -272,6 +272,33 @@ func (q *Queries) DeleteIntakeSession(ctx context.Context, id uuid.UUID) (int64,
 	return result.RowsAffected(), nil
 }
 
+const deleteIntakeSessionsOfTenant = `-- name: DeleteIntakeSessionsOfTenant :execrows
+DELETE FROM intake_sessions WHERE tenant_id = $1
+`
+
+// For the seed, as DeleteIntakesOfTenant.
+func (q *Queries) DeleteIntakeSessionsOfTenant(ctx context.Context, tenantID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIntakeSessionsOfTenant, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteIntakesOfTenant = `-- name: DeleteIntakesOfTenant :execrows
+DELETE FROM intakes WHERE tenant_id = $1
+`
+
+// For the seed, which resets the demo studio, on the owner pool: app_runtime cannot
+// delete a lead. Its assets go with it, and the media sweep takes their images.
+func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIntakesOfTenant, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findClientByContact = `-- name: FindClientByContact :one
 SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at FROM clients
 WHERE email = $1::text

@@ -57,7 +57,7 @@ function BackArrow(): ReactElement {
 }
 
 /** "Voltar a {studio}": a text link in the ink, 44 px tall. */
-function BackToStudio({ studio }: { studio: PublicStudio }): ReactElement {
+function BackToStudio({ studio }: { studio: Pick<PublicStudio, "name" | "slug"> }): ReactElement {
   const params = useMemo(() => ({ slug: studio.slug }), [studio.slug]);
   return (
     <Link

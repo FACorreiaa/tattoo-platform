@@ -172,3 +172,12 @@ INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, local
 VALUES (@tenant_id, @name, @email, @phone_e164, @instagram_handle, @locale, @source)
 ON CONFLICT (tenant_id, email) DO NOTHING
 RETURNING *;
+
+-- name: DeleteIntakesOfTenant :execrows
+-- For the seed, which resets the demo studio, on the owner pool: app_runtime cannot
+-- delete a lead. Its assets go with it, and the media sweep takes their images.
+DELETE FROM intakes WHERE tenant_id = @tenant_id;
+
+-- name: DeleteIntakeSessionsOfTenant :execrows
+-- For the seed, as DeleteIntakesOfTenant.
+DELETE FROM intake_sessions WHERE tenant_id = @tenant_id;

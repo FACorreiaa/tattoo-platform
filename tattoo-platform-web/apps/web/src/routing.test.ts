@@ -40,4 +40,8 @@ describe("route precedence", () => {
   it("sends a studio's /poll/{id} to its poll page", () => {
     expect(routeIdFor("/demo/poll/50000000-0000-4000-8000-000000000001")).toBe("/$slug/poll/$pollId");
   });
+
+  it("sends a studio's /intake to its quote form", () => {
+    expect(routeIdFor("/demo/intake")).toBe("/$slug/intake");
+  });
 });

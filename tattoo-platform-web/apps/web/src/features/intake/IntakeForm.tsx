@@ -1,0 +1,86 @@
+import type { ReactElement } from "react";
+import { useRef } from "react";
+
+import { DeclineScreen } from "./DeclineScreen.tsx";
+import { declineReason, titleOf } from "./labels.ts";
+import { StepFrame } from "./StepFrame.tsx";
+import { Confirmation, Summary } from "./steps/Summary.tsx";
+import { STEP_SCREENS } from "./stepScreens.ts";
+import { useFocusOn } from "./useFocusOn.ts";
+import type { IntakeFormProps, IntakeFormState } from "./useIntakeForm.ts";
+import { useIntakeForm } from "./useIntakeForm.ts";
+
+/** What is said above the buttons. Images that were lost are said on their own step, by the images. */
+function notesOf({ note, screen, uploads: { lost } }: IntakeFormState): readonly string[] {
+  return [screen === "idea" ? undefined : lost, note].filter((text) => text !== undefined);
+}
+
+/** What the visitor is looking at; it changes when they are taken somewhere, and focus follows. */
+function viewOf({ sent, declined, screen, client, refusals }: IntakeFormState): string {
+  if (sent !== undefined) {
+    return "sent";
+  }
+  return declined ?? `${screen} ${client === undefined ? "new" : "known"} ${refusals}`;
+}
+
+interface CurrentScreenProps extends Pick<IntakeFormProps, "intake" | "slug"> {
+  form: IntakeFormState;
+}
+
+function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement {
+  const { answers, client, declined, screen, sent, uploads, changeAnswer, submit, go, edit, change } = form;
+  const { studioName, minSessionCents } = intake;
+  if (sent !== undefined) {
+    return <Confirmation slug={slug} intake={intake} uploads={uploads} sent={sent} />;
+  }
+  if (declined !== undefined) {
+    return (
+      <DeclineScreen
+        slug={slug}
+        studioName={studioName}
+        reason={declineReason(declined, { zone: answers.zone, minSessionCents })}
+        onChangeAnswer={changeAnswer}
+      />
+    );
+  }
+  const Step = screen === "summary" ? undefined : STEP_SCREENS[screen];
+  return (
+    <StepFrame
+      studioName={studioName}
+      screen={screen}
+      title={titleOf(screen, client)}
+      notes={notesOf(form)}
+      isSending={form.isSending}
+      onSubmit={submit}
+      onBack={go}
+    >
+      {Step === undefined ? (
+        <Summary intake={intake} answers={answers} uploads={uploads} client={client} onEdit={edit} />
+      ) : (
+        <Step
+          intake={intake}
+          answers={answers}
+          uploads={uploads}
+          client={client}
+          errors={form.errors}
+          onChange={change}
+        />
+      )}
+    </StepFrame>
+  );
+}
+
+/** The form, from the first question to the confirmation. */
+function IntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFormProps): ReactElement {
+  const form = useIntakeForm({ slug, intake, visitor, refreshRules, onGone });
+  const root = useRef<HTMLDivElement>(null);
+  const isLost = form.screen === "idea" && form.uploads.lost !== undefined;
+  useFocusOn(root, viewOf(form), Object.keys(form.errors).length > 0 || isLost);
+  return (
+    <div ref={root} className="flex flex-col gap-8">
+      <CurrentScreen slug={slug} intake={intake} form={form} />
+    </div>
+  );
+}
+
+export { IntakeForm };

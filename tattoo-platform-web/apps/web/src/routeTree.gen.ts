@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
+import { Route as SlugIntakeRouteImport } from './routes/$slug.intake'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
 import { Route as AppInsightsRouteImport } from './routes/app.insights'
@@ -54,6 +55,11 @@ const LoginRoute = LoginRouteImport.update({
 const SlugIndexRoute = SlugIndexRouteImport.update({
   id: '/$slug/',
   path: '/$slug/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugIntakeRoute = SlugIntakeRouteImport.update({
+  id: '/$slug/intake',
+  path: '/$slug/intake',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppIndexRoute = AppIndexRouteImport.update({
@@ -173,6 +179,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
@@ -200,6 +207,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
@@ -229,6 +237,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
   '/app/studio': typeof AppStudioRoute
@@ -259,6 +268,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/login'
+    | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
     | '/app/studio'
@@ -286,6 +296,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
     | '/app/studio'
@@ -314,6 +325,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/login'
+    | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
     | '/app/studio'
@@ -343,6 +355,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  SlugIntakeRoute: typeof SlugIntakeRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   UTokenRoute: typeof UTokenRoute
   SlugIndexRoute: typeof SlugIndexRoute
@@ -378,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/$slug'
       fullPath: '/$slug/'
       preLoaderRoute: typeof SlugIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/intake': {
+      id: '/$slug/intake'
+      path: '/$slug/intake'
+      fullPath: '/$slug/intake'
+      preLoaderRoute: typeof SlugIntakeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/app/': {
@@ -585,6 +605,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  SlugIntakeRoute: SlugIntakeRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   UTokenRoute: UTokenRoute,
   SlugIndexRoute: SlugIndexRoute,
