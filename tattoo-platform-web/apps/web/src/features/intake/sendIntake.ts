@@ -1,8 +1,8 @@
 import { codeOf } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
+import { hasArrived, markAfter, SESSION_OVER } from "./arrival.ts";
 import type { DeclineCode, PublicIntake } from "./decline.ts";
-import type { IntakeDraft } from "./draftStorage.ts";
 import type { SubmitIntake } from "./intakeApi.ts";
 import { submitIntake } from "./intakeApi.ts";
 import type { Refusal } from "./submission.ts";
@@ -52,17 +52,9 @@ function sessionOver(token: string, { draft, session, uploads }: SendDeps, why: 
   return { kind: "refused", refusal: { screen: "idea", errors: {} } };
 }
 
-/**
- * Whether the submit before, with this token, arrived though nobody said so. The API ends a session as it
- * stores its lead, so one that is gone before its time was submitted.
- */
-function hasArrived({ unanswered, expiresAt }: IntakeDraft): boolean {
-  return unanswered === true && expiresAt !== undefined && Date.now() < Date.parse(expiresAt);
-}
-
 /** What the API's `code` means for the form, once the draft and the rules are up to date with it. */
 async function refused(code: string, token: string, deps: SendDeps): Promise<SendOutcome> {
-  if (code === "intake_session_invalid") {
+  if (code === SESSION_OVER) {
     return sessionOver(token, deps, m.intake_refs_lost());
   }
   if (code === "reference_not_found") {
@@ -96,10 +88,12 @@ async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promi
   if (answer.unanswered) {
     return say(m.intake_error_failed());
   }
-  if (answer.code === "intake_session_invalid" && hasArrived(before)) {
+  if (hasArrived(answer.code, token, before)) {
     return { kind: "sent", already: true, replyDays: intake.replyDays };
   }
-  draft.update({ unanswered: undefined });
+  if (draft.current().token === token) {
+    draft.update({ unanswered: markAfter(answer.code, before) });
+  }
   return refused(answer.code, token, deps);
 }
 

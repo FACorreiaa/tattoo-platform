@@ -886,6 +886,8 @@
   "intake_sent_title": "Request sent",
   "intake_sent_body": "{studio} has your request.",
   "intake_sent_already": "{studio} already has your request: it arrived when you sent it before. If you changed an answer after that, tell the studio when they reply.",
+  "intake_sent_missed_one": "The image you just added was not sent. Show it to the studio when they reply.",
+  "intake_sent_missed_other": "The {count} images you just added were not sent. Show them to the studio when they reply.",
   "intake_sent_reply_one": "The studio usually replies within 1 day.",
   "intake_sent_reply_other": "The studio usually replies within {days} days."
 }

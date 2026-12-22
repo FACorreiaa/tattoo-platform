@@ -5,6 +5,7 @@ import type { PutFile } from "@/lib/storePut.ts";
 import { putWithProgress } from "@/lib/storePut.ts";
 import { m } from "@/paraglide/messages.js";
 
+import { hasArrived, SESSION_OVER } from "./arrival.ts";
 import { completeReference, createReference } from "./intakeApi.ts";
 import type { ReferenceItem } from "./references.ts";
 import { keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch } from "./references.ts";
@@ -17,6 +18,11 @@ interface UseReferenceUploads {
   refusal: string | undefined;
   /** The images went with their session: why, and what to do. Stands until one is added. */
   lost: string | undefined;
+  /**
+   * An upload found out that the intake had arrived (`hasArrived`): how many images here did not go with it.
+   * The draft is cleared by then.
+   */
+  missed: number | undefined;
   /** The deployment has nowhere to put images (503 `uploads_unavailable`). */
   unavailable: boolean;
   add: (files: readonly File[]) => void;
@@ -107,7 +113,9 @@ interface SenderDeps {
   session: IntakeSession;
   put: PutFile;
   list: ItemList;
+  draft: IntakeDraftStore;
   startOver: (why: string) => void;
+  onArrived: () => void;
   onUnavailable: () => void;
 }
 
@@ -117,7 +125,9 @@ function useSender({
   session,
   put,
   list,
+  draft,
   startOver,
+  onArrived,
   onUnavailable,
 }: SenderDeps): (id: string, file: File) => Promise<void> {
   const { ensure, renew } = session;
@@ -125,10 +135,12 @@ function useSender({
   const failed = useCallback(
     (id: string, token: string, error: unknown) => {
       const code = codeOf(error);
-      if (code === "uploads_unavailable") {
+      if (hasArrived(code, token, draft.current())) {
+        onArrived();
+      } else if (code === "uploads_unavailable") {
         remove(id);
         onUnavailable();
-      } else if (code === "intake_session_invalid" || code === "too_many_uploads") {
+      } else if (code === SESSION_OVER || code === "too_many_uploads") {
         // Either way this session takes no more images, and the ones it has go with it.
         renew(token);
         startOver(code === "too_many_uploads" ? m.intake_refs_spent() : m.intake_refs_lost());
@@ -136,7 +148,7 @@ function useSender({
         change(withPatch(current(), id, { state: "failed", error: uploadFailure(error) }));
       }
     },
-    [change, current, onUnavailable, remove, renew, startOver],
+    [change, current, draft, onArrived, onUnavailable, remove, renew, startOver],
   );
   return useCallback(
     async (id: string, file: File) => {
@@ -180,22 +192,32 @@ function useReferenceUploads(
   const list = useItemList(draft);
   const [refusal, setRefusal] = useState<string>();
   const [lost, setLost] = useState<string>();
+  const [missed, setMissed] = useState<number>();
   const [unavailable, setUnavailable] = useState(false);
   const { items, current, change, remove: removeItem } = list;
 
+  const removeAll = useCallback(() => {
+    for (const { id } of current()) {
+      removeItem(id);
+    }
+  }, [current, removeItem]);
   const startOver = useCallback(
     (why: string) => {
-      for (const { id } of current()) {
-        removeItem(id);
-      }
+      removeAll();
       setLost(why);
     },
-    [current, removeItem],
+    [removeAll],
   );
+  const onArrived = useCallback(() => {
+    // The others on their way are stopped with their images, so this is found out once.
+    setMissed(current().filter(({ state }) => state !== "sent").length);
+    removeAll();
+    draft.clear();
+  }, [current, draft, removeAll]);
   const onUnavailable = useCallback(() => {
     setUnavailable(true);
   }, []);
-  const send = useSender({ slug, session, put, list, startOver, onUnavailable });
+  const send = useSender({ slug, session, put, list, draft, startOver, onArrived, onUnavailable });
 
   const add = useCallback(
     (files: readonly File[]) => {
@@ -220,7 +242,7 @@ function useReferenceUploads(
     },
     [removeItem],
   );
-  return { items, refusal, lost, unavailable, add, remove, startOver };
+  return { items, refusal, lost, missed, unavailable, add, remove, startOver };
 }
 
 export type { UseReferenceUploads };

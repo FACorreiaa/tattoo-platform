@@ -121,6 +121,53 @@ describe("an intake whose answer was lost", () => {
     expect(screen.getByRole("alert").textContent).toBe(m.intake_error_session());
   });
 
+  it("is recognised after the hour's limit stood in between: it says nothing about the first submit", async () => {
+    expect.assertions(3);
+
+    const limitThenGone = onceThen(refuse(429, "too_many_intakes"), GONE);
+    await open(onceThen(offline, limitThenGone));
+    await send();
+    await send();
+
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_too_many());
+
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+  });
+
+  // What the server, or a proxy before it, can answer without having looked at the session.
+  it.each([
+    ["the hour's limit", refuse(429, "too_many_intakes")],
+    ["a server error", refuse(500, "internal")],
+    ["a proxy's own page", json(502, "Bad gateway")],
+    ["no such studio", refuse(404, "studio_not_found")],
+  ])("stays marked as unanswered through %s", async (_name, answer) => {
+    expect.assertions(1);
+
+    keepDraft({ token: "tok", expiresAt: inHours(1), unanswered: true });
+    await open(answer);
+    await send();
+
+    expect(readDraft("demo").unanswered).toBe(true);
+  });
+
+  it("is taken as not stored once the API answered about its session", async () => {
+    expect.assertions(3);
+
+    keepDraft({ token: "tok", expiresAt: inHours(1), unanswered: true });
+    await open(onceThen(refuse(400, "invalid_request"), GONE));
+    await send();
+
+    expect(readDraft("demo").unanswered).toBeUndefined();
+
+    await send();
+
+    expect(alreadyThere()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_session());
+  });
+
   it("is confirmed as any other when the next submit goes through", async () => {
     expect.assertions(3);
 

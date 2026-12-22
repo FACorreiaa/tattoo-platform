@@ -886,6 +886,8 @@
   "intake_sent_title": "Solicitud enviada",
   "intake_sent_body": "{studio} ya tiene tu solicitud.",
   "intake_sent_already": "{studio} ya tiene tu solicitud: llegó en un envío anterior. Si cambiaste alguna respuesta después, díselo al estudio cuando te responda.",
+  "intake_sent_missed_one": "La imagen que acabas de añadir no se ha enviado. Enséñasela al estudio cuando te responda.",
+  "intake_sent_missed_other": "Las {count} imágenes que acabas de añadir no se han enviado. Enséñaselas al estudio cuando te responda.",
   "intake_sent_reply_one": "El estudio suele responder en 1 día.",
   "intake_sent_reply_other": "El estudio suele responder en {days} días."
 }

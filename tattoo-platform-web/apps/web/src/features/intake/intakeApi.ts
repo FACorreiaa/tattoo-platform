@@ -21,6 +21,7 @@ type SubmitAnswer = { ok: true; replyDays: number | undefined } | { ok: false; c
 
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
+/** The code of an answer that is not the API's own word, and of none at all. */
 const FAILED = "failed";
 const TOKEN_HEADER = "X-Tp-Intake";
 
@@ -95,4 +96,4 @@ async function submitIntake(slug: string, token: string, body: SubmitIntake): Pr
 }
 
 export type { IntakeAnswer, SubmitAnswer, SubmitIntake };
-export { completeReference, createReference, getIntake, startSession, submitIntake };
+export { completeReference, createReference, FAILED, getIntake, startSession, submitIntake };

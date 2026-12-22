@@ -34,6 +34,14 @@ function replyText(days: number | undefined): string | undefined {
   return days === 1 ? m.intake_sent_reply_one() : m.intake_sent_reply_other({ days: String(days) });
 }
 
+/** That the images added since did not go with a request that had arrived. */
+function missedText(count: number): string | undefined {
+  if (count === 0) {
+    return undefined;
+  }
+  return count === 1 ? m.intake_sent_missed_one() : m.intake_sent_missed_other({ count: String(count) });
+}
+
 interface ConfirmationProps extends Pick<StepProps, "intake" | "uploads"> {
   slug: string;
   sent: SentIntake;
@@ -45,6 +53,7 @@ function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): React
   const { studioName, minSessionCents } = intake;
   const studio = useMemo(() => ({ slug, name: studioName }), [slug, studioName]);
   const reply = replyText(replyDays);
+  const missed = missedText(sent.missed);
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -54,6 +63,7 @@ function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): React
         <p className="text-base">
           {already ? m.intake_sent_already({ studio: studioName }) : m.intake_sent_body({ studio: studioName })}
         </p>
+        {missed !== undefined && <p className="text-base">{missed}</p>}
         {reply !== undefined && <p className="text-base">{reply}</p>}
         <BackToStudio studio={studio} />
       </div>

@@ -17,6 +17,8 @@ interface SentIntake {
   client: Visitor | undefined;
   /** An earlier submit had arrived: what is in `answers` may have changed since. */
   already: boolean;
+  /** The images added after it arrived, which did not go with it. */
+  missed: number;
   replyDays: number | undefined;
 }
 
@@ -57,7 +59,7 @@ function useSend({ slug, intake, refreshRules, work, client, refusals, onRefused
     flight.end();
     setIsSending(false);
     if (outcome.kind === "sent") {
-      setSent({ answers: draft, client, already: outcome.already, replyDays: outcome.replyDays });
+      setSent({ answers: draft, client, already: outcome.already, missed: 0, replyDays: outcome.replyDays });
       store.clear();
     } else {
       onRefused(outcome);
@@ -72,7 +74,13 @@ function useSend({ slug, intake, refreshRules, work, client, refusals, onRefused
       void run();
     }
   };
-  return { sent, isSending, send };
+  const { missed } = uploads;
+  // An upload can find out that an earlier submit had arrived, too.
+  const arrived =
+    missed === undefined
+      ? undefined
+      : { answers: store.draft, client, already: true, missed, replyDays: intake.replyDays };
+  return { sent: arrived ?? sent, isSending, send };
 }
 
 export type { SendState, SentIntake };

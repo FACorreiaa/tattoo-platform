@@ -886,6 +886,8 @@
   "intake_sent_title": "Pedido enviado",
   "intake_sent_body": "{studio} já recebeu o teu pedido.",
   "intake_sent_already": "{studio} já tem o teu pedido: chegou num envio anterior. Se mudaste alguma resposta depois disso, diz ao estúdio quando te responder.",
+  "intake_sent_missed_one": "A imagem que juntaste agora não foi enviada. Mostra-a ao estúdio quando te responder.",
+  "intake_sent_missed_other": "As {count} imagens que juntaste agora não foram enviadas. Mostra-as ao estúdio quando te responder.",
   "intake_sent_reply_one": "O estúdio responde normalmente em 1 dia.",
   "intake_sent_reply_other": "O estúdio responde normalmente em {days} dias."
 }
