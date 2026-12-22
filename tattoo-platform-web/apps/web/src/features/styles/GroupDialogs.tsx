@@ -2,44 +2,53 @@ import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
 import { m } from "@/paraglide/messages.js";
-import { Button } from "@/ui/Button.tsx";
 
+import { ArchiveDialog } from "./ArchiveDialog.tsx";
+import type { FocusRequest } from "./focusAfter.ts";
+import { PAGE_HEADING_ID } from "./focusAfter.ts";
 import type { StyleGroup } from "./groupsQueries.ts";
 import { archiveStyleGroup, updateStyleGroup } from "./groupsQueries.ts";
-import { ArchiveDialog, RenameDialog } from "./NameDialogs.tsx";
+import type { DialogControl } from "./MenuDialog.tsx";
+import { RenameDialog } from "./NameDialogs.tsx";
 
-interface GroupDialogProps {
-  studioSlug: string;
-  group: StyleGroup;
-}
+type GroupDialogProps = DialogControl & { studioSlug: string; group: StyleGroup };
 
-function RenameGroup({ studioSlug, group }: GroupDialogProps): ReactElement {
+function RenameGroup({ studioSlug, group, isOpen, onClose, returnFocusRef }: GroupDialogProps): ReactElement {
   const save = useCallback((name: string) => updateStyleGroup(group.id, { name }), [group.id]);
-  const label = m.styles_group_rename();
-  const trigger = useMemo(() => <Button>{label}</Button>, [label]);
   return (
     <RenameDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
       studioSlug={studioSlug}
       current={group.name}
       fieldLabel={m.styles_group_name_label()}
       save={save}
-      title={label}
-      trigger={trigger}
+      title={m.styles_group_rename_named({ name: group.name })}
     />
   );
 }
 
-function ArchiveGroup({ studioSlug, group }: GroupDialogProps): ReactElement {
-  const archive = useCallback(() => archiveStyleGroup(group.id), [group.id]);
-  const label = m.styles_group_archive();
-  const trigger = useMemo(() => <Button>{label}</Button>, [label]);
+function ArchiveGroup({ studioSlug, group, isOpen, onClose, returnFocusRef }: GroupDialogProps): ReactElement {
+  const { id } = group;
+  const archive = useCallback(() => archiveStyleGroup(id), [id]);
+  const after = useMemo<FocusRequest>(
+    () => ({
+      elementId: PAGE_HEADING_ID,
+      isShown: ({ items }) => items.some((each) => each.id === id && each.archived),
+    }),
+    [id],
+  );
   return (
     <ArchiveDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      returnFocusRef={returnFocusRef}
       studioSlug={studioSlug}
       body={m.styles_group_archive_body()}
       archive={archive}
-      title={label}
-      trigger={trigger}
+      after={after}
+      title={m.styles_group_archive_title({ name: group.name })}
     />
   );
 }

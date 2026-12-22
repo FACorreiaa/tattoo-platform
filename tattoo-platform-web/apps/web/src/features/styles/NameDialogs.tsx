@@ -5,10 +5,10 @@ import { useCallback, useState } from "react";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
-import { ModalDialog } from "@/ui/Dialog.tsx";
-import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
+import type { DialogControl } from "./MenuDialog.tsx";
+import { MenuDialog } from "./MenuDialog.tsx";
 import { stylesFailureMessage, validName } from "./stylesQueries.ts";
 import { useRefreshStyles } from "./useStyleWrites.ts";
 
@@ -86,15 +86,17 @@ function RenameForm({
   );
 }
 
-/** A button, then a dialog with the name to change. The same name closes it and sends nothing. */
+/** A dialog with the name to change. The same name closes it and sends nothing. */
 function RenameDialog({
   title,
-  trigger,
+  isOpen,
+  onClose,
+  returnFocusRef,
   studioSlug,
   current,
   fieldLabel,
   save,
-}: RenameProps & { title: string; trigger: ReactElement }): ReactElement {
+}: RenameProps & DialogControl & { title: string }): ReactElement {
   const content = useCallback(
     (close: () => void) => (
       <RenameForm studioSlug={studioSlug} current={current} fieldLabel={fieldLabel} save={save} close={close} />
@@ -102,66 +104,10 @@ function RenameDialog({
     [studioSlug, current, fieldLabel, save],
   );
   return (
-    <ModalDialog title={title} trigger={trigger} closeLabel={m.common_close()}>
+    <MenuDialog title={title} isOpen={isOpen} onClose={onClose} returnFocusRef={returnFocusRef}>
       {content}
-    </ModalDialog>
+    </MenuDialog>
   );
 }
 
-interface ArchiveProps {
-  studioSlug: string;
-  body: string;
-  archive: () => Promise<unknown>;
-}
-
-function ConfirmArchive({ studioSlug, body, archive, close }: ArchiveProps & { close: () => void }): ReactElement {
-  const refresh = useRefreshStyles(studioSlug);
-  const write = useMutation({
-    mutationFn: archive,
-    onSuccess: async () => {
-      await refresh();
-      close();
-    },
-  });
-  const { mutate } = write;
-  const confirm = useCallback(() => {
-    mutate();
-  }, [mutate]);
-  return (
-    <>
-      <p className="text-base text-muted-foreground">{body}</p>
-      {write.isError && !isStudioSwitch(write.error) ? (
-        <ErrorNote>{stylesFailureMessage(write.error)}</ErrorNote>
-      ) : undefined}
-      <div className="flex flex-wrap justify-end gap-3">
-        <Button variant="ghost" onPress={close}>
-          {m.common_cancel()}
-        </Button>
-        <Button variant="primary" isPending={write.isPending} onPress={confirm}>
-          {m.styles_archive_confirm()}
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/** "Arquivar", then a dialog that says what archiving does and asks first. */
-function ArchiveDialog({
-  title,
-  trigger,
-  studioSlug,
-  body,
-  archive,
-}: ArchiveProps & { title: string; trigger: ReactElement }): ReactElement {
-  const content = useCallback(
-    (close: () => void) => <ConfirmArchive studioSlug={studioSlug} body={body} archive={archive} close={close} />,
-    [studioSlug, body, archive],
-  );
-  return (
-    <ModalDialog title={title} trigger={trigger} closeLabel={m.common_close()}>
-      {content}
-    </ModalDialog>
-  );
-}
-
-export { ArchiveDialog, RenameDialog };
+export { RenameDialog };

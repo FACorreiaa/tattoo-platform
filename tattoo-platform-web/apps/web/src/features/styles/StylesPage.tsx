@@ -5,6 +5,7 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
+import { PAGE_HEADING_ID } from "./focusAfter.ts";
 import { StyleLists } from "./StyleLists.tsx";
 
 /**
@@ -21,9 +22,9 @@ function StylesPage(): ReactElement {
   useDocumentTitle(`${m.styles_title()} · ${studio.name}`);
   const isOwner = role === "owner";
   return (
-    <section aria-labelledby="styles-title" className="flex flex-col gap-8">
+    <section aria-labelledby={PAGE_HEADING_ID} className="flex flex-col gap-8">
       <div className="flex max-w-(--container-prose) flex-col gap-2">
-        <h1 id="styles-title" className={CONSOLE_TITLE}>
+        <h1 id={PAGE_HEADING_ID} tabIndex={-1} className={CONSOLE_TITLE}>
           {m.styles_title()}
         </h1>
         {role === "guest" || role === undefined ? (

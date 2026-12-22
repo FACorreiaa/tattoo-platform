@@ -2,10 +2,11 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import type { FocusRequest } from "./focusAfter.ts";
 import type { StyleGroup, StyleGroupList } from "./groupsQueries.ts";
 import { styleGroupsQuery } from "./groupsQueries.ts";
 import type { Style } from "./stylesQueries.ts";
-import { useFocusMoved } from "./useFocusMoved.ts";
+import { useFocusRequests } from "./useFocusRequests.ts";
 import { useGroupOrder } from "./useGroupOrder.ts";
 import type { Reorder } from "./useReorder.ts";
 
@@ -22,7 +23,7 @@ interface Groups {
   /** Archived values of active groups and of none: one in an archived group comes back with its group. */
   archivedValues: Style[];
   reorder: Reorder;
-  onMoved: (styleId: string) => void;
+  focusAfter: (request: FocusRequest) => void;
 }
 
 /** The studio's groups, read and split as the screen shows them. */
@@ -37,8 +38,8 @@ function useGroups(studioSlug: string): Groups {
     [active, ungrouped],
   );
   const reorder = useGroupOrder(studioSlug, active, archivedGroups);
-  const onMoved = useFocusMoved(catalogue.data);
-  return { catalogue, active, postGroups, ungrouped, archivedGroups, archivedValues, reorder, onMoved };
+  const focusAfter = useFocusRequests(catalogue.data);
+  return { catalogue, active, postGroups, ungrouped, archivedGroups, archivedValues, reorder, focusAfter };
 }
 
 export { useGroups };

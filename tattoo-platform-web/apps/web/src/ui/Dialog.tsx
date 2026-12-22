@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement, ReactNode, RefObject } from "react";
 import { useCallback, useState } from "react";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog.tsx";
@@ -15,6 +15,11 @@ interface ModalDialogProps {
   /** Controlled: open state and its changes. Leave both out to let the trigger open it. */
   isOpen?: boolean | undefined;
   onOpenChange?: ((isOpen: boolean) => void) | undefined;
+  /**
+   * What takes focus when the dialog closes, for a dialog opened by something that is gone by then (a
+   * menu item). With a `trigger`, leave it out.
+   */
+  returnFocusRef?: RefObject<HTMLElement | null> | undefined;
 }
 
 /**
@@ -22,7 +27,15 @@ interface ModalDialogProps {
  * and `radius-lg`, over the `scrim`. It traps focus, closes on Escape or a press outside, and gives focus
  * back to what opened it. On a phone it sits at the bottom, within thumb reach.
  */
-function ModalDialog({ title, children, trigger, closeLabel, isOpen, onOpenChange }: ModalDialogProps): ReactElement {
+function ModalDialog({
+  title,
+  children,
+  trigger,
+  closeLabel,
+  isOpen,
+  onOpenChange,
+  returnFocusRef,
+}: ModalDialogProps): ReactElement {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = isOpen ?? ownOpen;
   const change = useCallback(
@@ -37,11 +50,22 @@ function ModalDialog({ title, children, trigger, closeLabel, isOpen, onOpenChang
   const close = useCallback(() => {
     change(false);
   }, [change]);
+  const giveFocusBack = useCallback(
+    (event: Event) => {
+      event.preventDefault();
+      returnFocusRef?.current?.focus();
+    },
+    [returnFocusRef],
+  );
   return (
     <Dialog open={open} onOpenChange={change}>
       {trigger === undefined ? undefined : <DialogTrigger asChild>{trigger}</DialogTrigger>}
       {/* The title names the dialog; the content says the rest, so there is no separate description. */}
-      <DialogContent aria-describedby={undefined} closeLabel={closeLabel}>
+      <DialogContent
+        aria-describedby={undefined}
+        closeLabel={closeLabel}
+        onCloseAutoFocus={returnFocusRef === undefined ? undefined : giveFocusBack}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>

@@ -5,8 +5,8 @@ import { m } from "@/paraglide/messages.js";
 import { json, onceThen } from "@/testing/stubApi.ts";
 
 import type { StyleGroupList } from "./groupsQueries.ts";
-import { PHOTO_GROUP, STYLE_GROUP, SUBJECT_GROUP } from "./stylesFixtures.ts";
-import { LIST, section, sent, show } from "./stylesHarness.tsx";
+import { CATALOGUE, FINE, HEALED, LOOSE, PHOTO_GROUP, ROMAN, STYLE_GROUP, SUBJECT_GROUP } from "./stylesFixtures.ts";
+import { choose, LIST, openMenu, section, sent, show } from "./stylesHarness.tsx";
 
 function button(name: string): HTMLElement {
   return screen.getByRole("button", { name });
@@ -26,41 +26,101 @@ describe("a group of tags", () => {
     vi.unstubAllGlobals();
   });
 
-  it("gives the photo group a rename, its hint and a way to add values", async () => {
+  it("gives the photo group its hint and a way to add values, but no arrows", async () => {
     expect.assertions(3);
 
     show("owner");
     const photo = within(await section(PHOTO_GROUP.name));
 
-    expect(photo.getByRole("button", { name: m.styles_group_rename() })).toBeDefined();
     expect(photo.getByText(m.styles_group_photo_hint())).toBeDefined();
     expect(photo.getByLabelText(m.styles_add_label())).toBeDefined();
+    expect(photo.queryByRole("button", { name: m.styles_group_up({ name: "Tipo" }) })).toBeNull();
   });
 
-  it("gives the photo group no archive, arrows or move", async () => {
-    expect.assertions(3);
+  it.each([
+    [
+      "a post group's value",
+      FINE.name,
+      () => [m.styles_rename_short(), m.styles_move_short(), m.styles_archive_confirm()],
+    ],
+    ["a photo group's value", HEALED.name, () => [m.styles_rename_short(), m.styles_archive_confirm()]],
+    [
+      "a value without a group",
+      LOOSE.name,
+      () => [m.styles_rename_short(), m.styles_move_short(), m.styles_archive_confirm()],
+    ],
+    ["a post group", SUBJECT_GROUP.name, () => [m.styles_group_rename(), m.styles_group_archive()]],
+    ["the photo group", PHOTO_GROUP.name, () => [m.styles_group_rename()]],
+  ])("offers the actions of %s", async (_what, name, items) => {
+    expect.assertions(1);
+
+    show("owner", { [LIST]: json(200, { ...CATALOGUE, ungrouped: [LOOSE] }) });
+    const { menu } = await openMenu(name);
+
+    expect(menu.getAllByRole("menuitem").map((item) => item.textContent)).toStrictEqual(items());
+  });
+
+  it("returns focus to the actions button after Escape", async () => {
+    expect.hasAssertions();
 
     show("owner");
-    const photo = within(await section(PHOTO_GROUP.name));
+    const { trigger } = await choose(ROMAN.name, m.styles_move_short());
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 
-    expect(photo.queryByRole("button", { name: m.styles_group_archive() })).toBeNull();
-    expect(photo.queryByRole("button", { name: m.styles_group_up({ name: "Tipo" }) })).toBeNull();
-    expect(photo.queryByRole("combobox")).toBeNull();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 
-  it("offers to move a value to the other post groups only", async () => {
+  it("says what a name may be under each field that adds one", async () => {
     expect.assertions(1);
 
     show("owner");
-    const subject = within(await section(SUBJECT_GROUP.name));
-    const move = subject.getByRole("combobox", { name: m.styles_move_to() });
+    await section(PHOTO_GROUP.name);
 
-    // The first, empty option is the resting one, so that any group can be picked.
-    expect(
-      within(move)
-        .getAllByRole("option")
-        .map((option) => option.textContent),
-    ).toStrictEqual(["", "Estilo"]);
+    // Three groups' value fields, and the field for a new group.
+    expect(screen.getAllByText(m.styles_name_hint())).toHaveLength(4);
+  });
+
+  it("offers no move when there is no other post group", async () => {
+    expect.assertions(1);
+
+    show("owner", { [LIST]: json(200, { items: [STYLE_GROUP, PHOTO_GROUP], ungrouped: [] }) });
+    const { menu } = await openMenu(FINE.name);
+
+    expect(menu.queryByRole("menuitem", { name: m.styles_move_short() })).toBeNull();
+  });
+
+  it('offers the other post groups in the "Mover" dialog, the first preselected', async () => {
+    expect.assertions(3);
+
+    show("owner");
+    const { dialog } = await choose(ROMAN.name, m.styles_move_short());
+    const select = dialog.getByRole<HTMLSelectElement>("combobox", { name: m.styles_move_to() });
+
+    expect(screen.getByRole("dialog", { name: m.styles_move({ name: ROMAN.name }) })).toBeDefined();
+    expect(Array.from(select.options, (option) => option.textContent)).toStrictEqual(["Estilo"]);
+    expect(select.value).toBe(STYLE_GROUP.id);
+  });
+
+  it.each([
+    ["rename a value", ROMAN.name, () => m.styles_rename_short()],
+    ["move a value", ROMAN.name, () => m.styles_move_short()],
+    ["archive a value", ROMAN.name, () => m.styles_archive_confirm()],
+    ["rename a group", SUBJECT_GROUP.name, () => m.styles_group_rename()],
+    ["archive a group", SUBJECT_GROUP.name, () => m.styles_group_archive()],
+  ])("returns focus to the actions button after Cancel: %s", async (_what, name, item) => {
+    expect.hasAssertions();
+
+    show("owner");
+    const { trigger, dialog } = await choose(name, item());
+    fireEvent.click(dialog.getByRole("button", { name: m.common_cancel() }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
   });
 
   it("cannot move the first group up", async () => {
@@ -111,8 +171,10 @@ describe("a group of tags", () => {
     expect.hasAssertions();
 
     const seen = show("owner", { [`PATCH /style-groups/${PHOTO_GROUP.id}`]: json(200, PHOTO_GROUP) });
-    fireEvent.click(within(await section(PHOTO_GROUP.name)).getByRole("button", { name: m.styles_group_rename() }));
-    const dialog = within(await screen.findByRole("dialog", { name: m.styles_group_rename() }));
+    const { dialog } = await choose(PHOTO_GROUP.name, m.styles_group_rename());
+
+    expect(screen.getByRole("dialog", { name: m.styles_group_rename_named({ name: "Tipo" }) })).toBeDefined();
+
     fireEvent.change(dialog.getByLabelText(m.styles_group_name_label()), { target: { value: "Fotografia" } });
     fireEvent.click(dialog.getByRole("button", { name: m.styles_save() }));
 
@@ -130,9 +192,9 @@ describe("a group of tags", () => {
 
     const archive = `POST /style-groups/${SUBJECT_GROUP.id}/archive`;
     const seen = show("owner", { [archive]: json(200, { ...SUBJECT_GROUP, archived: true }) });
-    fireEvent.click(within(await section(SUBJECT_GROUP.name)).getByRole("button", { name: m.styles_group_archive() }));
-    const dialog = within(await screen.findByRole("dialog", { name: m.styles_group_archive() }));
+    const { dialog } = await choose(SUBJECT_GROUP.name, m.styles_group_archive());
 
+    expect(screen.getByRole("dialog", { name: m.styles_group_archive_title({ name: "Assunto" }) })).toBeDefined();
     expect(dialog.getByText(m.styles_group_archive_body())).toBeDefined();
     expect(seen.filter(({ key }) => key === archive)).toHaveLength(0);
 

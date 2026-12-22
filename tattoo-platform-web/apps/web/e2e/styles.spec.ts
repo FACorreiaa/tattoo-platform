@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
@@ -97,10 +97,15 @@ test("the owner sees the studio's groups with their controls, and the client pag
   // The first group and the first value cannot go up: their arrows are there, disabled.
   await expect(page.getByRole("button", { name: say("styles_group_up", { name: "Estilo" }) })).toBeDisabled();
   await expect(rows.first().getByRole("button").first()).toBeDisabled();
+  // One row: the name, the two arrows and the actions button.
+  await expect(rows.first().getByRole("button")).toHaveCount(3);
   const photo = page.getByRole("region", { name: "Tipo", exact: true });
   await expect(photo.getByText(say("styles_group_photo_hint"))).toBeVisible();
-  await expect(photo.getByRole("button", { name: say("styles_group_archive") })).toHaveCount(0);
-  await expect(photo.getByRole("combobox")).toHaveCount(0);
+  await photo.getByRole("button", { name: say("styles_actions", { name: "Tipo" }) }).click();
+  await expect(page.getByRole("menuitem")).toHaveText([say("styles_group_rename")]);
+  expect(await seriousViolations(page), "axe with a menu open").toStrictEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
   expect(await seriousViolations(page), "axe on /app/styles").toStrictEqual([]);
 
   await page.goto(`/app/clients/${await anyClientId(page.request)}`);
@@ -125,28 +130,42 @@ test("the owner adds a group and a value, moves one in, and archives and restore
   await group.getByRole("button", { name: say("styles_add") }).click();
   await expect(group.getByText(VALUE, { exact: true })).toBeVisible();
 
-  const roman = page
-    .getByRole("region", { name: "Assunto", exact: true })
-    .getByRole("listitem")
-    .filter({ hasText: "Romano" });
-  // As a person does: the select has focus when the group is picked (`selectOption` alone gives none).
-  const move = roman.getByRole("combobox", { name: say("styles_move_to") });
-  await move.focus();
-  await move.selectOption({ label: GROUP });
+  // By keyboard: the menu, "Mover", the dialog, and back to where the value now is.
+  const actions = (name: string): Locator => page.getByRole("button", { name: say("styles_actions", { name }) });
+  await actions("Romano").focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: say("styles_move_short") }).press("Enter");
+  const moving = page.getByRole("dialog", { name: say("styles_move", { name: "Romano" }) });
+  await moving.getByRole("button", { name: say("common_cancel") }).click();
+  await expect(actions("Romano")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: say("styles_move_short") }).press("Enter");
+  await moving.getByRole("combobox", { name: say("styles_move_to") }).selectOption({ label: GROUP });
+  await expect(group.getByText("Romano", { exact: true })).toHaveCount(0);
+  expect(await seriousViolations(page), "axe on the move dialog").toStrictEqual([]);
+  await moving.getByRole("button", { name: say("styles_move_short") }).click();
   await expect(group.getByText("Romano", { exact: true })).toBeVisible();
-  await expect(group.getByRole("button", { name: say("styles_rename", { name: "Romano" }) })).toBeFocused();
+  await expect(actions("Romano")).toBeFocused();
   expect(await seriousViolations(page), "axe with the new group").toStrictEqual([]);
 
-  await group.getByRole("button", { name: say("styles_group_archive") }).click();
-  const dialog = page.getByRole("dialog", { name: say("styles_group_archive") });
+  await actions(GROUP).click();
+  await page.getByRole("menuitem", { name: say("styles_group_archive") }).click();
+  const dialog = page.getByRole("dialog", { name: say("styles_group_archive_title", { name: GROUP }) });
   await expect(dialog.getByText(say("styles_group_archive_body"))).toBeVisible();
   expect(await seriousViolations(page), "axe on the archive dialog").toStrictEqual([]);
   await dialog.getByRole("button", { name: say("styles_archive_confirm") }).click();
   await expect(group).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: say("styles_title") })).toBeFocused();
 
   await page.getByRole("button", { name: say("styles_group_restore", { name: GROUP }), exact: true }).click();
+  await expect(group.getByRole("heading", { level: 2, name: GROUP })).toBeFocused();
   await expect(group.getByText(VALUE, { exact: true })).toBeVisible();
   await expect(group.getByText("Romano", { exact: true })).toBeVisible();
+
+  // The page still takes clicks after all those menus and dialogs.
+  await actions(VALUE).click();
+  await expect(page.getByRole("menu")).toBeVisible();
+  await page.keyboard.press("Escape");
 
   await tidy(page);
 });

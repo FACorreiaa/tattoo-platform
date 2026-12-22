@@ -5,8 +5,10 @@ import { m } from "@/paraglide/messages.js";
 
 import { AddGroupForm } from "./AddGroupForm.tsx";
 import { ArchivedStyles } from "./ArchivedStyles.tsx";
-import { GroupSection, UngroupedSection } from "./GroupSection.tsx";
-import { ReorderStatus } from "./ReorderStatus.tsx";
+import { FocusAfter } from "./focusAfter.ts";
+import { GroupSection } from "./GroupSection.tsx";
+import { ReorderSaid } from "./ReorderStatus.tsx";
+import { UngroupedSection } from "./UngroupedSection.tsx";
 import { useGroups } from "./useGroups.ts";
 
 interface StyleListsProps {
@@ -19,14 +21,14 @@ interface StyleListsProps {
  * has none, the form to add a group (for the owner), and the archived groups and values.
  */
 function StyleLists({ studioSlug, canEdit }: StyleListsProps): ReactElement {
-  const { catalogue, active, postGroups, ungrouped, archivedGroups, archivedValues, reorder, onMoved } =
+  const { catalogue, active, postGroups, ungrouped, archivedGroups, archivedValues, reorder, focusAfter } =
     useGroups(studioSlug);
   if (catalogue.isPending || catalogue.isError) {
     return <LoadState isPending={catalogue.isPending} error={catalogue.error} failed={m.styles_failed} />;
   }
   const hasLoose = ungrouped.some(({ archived }) => !archived);
   return (
-    <>
+    <FocusAfter value={focusAfter}>
       {active.length === 0 && !hasLoose ? (
         <p className="text-base text-muted-foreground">{m.styles_empty()}</p>
       ) : undefined}
@@ -40,24 +42,17 @@ function StyleLists({ studioSlug, canEdit }: StyleListsProps): ReactElement {
           reorder={reorder}
           postGroups={postGroups}
           canEdit={canEdit}
-          onMoved={onMoved}
         />
       ))}
-      <ReorderStatus reorder={reorder} />
+      <ReorderSaid reorder={reorder} />
       {hasLoose ? (
-        <UngroupedSection
-          studioSlug={studioSlug}
-          values={ungrouped}
-          postGroups={postGroups}
-          canEdit={canEdit}
-          onMoved={onMoved}
-        />
+        <UngroupedSection studioSlug={studioSlug} values={ungrouped} postGroups={postGroups} canEdit={canEdit} />
       ) : undefined}
       {canEdit ? <AddGroupForm studioSlug={studioSlug} /> : undefined}
       {archivedGroups.length === 0 && archivedValues.length === 0 ? undefined : (
         <ArchivedStyles studioSlug={studioSlug} groups={archivedGroups} values={archivedValues} canEdit={canEdit} />
       )}
-    </>
+    </FocusAfter>
   );
 }
 

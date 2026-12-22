@@ -17,11 +17,6 @@ function moveButtonId(kind: Kind, id: string, direction: Direction): string {
   return `${kind}-${id}-${direction}`;
 }
 
-/** The id of a value's "Mudar o nome", for putting focus on a value that moved to another group. */
-function renameButtonId(styleId: string): string {
-  return `style-${styleId}-rename`;
-}
-
 interface Move {
   id: string;
   direction: Direction;
@@ -32,6 +27,8 @@ interface Reorder {
   /** The move on its way, for its button's spinner. */
   pending: Move | undefined;
   error: Error | null;
+  /** What could not be moved, while `error` says why. */
+  failedId: string | undefined;
   /** What the last move did, for the screen reader: "… está agora na posição 2 de 3." */
   said: string | undefined;
 }
@@ -50,7 +47,7 @@ interface ReorderOptions<Item> {
 /**
  * Moving a value or a group one place. The new order shows at once, then the API is told each changed
  * position and the list is read again, which also undoes the order when a write failed (the writes are
- * not one transaction). One move at a time in a list. Focus stays with what moved: on the arrow that
+ * not one transaction), once every write has been answered. One move at a time in a list. Focus stays with what moved: on the arrow that
  * was pressed, or on the other one when it reached an end and that arrow went disabled.
  */
 function useReorder<Item extends Positioned & { name: string }>({
@@ -67,7 +64,12 @@ function useReorder<Item extends Positioned & { name: string }>({
   const [said, setSaid] = useState<string>();
   const write = useMutation({
     mutationFn: async ({ changed }: Move & { changed: Item[] }) => {
-      await Promise.all(changed.map((item) => save(item)));
+      // Every answer is waited for: reading the list while a write is on its way could keep a stale order.
+      const answers = await Promise.allSettled(changed.map((item) => save(item)));
+      const failed = answers.find((answer) => answer.status === "rejected");
+      if (failed !== undefined) {
+        throw failed.reason;
+      }
     },
     retry: false,
     onError: (_failure, { id, direction }) => {
@@ -120,8 +122,14 @@ function useReorder<Item extends Positioned & { name: string }>({
         : pressed;
     target?.focus();
   }, [active, kind]);
-  return { move, pending: write.isPending ? write.variables : undefined, error: write.error, said };
+  return {
+    move,
+    pending: write.isPending ? write.variables : undefined,
+    error: write.error,
+    failedId: write.isError ? write.variables.id : undefined,
+    said,
+  };
 }
 
 export type { Kind, Move, Reorder, ReorderOptions };
-export { moveButtonId, renameButtonId, useReorder };
+export { moveButtonId, useReorder };

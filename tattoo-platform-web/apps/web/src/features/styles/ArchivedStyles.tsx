@@ -1,12 +1,14 @@
 import { useMutation } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useCallback } from "react";
+import { useCallback, useContext } from "react";
 
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { actionsButtonId, FocusAfter, groupHeadingId, valueIn } from "./focusAfter.ts";
+import type { FocusRequest } from "./focusAfter.ts";
 import type { StyleGroup } from "./groupsQueries.ts";
 import { restoreStyleGroup } from "./groupsQueries.ts";
 import type { Style } from "./stylesQueries.ts";
@@ -25,6 +27,16 @@ interface Target {
 
 async function restore({ kind, id }: Target): Promise<void> {
   await (kind === "group" ? restoreStyleGroup(id) : restoreStyle(id));
+}
+
+/** Where focus goes once it is back: the restored group's heading, or the restored value's actions. */
+function restoredFocus({ kind, id }: Target): FocusRequest {
+  return kind === "group"
+    ? {
+        elementId: groupHeadingId(id),
+        isShown: ({ items }) => items.some((group) => group.id === id && !group.archived),
+      }
+    : { elementId: actionsButtonId(id), isShown: (catalogue) => valueIn(catalogue, id)?.archived === false };
 }
 
 interface RowProps {
@@ -74,7 +86,14 @@ interface ArchivedStylesProps {
  */
 function ArchivedStyles({ studioSlug, groups, values, canEdit }: ArchivedStylesProps): ReactElement {
   const refresh = useRefreshStyles(studioSlug);
-  const write = useMutation({ mutationFn: restore, onSuccess: refresh });
+  const focusAfter = useContext(FocusAfter);
+  const write = useMutation({
+    mutationFn: restore,
+    onSuccess: async (_restored, target) => {
+      focusAfter(restoredFocus(target));
+      await refresh();
+    },
+  });
   const { mutate } = write;
   const pending = write.isPending ? write.variables : undefined;
   return (

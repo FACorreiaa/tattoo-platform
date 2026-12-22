@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json, onceThen } from "@/testing/stubApi.ts";
+import { json, onceThen, pause } from "@/testing/stubApi.ts";
 
 import {
   BLACK,
@@ -16,7 +16,7 @@ import {
   SUBJECT_GROUP,
   TRIBAL,
 } from "./stylesFixtures.ts";
-import { LIST, section, sent, show, withStyles } from "./stylesHarness.tsx";
+import { choose, LIST, section, sent, show, withStyles } from "./stylesHarness.tsx";
 import type { Style } from "./stylesQueries.ts";
 
 describe("the groups on the page", () => {
@@ -41,11 +41,11 @@ describe("the groups on the page", () => {
     const loose = within(await section(m.styles_ungrouped()));
 
     expect(loose.getByText(LOOSE.name)).toBeDefined();
-    expect(loose.getByRole("combobox", { name: m.styles_move_to() })).toBeDefined();
+    expect(loose.getByRole("button", { name: m.styles_actions({ name: LOOSE.name }) })).toBeDefined();
     expect(loose.queryByLabelText(m.styles_add_label())).toBeNull();
   });
 
-  it("moves a value to another group, and keeps focus with it", async () => {
+  it("moves a value only once the dialog is confirmed, and keeps focus with it", async () => {
     expect.hasAssertions();
 
     const before = withStyles([FINE]);
@@ -59,34 +59,39 @@ describe("the groups on the page", () => {
       [LIST]: onceThen(json(200, before), json(200, after)),
       [`PATCH /styles/${FINE.id}`]: json(200, arrived[1]),
     });
-    const own = within(await section(STYLE_GROUP.name));
-    fireEvent.change(own.getByRole("combobox", { name: m.styles_move_to() }), {
+    const { dialog } = await choose(FINE.name, m.styles_move_short());
+    fireEvent.change(dialog.getByRole("combobox", { name: m.styles_move_to() }), {
       target: { value: SUBJECT_GROUP.id },
     });
+    await pause(50);
 
-    await waitFor(async () => {
-      expect(within(await section(SUBJECT_GROUP.name)).getByText(FINE.name)).toBeDefined();
+    expect(sent(seen, "PATCH")).toStrictEqual([]);
+
+    fireEvent.click(dialog.getByRole("button", { name: m.styles_move_short() }));
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: m.styles_actions({ name: FINE.name }) }));
     });
 
     expect(sent(seen, "PATCH")).toStrictEqual([
       { key: `PATCH /styles/${FINE.id}`, body: { groupId: SUBJECT_GROUP.id } },
     ]);
-
-    await waitFor(() => {
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: m.styles_rename({ name: FINE.name }) }));
-    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("says why the API refused a move into or out of the photo group", async () => {
-    expect.assertions(1);
+  it("keeps the dialog, and focus in it, when the API refuses a move", async () => {
+    expect.hasAssertions();
 
     show("owner", {
       [`PATCH /styles/${ROMAN.id}`]: json(409, { code: "photo_group_locked", message: "locked" }),
     });
-    const move = within(await section(SUBJECT_GROUP.name)).getByRole("combobox", { name: m.styles_move_to() });
-    fireEvent.change(move, { target: { value: STYLE_GROUP.id } });
+    const { dialog } = await choose(ROMAN.name, m.styles_move_short());
+    const confirm = dialog.getByRole("button", { name: m.styles_move_short() });
+    confirm.focus();
+    fireEvent.click(confirm);
 
-    await expect(screen.findByText(m.styles_error_photo_locked())).resolves.toBeDefined();
+    await expect(dialog.findByText(m.styles_error_photo_locked())).resolves.toBeDefined();
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
   });
 
   it("puts a restored value back in its group", async () => {

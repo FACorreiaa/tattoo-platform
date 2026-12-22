@@ -4,14 +4,13 @@ import { m } from "@/paraglide/messages.js";
 
 import { Arrows } from "./Arrows.tsx";
 import type { StyleGroup } from "./groupsQueries.ts";
-import { MoveToGroup } from "./MoveToGroup.tsx";
-import { ReorderStatus } from "./ReorderStatus.tsx";
-import { ArchiveStyle, RenameStyle } from "./StyleDialogs.tsx";
+import { ReorderError, ReorderSaid } from "./ReorderStatus.tsx";
 import type { Style } from "./stylesQueries.ts";
 import type { Reorder } from "./useReorder.ts";
 import { useValueOrder } from "./useValueOrder.ts";
+import { ValueActions } from "./ValueActions.tsx";
 
-const ROW = "flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-2";
+const ROW = "flex min-h-11 items-center gap-2 border-b border-border py-2";
 const NAME = "min-w-0 flex-1 text-base break-words";
 
 interface RowProps {
@@ -21,17 +20,16 @@ interface RowProps {
   count: number;
   reorder: Reorder;
   targets: readonly StyleGroup[];
-  onMoved: (styleId: string) => void;
 }
 
-/** One value, for the owner: its name, the arrows, "Mudar o nome", "Arquivar" and "Mover para". */
-function OwnerRow({ studioSlug, style, index, count, reorder, targets, onMoved }: RowProps): ReactElement {
+/** One value, for the owner, on one row: its name, the arrows and the actions button. */
+function OwnerRow({ studioSlug, style, index, count, reorder, targets }: RowProps): ReactElement {
   return (
     <li className={ROW}>
       <span data-testid="style-name" className={NAME}>
         {style.name}
       </span>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex shrink-0 gap-2">
         <Arrows
           kind="style"
           id={style.id}
@@ -41,12 +39,8 @@ function OwnerRow({ studioSlug, style, index, count, reorder, targets, onMoved }
           upLabel={m.styles_move_up({ name: style.name })}
           downLabel={m.styles_move_down({ name: style.name })}
         />
-        <RenameStyle studioSlug={studioSlug} style={style} />
-        <ArchiveStyle studioSlug={studioSlug} style={style} />
+        <ValueActions studioSlug={studioSlug} style={style} targets={targets} />
       </div>
-      {targets.length === 0 ? undefined : (
-        <MoveToGroup studioSlug={studioSlug} style={style} targets={targets} onMoved={onMoved} />
-      )}
     </li>
   );
 }
@@ -63,7 +57,6 @@ interface ActiveStylesProps {
   targets: readonly StyleGroup[];
   /** The owner changes the values; everyone else on the staff reads them. */
   canEdit: boolean;
-  onMoved: (styleId: string) => void;
 }
 
 /** A group's active values in order. For the owner each row has its controls; a move is said to a screen reader. */
@@ -74,7 +67,6 @@ function ActiveStyles({
   labelledBy,
   targets,
   canEdit,
-  onMoved,
 }: ActiveStylesProps): ReactElement | undefined {
   const { active, reorder } = useValueOrder(studioSlug, groupId, values);
   if (active.length === 0) {
@@ -93,7 +85,6 @@ function ActiveStyles({
               count={active.length}
               reorder={reorder}
               targets={targets}
-              onMoved={onMoved}
             />
           ) : (
             <li key={style.id} className={ROW}>
@@ -104,7 +95,8 @@ function ActiveStyles({
           ),
         )}
       </ul>
-      <ReorderStatus reorder={reorder} />
+      <ReorderSaid reorder={reorder} />
+      <ReorderError reorder={reorder} />
     </div>
   );
 }
