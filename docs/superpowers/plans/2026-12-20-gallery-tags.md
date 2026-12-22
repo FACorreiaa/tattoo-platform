@@ -852,11 +852,12 @@ Deleted: `features/studio/StyleChips.tsx` and `features/portfolio/{StylePicker.t
 2. **Promotion is by hand.** `INFRA_TOKEN` is unset, so the Image workflow builds the image but opens no promote PR.
    - After slice 1 merges, open a promote PR in `platform/infra` that sets `apps/tattoo/api/values-production.yaml` `image.tag` to the merge SHA.
    - It needs the owner's yes, because merging it deploys.
-   - That image also carries `00018`, which has not been deployed yet; both migrations run in the PreSync hook, in order.
+   - `00018` is already deployed (production runs `7d1dd38`), so `00019` is the only migration the PreSync hook runs.
    - Slice 2 gets its own promote PR the same way.
-3. **After the slice 1 promotion,** run `create-studio` for `loulopesbeta`, exactly as on 2026-12-19 (MVP.md, "After promoting the styles release"): `task studio -- -slug loulopesbeta -name … -owner …`.
+3. **In the same sitting as the slice 1 promotion,** right after it, run `create-studio` for `loulopesbeta`, exactly as on 2026-12-19 (MVP.md, "After promoting the styles release"): `task studio -- -slug loulopesbeta -name … -owner …`.
    - Check its output for `skipped (name taken)`.
    - Until it runs, the live studio's styles are ungrouped: they are filterable as "Outros", and there is no Tipo.
+   - **A rollback to `7d1dd38` is clean only before this re-run.** That image knows no groups: it treats the four Tipo values as ordinary styles, counts them in its cap of 40, and refuses to save again a post with more than 3 tags.
 4. **MVP.md lines:**
    - Feature 5: add and tick the tag-groups line (Task 8) and the pins and sort line (Task 11), and reword the superseded style line.
    - "Before the pilot": add `[ ] After promoting the gallery tags release: run task studio for each live studio (loulopesbeta)`, and tick it when step 3 is done.

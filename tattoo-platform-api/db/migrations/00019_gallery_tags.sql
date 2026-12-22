@@ -15,8 +15,10 @@
 --     (media_photo_style_kind); the service checks that it is a value of the photo group.
 --   * posts.pin_position: 0 to 11, NULL when the post is not pinned, unique per studio at the
 --     end of each statement (posts_pin, DEFERRABLE INITIALLY IMMEDIATE, as post_media's
---     position key), so a reorder swaps pins in one statement. No CHECK ties it to state and
---     gaps are legal (planning ruling 15): the running image's unpublish does not clear a pin.
+--     position key), so a reorder swaps pins in one statement. A deferrable key cannot arbitrate
+--     an ON CONFLICT, so one on posts must name its conflict target: without one it is an error.
+--     No CHECK ties the pin to state and gaps are legal (planning ruling 15): the running
+--     image's unpublish does not clear a pin.
 --
 -- Guest stance "read" (planning ruling 2): styles and style_groups get one RESTRICTIVE policy
 -- for all commands, whose USING lets staff and an active guest read and whose WITH CHECK lets
@@ -33,7 +35,7 @@
 -- guards of 00007: a SECURITY INVOKER plpgsql function owned by app_owner, names
 -- schema-qualified. It is a BEFORE trigger, so it returns NEW.
 --
--- Additive for the image that is still running (99b6a08): one new table, three nullable
+-- Additive for the image that is still running (7d1dd38): one new table, three nullable
 -- columns it does not read (sqlc lists columns, never *), a wider guest read, and DELETE
 -- revoked on styles, which it never deletes.
 
