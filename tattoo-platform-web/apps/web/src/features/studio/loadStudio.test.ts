@@ -84,7 +84,7 @@ describe(loadStudioPage, () => {
     expect(second).not.toStrictEqual(first);
   });
 
-  // Else the router would keep the remembered studio as a fresh answer for a minute.
+  // Else the router would keep the remembered studio as a fresh answer for five minutes.
   it("asks again for an address whose studio request failed, though its posts came", async () => {
     expect.hasAssertions();
 

@@ -34,12 +34,8 @@ const TAGS = "GET /public/studios/demo/tags";
 /** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
 const LAZY_MS = 4000;
 
-/** A tagged post: the filter is offered only when there is something to filter by. */
-const UNFILTERED: PublicPostList = {
-  items: [post("p1", { styles: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Fine line" }] })],
-  applied: [],
-  sort: "recent",
-};
+/** The filter is offered only when there is something to filter by. */
+const UNFILTERED: PublicPostList = { items: [post("p1")], applied: [], sort: "recent", filterable: true };
 
 function render(initial: PublicPostList = UNFILTERED, at = "/demo"): RenderedRoutes {
   return renderRoutes({ "/demo": () => <Gallery slug="demo" initial={initial} /> }, at);

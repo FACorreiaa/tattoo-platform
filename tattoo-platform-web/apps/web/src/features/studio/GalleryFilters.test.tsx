@@ -33,13 +33,6 @@ function filterButton(count: number): HTMLElement {
 
 const RELOAD = "loader answers";
 
-/** A post whose only tag is its first photo's Tipo. */
-function typed(id: string, tag: typeof HEALED): ReturnType<typeof post> {
-  const plain = post(id);
-  const [first] = plain.images;
-  return { ...plain, images: first === undefined ? [] : [{ ...first, tag }] };
-}
-
 function renderGallery(initial: PublicPostList | undefined, at = "/demo"): RenderedRoutes {
   return renderRoutes({ "/demo": () => <Gallery slug="demo" initial={initial} /> }, at);
 }
@@ -84,7 +77,7 @@ describe("the gallery's filters", () => {
   it("has no chips and no empty state without a filter", async () => {
     expect.hasAssertions();
 
-    renderGallery({ ...UNFILTERED, items: [post("p1", { styles: [FINE] })] });
+    renderGallery({ ...UNFILTERED, items: [post("p1", { styles: [FINE] })], filterable: true });
     await screen.findByRole("button", { name: m.studio_gallery_filter() });
 
     expect(screen.queryByRole("button", { name: m.studio_gallery_clear() })).toBeNull();
@@ -218,19 +211,20 @@ describe("the gallery's filters", () => {
     });
   });
 
-  it("offers no filter when no post carries a tag", async () => {
+  it("offers no filter when the studio has nothing to filter by", async () => {
     expect.hasAssertions();
 
-    renderGallery({ ...UNFILTERED, items: [post("p1"), post("p2")] });
+    renderGallery({ ...UNFILTERED, items: [post("p1"), post("p2")], filterable: false });
     await screen.findByRole("img", { name: "Trabalho p1" });
 
     expect(screen.queryByRole("button", { name: m.studio_gallery_filter() })).toBeNull();
   });
 
-  it("offers the filter when a photo's Tipo is the only tag", async () => {
+  // Its newest posts are untagged; an older one, not loaded yet, is not.
+  it("offers the filter when the studio has something to filter by, though no post shown is tagged", async () => {
     expect.hasAssertions();
 
-    renderGallery({ ...UNFILTERED, items: [typed("p1", HEALED)] });
+    renderGallery({ ...UNFILTERED, items: [post("p1")], nextCursor: "c1", filterable: true });
     await screen.findByRole("img", { name: "Trabalho p1" });
 
     expect(filterButton(0)).toBeDefined();
@@ -244,10 +238,13 @@ describe("the gallery's filters", () => {
     await expect(screen.findByRole("button", { name: m.studio_gallery_filter() })).resolves.toBeDefined();
   });
 
-  it("keeps the filter button once shown, when the next answer has no tags", async () => {
+  it("keeps the filter button once shown, when the next answer has nothing to filter by", async () => {
     expect.hasAssertions();
 
-    renderReloading({ ...UNFILTERED, items: [post("p1", { styles: [FINE] })] }, { ...UNFILTERED, items: [post("p9")] });
+    renderReloading(
+      { ...UNFILTERED, items: [post("p1")], filterable: true },
+      { ...UNFILTERED, items: [post("p9")], filterable: false },
+    );
     await screen.findByRole("button", { name: m.studio_gallery_filter() });
     fireEvent.click(screen.getByRole("button", { name: RELOAD }));
     await screen.findByRole("img", { name: "Trabalho p9" });

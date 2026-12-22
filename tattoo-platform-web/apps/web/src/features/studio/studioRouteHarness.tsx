@@ -58,6 +58,7 @@ async function posts(request: Request): Promise<Response> {
     items: [post(`p${applied.length}`, { styles: [FINE] }), ...(server.published ? [post("novo")] : [])],
     applied,
     sort: "recent",
+    filterable: true,
     nextCursor: "c1",
   });
 }
