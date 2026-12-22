@@ -12,7 +12,7 @@ import { answered } from "./answersFixture.ts";
 import type { PublicIntake } from "./decline.ts";
 import type { IntakeDraft } from "./draftStorage.ts";
 import { EMPTY_DRAFT, writeDraft } from "./draftStorage.ts";
-import { HarnessPage } from "./HarnessPage.tsx";
+import { PAGES, PATH, STUDIO, STUDIO_TEXT } from "./harnessPages.ts";
 
 // The whole page, on a real router and draft, against a stubbed API.
 
@@ -20,10 +20,9 @@ const STUDIO_NAME = "Estúdio Tinta Demo";
 const INTAKE = "GET /public/studios/demo/intake";
 const VISITOR = "GET /public/studios/demo/visitor";
 const SESSIONS = "POST /public/studios/demo/intake/sessions";
+/** What the studio's page waits for before it shows. */
+const STUDIO_DATA = "GET /public/studios/demo";
 const SUBMIT = "POST /public/studios/demo/intakes";
-const PATH = "/demo/intake";
-const STUDIO = "/demo";
-const STUDIO_TEXT = "studio";
 const OK = 200;
 const CREATED = 201;
 const SETTLE_MS = 20;
@@ -51,10 +50,6 @@ function refuse(status: number, code: string): Handler {
   return json(status, { code, message: "x" });
 }
 
-function Studio(): string {
-  return STUDIO_TEXT;
-}
-
 async function settle(): Promise<void> {
   await act(async () => {
     await pause(SETTLE_MS);
@@ -73,9 +68,10 @@ function openAt(path: string, routes: Routes = {}): Visit {
     [VISITOR]: json(OK, { known: false, consent: "unasked" }),
     [SESSIONS]: json(CREATED, { token: "tok", expiresAt: "2026-12-29T10:00:00Z" }),
     [SUBMIT]: json(CREATED, { replyDays: 2 }),
+    [STUDIO_DATA]: json(OK, {}),
     ...routes,
   });
-  const { history } = renderRoutes({ [PATH]: HarnessPage, [STUDIO]: Studio }, path);
+  const { history } = renderRoutes(PAGES, path);
   return { seen, history };
 }
 
@@ -159,6 +155,7 @@ export {
   settle,
   speak,
   STUDIO,
+  STUDIO_DATA,
   STUDIO_NAME,
   SUBMIT,
   travel,

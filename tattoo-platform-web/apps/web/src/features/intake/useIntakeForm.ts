@@ -31,7 +31,7 @@ function useChange(
 
 /** The whole form: its draft, session and images, where the visitor is in it, and what its buttons do. */
 function useIntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFormProps): IntakeFormState {
-  const place = useFormPlace(intake.styles.length > 0);
+  const place = useFormPlace(slug, intake.styles.length > 0);
   const work = useIntakeWork(slug, place.visit, intake);
   const { store, uploads, sent } = work;
   const client = visitor.known && !store.draft.notKnown ? visitor : undefined;

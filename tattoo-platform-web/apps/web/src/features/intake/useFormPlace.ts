@@ -1,8 +1,9 @@
-import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
 import type { ScreenId, StepId } from "./steps.ts";
 import { screenOf, stepsFor } from "./steps.ts";
+import { isFormPath, useFormLocation } from "./useFormLocation.ts";
 
 /**
  * What the browser's history keeps with each of the form's entries: `visit` is the form they belong to, and
@@ -41,52 +42,63 @@ function placeOf({ intake, __TSR_key: key = "" }: { intake?: Place; __TSR_key?: 
   return intake ?? { visit: key, trail: [] };
 }
 
-/** Where the visitor is in the form, by the browser's history, and the ways to move in it. */
-function useFormPlace(offersStyles: boolean): FormPlace {
+/**
+ * Where the visitor is in the form, by the browser's history, and the ways to move in it. Once they are on their
+ * way to another page nothing moves: it would bring them back.
+ */
+function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
   const steps = stepsFor(offersStyles);
-  const { hash, state } = useLocation();
+  const { hash, state } = useFormLocation(slug);
   const navigate = useNavigate();
   const { history } = useRouter();
   // Read when asked, not when rendered: a send that ends later finds the visitor where they are by then.
   const here = useCallback(() => {
     const { location } = history;
-    return { ...placeOf(location.state), named: screenOf(steps, location.hash.replace("#", "")) };
-  }, [history, steps]);
+    return isFormPath(location.pathname, slug)
+      ? { ...placeOf(location.state), named: screenOf(steps, location.hash.replace("#", "")) }
+      : undefined;
+  }, [history, slug, steps]);
   const open = useCallback(
     (next: ScreenId, mark?: Place["mark"]) => {
-      const { visit, trail, named } = here();
-      const intake = { visit, trail: [...trail, named], mark };
+      const at = here();
+      if (at === undefined) {
+        return;
+      }
+      const intake = { visit: at.visit, trail: [...at.trail, at.named], mark };
       void navigate({ to: ".", hash: next, hashScrollIntoView: false, state: { intake } });
     },
     [here, navigate],
   );
   const rename = useCallback(
     (next: ScreenId) => {
-      const { visit, trail, mark } = here();
-      const intake = { visit, trail, mark: mark === "declined" ? undefined : mark };
+      const at = here();
+      if (at === undefined) {
+        return;
+      }
+      const intake = { visit: at.visit, trail: at.trail, mark: at.mark === "declined" ? undefined : at.mark };
       void navigate({ to: ".", hash: next, hashScrollIntoView: false, replace: true, state: { intake } });
     },
     [here, navigate],
   );
   const backTo = useCallback(
     (target: ScreenId) => {
-      const { trail, named, mark } = here();
-      const at = trail.lastIndexOf(target);
-      if (named === target && mark !== "declined") {
+      const at = here();
+      if (at === undefined || (at.named === target && at.mark !== "declined")) {
         return;
       }
-      if (at === -1) {
+      const behind = at.trail.lastIndexOf(target);
+      if (behind === -1) {
         rename(target);
       } else {
-        history.go(at - trail.length);
+        history.go(behind - at.trail.length);
       }
     },
     [here, history, rename],
   );
   const rewind = useCallback(() => {
-    const { trail } = here();
-    if (trail.length > 0) {
-      history.go(-trail.length);
+    const behind = here()?.trail.length ?? 0;
+    if (behind > 0) {
+      history.go(-behind);
     }
   }, [here, history]);
   const { visit, trail, mark } = placeOf(state);
