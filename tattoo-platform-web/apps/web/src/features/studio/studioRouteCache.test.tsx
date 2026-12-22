@@ -11,7 +11,6 @@ import {
   chip,
   FINE,
   filterButton,
-  HEALED,
   hold,
   LAZY,
   release,
@@ -24,12 +23,11 @@ import {
 
 vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon: vi.fn<() => void>() }));
 
-/** Past the age at which an answer is asked for again. */
-const OLD_MS = 61_000;
-/** Past the age at which a preloaded answer used to be asked for again. */
-const RECENT_MS = 45_000;
+/** Past a minute, and within the five an answer is kept for the way back from a post. */
+const BROWSED_MS = 121_000;
+/** Past those five minutes. */
+const OLD_MS = 301_000;
 const SETTLE_MS = 50;
-const ONLY_HEALED = `?tag=${HEALED.id}`;
 
 function later(ms: number): void {
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + ms);
@@ -67,6 +65,12 @@ function more(): HTMLElement {
 
 async function shows(name: string): Promise<void> {
   await screen.findByRole("img", { name }, LAZY);
+}
+
+/** A step through the history, and whatever it starts. */
+async function move(step: () => void): Promise<void> {
+  act(step);
+  await settle();
 }
 
 /** Back from here, with the page it leads to on screen. */
@@ -118,7 +122,7 @@ describe("the studio route, on an address already loaded", () => {
     });
   });
 
-  it("is pending on 'Limpar' to a visited address whose answer is old", async () => {
+  it("is pending on 'Limpar' to an address loaded a moment ago", async () => {
     expect.hasAssertions();
 
     const history = await visit("/demo");
@@ -126,7 +130,6 @@ describe("the studio route, on an address already loaded", () => {
       history.push(BOTH);
     });
     await shows("Trabalho p2");
-    later(OLD_MS);
     hold();
     fireEvent.click(button(m.studio_gallery_clear()));
     await settle();
@@ -166,36 +169,51 @@ describe("the studio route, on an address already loaded", () => {
   });
 
   // Its answer is thrown away with the navigation that replaces it: the router still holds the failure.
-  it("loads a failed address again when a later try was left before it answered", async () => {
+  it("asks again on Back when an earlier try was left before it answered", async () => {
     expect.hasAssertions();
 
     const history = await visit(BOTH);
-    const go = (to: string): void => {
-      act(() => {
-        history.push(to);
-      });
-    };
     server.postsDown = true;
     fireEvent.click(chip(FINE.name));
     await screen.findByRole("alert", undefined, LAZY);
     server.postsDown = false;
-    go(BOTH);
-    await shows("Trabalho p2");
+    await openPost("Trabalho p2");
     hold();
-    go(`/demo${ONLY_HEALED}`);
-    await settle();
-    go(BOTH);
-    await settle();
+    await move(() => {
+      history.back();
+    });
+    await move(() => {
+      history.forward();
+    });
     await release();
     hold();
-    go(`/demo${ONLY_HEALED}`);
-    await settle();
+    await move(() => {
+      history.back();
+    });
 
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(busy(filterButton())).toBe("true");
+    expect(screen.queryByRole("button", { name: m.studio_gallery_more() })).toBeNull();
 
     await release();
     await shows("Trabalho p1");
+  });
+
+  it("asks again when the visitor comes from anywhere else, and shows what was published since", async () => {
+    expect.hasAssertions();
+
+    const history = await visit("/demo");
+    act(() => {
+      history.push("/login");
+    });
+    await screen.findByRole("heading", { name: m.login_title() }, LAZY);
+    server.published = true;
+    const before = api.seen.length;
+    act(() => {
+      history.push("/demo");
+    });
+    await shows("Trabalho novo");
+
+    expect(asked(api.seen, before)).toContain("GET /public/studios/demo/posts");
   });
 
   it("shows the gallery at once on the way back from a post, asking for nothing", async () => {
@@ -203,8 +221,11 @@ describe("the studio route, on an address already loaded", () => {
 
     const history = await visit("/demo");
     await openPost("Trabalho p0");
-    later(RECENT_MS);
+    later(BROWSED_MS);
     const before = api.seen.length;
+    // The link's intent preload must not ask either.
+    fireEvent.focus(screen.getByRole("link", { name: /Estúdio Tinta Demo/u }));
+    await settle();
     act(() => {
       history.back();
     });

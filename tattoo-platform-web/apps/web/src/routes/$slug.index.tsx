@@ -7,8 +7,8 @@ import { StudioRoute } from "@/features/studio/StudioPage.tsx";
 
 const studioRoute = getRouteApi("/$slug/");
 
-/** How long an answer is shown again without asking, as on the way back from a post. */
-const FRESH_MS = 60_000;
+/** How long an answer is kept for the way back from one of the studio's posts. */
+const KEPT_MS = 300_000;
 
 function Studio(): ReactElement {
   return <StudioRoute lookup={studioRoute.useLoaderData()} />;
@@ -24,9 +24,14 @@ export const Route = createFileRoute("/$slug/")({
     handler: ({ params, deps, abortController }) => loadStudioPage(params.slug, deps, abortController.signal),
     staleReloadMode: "blocking",
   },
-  staleTime: FRESH_MS,
-  preloadStaleTime: FRESH_MS,
-  // A failure is never fresh.
-  shouldReload: ({ params, deps }) => lastLoadFailed(params.slug, deps) || undefined,
+  staleTime: KEPT_MS,
+  preloadStaleTime: KEPT_MS,
+  // A kept answer serves only someone coming from one of this studio's posts, and never a failure.
+  // From anywhere else, between filters too, the address is asked for again: `true` says so, and
+  // `undefined` leaves it to the stale time.
+  shouldReload: ({ params, deps, context }) => {
+    const fromPost = context.shownPath?.()?.startsWith(`/${params.slug}/p/`) === true;
+    return !fromPost || lastLoadFailed(params.slug, deps) || undefined;
+  },
   component: Studio,
 });

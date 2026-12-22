@@ -1,10 +1,9 @@
-import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import type { RouterHistory } from "@tanstack/react-router";
 import { act, render, screen } from "@testing-library/react";
 
 import { m } from "@/paraglide/messages.js";
-import { routeTree } from "@/routeTree.gen.ts";
-import { stringifySearch } from "@/searchParams.ts";
+import { createAppRouter } from "@/router.tsx";
 import { pause, stubApi } from "@/testing/stubApi.ts";
 import type { SeenRequest } from "@/testing/stubApi.ts";
 
@@ -34,10 +33,12 @@ interface Server {
   postsDown: boolean;
   /** Requests for posts waiting to be let through, once `hold` was called. */
   held: (() => void)[] | undefined;
+  /** A post published since the page was first asked for. */
+  published: boolean;
 }
 
 /** What the stubbed API does next: answer, hold the answers back, or fail as with no network. */
-const server: Server = { studioDown: false, postsDown: false, held: undefined };
+const server: Server = { studioDown: false, postsDown: false, held: undefined, published: false };
 
 function answer(down: boolean, body: unknown): Promise<Response> {
   return down ? Promise.reject(new TypeError("Failed to fetch")) : Promise.resolve(Response.json(body));
@@ -54,7 +55,7 @@ async function posts(request: Request): Promise<Response> {
   const tags = new URL(request.url).searchParams.getAll("tag");
   const applied = [FINE, HEALED].filter(({ id }) => tags.includes(id));
   return answer(server.postsDown, {
-    items: [post(`p${applied.length}`, { styles: [FINE] })],
+    items: [post(`p${applied.length}`, { styles: [FINE] }), ...(server.published ? [post("novo")] : [])],
     applied,
     sort: "recent",
     nextCursor: "c1",
@@ -63,7 +64,7 @@ async function posts(request: Request): Promise<Response> {
 
 /** A fresh stubbed API, answering; returns the requests it sees. */
 function startServer(): SeenRequest[] {
-  Object.assign(server, { studioDown: false, postsDown: false, held: undefined });
+  Object.assign(server, { studioDown: false, postsDown: false, held: undefined, published: false });
   const values = [FINE, HEALED].map(({ id, name }) => ({ id, name, count: 1 }));
   return stubApi({
     "GET /public/studios/demo": () => answer(server.studioDown, STUDIO),
@@ -92,7 +93,7 @@ async function release(): Promise<void> {
 
 async function visit(at: string): Promise<RouterHistory> {
   const history = createMemoryHistory({ initialEntries: [at] });
-  const router = createRouter({ routeTree, history, stringifySearch });
+  const router = createAppRouter(history);
   render(<RouterProvider router={router} />);
   await screen.findByRole("heading", { level: 1, name: STUDIO.name }, LAZY);
   await screen.findByRole("img", { name: /Trabalho/u }, LAZY);
