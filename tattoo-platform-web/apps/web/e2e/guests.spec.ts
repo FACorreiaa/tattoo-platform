@@ -180,17 +180,30 @@ async function guestCannotOpenOwnerClient(guest: Page, journey: Journey): Promis
   await expect(guest.getByTestId("client-row")).toHaveText([GUEST_CLIENT]);
 }
 
-/** Step 5: the owner cancels the spot, which leaves the current group for the past one. */
+/** Step 5: the owner cancels the spot, once asked to confirm; it leaves the current group for the past one. */
 async function ownerCancels(owner: Page, journey: Journey): Promise<void> {
   await owner.reload();
   const cancel = owner.getByRole("button", { name: say("guest_cancel_named", { name: journey.guestName }) });
   const now = owner.getByRole("region", { name: say("guests_group_active") });
   await expect(now.getByText(journey.email)).toBeVisible();
   await cancel.click();
+  const dialog = owner.getByRole("dialog", { name: say("guest_cancel_title", { name: journey.guestName }) });
+  await expect(dialog).toBeVisible();
+  expect(await seriousViolations(owner), "axe on the cancel dialog").toStrictEqual([]);
+  await dialog.getByRole("button", { name: say("guest_cancel_keep") }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cancel).toBeFocused();
+  await expect(now.getByText(journey.email)).toBeVisible();
+
+  await cancel.click();
+  await dialog.getByRole("button", { name: say("guest_cancel_confirm") }).click();
+  // The page behind an open dialog is hidden from role queries: only once it has gone do these say anything.
+  await expect(dialog).toHaveCount(0);
   await expect(cancel).toHaveCount(0);
   await expect(now.getByText(journey.email)).toHaveCount(0);
   const past = owner.getByRole("region", { name: say("guests_group_past") });
   await expect(past.getByText(journey.email)).toBeVisible();
+  await expect(past.getByRole("heading", { name: say("guests_group_past") })).toBeFocused();
   expect(await seriousViolations(owner), "axe on /app/guests after cancelling").toStrictEqual([]);
 }
 
