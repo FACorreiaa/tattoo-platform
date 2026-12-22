@@ -2674,7 +2674,7 @@ export interface components {
             referrerName?: string;
             firstTattoo?: boolean;
             coverUp: boolean;
-            /** @description 1 to 1000 characters, no control characters. */
+            /** @description 1 to 1000 characters. Line breaks are kept, stored as "\n" (CRLF counts as one character); other control characters, tab included, are refused. */
             idea: string;
             placement: components["schemas"]["IntakePlacement"];
             croqui?: components["schemas"]["IntakeCroqui"];

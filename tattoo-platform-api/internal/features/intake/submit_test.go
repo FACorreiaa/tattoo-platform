@@ -12,6 +12,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
@@ -453,6 +454,11 @@ func TestSubmitValidates(t *testing.T) {
 		{"idea of 1001 runes", "invalid_idea", ack("idea", long(1001))},
 		{"blank idea", "invalid_idea", ack("idea", "   ")},
 		{"idea with a control character", "invalid_idea", ack("idea", "a\x00b")},
+		{"idea with an escape character", "invalid_idea", ack("idea", "a\x1bb")},
+		{"idea with a tab", "invalid_idea", ack("idea", "a\tb")},
+		{"idea of only line breaks", "invalid_idea", ack("idea", " \r\n\n\r ")},
+		{"idea of 1001 runes with a line break", "invalid_idea", ack("idea", long(999)+"\r\nb")},
+		{"name with a lone return", "invalid_name", ack("name", "Ana\rBcc")},
 		{"unknown view", "invalid_placement", ack("placement", place("top", "forearm", "left"))},
 		{"unknown zone", "invalid_placement", ack("placement", place("front", "tail", "left"))},
 		{"unknown side", "invalid_placement", ack("placement", place("front", "forearm", "up"))},
@@ -513,6 +519,43 @@ func TestSubmitValidates(t *testing.T) {
 	// Every limit, met exactly.
 	s.send201(t, raw, "", ack("idea", long(1000), "widthCm", 1, "heightCm", 200, "name", long(80),
 		"referrerName", long(80), "availabilityNote", long(200), "phone", nil, "instagram", "ana"))
+}
+
+// The idea comes from a multi-line box: its line breaks are kept, as "\n".
+func TestSubmitIdeaLineBreaks(t *testing.T) {
+	s := newSite(t)
+	s.send201(t, s.session(t), "", with("idea", "\r\n Uma andorinha.\r\nPequena.\rA preto.\n\nSem sombra. \r\n"))
+	if got, want := s.lead(t).Idea, "Uma andorinha.\nPequena.\nA preto.\n\nSem sombra."; got != want {
+		t.Errorf("idea %q, want %q", got, want)
+	}
+}
+
+// "\r\n" is one rune of the 1000.
+func TestSubmitIdeaLineBreakAtLimit(t *testing.T) {
+	s := newSite(t)
+	s.send201(t, s.session(t), "", with("idea", strings.Repeat("é", 998)+"\r\nb"))
+	if got := utf8.RuneCountInString(s.lead(t).Idea); got != 1000 {
+		t.Errorf("%d runes stored, want 1000", got)
+	}
+}
+
+// A number no column type holds is the caller's mistake, not ours.
+func TestSubmitNumberOverflow(t *testing.T) {
+	s := newSite(t)
+	raw := s.session(t)
+	for field, v := range map[string]json.Number{
+		"budgetMaxCents": "2147483648", "widthCm": "1e400", "heightCm": "1e400",
+	} {
+		rec := s.submit(t, "alpha", raw, "", address(), with(field, v))
+		if rec.Code < 400 || rec.Code >= 500 {
+			t.Errorf("%s %s: %d %s; want a 4xx", field, v, rec.Code, rec.Body)
+		}
+		t.Logf("%s %s: %d %s", field, v, rec.Code, rec.Body)
+	}
+	if n := len(s.leads(t)); n != 0 {
+		t.Fatalf("%d intakes, want none", n)
+	}
+	s.send201(t, raw, "", with("budgetMaxCents", 2147483647))
 }
 
 func TestSubmitFailedVariantsAccepted(t *testing.T) {

@@ -211,8 +211,8 @@ func checkIntake(in api.SubmitIntake, clientID *uuid.UUID, styles []sqlc.Style, 
 	if in.StyleId != nil && !isActive(styles, *in.StyleId) {
 		return out, refusedStyle
 	}
-	idea := strings.TrimSpace(in.Idea)
-	if !fits(idea, maxIdea) {
+	idea := strings.TrimSpace(lineBreaks.Replace(in.Idea))
+	if !fitsLines(idea, maxIdea) {
 		return out, refusedIdea
 	}
 	p := in.Placement
@@ -329,10 +329,18 @@ func ownUploads(uploads []sqlc.Media, references []uuid.UUID, croqui *uuid.UUID)
 	return croqui == nil || completed(*croqui, assetCroqui)
 }
 
-// fits says s is 1 to limit runes with no control character.
+// lineBreaks turns the line breaks a text box sends into "\n".
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+// fits says s is one line: 1 to limit runes with no control character.
 func fits(s string, limit int) bool {
+	return !strings.Contains(s, "\n") && fitsLines(s, limit)
+}
+
+// fitsLines is fits for a text of several lines, so "\n" is taken.
+func fitsLines(s string, limit int) bool {
 	n := utf8.RuneCountInString(s)
-	return n >= 1 && n <= limit && !strings.ContainsFunc(s, unicode.IsControl)
+	return n >= 1 && n <= limit && !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsControl(r) && r != '\n' })
 }
 
 // trimmed is an optional text field without surrounding space, "" when it was not sent.

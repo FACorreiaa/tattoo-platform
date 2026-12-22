@@ -6353,7 +6353,9 @@ components:
           type: boolean
         idea:
           type: string
-          description: 1 to 1000 characters, no control characters.
+          description: >-
+            1 to 1000 characters. Line breaks are kept, stored as "\n" (CRLF counts as one
+            character); other control characters, tab included, are refused.
         placement:
           $ref: "#/components/schemas/IntakePlacement"
         croqui:
