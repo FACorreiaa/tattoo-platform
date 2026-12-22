@@ -82,6 +82,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Insights screen: who sees what, most and least engaged, fading list, monthly graph
 - [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
 - [x] Polls: public poll page and the console screens
+- [ ] Polls: show and edit a poll's closing date (`closesAt`) in the console editor (today it is kept on save but not shown)
 
 ## Phase 3: design shop
 
@@ -113,11 +114,30 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
-- [ ] Polls: read consent before the vote's transaction, so a handle vote holds one connection (ARCHITECTURE.md, Known issues)
+- [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
+
+## Minor findings (Phase 2d reviews, not blocking)
+
+Left by the slice 1 and polls reviews (PR #8) and still true on `main` on 2026-12-21. None blocks
+the pilot. Fix one with a test, then tick it here with its PR.
+
+**Polls** (`internal/features/polls`, `db/queries/polls.sql`)
+- [ ] One person counted twice: "add as client" (`LinkVotesToClient`) leaves a handle vote unlinked in a poll where the client already voted through their link, so the results show two voters for one client
+- [ ] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
+- [ ] Rare 500: "add as client" locks `handle:<h>` and a vote locks `<poll>:handle:<h>` or `<poll>:client:<id>`, so the two can race into a unique violation (23505)
+- [ ] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open` (today only through the API, see the `closesAt` line in Phase 2d)
+- [ ] The handles `.` and `..` pass `contact.NormalizeInstagram`, but as a path segment (`/polls/{pollId}/voters/{handle}/client`) the URL collapses, so the web cannot add them as clients
+- [ ] `studio`, `today` and `publicStudio` are written twice, in polls and in insights (`visitor.go`)
+
+**Insights** (`internal/features/insights`)
+- [ ] The top-10 styles are cut in Go (`read.go`, `rows[:topStylesCount]`), not with a `LIMIT` in `TopStyles`
+- [ ] The overview builds each client's status for each of 12 months in memory (clients × 12 × activities): fine at pilot size, slow for a large studio
+- [ ] Link previews: the generic `bot` substring in `preview.go` also matches some Cubot phones' in-app browsers, so their link opens are not counted (2 points each)
 
 ## Not in the MVP
 
 The spec's non-goals: native apps, live video, AI mockups, WhatsApp Cloud API, Instagram DM inbox, client
 accounts, multi-location studios, platform subscription billing, payouts to guests.
-Also after the pilot: the self-serve backoffice (profile editor, shop catalogue manager). During the pilot
+Also after the pilot: the self-serve backoffice (profile editor, shop catalogue manager) and studio onboarding
+(a guided first run for the owner: Stripe, profile, hard no's, availability). During the pilot
 the platform team sets studios up by hand (concierge setup, CLI commands).

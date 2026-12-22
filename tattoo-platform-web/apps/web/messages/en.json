@@ -374,7 +374,7 @@
   "studio_gallery_style_all": "All",
   "studio_gallery_filter_failed": "Couldn't filter by this style. Try again.",
   "visitor_notice_title": "Share what you view with {studio}?",
-  "visitor_notice_body": "You came here through a personal link. If you accept, {studio} sees which styles and pieces you view on this page. You can stop at any time with “Stop sharing”, at the bottom of the page.",
+  "visitor_notice_body": "You came here through a personal link. If you accept, {studio} sees which styles and pieces you view on this studio's pages. You can stop at any time with “Stop sharing”, at the bottom of the page.",
   "visitor_notice_accept": "Accept",
   "visitor_notice_later": "Not now",
   "visitor_notice_failed": "We couldn't save your choice. Try again.",

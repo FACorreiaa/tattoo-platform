@@ -242,6 +242,15 @@ Read as: after approval, Fable 5.2 agents (Agent tool, `model: fable`) write the
 
 After the pilot (direction, not planned; ordered by what artists ask for):
 - **Self-serve backoffice**: studio profile editor with live preview, shop catalogue manager.
+- **Studio onboarding**: a guided first run for the owner of a new studio, so setup stops needing the platform team. The studio itself is still created by an operator (`create-studio`; nothing in the API creates studios). Each step sets something the product acts on:
+  - Payments first: Stripe Connect Express, because only the owner can complete it (identity, bank account). The shop and deposits need it (Feature 7).
+  - Studio profile: logo, cover, bio, links (Feature 6).
+  - Hard no's: excluded styles and placements (`intake_rules`) and the minimum session price. The intake's system prompt uses them and the server checks them (Feature 3).
+  - Availability rules, which decide what public booking offers (Feature 4).
+  - Default locale and time zone. `create-studio` sets both today, and the default VIP tiers take their perks' language from the locale. Theme: nothing to pick while there is one shared theme (open question 14); if that reopens, pre-verified presets only, never free hex.
+  - VIP tiers are not a step: whatever creates a studio calls `vip.EnsureDefaultTiers`, as `create-studio` does, after the locale is set. Owners edit tiers later.
+  - Order: it can only ship once Features 3, 4, 6 and 7 exist, since each step writes their settings; the shop is Phase 3. Until then setup stays concierge (the Concierge setup line in "Business model", and Studio profile above).
+  - Gap during the pilot: `create-studio` takes only slug, name, owner, locale and time zone. It cannot set `intake_rules`, that table does not exist yet, and no staff editor for it is specified. How a pilot studio's hard no's get set is undecided (open question 19).
 - **WhatsApp Cloud API** behind the `Messenger` port, for VIP campaigns and aftercare reminders sent without a tap per client, once Meta business verification is done.
 - **Photo placement preview**: the client photographs their own arm, leg or back and sees the design on their skin. Needs image segmentation and an image model, neither of which is in the stack (Haiku reads images but does not make them, and there is no GPU in the cluster), so it is a new decision when it comes.
 - **Native apps** (Swift first, then Kotlin), on the same OpenAPI contract and bearer sessions:
@@ -310,6 +319,7 @@ Native apps, live video, Apple photo/video integration, AI-generated mockups, Wh
 16. Health form (2026-12-17): its wording, the retention period [24 months after the last appointment, editable per studio], and whether a DPIA is needed [ask the same PT lawyer as questions 3 and 10, before the form reaches a real client].
 17. Legal basis for attributing views to a named client (2026-12-17) [explicit opt-in consent, `consents.channel = 'insights'`]. If counsel says legitimate interest is enough, the consent notice can become an information notice with an opt-out.
 18. Client reviews on `/{slug}` (2026-12-17, from the owner's concept page)? [later; only from clients with a kept appointment, through a personal link, studio may reply but not delete, no reviews from strangers]. Reviews are supply-side social proof (scope warning), so they wait until bookings run on the platform.
+19. How a pilot studio's hard no's and minimum session price get set, before the intake goes live [undecided]. `create-studio` cannot set `intake_rules` and no staff editor is specified; studio onboarding comes after the pilot.
 
 ## Verification
 - `go test ./...` against real Postgres incl. RLS isolation suite run as `app_runtime`.

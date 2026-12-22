@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp } from "lucide-react";
 import type { ReactElement } from "react";
 import { useCallback } from "react";
 
@@ -17,22 +18,10 @@ const NAME = "min-w-0 flex-1 text-base break-words";
 /** A square 44 px button for an arrow. */
 const ARROW = "size-11 px-0";
 
-/** 20 px, 1.5 px stroke, `currentColor`: an arrow up, or the same turned down. */
+/** An arrow up or down, 20 px, `currentColor`. */
 function Arrow({ direction }: { direction: Direction }): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className={direction === "up" ? "size-5" : "size-5 rotate-180"}
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <path d="M10 15.25V4.75m-4.25 4L10 4.75l4.25 4" />
-    </svg>
-  );
+  const Icon = direction === "up" ? ArrowUp : ArrowDown;
+  return <Icon aria-hidden="true" className="size-5" />;
 }
 
 interface RowProps {

@@ -77,8 +77,10 @@ var (
 // studio, and consented is true when that client's insights consent is granted.
 type Visitors interface {
 	Known(ctx context.Context, studioID uuid.UUID, cookie string) (clientID uuid.UUID, firstName string, known, consented bool, err error)
-	// Consent is the client's current insights consent: "granted", "withdrawn" or "unasked".
-	Consent(ctx context.Context, studioID, clientID uuid.UUID) (state string, err error)
+	// ConsentIn is the client's current insights consent: "granted", "withdrawn" or "unasked".
+	// It runs on the caller's transaction (q) and never opens one: a vote must never hold one
+	// pooled connection while it waits for a second.
+	ConsentIn(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID) (state string, err error)
 }
 
 // Service manages polls and takes votes.
@@ -600,7 +602,7 @@ func (s *Service) Vote(ctx context.Context, slug, cookie, bucket string, pollID 
 			switch {
 			case err == nil:
 				clientID = &match.ID
-				state, err := s.visitors.Consent(ctx, st.ID, match.ID)
+				state, err := s.visitors.ConsentIn(ctx, q, match.ID)
 				if err != nil {
 					return err
 				}

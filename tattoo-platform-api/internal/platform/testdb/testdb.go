@@ -28,6 +28,21 @@ type DB struct {
 	Owner   *pgxpool.Pool // app_owner: owns every object
 	Runtime *pgxpool.Pool // app_runtime: what the API uses
 	Name    string
+
+	runtimeURL string
+}
+
+// RuntimePool opens another app_runtime pool on the same database, with at most maxConns
+// connections, for tests that need a small pool (a code path that would wait for a second
+// connection while holding one). It is closed when the test ends.
+func (d DB) RuntimePool(t *testing.T, maxConns int32) *pgxpool.Pool {
+	t.Helper()
+	p, err := db.Open(context.Background(), d.runtimeURL, maxConns)
+	if err != nil {
+		t.Fatalf("open small runtime pool: %v", err)
+	}
+	t.Cleanup(p.Close)
+	return p
 }
 
 // New creates a database owned by app_owner, migrates it and returns pools for both roles.
@@ -80,7 +95,7 @@ func New(t *testing.T) DB {
 	}
 	t.Cleanup(runtime.Close)
 
-	return DB{Owner: owner, Runtime: runtime, Name: name}
+	return DB{Owner: owner, Runtime: runtime, Name: name, runtimeURL: runtimeURL}
 }
 
 // provision creates the roles and the database while holding the advisory lock on a

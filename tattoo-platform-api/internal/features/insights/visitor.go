@@ -163,17 +163,12 @@ func (s *Service) Known(ctx context.Context, studioID uuid.UUID, cookie string) 
 	return v.ClientID, state.FirstName, true, state.Consent == consentGranted, nil
 }
 
-// Consent is the client's current insights consent at the studio with this id: granted,
-// withdrawn or unasked. It is the same rule as the visitor state, for a caller that has
-// matched a client some other way (the polls feature, by Instagram handle).
-func (s *Service) Consent(ctx context.Context, studioID, clientID uuid.UUID) (string, error) {
-	var out string
-	err := s.db.WithTenant(ctx, rls.System(studioID), func(q *sqlc.Queries) error {
-		var err error
-		out, err = consentOf(ctx, q, clientID)
-		return err
-	})
-	return out, wrap("consent", err)
+// ConsentIn is the client's current insights consent: granted, withdrawn or unasked. It is
+// the same rule as the visitor state, for a caller that has matched a client some other way
+// (the polls feature, by Instagram handle). It runs on the caller's transaction and never
+// opens one, so a caller holding a pooled connection never waits for a second.
+func (s *Service) ConsentIn(ctx context.Context, q *sqlc.Queries, clientID uuid.UUID) (string, error) {
+	return consentOf(ctx, q, clientID)
 }
 
 // proof is the consent proof: the link's creation date in the studio's calendar, the
