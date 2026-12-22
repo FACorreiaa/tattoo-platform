@@ -549,6 +549,7 @@
   "poll_editor_option_label": "Option {number}",
   "poll_editor_style_label": "Style of option {number}",
   "poll_editor_style_none": "No style",
+  "poll_editor_style_archived": "Archived style",
   "poll_editor_add_option": "Add an option",
   "poll_editor_remove_option": "Remove option {number}",
   "poll_editor_remove_short": "Remove",

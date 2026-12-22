@@ -22,13 +22,24 @@ interface OptionRowProps {
   number: number;
   error: string | undefined;
   styles: readonly StyleChoice[];
+  /** The option's style is not in the loaded list, so it needs a choice of its own to be shown. */
+  unlisted: boolean;
   canRemove: boolean;
   onChange: (key: number, change: Partial<DraftOption>) => void;
   onRemove: (key: number) => void;
 }
 
 /** One option: its text, the style it stands for (optional) and, while there are more than two, "Tirar". */
-function OptionRow({ option, number, error, styles, canRemove, onChange, onRemove }: OptionRowProps): ReactElement {
+function OptionRow({
+  option,
+  number,
+  error,
+  styles,
+  unlisted,
+  canRemove,
+  onChange,
+  onRemove,
+}: OptionRowProps): ReactElement {
   const label = useCallback(
     (value: string) => {
       onChange(option.key, { label: value });
@@ -44,6 +55,11 @@ function OptionRow({ option, number, error, styles, canRemove, onChange, onRemov
   const remove = useCallback(() => {
     onRemove(option.key);
   }, [onRemove, option.key]);
+  // Without it the select would show "Sem estilo" while the draft still sends the id.
+  const choices = useMemo(
+    () => (unlisted ? [...styles, { value: option.styleId, label: m.poll_editor_style_archived() }] : styles),
+    [option.styleId, styles, unlisted],
+  );
   return (
     <li className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <TextField
@@ -57,7 +73,7 @@ function OptionRow({ option, number, error, styles, canRemove, onChange, onRemov
         label={m.poll_editor_style_label({ number })}
         value={option.styleId}
         onChange={style}
-        options={styles}
+        options={choices}
         className="sm:w-56"
       />
       {canRemove ? (
@@ -81,7 +97,10 @@ interface PollOptionsProps {
   onRemove: (key: number) => void;
 }
 
-/** The 2 to 6 options and "Adicionar opção". The styles to pick from are the studio's active ones. */
+/**
+ * The 2 to 6 options and "Adicionar opção". The styles to pick from are the studio's active ones; an
+ * option that already has an archived one keeps it on offer, marked as archived.
+ */
 function PollOptions({
   studioSlug,
   options,
@@ -96,9 +115,11 @@ function PollOptions({
     const chosen = new Set(options.map(({ styleId }) => styleId));
     const offered = (styles.data ?? [])
       .filter(({ archived, id }) => !archived || chosen.has(id))
-      .map(({ id, name }) => ({ value: id, label: name }));
+      .map(({ id, name, archived }) => ({ value: id, label: archived ? m.post_tags_archived({ name }) : name }));
     return [{ value: "", label: m.poll_editor_style_none() }, ...offered];
   }, [options, styles.data]);
+  // The list leaves out the values of an archived group. Before it has loaded, nothing is known to be missing.
+  const listed = useMemo(() => styles.data && new Set(styles.data.map(({ id }) => id)), [styles.data]);
   return (
     <fieldset className="flex flex-col gap-4">
       <legend className="text-base font-semibold">{m.poll_editor_options_title()}</legend>
@@ -111,6 +132,7 @@ function PollOptions({
             number={index + 1}
             error={labelErrors?.[option.key]}
             styles={choices}
+            unlisted={option.styleId !== "" && listed?.has(option.styleId) === false}
             canRemove={options.length > MIN_OPTIONS}
             onChange={onChange}
             onRemove={onRemove}

@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 import { renderAsMember } from "@/testing/session.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
+import { held, json, onceThen, pause, stubApi } from "@/testing/stubApi.ts";
 
-import { CLIENT_ID, CLOSED, DRAFT, OPEN, POLL_ID, RESULTS } from "./pollFixtures.ts";
+import { CLIENT_ID, CLOSED, DRAFT, FINE_LINE, OPEN, POLL_ID, RESULTS } from "./pollFixtures.ts";
 import { PollPage } from "./PollPage.tsx";
 
 const PATH = `/app/polls/${POLL_ID}`;
@@ -26,6 +26,19 @@ function show(poll: typeof DRAFT, routes: Routes = {}): ReturnType<typeof stubAp
   });
   renderAsMember("artist", Page, PATH);
   return seen;
+}
+
+/** The style select of an option, and what it offers and shows. */
+function styleSelect(number: number): Promise<HTMLSelectElement> {
+  return screen.findByLabelText<HTMLSelectElement>(m.poll_editor_style_label({ number }));
+}
+
+function offered(select: HTMLSelectElement): (string | null)[] {
+  return Array.from(select.options, ({ textContent }) => textContent);
+}
+
+function shown(select: HTMLSelectElement): string | null | undefined {
+  return select.selectedOptions[0]?.textContent;
 }
 
 describe(PollPage, () => {
@@ -71,6 +84,77 @@ describe(PollPage, () => {
     fireEvent.click(await screen.findByRole("button", { name: m.poll_editor_save() }));
 
     await expect(screen.findByText(m.poll_error_not_draft())).resolves.toBeDefined();
+  });
+
+  it("shows a style the list no longer names as archived, and saves once another choice is made", async () => {
+    expect.hasAssertions();
+
+    const seen = show(DRAFT, { [`PUT /polls/${POLL_ID}`]: json(200, DRAFT) });
+    const select = await styleSelect(2);
+
+    await waitFor(() => {
+      expect(shown(select)).toBe(m.poll_editor_style_archived());
+    });
+
+    expect(select.value).toBe(FINE_LINE);
+    expect(offered(await styleSelect(1))).toStrictEqual([m.poll_editor_style_none()]);
+
+    fireEvent.change(select, { target: { value: "" } });
+
+    expect(offered(select)).toStrictEqual([m.poll_editor_style_none()]);
+
+    fireEvent.click(screen.getByRole("button", { name: m.poll_editor_save() }));
+    await waitFor(() => {
+      expect(seen.find(({ key }) => key === `PUT /polls/${POLL_ID}`)?.body).toStrictEqual({
+        question: DRAFT.question,
+        options: [{ label: "Rosas" }, { label: "Cobras" }],
+      });
+    });
+  });
+
+  it("marks an archived style the list still names", async () => {
+    expect.hasAssertions();
+
+    show(DRAFT, {
+      "GET /styles": json(200, { items: [{ id: FINE_LINE, name: "Fineline", position: 0, archived: true }] }),
+    });
+    const select = await styleSelect(2);
+
+    await waitFor(() => {
+      expect(shown(select)).toBe(m.post_tags_archived({ name: "Fineline" }));
+    });
+
+    expect(offered(select)).not.toContain(m.poll_editor_style_archived());
+  });
+
+  it("calls no style archived while the list is loading", async () => {
+    expect.hasAssertions();
+
+    const styles = held();
+    show(DRAFT, { "GET /styles": styles.handler });
+    const select = await styleSelect(2);
+
+    expect(offered(select)).toStrictEqual([m.poll_editor_style_none()]);
+
+    styles.release(Response.json({ items: [] }));
+
+    await waitFor(() => {
+      expect(shown(select)).toBe(m.poll_editor_style_archived());
+    });
+  });
+
+  it("calls no style archived when the list could not be loaded", async () => {
+    expect.hasAssertions();
+
+    const seen = show(DRAFT, { "GET /styles": json(403, { code: "forbidden", message: "x" }) });
+    const select = await styleSelect(2);
+
+    await waitFor(() => {
+      expect(seen.some(({ key }) => key === "GET /styles")).toBe(true);
+    });
+    await pause(50);
+
+    expect(offered(select)).toStrictEqual([m.poll_editor_style_none()]);
   });
 
   it("opens a draft on request", async () => {

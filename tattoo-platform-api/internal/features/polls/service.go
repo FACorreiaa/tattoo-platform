@@ -54,7 +54,8 @@ var (
 	ErrBadQuestion = errors.New("polls: bad question")
 	// ErrBadOptions means there are not 2 to 6 options of 1 to 80 characters.
 	ErrBadOptions = errors.New("polls: bad options")
-	// ErrStyleNotFound means an option names a style the studio has no active copy of.
+	// ErrStyleNotFound means an option names no active post value of the studio: unknown,
+	// archived, in an archived group, or a photo's Tipo.
 	ErrStyleNotFound = errors.New("polls: style not found")
 	// ErrStudioNotFound means no studio has the slug.
 	ErrStudioNotFound = errors.New("polls: studio not found")
