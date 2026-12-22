@@ -98,8 +98,9 @@ interface PollOptionsProps {
 }
 
 /**
- * The 2 to 6 options and "Adicionar opção". The styles to pick from are the studio's active ones; an
- * option that already has an archived one keeps it on offer, marked as archived.
+ * The 2 to 6 options and "Adicionar opção". The styles to pick from are the studio's active ones, and
+ * an archived one that any option has, marked as archived: it is then on offer to every option, and leaves
+ * the list once no option has it. One of an archived group is not in the list, so only its own option shows it.
  */
 function PollOptions({
   studioSlug,
