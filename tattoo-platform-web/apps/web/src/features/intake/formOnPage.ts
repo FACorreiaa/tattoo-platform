@@ -19,6 +19,8 @@ const forms = new Map<string, FormOnPage>();
 const waiting = new Map<string, ((form: FormOnPage) => void)[]>();
 /** The visits with a send on its way, whichever form started it: a second one would be a second lead. */
 const sending = new Set<string>();
+/** The session start on its way in each visit, whichever form asked for it: a second one would be a second session. */
+const starting = new Map<string, Promise<string>>();
 const listeners = new Set<() => void>();
 
 /** Makes `form` the one on the page in `visit`, for as long as it is there. */
@@ -54,6 +56,22 @@ function nextForm(visit: string): Promise<FormOnPage> {
   return new Promise((resolve) => {
     waiting.set(visit, [...(waiting.get(visit) ?? []), resolve]);
   });
+}
+
+/** Runs `start`, which is on its way in `visit` until it is settled. */
+async function startIn(visit: string, start: () => Promise<string>): Promise<string> {
+  try {
+    return await start();
+  } finally {
+    starting.delete(visit);
+  }
+}
+
+/** The token of the session `start` starts, or of the start on its way in `visit`: images are added several at a time. */
+function sharedStart(visit: string, start: () => Promise<string>): Promise<string> {
+  const started = starting.get(visit) ?? startIn(visit, start);
+  starting.set(visit, started);
+  return started;
 }
 
 function tellAll(): void {
@@ -93,4 +111,4 @@ function useIsSending(visit: string): boolean {
 }
 
 export type { FormOnPage };
-export { beginSend, draftOnPage, endSend, nextForm, useIsSending, useOnPage };
+export { beginSend, draftOnPage, endSend, nextForm, sharedStart, useIsSending, useOnPage };

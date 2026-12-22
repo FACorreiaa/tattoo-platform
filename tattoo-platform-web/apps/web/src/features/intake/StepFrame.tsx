@@ -75,7 +75,10 @@ function StepFrame(props: StepFrameProps): ReactElement {
     <>
       <StepHeader studioName={studioName} steps={steps} screen={screen} title={title} />
       <form noValidate onSubmit={submit} className="flex flex-col gap-8">
-        {children}
+        {/* A change made while the request is on its way would neither be sent nor kept. Not a group to be read out. */}
+        <fieldset role="presentation" disabled={isSending} className="flex min-w-0 flex-col gap-8">
+          {children}
+        </fieldset>
         {notes.map((note) => (
           // Focus comes here when the note is why the visitor is still on this screen (`useFocusOn`).
           <div key={note} tabIndex={-1} data-needs-answer>
@@ -86,6 +89,7 @@ function StepFrame(props: StepFrameProps): ReactElement {
           {screen === "style" ? (
             <StyleActions
               isPicked={styleChoice.isPicked}
+              isDisabled={isSending}
               confirm={styleChoice.confirm}
               another={styleChoice.another}
               unsure={styleChoice.unsure}

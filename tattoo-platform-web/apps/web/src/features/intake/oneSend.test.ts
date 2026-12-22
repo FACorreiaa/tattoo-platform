@@ -8,11 +8,13 @@ import { gated, json, offline, onceThen } from "@/testing/stubApi.ts";
 
 import {
   bodies,
+  INTAKE,
   keepDraft,
   on,
   PATH,
   press,
   refuse,
+  rules,
   SESSIONS,
   settle,
   speak,
@@ -141,6 +143,41 @@ describe("one send at a time", () => {
 
     expect(screen.getByText(m.intake_sent_already({ studio: STUDIO_NAME }))).toBeDefined();
     expect(tokens).toStrictEqual(["t1", "t1"]);
+  });
+
+  it("is told what happened while there was no form on the page, and tries again in the same session", async () => {
+    expect.assertions(5);
+
+    const session = gated(sessions());
+    const reopened = gated(rules());
+    let opened = rules();
+    const tokens: (string | null)[] = [];
+    const submit = noting(tokens, onceThen(offline, refuse(401, "intake_session_invalid")));
+    keepDraft();
+    const routes = { [INTAKE]: (request: Request) => opened(request), [SESSIONS]: session.handler, [SUBMIT]: submit };
+    const seen = visit(routes, "#summary");
+    await on(m.intake_step_summary());
+    press(m.intake_submit());
+    await settle();
+    opened = reopened.handler;
+    await speak("en");
+    session.open();
+    await settle();
+
+    // The session started and its submit went unanswered, all with the page still opening.
+    expect([screen.queryAllByRole("heading", { level: 1 }), tokens]).toStrictEqual([[], ["t1"]]);
+
+    reopened.open();
+    await settle();
+
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_failed());
+    expect(isHeld()).toBe(false);
+
+    press(m.intake_submit());
+    await settle();
+
+    expect(screen.getByText(m.intake_sent_already({ studio: STUDIO_NAME }))).toBeDefined();
+    expect([tokens, bodies(seen, SESSIONS).length]).toStrictEqual([["t1", "t1"], 1]);
   });
 
   it("gives the form back when the studio refuses", async () => {

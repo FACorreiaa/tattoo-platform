@@ -42,9 +42,9 @@ function useSend(options: UseSendOptions): SendState {
   const deps = { visit, slug, draft: store, session, uploads, intake, known, refreshRules };
   useOnPage(visit, { deps, refused });
   const run = async (): Promise<void> => {
-    const { draft: answers } = store;
+    const answers = store.current();
     const references = uploads.items.map(({ preview: _preview, ...image }) => image);
-    const outcome = await sendIntake(deps).finally(() => {
+    const outcome = await sendIntake(answers, deps).finally(() => {
       endSend(visit);
     });
     if (outcome.kind === "sent") {

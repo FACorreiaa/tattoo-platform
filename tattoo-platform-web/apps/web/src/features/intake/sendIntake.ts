@@ -129,9 +129,9 @@ async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promi
   return refused(answer.code, token, shown);
 }
 
-/** Sends the draft once. A refused submit counts towards the hour's limit, so nothing here tries again. */
-async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
-  const { visit, draft, session, intake, known } = deps;
+/** Sends `answers`, the draft as it was at "Enviar", once. A refused submit counts towards the hour's limit, so nothing here tries again. */
+async function sendIntake(answers: IntakeDraftStore["draft"], deps: SendDeps): Promise<SendOutcome> {
+  const { visit, session, intake, known } = deps;
   let token = "";
   try {
     token = await session.ensure();
@@ -139,7 +139,6 @@ async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
     await nextForm(visit);
     return say(codeOf(error) === "too_many_sessions" ? m.intake_error_too_many() : m.public_poll_failed_body());
   }
-  const answers = draft.current();
   const body = submissionOf(answers, {
     references: answers.references,
     known,

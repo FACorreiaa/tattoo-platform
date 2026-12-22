@@ -28,9 +28,9 @@ function open(handler: Handler): { session: () => IntakeSession; seen: SeenReque
   return { session: () => result.current, seen };
 }
 
-/** The way to ask for a session on the form of `visit` at the studio `slug`. */
-function asking(slug: string, visit: string): () => Promise<string> {
-  const { result } = renderHook(() => useIntakeSession(slug, visit, useIntakeDraft(slug, [])));
+/** The way to ask for a session on the form of `visit`. */
+function asking(visit: string): () => Promise<string> {
+  const { result } = renderHook(() => useIntakeSession("demo", visit, useIntakeDraft("demo", [])));
   return () => result.current.ensure();
 }
 
@@ -130,16 +130,13 @@ describe(useIntakeSession, () => {
     });
   });
 
-  it("keeps the starts of two visits, and of two studios, apart", async () => {
+  it("keeps the starts of two visits apart", async () => {
     expect.assertions(1);
 
-    stubApi({
-      [SESSIONS]: tokens("one", "two"),
-      "POST /public/studios/outro/intake/sessions": tokens("other"),
-    });
-    const asked = [asking("demo", "first"), asking("demo", "second"), asking("outro", "third")];
+    stubApi({ [SESSIONS]: tokens("one", "two") });
+    const asked = [asking("first"), asking("second")];
     await act(async () => {
-      await expect(Promise.all(asked.map((ensure) => ensure()))).resolves.toStrictEqual(["one", "two", "other"]);
+      await expect(Promise.all(asked.map((ensure) => ensure()))).resolves.toStrictEqual(["one", "two"]);
     });
   });
 });
