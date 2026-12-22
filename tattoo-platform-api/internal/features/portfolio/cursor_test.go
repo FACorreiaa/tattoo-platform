@@ -32,6 +32,13 @@ func TestCursorRoundTrip(t *testing.T) {
 	if _, err := decodeCursor(old, sortRecent); !errors.Is(err, ErrInvalidCursor) {
 		t.Errorf("pre-change cursor: %v, want ErrInvalidCursor", err)
 	}
+	// Well formed, but a time no post can have (the first is out of Postgres's range too).
+	for _, micros := range []string{"-1000000000000000000", "-1", "9000000000000000000"} {
+		out := base64.RawURLEncoding.EncodeToString([]byte("r." + micros + "." + want.id.String()))
+		if _, err := decodeCursor(out, sortRecent); !errors.Is(err, ErrInvalidCursor) {
+			t.Errorf("micros %s: %v, want ErrInvalidCursor", micros, err)
+		}
+	}
 	for _, bad := range []string{
 		"garbage", "!!!", base64.RawURLEncoding.EncodeToString([]byte("r.x.y")),
 		base64.RawURLEncoding.EncodeToString([]byte("r.1")), base64.RawURLEncoding.EncodeToString([]byte("f.p.1")),
