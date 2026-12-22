@@ -42,7 +42,7 @@ The artist then gets a lead card in the console with the references and the croq
 - `ratelimit.New` and `clientip.Bucket`;
 - `tenancy.Service.PublicStudio`, `identitytest.SignIn` and `jobstest`.
 
-**Migrations:** `00018` is reserved by 2d Task 9 (session A, in parallel). Slice 1 takes `00019_intake.sql` and slice 2 `00020_llm_usage.sql`. Slice 3 adds no migration. If 2d Task 9 renumbers, keep 2b's numbers above whatever is on `main`.
+**Migrations:** `00018` (post styles) and `00019` (gallery tags) come first. Slice 1 takes `00020_intake.sql` and slice 2 `00021_llm_usage.sql`. Slice 3 adds no migration. Goose runs without allow-missing, so slice 1 merges only after `00019_gallery_tags.sql` is on `main`. *(Renumbered 2026-12-22; the branch is stacked on `feat/gallery-tags`.)*
 
 **Parallel work:** session A edits `api/openapi.yaml`, `messages/*.json` and the posts and styles code on `feat/phase-2d-screens`. Rebase onto `main` before each PR. A conflict in a generated file is resolved by running `task gen` again, never by hand.
 
@@ -255,7 +255,7 @@ Each has a default that this plan builds unless you say otherwise.
 
 ```
 tattoo-platform-api/
-  db/migrations/00019_intake.sql  00020_llm_usage.sql
+  db/migrations/00020_intake.sql  00021_llm_usage.sql
   db/queries/{intake.sql,llm.sql}  db/queries/media.sql (sweep)
   internal/features/intake/
     rules.go decline.go sessions.go uploads.go submit.go inbox.go quote.go
@@ -295,11 +295,11 @@ platform/infra (separate repo, Task 12):
 ### Task 1: Migration, queries and the isolation suite
 
 **Files:**
-- Create: `db/migrations/00019_intake.sql`, `db/queries/intake.sql`
+- Create: `db/migrations/00020_intake.sql`, `db/queries/intake.sql`
 - Modify: `db/queries/media.sql`, `internal/rlstest/isolation_test.go`, generated sqlc code, `internal/features/portfolio/*.go` (the `created_by` type change only), `ARCHITECTURE.md` (Data model)
 
 **Interfaces:**
-- Produces, in `00019_intake.sql`. Copy the shape of `00017_portfolio.sql`: `ENABLE` + `FORCE`, a `_tenant` policy and a RESTRICTIVE `_guest` policy `USING (app_is_staff()) WITH CHECK (app_is_staff())`.
+- Produces, in `00020_intake.sql`. Copy the shape of `00017_portfolio.sql`: `ENABLE` + `FORCE`, a `_tenant` policy and a RESTRICTIVE `_guest` policy `USING (app_is_staff()) WITH CHECK (app_is_staff())`.
   - `intake_rules(tenant_id PRIMARY KEY REFERENCES tenants, excluded_style_ids uuid[] NOT NULL DEFAULT '{}', excluded_zones text[] NOT NULL DEFAULT '{}', accepts_cover_ups bool NOT NULL DEFAULT true, min_session_cents int NOT NULL DEFAULT 0 CHECK (… BETWEEN 0 AND 1000000), reply_days smallint CHECK (… BETWEEN 1 AND 30), updated_at)`. A studio without a row has the defaults (2a ruling 2). Grants: `SELECT, INSERT, UPDATE`.
   - `intake_sessions(tenant_id, id, token_hash bytea NOT NULL, reference_uploads smallint NOT NULL DEFAULT 0 CHECK (≤ 3), croqui_uploads smallint NOT NULL DEFAULT 0 CHECK (≤ 3), created_at, expires_at)`, with PK `(tenant_id, id)` and `UNIQUE (tenant_id, token_hash)`. Grants: `SELECT, INSERT, UPDATE, DELETE`.
   - `intakes`:
@@ -349,7 +349,7 @@ platform/infra (separate repo, Task 12):
     - a `reference` of 10 MiB + 1 → violation.
 - [ ] **Step 2: Run** `go test ./internal/rlstest/`. Expected: FAIL; the meta-test names the four tables.
 - [ ] **Step 3: Write the migration and queries; run** `task gen`. Fix the `portfolio` compile errors from `created_by`'s new type, with no change in behaviour.
-- [ ] **Step 4: Run** `task migrate && task test && task lint`. Expected: PASS. Also run `task migrate` on a copy of a `00017` database that holds media and posts, to prove the migration is additive.
+- [ ] **Step 4: Run** `task migrate && task test && task lint`. Expected: PASS. Also run `task migrate` on a `00019` database that holds media and posts, to prove the migration is additive.
 - [ ] **Step 5: Commit** `feat(api): intake tables under RLS and intake kinds on media`.
 
 ### Task 2: Intake rules, the public intake config and `intake.Decline`
@@ -636,7 +636,7 @@ platform/infra (separate repo, Task 12):
     - `declineFor`: the same table as `TestDecline`.
     - `useReferenceUploads`: a fourth file is refused; an 11 MiB file is refused before any request.
   - Playwright `intake.spec.ts`, at 390×844 against the seeded demo studio:
-    - fill every step, upload two generated images, submit → the confirmation, and the lead is in `/app/intakes`;
+    - fill every step, upload two generated images, submit → the confirmation, and the lead is in `listIntakes` for the signed-in owner (the `/app/intakes` screen is Task 8);
     - reload at step 3 → the answers are kept;
     - pick a zone the seed excludes (`fingers`) → the decline screen at step 2;
     - open the demo client's personal link, then the intake → "Olá …", no contact fields, submit → the lead links to that client;
@@ -728,12 +728,12 @@ platform/infra (separate repo, Task 12):
 ### Task 9: `llm_usage`, budgets and the Messages API adapter
 
 **Files:**
-- Create: `db/migrations/00020_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
+- Create: `db/migrations/00021_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
 - Modify: `internal/config/config.go`, `README.md` (env table), `go.mod`, `internal/rlstest/isolation_test.go` (privileges test), `AGENTS.md` (§3 global-table list gains `llm_usage`; §4 gains `llm` and `adapters/messagesapi`)
 
 **Interfaces:**
 - Produces:
-  - `00020_llm_usage.sql`:
+  - `00021_llm_usage.sql`:
     - `llm_usage(id uuid PK, studio_id uuid NOT NULL REFERENCES tenants, day date NOT NULL, model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL, cost_micros bigint NOT NULL, outcome text NOT NULL CHECK (IN ('ok','refusal','empty','error','out_of_credits','timeout')), created_at)`, with an index `(day, studio_id)`, `REVOKE ALL`, then `GRANT SELECT, INSERT` to `app_runtime`;
     - `ALTER TABLE intake_sessions ADD COLUMN messages jsonb, ADD COLUMN turns smallint NOT NULL DEFAULT 0 CHECK (turns <= 12), ADD COLUMN last_turn_at timestamptz`.
   - Queries: `InsertLLMUsage`, `SumLLMCostForStudioDay`, `SumLLMCostForDay` (both through `Global`), `TakeChatTurn` (conditional `UPDATE … turns = turns + 1 WHERE turns < 12 RETURNING messages`), `SaveChatMessages`, `ClearChatMessages`, `ClearStaleChatMessages` (`last_turn_at` older than 24 h).
