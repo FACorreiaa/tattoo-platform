@@ -52,6 +52,49 @@ describe(loadStudioPage, () => {
     });
   });
 
+  it("asks for the posts of the tags and the sort in the URL", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(200, { items: [] }),
+    });
+
+    await loadStudioPage("demo", { tag: ["a", "b"], sort: "recent" });
+
+    expect(seen.map((request) => request.query)).toContain("?tag=a&tag=b&sort=recent");
+  });
+
+  // The router keeps what the route's validator leaves out, so a link's other keys arrive here too.
+  it("sends nothing else a link carries, so a stray cursor cannot break the page", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(200, { items: [] }),
+    });
+    const linked = { tag: ["a"], cursor: "x" };
+
+    await loadStudioPage("demo", linked);
+
+    expect(seen.map((request) => request.query)).toContain("?tag=a");
+  });
+
+  it("keeps the studio when a filtered page of posts fails, so the gallery can say so", async () => {
+    expect.hasAssertions();
+
+    stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(500, { code: "internal", message: "x" }),
+    });
+
+    await expect(loadStudioPage("demo", { tag: ["a"] })).resolves.toStrictEqual({
+      found: true,
+      studio: STUDIO,
+      posts: undefined,
+    });
+  });
+
   it("answers not found for an unknown slug", async () => {
     expect.hasAssertions();
 

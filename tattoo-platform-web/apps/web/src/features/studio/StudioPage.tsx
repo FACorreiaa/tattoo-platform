@@ -27,7 +27,7 @@ const VisitorFooter = lazy(async () => {
 });
 
 /** `/{slug}`: the studio's public page. Phone first; visitors arrive from an Instagram bio link. */
-function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPostList }): ReactElement {
+function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPostList | undefined }): ReactElement {
   useDocumentTitle(studio.name);
   const { bio, links, cover, logo } = studio.profile;
   return (
@@ -45,7 +45,8 @@ function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPost
             <GuestSpots spots={studio.guestSpots} />
           </div>
         </section>
-        {posts.items.length > 0 && (
+        {/* A filter that matches nothing, or failed, still has a gallery: it is the way out. */}
+        {(posts === undefined || posts.items.length > 0 || posts.applied.length > 0) && (
           <div className="mx-auto w-full max-w-page px-4 pt-16 sm:px-6">
             <Suspense>
               <Gallery slug={studio.slug} initial={posts} />

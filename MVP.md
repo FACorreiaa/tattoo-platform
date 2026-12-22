@@ -59,7 +59,8 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 **Feature 5: portfolio**
 - [x] Posts, uploads, variants, public gallery (#15)
 - [ ] Instagram cross-post, token refresh job (2c)
-- [x] *(feedback)* Posts tagged with styles; style filter on the public gallery
+- [x] *(feedback)* Posts tagged with styles (superseded by tag groups)
+- [x] *(feedback)* Tag groups per studio (Estilo, Assunto), a Tipo per photo, and a combinable, shareable gallery filter (#PR)
 
 **Feature 6: studio profile**
 - [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)

@@ -97,8 +97,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   app_current_role() = 'guest')`, `WITH CHECK (app_is_staff())`: a guest reads every row
   and writes none; `USING` alone governs `DELETE`, so a read table also has `DELETE` revoked
   from `app_runtime` and its fixture sets `noDelete`; `styles` and `style_groups`). Staff
-  are `owner`, `artist`, `assistant` and `system`. A guest outside their access window runs as `guest_inactive`, and a
-  transaction with no role reads nothing.
+  are `owner`, `artist`, `assistant` and `system`. A guest outside their access window runs
+  as `guest_inactive`, and a transaction with no role reads nothing.
 - **Guest access window.** A confirmed spot opens access at 00:00 on `starts_on` −
   `guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
   `guest_access_days_after` (default 7), both in `tenants.time_zone`. So access runs

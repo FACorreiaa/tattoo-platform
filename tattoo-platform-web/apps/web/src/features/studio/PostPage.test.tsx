@@ -44,6 +44,12 @@ const POST: PublicPost = {
 /** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
 const LAZY_MS = 4000;
 
+/** The post with a Tipo on its second photo. */
+const TYPED_POST: PublicPost = {
+  ...POST,
+  images: POST.images.map((each) => (each.alt === "dois" ? { ...each, tag: { id: "t1", name: "Cicatrizada" } } : each)),
+};
+
 function Studio(): string {
   return "studio";
 }
@@ -203,6 +209,29 @@ describe(PostRoute, () => {
         .getAllByRole("listitem")
         .map((item) => item.textContent),
     ).toStrictEqual(["Fine line", "Blackwork"]);
+  });
+
+  it("links each tag to the studio's gallery filtered by it", async () => {
+    expect.hasAssertions();
+
+    renderPost({ found: true, studio: STUDIO, post: { ...POST, styles: [{ id: "s1", name: "Fine line" }] } });
+    await images();
+    const link = within(screen.getByRole("list", { name: m.post_styles_public() })).getByRole("link", {
+      name: "Fine line",
+    });
+
+    expect(link.getAttribute("href")).toBe("/demo?tag=s1");
+  });
+
+  it("shows a photo's Tipo under that photo only", async () => {
+    expect.hasAssertions();
+
+    renderPost({ found: true, studio: STUDIO, post: TYPED_POST });
+    const shown = await images();
+
+    expect(screen.getAllByText("Cicatrizada")).toHaveLength(1);
+    expect(shown[1]?.parentElement?.textContent).toBe("Cicatrizada");
+    expect(shown[0]?.parentElement?.textContent).toBe("");
   });
 
   it("has no styles list for a post without styles", async () => {
