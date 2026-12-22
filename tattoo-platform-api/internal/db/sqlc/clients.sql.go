@@ -350,8 +350,9 @@ SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.c
 FROM clients c
 LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
 LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+CROSS JOIN (SELECT regexp_replace(normalize($1::text, NFD), '[\u0300-\u036f]', '', 'g') AS name_q) f
 WHERE $1::text = ''
-   OR strpos(lower(c.name), $1::text) > 0
+   OR (f.name_q <> '' AND strpos(regexp_replace(normalize(lower(c.name), NFD), '[\u0300-\u036f]', '', 'g'), f.name_q) > 0)
    OR strpos(coalesce(c.email, ''), $1::text) > 0
    OR ($2::text <> '' AND strpos(coalesce(c.phone_e164, ''), $2::text) > 0)
    OR ($3::text <> '' AND strpos(coalesce(c.instagram_handle, ''), $3::text) > 0)
@@ -373,8 +374,12 @@ type SearchClientsRow struct {
 // The clients the scope sees that match: @q (lowercase) in the name or email, @phone_q in
 // the phone number, @handle_q in the Instagram handle. An empty @q matches every client;
 // an empty @phone_q or @handle_q matches none. strpos, not LIKE, so % and _ in a search
-// are plain characters. Each carries its VIP tier, read under the same policies: a guest
-// sees no client_scores or vip_tiers row, so tier_rank and tier_name are null for them.
+// are plain characters. The name ignores accents: both sides are decomposed (NFD) and lose
+// their combining marks, U+0300 to U+036F, so jose finds José and José finds Jose. A letter
+// Unicode does not decompose, such as ø, stays itself. A @q of marks alone folds to nothing,
+// which strpos would find in every name, so it matches no name. Each carries its VIP tier,
+// read under the same policies: a guest sees no client_scores or vip_tiers row, so tier_rank
+// and tier_name are null for them.
 func (q *Queries) SearchClients(ctx context.Context, arg SearchClientsParams) ([]SearchClientsRow, error) {
 	rows, err := q.db.Query(ctx, searchClients, arg.Q, arg.PhoneQ, arg.HandleQ)
 	if err != nil {
