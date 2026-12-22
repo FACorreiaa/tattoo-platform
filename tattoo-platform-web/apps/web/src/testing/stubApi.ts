@@ -22,6 +22,11 @@ function json(status: number, body: unknown): Handler {
   return () => Response.json(body, { status });
 }
 
+/** A request that never gets an answer, as `fetch` fails with no network. */
+function offline(): Promise<Response> {
+  return Promise.reject(new TypeError("Failed to fetch"));
+}
+
 function empty(status = NO_CONTENT): Handler {
   return () => new Response(undefined, { status });
 }
@@ -107,4 +112,4 @@ function stubApi(routes: Routes): SeenRequest[] {
 }
 
 export type { Handler, Routes, SeenRequest };
-export { empty, gated, held, json, onceThen, pause, stubApi };
+export { empty, gated, held, json, offline, onceThen, pause, stubApi };

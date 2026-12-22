@@ -337,8 +337,8 @@ Landmarks: `header`, `nav`, `main`.
 
 ### Gallery and post page
 
-The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens; the one
-control is the gallery's "Ver mais", a ghost `Button`.
+The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their
+controls are the gallery's filter and its "Ver mais", a ghost `Button`.
 
 - **Hero.** The cover runs edge to edge, cropped to `aspect-4/5` on a phone, `aspect-video` from
   `sm` and `aspect-21/9` from `lg`. It is the only image preloaded, and it loads first
@@ -349,16 +349,24 @@ control is the gallery's "Ver mais", a ghost `Button`.
   network is said to screen readers), a website as its host, an email as the address.
 - **Guest spots.** One line each, "Guest: {name}, {dates}", the days from `Intl` in the page's
   locale and read in UTC, so they never move with the visitor's time zone.
-- **Gallery.** Each post's first image, uncropped at its own shape, in two columns on a phone
-  and three from `md`, gaps step 2 and step 4. A post goes to the shortest column, so a later page
-  only adds to the columns' feet. No visible heading (the section is named for screen readers),
-  `radius-sm` corners, a `card` fill while an image loads, `loading="lazy"`. "Ver mais" adds the
+- **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped
+  at its own shape, in two columns on a phone and three from `md`, gaps step 2 and step 4. A post
+  goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
+  (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image loads, `loading="lazy"`. "Ver mais" adds the
   next 12 in place and moves focus to the first new tile. Nothing published: no gallery at all.
   It is a lazy chunk, loaded after the hero.
+- **Filter.** Above the grid, a ghost "Filtrar" with the number of applied tags, one removable
+  ghost button per tag and "Limpar". "Filtrar" shows only when there is a tag to filter by, and
+  opens a bottom `Sheet` (its own lazy chunk) with one group of toggles per tag group and "Ver
+  trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
+  "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
+  keeps what was shown, says so and offers to try again.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the
-  credit in `muted-foreground` at `text-sm`, and a `primary-text` link back to the studio.
+  credit in `muted-foreground` at `text-sm`, and a `primary-text` link back to the studio. A
+  photo's Tipo is a `Badge` under it; the post's tags are `primary-text` links, 44 px tall, to the
+  gallery filtered by each.
 
 ## 9. Imagery
 

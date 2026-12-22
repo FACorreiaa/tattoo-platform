@@ -11,12 +11,16 @@ type Style = components["schemas"]["Style"];
 /** A style's name is 1 to 40 characters after trimming (the API's rule, checked here first). */
 const NAME_MAX = 40;
 
-/** What to say for the refusals only style operations get; the shared ones come from `failureMessage`. */
+/** What to say for the refusals only style and group operations get; the shared ones come from `failureMessage`. */
 const STYLE_REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_style_name: () => m.styles_error_name(),
   style_name_taken: () => m.styles_error_taken(),
   too_many_styles: () => m.styles_error_too_many(),
   style_not_found: () => m.styles_error_not_found(),
+  invalid_style_group_name: () => m.styles_error_name(),
+  style_group_name_taken: () => m.styles_error_group_taken(),
+  too_many_style_groups: () => m.styles_error_too_many_groups(),
+  photo_group_locked: () => m.styles_error_photo_locked(),
 };
 
 function stylesFailureMessage(error: unknown, fallback: () => string = () => m.styles_save_failed()): string {
@@ -53,15 +57,19 @@ function stylesQuery(studioSlug: string) {
   });
 }
 
-async function createStyle(name: string): Promise<Style> {
-  const { data, error, response } = await apiClient.POST("/styles", { body: { name } });
+/** Adds a value last in the group `groupId`. */
+async function createStyle(name: string, groupId: string): Promise<Style> {
+  const { data, error, response } = await apiClient.POST("/styles", { body: { name, groupId } });
   if (data === undefined) {
     throw new ApiFailureError("POST /styles", response, error);
   }
   return data;
 }
 
-async function updateStyle(styleId: string, change: { name?: string; position?: number }): Promise<Style> {
+async function updateStyle(
+  styleId: string,
+  change: { name?: string; position?: number; groupId?: string },
+): Promise<Style> {
   const { data, error, response } = await apiClient.PATCH("/styles/{styleId}", {
     params: { path: { styleId } },
     body: change,
@@ -95,38 +103,35 @@ async function restoreStyle(styleId: string): Promise<Style> {
 
 type Direction = "up" | "down";
 
-/**
- * The active styles with the one at `index` moved one place, each given its place as its position.
- * Positions only order (ties break by name) and may tie or have gaps, so a plain swap of two positions
- * can move nothing: every style gets its index, and `outOfPlace` says which of them the API must be told.
- */
-function moved(active: readonly Style[], index: number, direction: Direction): Style[] {
-  const target = direction === "up" ? index - 1 : index + 1;
-  const order = [...active];
-  const [style] = order.splice(index, 1);
-  if (style === undefined || target < 0 || target > order.length) {
-    return [...active];
-  }
-  order.splice(target, 0, style);
-  return order.map(({ id, name, archived }, position): Style => ({ id, name, archived, position }));
+/** What can be moved up and down a list: a value or a group. */
+interface Positioned {
+  id: string;
+  position: number;
 }
 
-/** The styles of `next` whose position is not the one they have in `before`. */
-function outOfPlace(before: readonly Style[], next: readonly Style[]): Style[] {
+/**
+ * The active items with the one at `index` moved one place, each given its place as its position.
+ * Positions only order (ties break by name) and may tie or have gaps, so a plain swap of two positions
+ * can move nothing: every item gets its index, and `outOfPlace` says which of them the API must be told.
+ */
+function moved<Item extends Positioned>(active: readonly Item[], index: number, direction: Direction): Item[] {
+  const target = direction === "up" ? index - 1 : index + 1;
+  const order = [...active];
+  const [item] = order.splice(index, 1);
+  if (item === undefined || target < 0 || target > order.length) {
+    return [...active];
+  }
+  order.splice(target, 0, item);
+  return Array.from(order.entries(), ([position, each]): Item => ({ ...each, position }));
+}
+
+/** The items of `next` whose position is not the one they have in `before`. */
+function outOfPlace<Item extends Positioned>(before: readonly Item[], next: readonly Item[]): Item[] {
   const was = new Map(before.map(({ id, position }) => [id, position]));
   return next.filter(({ id, position }) => was.get(id) !== position);
 }
 
-async function savePosition({ id, position }: Style): Promise<void> {
-  await updateStyle(id, { position });
-}
-
-/** Tells the API each changed position. Not one transaction: a failure leaves the list to be read again. */
-async function savePositions(changed: readonly Style[]): Promise<void> {
-  await Promise.all(changed.map((style) => savePosition(style)));
-}
-
-export type { Direction, Style };
+export type { Direction, Positioned, Style };
 export {
   archiveStyle,
   createStyle,
@@ -134,7 +139,6 @@ export {
   NAME_MAX,
   outOfPlace,
   restoreStyle,
-  savePositions,
   stylesFailureMessage,
   stylesKey,
   stylesQuery,

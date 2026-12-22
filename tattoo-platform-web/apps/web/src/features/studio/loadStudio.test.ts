@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { gated, json, stubApi } from "@/testing/stubApi.ts";
+import { gated, json, offline, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import type { PublicPost, PublicStudio } from "./loadStudio.ts";
-import { loadPostPage, loadStudioPage } from "./loadStudio.ts";
+import { forgetVisit, loadPostPage, loadStudioPage } from "./loadStudio.ts";
 
 const STUDIO: PublicStudio = {
   slug: "demo",
@@ -26,6 +26,7 @@ const NOT_FOUND = { code: "studio_not_found", message: "no" };
 describe(loadStudioPage, () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    forgetVisit();
   });
 
   it("asks for the studio and its first posts at the same time", async () => {
@@ -49,6 +50,80 @@ describe(loadStudioPage, () => {
       found: true,
       studio: STUDIO,
       posts: { items: [POST], nextCursor: "c1" },
+    });
+  });
+
+  it("asks for the posts of the tags and the sort in the URL", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(200, { items: [] }),
+    });
+
+    await loadStudioPage("demo", { tag: ["a", "b"], sort: "recent" });
+
+    expect(seen.map((request) => request.query)).toContain("?tag=a&tag=b&sort=recent");
+  });
+
+  // The router keeps what the route's validator leaves out, so a link's other keys arrive here too.
+  it("falls back to the studio already seen, and gives no posts, when a later load fails", async () => {
+    expect.hasAssertions();
+
+    stubApi({
+      "GET /public/studios/demo": onceThen(json(200, STUDIO), offline),
+      "GET /public/studios/demo/posts": onceThen(json(200, { items: [] }), offline),
+    });
+    await loadStudioPage("demo");
+
+    const first = await loadStudioPage("demo");
+    const second = await loadStudioPage("demo", { tag: ["a"] });
+
+    expect(first).toMatchObject({ found: true, studio: STUDIO, posts: undefined });
+    expect(second).toMatchObject({ found: true, studio: STUDIO, posts: undefined });
+    // Each failure is told apart from the last, so it can be announced again.
+    expect(second).not.toStrictEqual(first);
+  });
+
+  it("is still not found when a studio seen before is gone", async () => {
+    expect.hasAssertions();
+
+    stubApi({
+      "GET /public/studios/demo": onceThen(json(200, STUDIO), json(404, NOT_FOUND)),
+      "GET /public/studios/demo/posts": onceThen(json(200, { items: [] }), json(404, NOT_FOUND)),
+    });
+    await loadStudioPage("demo");
+
+    await expect(loadStudioPage("demo")).resolves.toStrictEqual({ found: false });
+  });
+
+  it("sends nothing else a link carries, so a stray cursor cannot break the page", async () => {
+    expect.hasAssertions();
+
+    const seen = stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(200, { items: [] }),
+    });
+    const linked = { tag: ["a"], cursor: "x" };
+
+    await loadStudioPage("demo", linked);
+
+    expect(seen.map((request) => request.query)).toContain("?tag=a");
+  });
+
+  it("keeps the studio when a filtered page of posts fails, so the gallery can say so", async () => {
+    expect.hasAssertions();
+
+    stubApi({
+      "GET /public/studios/demo": json(200, STUDIO),
+      "GET /public/studios/demo/posts": json(500, { code: "internal", message: "x" }),
+    });
+
+    await expect(loadStudioPage("demo", { tag: ["a"] })).resolves.toStrictEqual({
+      found: true,
+      studio: STUDIO,
+      posts: undefined,
+      failure: 1,
     });
   });
 
@@ -78,6 +153,7 @@ describe(loadStudioPage, () => {
 describe(loadPostPage, () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    forgetVisit();
   });
 
   it("reads the studio and the post", async () => {

@@ -1,0 +1,153 @@
+import { QueryClient, useQuery } from "@tanstack/react-query";
+import type { ReactElement, RefObject } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
+
+import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet.tsx";
+import { Skeleton } from "@/components/ui/skeleton.tsx";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group.tsx";
+import { beacon } from "@/features/visitor/beacon.ts";
+import { m } from "@/paraglide/messages.js";
+import { Button } from "@/ui/Button.tsx";
+import { ErrorNote } from "@/ui/ErrorNote.tsx";
+
+import type { PublicTagGroup } from "./loadStudio.ts";
+import { loadTags } from "./loadStudio.ts";
+
+/** Names can be 40 characters long: on a phone they wrap inside their control. */
+const WRAPS = "max-w-full shrink whitespace-normal wrap-anywhere py-2";
+
+interface FacetProps {
+  slug: string;
+  group: PublicTagGroup;
+  chosen: readonly string[];
+  choose: (ids: string[]) => void;
+}
+
+/** One group: its name and its values as 44 px toggles, any number of them on. */
+function Facet({ slug, group, chosen, choose }: FacetProps): ReactElement {
+  const { name, target, values } = group;
+  const labelId = useId();
+  const pressed = useMemo(() => values.map(({ id }) => id).filter((id) => chosen.includes(id)), [chosen, values]);
+  const change = useCallback(
+    (next: string[]) => {
+      // Turning a style or a subject on is a view of it; a Tipo is not counted.
+      if (target === "post") {
+        for (const styleId of next.filter((id) => !pressed.includes(id))) {
+          beacon(slug, { kind: "style_view", styleId });
+        }
+      }
+      // This group's picks replace its own; every other tag stays.
+      const kept = chosen.filter((id) => !pressed.includes(id) || next.includes(id));
+      choose([...kept, ...next.filter((id) => !chosen.includes(id))]);
+    },
+    [choose, chosen, pressed, slug, target],
+  );
+  return (
+    <div className="flex flex-col gap-2">
+      <span id={labelId} className="text-sm font-medium wrap-anywhere text-muted-foreground">
+        {name ?? m.studio_gallery_other_group()}
+      </span>
+      <ToggleGroup
+        type="multiple"
+        variant="outline"
+        className="max-w-full"
+        aria-labelledby={labelId}
+        value={pressed}
+        onValueChange={change}
+      >
+        {values.map((value) => (
+          <ToggleGroupItem key={value.id} value={value.id} className={WRAPS}>
+            {value.name}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  );
+}
+
+/** A group's name and its toggles, while the groups are on their way. */
+function FacetSkeleton(): ReactElement {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="sr-only">{m.common_loading()}</span>
+      <Skeleton className="h-5 w-24" />
+      <Skeleton className="h-11 w-48" />
+    </div>
+  );
+}
+
+interface FormProps {
+  slug: string;
+  client: QueryClient;
+  tags: readonly string[];
+  onApply: (ids: string[]) => void;
+}
+
+/** The groups on offer and "Ver trabalhos". Mounted with each opening, so it starts from the URL's tags. */
+function FilterForm({ slug, client, tags: current, onApply }: FormProps): ReactElement {
+  const [chosen, setChosen] = useState(() => [...current]);
+  const tags = useQuery({ queryKey: ["public-tags", slug], queryFn: () => loadTags(slug) }, client);
+  const apply = useCallback(() => {
+    onApply(chosen);
+  }, [chosen, onApply]);
+  return (
+    <>
+      <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 py-1">
+        {tags.isPending && <FacetSkeleton />}
+        {tags.isError && <ErrorNote>{m.studio_gallery_tags_failed()}</ErrorNote>}
+        {tags.data?.map((group) => (
+          <Facet key={group.id ?? "other"} slug={slug} group={group} chosen={chosen} choose={setChosen} />
+        ))}
+      </div>
+      <SheetFooter>
+        <Button variant="primary" onPress={apply}>
+          {m.studio_gallery_filter_apply()}
+        </Button>
+      </SheetFooter>
+    </>
+  );
+}
+
+interface FilterSheetProps {
+  slug: string;
+  open: boolean;
+  /** The newest URL's tags, one still loading included. */
+  tags: readonly string[];
+  onOpenChange: (open: boolean) => void;
+  onApply: (ids: string[]) => void;
+  /** The button that opened the sheet: focus goes back to it on closing. */
+  returnFocus: RefObject<HTMLButtonElement | null>;
+}
+
+/** "Filtrar trabalhos": the studio's tags in a bottom sheet. Its own chunk, fetched on the first opening. */
+function FilterSheet({ slug, open, tags, onOpenChange, onApply, returnFocus }: FilterSheetProps): ReactElement {
+  // Its own client: public pages have none, and only this sheet needs one.
+  const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
+  const focusBack = useCallback(
+    (event: Event) => {
+      // The sheet has no Radix trigger to return to.
+      event.preventDefault();
+      returnFocus.current?.focus();
+    },
+    [returnFocus],
+  );
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        closeLabel={m.studio_gallery_filter_close()}
+        aria-describedby={undefined}
+        className="mx-auto max-w-page overflow-hidden"
+        onCloseAutoFocus={focusBack}
+      >
+        <SheetHeader className="pr-16">
+          <SheetTitle>{m.studio_gallery_filter_title()}</SheetTitle>
+        </SheetHeader>
+        <FilterForm slug={slug} client={client} tags={tags} onApply={onApply} />
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+export type { FilterSheetProps };
+export { FilterSheet };

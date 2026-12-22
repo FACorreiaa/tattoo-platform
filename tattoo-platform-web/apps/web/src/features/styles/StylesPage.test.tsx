@@ -1,46 +1,15 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { useMemo } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ActiveSessionContext } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
-import { renderRoutes } from "@/testing/renderRoutes.tsx";
-import type { Routes } from "@/testing/stubApi.ts";
-import { json, onceThen, pause, stubApi } from "@/testing/stubApi.ts";
+import { json, onceThen, pause } from "@/testing/stubApi.ts";
 
-import { ALL, BLACK, FINE, REAL, sessionAs, TRIBAL } from "./stylesFixtures.ts";
+import { BLACK, CATALOGUE, FINE, REAL, STYLE_GROUP, TRIBAL } from "./stylesFixtures.ts";
+import { activeNames, LIST, section, sent, show, withStyles } from "./stylesHarness.tsx";
 import { StylesPage } from "./StylesPage.tsx";
 import type { Style } from "./stylesQueries.ts";
 
-const LIST = "GET /styles";
 const CREATE = "POST /styles";
-
-function show(role: Parameters<typeof sessionAs>[0], routes: Routes = {}): ReturnType<typeof stubApi> {
-  const seen = stubApi({ [LIST]: json(200, { items: ALL }), ...routes });
-  function Page(): ReactElement {
-    const session = useMemo(() => sessionAs(role), []);
-    return (
-      <ActiveSessionContext value={session}>
-        <StylesPage />
-      </ActiveSessionContext>
-    );
-  }
-  renderRoutes({ "/app/styles": Page }, "/app/styles");
-  return seen;
-}
-
-/** The names in the active list, top to bottom. */
-async function activeNames(): Promise<(string | null)[]> {
-  const list = await screen.findByRole("list", { name: m.styles_list_label() });
-  return within(list)
-    .getAllByRole("listitem")
-    .map((row) => within(row).getByTestId("style-name").textContent);
-}
-
-function sent(seen: ReturnType<typeof stubApi>, method: string): { key: string; body: unknown }[] {
-  return seen.filter(({ key }) => key.startsWith(method)).map(({ key, body }) => ({ key, body }));
-}
 
 describe(StylesPage, () => {
   afterEach(() => {
@@ -71,20 +40,23 @@ describe(StylesPage, () => {
         name: "Aguarela",
         position: 3,
         archived: false,
+        groupId: STYLE_GROUP.id,
       };
+      const after = withStyles([FINE, BLACK, REAL, added, TRIBAL]);
       const seen = show("owner", {
-        [LIST]: onceThen(json(200, { items: ALL }), json(200, { items: [FINE, BLACK, REAL, added, TRIBAL] })),
+        [LIST]: onceThen(json(200, CATALOGUE), json(200, after)),
         [CREATE]: json(201, added),
       });
-      const field = await screen.findByLabelText(m.styles_add_label());
+      const own = within(await section(STYLE_GROUP.name));
+      const field = own.getByLabelText(m.styles_add_label());
       fireEvent.change(field, { target: { value: "  Aguarela " } });
-      fireEvent.click(screen.getByRole("button", { name: m.styles_add() }));
+      fireEvent.click(own.getByRole("button", { name: m.styles_add() }));
 
       await waitFor(async () => {
         await expect(activeNames()).resolves.toStrictEqual(["Fine line", "Blackwork", "Realismo", "Aguarela"]);
       });
 
-      expect(sent(seen, "POST")).toStrictEqual([{ key: CREATE, body: { name: "Aguarela" } }]);
+      expect(sent(seen, "POST")).toStrictEqual([{ key: CREATE, body: { name: "Aguarela", groupId: STYLE_GROUP.id } }]);
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a labelled text field is an input
       expect((field as HTMLInputElement).value).toBe("");
     });
@@ -93,13 +65,14 @@ describe(StylesPage, () => {
       expect.assertions(3);
 
       const seen = show("owner");
-      const field = await screen.findByLabelText(m.styles_add_label());
-      fireEvent.click(screen.getByRole("button", { name: m.styles_add() }));
+      const own = within(await section(STYLE_GROUP.name));
+      const field = own.getByLabelText(m.styles_add_label());
+      fireEvent.click(own.getByRole("button", { name: m.styles_add() }));
 
       await expect(screen.findByText(m.styles_error_name())).resolves.toBeDefined();
 
       fireEvent.change(field, { target: { value: "x".repeat(41) } });
-      fireEvent.click(screen.getByRole("button", { name: m.styles_add() }));
+      fireEvent.click(own.getByRole("button", { name: m.styles_add() }));
       await pause(50);
 
       expect(screen.getByText(m.styles_error_name())).toBeDefined();
@@ -114,8 +87,9 @@ describe(StylesPage, () => {
       expect.assertions(1);
 
       show("owner", { [CREATE]: json(422, { code, message: code }) });
-      fireEvent.change(await screen.findByLabelText(m.styles_add_label()), { target: { value: "Fine line" } });
-      fireEvent.click(screen.getByRole("button", { name: m.styles_add() }));
+      const own = within(await section(STYLE_GROUP.name));
+      fireEvent.change(own.getByLabelText(m.styles_add_label()), { target: { value: "Fine line" } });
+      fireEvent.click(own.getByRole("button", { name: m.styles_add() }));
 
       await expect(screen.findByText(message())).resolves.toBeDefined();
     });
@@ -164,7 +138,7 @@ describe(StylesPage, () => {
   it("says there are none yet", async () => {
     expect.assertions(1);
 
-    show("owner", { [LIST]: json(200, { items: [] }) });
+    show("owner", { [LIST]: json(200, { items: [], ungrouped: [] }) });
 
     await expect(screen.findByText(m.styles_empty())).resolves.toBeDefined();
   });

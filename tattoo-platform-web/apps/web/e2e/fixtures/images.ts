@@ -184,9 +184,10 @@ interface NewPost {
   title?: string;
   caption: string;
   credit?: string;
-  /** The post's style tags: ids of active styles of the studio, at most three. */
+  /** The post's style tags: ids of active post-group values of the studio, at most ten. */
   styleIds?: string[];
-  images: { jpeg: Buffer; alt?: string }[];
+  /** `photoStyleId` is the photo's Tipo: a value of the studio's photo group. */
+  images: { jpeg: Buffer; alt?: string; photoStyleId?: string }[];
 }
 
 /** Uploads a post's images and publishes it. Returns the post's id. */
@@ -195,11 +196,12 @@ async function publishPost(studio: Studio, post: NewPost): Promise<string> {
   for (const image of post.images) {
     // oxlint-disable-next-line no-await-in-loop -- the media queue works one image at a time anyway
     const mediaId = await uploadImage(studio, "post", image.jpeg);
-    media.push(image.alt === undefined ? { mediaId } : { mediaId, alt: image.alt });
+    const { jpeg: _jpeg, ...fields } = image;
+    media.push({ mediaId, ...fields });
   }
-  const { images: _images, ...fields } = post;
+  const { images: _images, ...rest } = post;
   const created = await json(
-    await studio.request.post("/api/posts", { headers: studio.headers, data: { ...fields, media, publish: true } }),
+    await studio.request.post("/api/posts", { headers: studio.headers, data: { ...rest, media, publish: true } }),
     "POST /posts",
   );
   if (typeof created["id"] !== "string") {
