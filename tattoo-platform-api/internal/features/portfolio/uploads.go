@@ -118,7 +118,7 @@ func (s *Service) CreateUpload(ctx context.Context, p tenancy.Principal, kind, c
 	var out Upload
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
-			TenantID: p.TenantID, Kind: kind, ContentType: contentType, Bytes: size, CreatedBy: p.UserID,
+			TenantID: p.TenantID, Kind: kind, ContentType: contentType, Bytes: size, CreatedBy: &p.UserID,
 		})
 		if err != nil {
 			return err

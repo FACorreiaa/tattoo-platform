@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tt-platform-api/internal/db/sqlc"
@@ -431,6 +433,74 @@ var fixtures = []fixture{
 			return p.TenantID, err
 		},
 	},
+	{
+		table:        "intake_rules",
+		stance:       denied, // what the studio will not take; guests see none
+		idColumn:     "tenant_id",
+		onePerTenant: true,
+		noDelete:     true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			r, err := q.UpsertIntakeRules(ctx, sqlc.UpsertIntakeRulesParams{
+				TenantID: tenantID, ExcludedStyleIds: []uuid.UUID{}, ExcludedZones: []string{}, AcceptsCoverUps: true,
+			})
+			return r.TenantID, err
+		},
+	},
+	{
+		table:  "intake_sessions",
+		stance: denied, // visitors' drafts; guests see none
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			hash := uuid.New() // any unique bytes: (tenant, token_hash) is unique
+			s, err := q.CreateIntakeSession(ctx, sqlc.CreateIntakeSessionParams{
+				TenantID: tenantID, TokenHash: hash[:], ExpiresAt: time.Now().Add(time.Hour),
+			})
+			return s.ID, err
+		},
+	},
+	{
+		table:    "intakes",
+		stance:   denied, // leads carry visitors' contacts; guests see none
+		noDelete: true,   // archived, never deleted by the app
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return fixtureIntake(ctx, q, tenantID)
+		},
+	},
+	{
+		table:      "intake_assets",
+		stance:     denied, // a lead's images; guests see none
+		idColumn:   "intake_id",
+		appendOnly: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			// The lead and the media come first (both are foreign keys), so a guest's
+			// refused write of this fixture is refused by intakes' policy; the
+			// intake_assets policy itself is proved by the cross-tenant INSERT in
+			// assertAppendOnly.
+			intake, err := fixtureIntake(ctx, q, tenantID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			m, err := q.CreateIntakeMedia(ctx, sqlc.CreateIntakeMediaParams{
+				TenantID: tenantID, Kind: "reference", ContentType: "image/jpeg", Bytes: 1, IntakeSessionID: uuid.New(),
+			})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return intake, q.AddIntakeAsset(ctx, sqlc.AddIntakeAssetParams{
+				TenantID: tenantID, IntakeID: intake, MediaID: m.ID, Kind: "reference",
+			})
+		},
+	},
+}
+
+// fixtureIntake creates a lead of no known client for tenantID and returns its id.
+func fixtureIntake(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+	i, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{
+		TenantID: tenantID, Name: ptr("Fixture"), InstagramHandle: ptr("fixture"), Locale: "pt-PT",
+		Idea: "Fixture", View: "front", Zone: "forearm", Side: "left",
+		WidthCm:       pgtype.Numeric{Int: big.NewInt(100), Exp: -1, Valid: true},
+		PreferredDays: []string{}, Mode: "form",
+	})
+	return i.ID, err
 }
 
 // fixturePoll creates a draft poll with one option for tenantID, as a user nobody is signed
@@ -471,7 +541,7 @@ func fixtureStyleGroup(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID)
 // fixtureMedia creates a pending post upload for tenantID by user and returns its id.
 func fixtureMedia(ctx context.Context, q *sqlc.Queries, tenantID, user uuid.UUID) (uuid.UUID, error) {
 	m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
-		TenantID: tenantID, Kind: "post", ContentType: "image/jpeg", Bytes: 1, CreatedBy: user,
+		TenantID: tenantID, Kind: "post", ContentType: "image/jpeg", Bytes: 1, CreatedBy: &user,
 	})
 	return m.ID, err
 }

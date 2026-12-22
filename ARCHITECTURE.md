@@ -389,7 +389,7 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, or `reference`/`croqui` (a visitor's intake upload: no `created_by`, so no guest sees it, an `intake_session_id` with no foreign key, and at most 10 MiB; all three by `CHECK`), `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`. Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's style tags, at most 3 (the API's rule). A guest tags their own posts but cannot read `styles`, so the API checks a new tag against the active styles in a system-scope read first; a tag whose style was archived later stays until the tags are next sent (an archived id is refused then, `invalid_style`), and the public page hides it. Deleting a post removes these rows |
@@ -399,9 +399,18 @@ so there are no studio subdomains. Everything is one origin:
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
 
+**Phase 2b (migration 00020, intake):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable). No row means the column defaults. Never deleted |
+| `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (at most 3 each), `expires_at`. Deleted on submit and once expired |
+| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Archived, never deleted by the app; erasing a client removes their leads |
+| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead |
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
-- Intake: `intakes`, `intake_assets`, `llm_usage`
+- Intake: `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
 - Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
@@ -607,7 +616,9 @@ is configuration plus a `main`.
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
   attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
-  24 h, failed over 7 days, ready over 7 days and not the logo or cover) and enqueues
+  24 h, failed over 7 days, ready over 7 days and not the logo or cover; a visitor's
+  `reference` or `croqui` instead goes 8 days after it was created, whatever its state,
+  and never while it is in a lead) and enqueues
   `delete_media_objects` with their keys, so objects go only with their rows. Media in a
   post, a draft included, is never swept, whatever its state: it goes when its post is
   deleted, so an abandoned draft keeps its files. `delete_media_objects` and the sweeps

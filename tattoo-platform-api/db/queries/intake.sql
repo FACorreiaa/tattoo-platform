@@ -1,0 +1,152 @@
+-- Queries for the public intake (00020_intake.sql). Tenant tables: call these inside
+-- rls.WithTenant. A visitor has no account, so their requests run as rls.System of the
+-- studio the slug names; guests see none of these tables. clients and styles are joined
+-- or written under their own policies.
+
+-- name: GetIntakeRules :one
+-- No row (pgx.ErrNoRows): the studio never saved rules, so it has the defaults of the
+-- columns: nothing excluded, cover-ups accepted, no minimum, no reply time.
+SELECT * FROM intake_rules WHERE tenant_id = @tenant_id;
+
+-- name: UpsertIntakeRules :one
+-- Saves all the rules; the first save inserts the row.
+INSERT INTO intake_rules (tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days)
+VALUES (@tenant_id, @excluded_style_ids::uuid[], @excluded_zones::text[], @accepts_cover_ups, @min_session_cents, @reply_days)
+ON CONFLICT (tenant_id) DO UPDATE
+SET excluded_style_ids = EXCLUDED.excluded_style_ids,
+    excluded_zones = EXCLUDED.excluded_zones,
+    accepts_cover_ups = EXCLUDED.accepts_cover_ups,
+    min_session_cents = EXCLUDED.min_session_cents,
+    reply_days = EXCLUDED.reply_days,
+    updated_at = now()
+RETURNING *;
+
+-- name: CreateIntakeSession :one
+-- token_hash is the SHA-256 of the token (token.New); the token itself is never stored.
+INSERT INTO intake_sessions (tenant_id, token_hash, expires_at)
+VALUES (@tenant_id, @token_hash, @expires_at)
+RETURNING *;
+
+-- name: GetIntakeSessionByHash :one
+-- No row: unknown, expired as of now, or another studio's.
+SELECT * FROM intake_sessions
+WHERE token_hash = @token_hash AND expires_at > sqlc.arg(now)::timestamptz;
+
+-- name: TakeReferenceSlot :one
+-- Takes one of the session's three reference uploads, before the presign. No row: none
+-- left (or no such session).
+UPDATE intake_sessions
+SET reference_uploads = reference_uploads + 1
+WHERE id = @id AND reference_uploads < 3
+RETURNING reference_uploads;
+
+-- name: TakeCroquiSlot :one
+-- As TakeReferenceSlot, for the three croqui exports.
+UPDATE intake_sessions
+SET croqui_uploads = croqui_uploads + 1
+WHERE id = @id AND croqui_uploads < 3
+RETURNING croqui_uploads;
+
+-- name: DeleteIntakeSession :execrows
+-- In the submit transaction. Zero rows: it was submitted already, so roll back.
+DELETE FROM intake_sessions WHERE id = @id;
+
+-- name: DeleteExpiredIntakeSessions :execrows
+DELETE FROM intake_sessions WHERE expires_at <= sqlc.arg(now)::timestamptz;
+
+-- name: CreateIntake :one
+INSERT INTO intakes (
+    tenant_id, client_id, name, phone_e164, instagram_handle, email, locale, source,
+    referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui,
+    width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days,
+    availability_note, mode
+)
+VALUES (
+    @tenant_id, @client_id, @name, @phone_e164, @instagram_handle, @email, @locale, @source,
+    @referrer_name, @first_tattoo, @cover_up, @style_id, @idea, @view, @zone, @side, @croqui,
+    @width_cm, @height_cm, @budget_max_cents, @budget_acknowledged, @preferred_days::text[],
+    @availability_note, @mode
+)
+RETURNING *;
+
+-- name: AddIntakeAsset :exec
+INSERT INTO intake_assets (tenant_id, intake_id, media_id, kind, position)
+VALUES (@tenant_id, @intake_id, @media_id, @kind, @position);
+
+-- name: ListSessionMedia :many
+-- The uploads of one session, oldest first: what a submit may put in the lead.
+SELECT * FROM media
+WHERE intake_session_id = @session_id::uuid
+ORDER BY created_at, id;
+
+-- name: ListIntakes :many
+-- The inbox, newest first, ties by id descending. Keyset: pass the last row's created_at
+-- and id to get the page after it, or NULL for the first page. A NULL status is every
+-- status. A lead of a known client has no name of its own, hence client_name.
+SELECT sqlc.embed(i), c.name AS client_name, s.name AS style_name
+FROM intakes i
+LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
+LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+WHERE (sqlc.narg(status)::text IS NULL OR i.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+       OR (i.created_at, i.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY i.created_at DESC, i.id DESC
+LIMIT @row_limit;
+
+-- name: CountIntakesByStatus :many
+-- A status with no lead has no row.
+SELECT status, count(*) AS count FROM intakes GROUP BY status;
+
+-- name: GetIntake :one
+-- One lead, with its client's name and contacts and its style's name, all NULL when it
+-- has none.
+SELECT sqlc.embed(i),
+       c.name AS client_name, c.email AS client_email, c.phone_e164 AS client_phone_e164,
+       c.instagram_handle AS client_instagram_handle,
+       s.name AS style_name
+FROM intakes i
+LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
+LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+WHERE i.id = @id;
+
+-- name: ListIntakeAssets :many
+-- A lead's images with what is needed to show them, the croqui first, then the references
+-- in the visitor's order.
+SELECT a.media_id, a.kind, a.position,
+       m.state, m.width, m.height, m.widths, m.variant_widths, m.variant_heights, m.variant_format
+FROM intake_assets a
+JOIN media m ON m.tenant_id = a.tenant_id AND m.id = a.media_id
+WHERE a.intake_id = @intake_id
+ORDER BY a.kind, a.position, a.media_id;
+
+-- name: SetIntakeStatus :one
+-- No row: the lead is not in from_status (or not visible). The allowed moves are the
+-- service's.
+UPDATE intakes
+SET status = @to_status, status_changed_at = now(), updated_at = now()
+WHERE id = @id AND status = @from_status
+RETURNING *;
+
+-- name: SetIntakeClient :execrows
+-- Links a lead to a client, once. Zero rows: it has a client already (or is not visible).
+UPDATE intakes
+SET client_id = @client_id::uuid, updated_at = now()
+WHERE id = @id AND client_id IS NULL;
+
+-- name: FindClientByContact :one
+-- The client a lead's contacts belong to: by email, else by phone, else by Instagram
+-- handle, each exact on the normalised value, the oldest client of the best match. A NULL
+-- argument matches nobody.
+SELECT * FROM clients
+WHERE email = sqlc.narg(email)::text
+   OR phone_e164 = sqlc.narg(phone_e164)::text
+   OR instagram_handle = sqlc.narg(instagram_handle)::text
+ORDER BY coalesce(email = sqlc.narg(email)::text, false) DESC,
+         coalesce(phone_e164 = sqlc.narg(phone_e164)::text, false) DESC,
+         created_at, id
+LIMIT 1;
+
+-- name: CreateClientFromIntake :one
+INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
+VALUES (@tenant_id, @name, @email, @phone_e164, @instagram_handle, @locale, @source)
+RETURNING *;

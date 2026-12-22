@@ -12,11 +12,58 @@ import (
 	"github.com/google/uuid"
 )
 
+const createIntakeMedia = `-- name: CreateIntakeMedia :one
+INSERT INTO media (tenant_id, kind, content_type, bytes, intake_session_id)
+VALUES ($1, $2, $3, $4, $5::uuid)
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
+`
+
+type CreateIntakeMediaParams struct {
+	TenantID        uuid.UUID
+	Kind            string
+	ContentType     string
+	Bytes           int64
+	IntakeSessionID uuid.UUID
+}
+
+// A visitor's upload (kind reference or croqui): no user made it, an intake session did.
+func (q *Queries) CreateIntakeMedia(ctx context.Context, arg CreateIntakeMediaParams) (Media, error) {
+	row := q.db.QueryRow(ctx, createIntakeMedia,
+		arg.TenantID,
+		arg.Kind,
+		arg.ContentType,
+		arg.Bytes,
+		arg.IntakeSessionID,
+	)
+	var i Media
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Kind,
+		&i.ContentType,
+		&i.Bytes,
+		&i.State,
+		&i.FailureReason,
+		&i.Width,
+		&i.Height,
+		&i.Widths,
+		&i.VariantWidths,
+		&i.VariantHeights,
+		&i.VariantFormat,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.PhotoStyleID,
+		&i.IntakeSessionID,
+	)
+	return i, err
+}
+
 const createMedia = `-- name: CreateMedia :one
 
 INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
 `
 
 type CreateMediaParams struct {
@@ -24,7 +71,7 @@ type CreateMediaParams struct {
 	Kind        string
 	ContentType string
 	Bytes       int64
-	CreatedBy   uuid.UUID
+	CreatedBy   *uuid.UUID
 }
 
 // Queries for uploaded media. media is a tenant table: call these inside rls.WithTenant. A
@@ -57,6 +104,7 @@ func (q *Queries) CreateMedia(ctx context.Context, arg CreateMediaParams) (Media
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
+		&i.IntakeSessionID,
 	)
 	return i, err
 }
@@ -117,7 +165,7 @@ func (q *Queries) FailStuckMedia(ctx context.Context, now time.Time) (int64, err
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id FROM media WHERE id = $1
+SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id FROM media WHERE id = $1
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
@@ -141,6 +189,7 @@ func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
+		&i.IntakeSessionID,
 	)
 	return i, err
 }
@@ -178,16 +227,22 @@ func (q *Queries) ListMediaPhotoStyles(ctx context.Context, mediaIds []uuid.UUID
 const listSweepableMedia = `-- name: ListSweepableMedia :many
 SELECT m.id, m.state, m.widths, m.variant_format
 FROM media m
-WHERE ((m.state = 'pending' AND m.created_at < $1::timestamptz - interval '24 hours')
-       OR (m.state = 'failed' AND m.created_at < $1::timestamptz - interval '7 days')
-       OR (m.state = 'ready' AND m.created_at < $1::timestamptz - interval '7 days'
-           AND NOT EXISTS (
-               SELECT 1 FROM studio_profiles sp
-               WHERE sp.tenant_id = m.tenant_id
-                 AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id))))
+WHERE ((m.kind NOT IN ('reference', 'croqui')
+        AND ((m.state = 'pending' AND m.created_at < $1::timestamptz - interval '24 hours')
+             OR (m.state = 'failed' AND m.created_at < $1::timestamptz - interval '7 days')
+             OR (m.state = 'ready' AND m.created_at < $1::timestamptz - interval '7 days'
+                 AND NOT EXISTS (
+                     SELECT 1 FROM studio_profiles sp
+                     WHERE sp.tenant_id = m.tenant_id
+                       AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id)))))
+       OR (m.kind IN ('reference', 'croqui')
+           AND m.created_at < $1::timestamptz - interval '8 days'))
   AND NOT EXISTS (
       SELECT 1 FROM post_media pm
       WHERE pm.tenant_id = m.tenant_id AND pm.media_id = m.id)
+  AND NOT EXISTS (
+      SELECT 1 FROM intake_assets ia
+      WHERE ia.tenant_id = m.tenant_id AND ia.media_id = m.id)
 ORDER BY m.created_at, m.id
 `
 
@@ -198,13 +253,19 @@ type ListSweepableMediaRow struct {
 	VariantFormat *string
 }
 
-// The media the daily sweep deletes, with their objects, as of now: pending for over
-// 24 hours (never uploaded), failed for over 7 days, and ready for over 7 days but neither
-// the studio's logo nor its cover. Ages count from created_at. Media in a post, a draft
-// included, is never offered, whatever its state: a draft may hold media that is not
-// ready, the foreign key would refuse its delete and roll back the whole sweep, and the
-// media goes when its post is deleted. Run it as rls.System: a narrower scope cannot see
-// every post or the profile, and would offer media that is in use.
+// The media the daily sweep deletes, with their objects, as of now. Ages count from
+// created_at.
+//   - A studio's own media (post, logo, cover): pending for over 24 hours (never
+//     uploaded), failed for over 7 days, and ready for over 7 days but neither the
+//     studio's logo nor its cover.
+//   - A visitor's media (reference, croqui): in no lead and over 8 days old, the 7-day
+//     draft plus a day, whatever its state. None of the clauses above applies to it.
+//
+// Media in a post, a draft included, or in a lead is never offered, whatever its state: a
+// draft may hold media that is not ready, the foreign key would refuse its delete and roll
+// back the whole sweep, and the media goes when its post or lead is deleted. Run it as
+// rls.System: a narrower scope cannot see every post, lead or the profile, and would offer
+// media that is in use.
 func (q *Queries) ListSweepableMedia(ctx context.Context, now time.Time) ([]ListSweepableMediaRow, error) {
 	rows, err := q.db.Query(ctx, listSweepableMedia, now)
 	if err != nil {
@@ -255,7 +316,7 @@ const markMediaProcessing = `-- name: MarkMediaProcessing :one
 UPDATE media
 SET state = 'processing', updated_at = now()
 WHERE id = $1 AND state = 'pending'
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
 `
 
 // The upload is complete. No row (pgx.ErrNoRows): no such media, or it was completed
@@ -281,6 +342,7 @@ func (q *Queries) MarkMediaProcessing(ctx context.Context, id uuid.UUID) (Media,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
+		&i.IntakeSessionID,
 	)
 	return i, err
 }
