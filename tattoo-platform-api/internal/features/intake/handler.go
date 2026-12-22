@@ -8,6 +8,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/clientip"
 )
 
 // Handler serves the intake operations; httpx delegates to it. The access guard has already
@@ -32,6 +33,17 @@ var (
 	errInvalidZone      = api.Error{Code: "invalid_zone", Message: "no such zone"}
 	errInvalidMinimum   = api.Error{Code: "invalid_minimum", Message: "the minimum is 0 to 1000000 cents"}
 	errInvalidReplyDays = api.Error{Code: "invalid_reply_days", Message: "the reply time is 1 to 30 days"}
+
+	errSessionInvalid  = api.Error{Code: "intake_session_invalid", Message: "the form has expired, start again"}
+	errTooManySessions = api.Error{Code: "too_many_sessions", Message: "too many attempts, try again later"}
+	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+	errBadKind         = api.Error{Code: "invalid_request", Message: "kind is reference or croqui"}
+	errBadType         = api.Error{Code: "invalid_media_type", Message: "send a JPEG, PNG or WebP image, a PNG for a croqui"}
+	errBadSize         = api.Error{Code: "invalid_media_size", Message: "the image must be at most 10 MiB"}
+	errTooManyUploads  = api.Error{Code: "too_many_uploads", Message: "no more images can be added"}
+	errUnavailable     = api.Error{Code: "uploads_unavailable", Message: "uploads are not available right now"}
+	errMediaNotFound   = api.Error{Code: "media_not_found", Message: "no such media"}
+	errNotSent         = api.Error{Code: "upload_incomplete", Message: "the file has not been fully uploaded"}
 )
 
 func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bool) {
@@ -140,4 +152,93 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 		out.Styles = append(out.Styles, api.PublicStyle{Id: s.ID, Name: s.Name})
 	}
 	return out, nil
+}
+
+// StartIntakeSession starts a visitor's draft at the slug's studio.
+func (h *Handler) StartIntakeSession(ctx context.Context, req api.StartIntakeSessionRequestObject) (api.StartIntakeSessionResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if errors.Is(err, tenancy.ErrStudioNotFound) {
+		return api.StartIntakeSession404JSONResponse(errStudioNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	bucket := clientip.Bucket(clientip.From(ctx))
+	if bucket == "" {
+		bucket = clientip.From(ctx)
+	}
+	raw, expiresAt, err := h.svc.StartSession(ctx, st.ID, bucket)
+	if errors.Is(err, ErrTooManySessions) {
+		return api.StartIntakeSession429JSONResponse(errTooManySessions), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.StartIntakeSession201JSONResponse{Token: raw, ExpiresAt: expiresAt}, nil
+}
+
+// sessionToken is the X-Tp-Intake header, "" when it was not sent.
+func sessionToken(h *api.IntakeToken) string {
+	if h == nil {
+		return ""
+	}
+	return *h
+}
+
+// CreateIntakeUpload starts a visitor's upload.
+func (h *Handler) CreateIntakeUpload(ctx context.Context, req api.CreateIntakeUploadRequestObject) (api.CreateIntakeUploadResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if errors.Is(err, tenancy.ErrStudioNotFound) {
+		return api.CreateIntakeUpload404JSONResponse(errStudioNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return api.CreateIntakeUpload400JSONResponse(errNoBody), nil
+	}
+	up, err := h.svc.createUpload(ctx, st.ID, sessionToken(req.Params.XTpIntake),
+		string(req.Body.Kind), req.Body.ContentType, req.Body.Bytes)
+	switch {
+	case err == nil:
+		return api.CreateIntakeUpload201JSONResponse{
+			MediaId: up.MediaID, UploadUrl: up.URL, UploadHeaders: up.Headers, ExpiresAt: up.ExpiresAt,
+		}, nil
+	case errors.Is(err, ErrSessionInvalid):
+		return api.CreateIntakeUpload401JSONResponse(errSessionInvalid), nil
+	case errors.Is(err, ErrInvalidKind):
+		return api.CreateIntakeUpload400JSONResponse(errBadKind), nil
+	case errors.Is(err, ErrInvalidType):
+		return api.CreateIntakeUpload422JSONResponse(errBadType), nil
+	case errors.Is(err, ErrInvalidSize):
+		return api.CreateIntakeUpload422JSONResponse(errBadSize), nil
+	case errors.Is(err, ErrTooManyUploads):
+		return api.CreateIntakeUpload429JSONResponse(errTooManyUploads), nil
+	case errors.Is(err, ErrUnavailable):
+		return api.CreateIntakeUpload503JSONResponse(errUnavailable), nil
+	}
+	return nil, err
+}
+
+// CompleteIntakeUpload checks a visitor's file arrived and queues its variants.
+func (h *Handler) CompleteIntakeUpload(ctx context.Context, req api.CompleteIntakeUploadRequestObject) (api.CompleteIntakeUploadResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if errors.Is(err, tenancy.ErrStudioNotFound) {
+		return api.CompleteIntakeUpload404JSONResponse(errStudioNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	state, err := h.svc.completeUpload(ctx, st.ID, sessionToken(req.Params.XTpIntake), req.MediaId)
+	switch {
+	case err == nil:
+		return api.CompleteIntakeUpload202JSONResponse{State: api.IntakeUploadStateState(state)}, nil
+	case errors.Is(err, ErrSessionInvalid):
+		return api.CompleteIntakeUpload401JSONResponse(errSessionInvalid), nil
+	case errors.Is(err, ErrMediaNotFound):
+		return api.CompleteIntakeUpload404JSONResponse(errMediaNotFound), nil
+	case errors.Is(err, ErrIncomplete):
+		return api.CompleteIntakeUpload422JSONResponse(errNotSent), nil
+	}
+	return nil, err
 }

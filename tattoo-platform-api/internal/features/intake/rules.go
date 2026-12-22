@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,7 @@ import (
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -47,11 +49,18 @@ type Style struct {
 
 // Service holds the intake.
 type Service struct {
-	db *rls.Runner
+	db      *rls.Runner
+	uploads Uploads
+	now     func() time.Time
+	// starts counts the sessions an address starts.
+	starts *ratelimit.Limiter
 }
 
-// NewService returns the intake over r.
-func NewService(r *rls.Runner) *Service { return &Service{db: r} }
+// NewService returns the intake over r, with uploads for a visitor's files and the clock
+// now. Its rate limits are in memory, for the one API pod.
+func NewService(r *rls.Runner, uploads Uploads, now func() time.Time) *Service {
+	return &Service{db: r, uploads: uploads, now: now, starts: ratelimit.New(sessionsPerHour, time.Hour, now)}
+}
 
 // The limits of the rules, as the CHECKs of intake_rules.
 const (

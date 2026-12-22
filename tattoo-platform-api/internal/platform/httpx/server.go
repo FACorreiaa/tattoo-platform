@@ -121,6 +121,21 @@ func (h *handlers) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeR
 	return h.intake.GetPublicIntake(ctx, req)
 }
 
+// StartIntakeSession starts a visitor's intake draft.
+func (h *handlers) StartIntakeSession(ctx context.Context, req api.StartIntakeSessionRequestObject) (api.StartIntakeSessionResponseObject, error) {
+	return h.intake.StartIntakeSession(ctx, req)
+}
+
+// CreateIntakeUpload starts a visitor's upload.
+func (h *handlers) CreateIntakeUpload(ctx context.Context, req api.CreateIntakeUploadRequestObject) (api.CreateIntakeUploadResponseObject, error) {
+	return h.intake.CreateIntakeUpload(ctx, req)
+}
+
+// CompleteIntakeUpload checks a visitor's file arrived.
+func (h *handlers) CompleteIntakeUpload(ctx context.Context, req api.CompleteIntakeUploadRequestObject) (api.CompleteIntakeUploadResponseObject, error) {
+	return h.intake.CompleteIntakeUpload(ctx, req)
+}
+
 // GetPublicStudio is the public studio lookup.
 func (h *handlers) GetPublicStudio(ctx context.Context, req api.GetPublicStudioRequestObject) (api.GetPublicStudioResponseObject, error) {
 	return h.tenancy.GetPublicStudio(ctx, req)

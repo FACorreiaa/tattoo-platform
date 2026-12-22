@@ -112,6 +112,11 @@ var operationAccess = map[string]access{
 	"GetIntakeRules":    accessStaff,
 	"UpdateIntakeRules": accessOwner,
 	"GetPublicIntake":   accessOpen,
+	// A visitor's draft and uploads: the slug names the studio and X-Tp-Intake the
+	// session, so they are not in staleTabOps.
+	"StartIntakeSession":   accessOpen,
+	"CreateIntakeUpload":   accessOpen,
+	"CompleteIntakeUpload": accessOpen,
 	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,

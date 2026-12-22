@@ -15,6 +15,9 @@ import (
 const (
 	// MaxBytes is the largest upload, 20 MiB. Phone photos are 2 to 8 MB.
 	MaxBytes = 20 << 20
+	// MaxIntakeBytes is the largest upload of a visitor with no account (a reference or a
+	// croqui), 10 MiB; the media_intake_bytes CHECK says the same.
+	MaxIntakeBytes = 10 << 20
 	// MaxPixels is the most pixels an image may have. Over it the variants job fails
 	// the media too_large without decoding it. Set from the peak heap measured in
 	// imaging's TestMakeVariantsPeakMemory.

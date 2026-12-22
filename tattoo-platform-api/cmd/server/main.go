@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	// database means time.LoadLocation works in any image, even one with no zoneinfo.
 	_ "time/tzdata"
 
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/riverqueue/river"
 
@@ -97,6 +99,7 @@ func run() error {
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
 	tenSvc := tenancy.NewService(runner)
 	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
+	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, time.Now)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -105,6 +108,7 @@ func run() error {
 		campaignSvc.AddWorkers(workers)
 		insightsSvc.AddWorkers(workers)
 		portfolioSvc.AddWorkers(workers)
+		intakeSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -114,7 +118,7 @@ func run() error {
 			return err
 		}
 		stopJobs, err := jobs.Start(ctx, pool, workers,
-			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs()))
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs()))
 		if err != nil {
 			return err
 		}
@@ -143,7 +147,7 @@ func run() error {
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
-		Intake:         intake.NewHandler(intake.NewService(runner), tenSvc),
+		Intake:         intake.NewHandler(intakeSvc, tenSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
@@ -184,4 +188,45 @@ func campaignConfig(cfg config.Config, toOutbox bool) campaigns.Config {
 		c.EmailInterval = 0
 	}
 	return c
+}
+
+// intakeUploads is the intake's Uploads over the media flow of portfolio: neither feature
+// imports the other.
+type intakeUploads struct{ portfolio *portfolio.Service }
+
+// Create implements intake.Uploads.
+func (u intakeUploads) Create(ctx context.Context, tenantID, sessionID uuid.UUID, kind, contentType string, size int64) (intake.Upload, error) {
+	up, err := u.portfolio.CreateIntakeUpload(ctx, tenantID, sessionID, kind, contentType, size)
+	if err != nil {
+		return intake.Upload{}, intakeUploadError(err)
+	}
+	return intake.Upload{MediaID: up.MediaID, URL: up.URL, Headers: up.Headers, ExpiresAt: up.ExpiresAt}, nil
+}
+
+// Complete implements intake.Uploads.
+func (u intakeUploads) Complete(ctx context.Context, tenantID, sessionID, mediaID uuid.UUID) (string, error) {
+	m, err := u.portfolio.CompleteIntakeUpload(ctx, tenantID, sessionID, mediaID)
+	if err != nil {
+		return "", intakeUploadError(err)
+	}
+	return m.State, nil
+}
+
+// intakeUploadError is err as the intake names it, so its handler can answer each code.
+// Anything else stays as it is, a 500.
+func intakeUploadError(err error) error {
+	for _, m := range []struct{ from, to error }{
+		{portfolio.ErrInvalidKind, intake.ErrInvalidKind},
+		{portfolio.ErrInvalidType, intake.ErrInvalidType},
+		{portfolio.ErrInvalidSize, intake.ErrInvalidSize},
+		{portfolio.ErrTooManyUploads, intake.ErrTooManyUploads},
+		{portfolio.ErrNotFound, intake.ErrMediaNotFound},
+		{portfolio.ErrIncomplete, intake.ErrIncomplete},
+		{storage.ErrUnavailable, intake.ErrUnavailable},
+	} {
+		if errors.Is(err, m.from) {
+			return m.to
+		}
+	}
+	return err
 }

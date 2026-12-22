@@ -49,11 +49,14 @@ const (
 )
 
 var (
-	// ErrInvalidType is a content type other than JPEG, PNG or WebP.
+	// ErrInvalidType is a content type the kind does not take: other than JPEG, PNG or
+	// WebP, or other than PNG for a croqui.
 	ErrInvalidType = errors.New("portfolio: unsupported media type")
-	// ErrInvalidSize is a declared size outside 1 byte to media.MaxBytes.
+	// ErrInvalidSize is a declared size outside 1 byte to media.MaxBytes, or to
+	// media.MaxIntakeBytes for a visitor's upload.
 	ErrInvalidSize = errors.New("portfolio: media size out of range")
-	// ErrInvalidKind is a kind other than post, logo or cover.
+	// ErrInvalidKind is a kind the call does not take: the studio's are post, logo and
+	// cover, a visitor's reference and croqui.
 	ErrInvalidKind = errors.New("portfolio: unknown media kind")
 	// ErrOwnerOnly is a logo or cover asked for by someone other than the owner.
 	ErrOwnerOnly = errors.New("portfolio: only the owner uploads a logo or cover")
@@ -115,15 +118,25 @@ func (s *Service) CreateUpload(ctx context.Context, p tenancy.Principal, kind, c
 	if size < 1 || size > media.MaxBytes {
 		return Upload{}, ErrInvalidSize
 	}
-	var out Upload
-	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
+	return s.createPending(ctx, p.Scope(), contentType, size, func(q *sqlc.Queries) (sqlc.Media, error) {
+		return q.CreateMedia(ctx, sqlc.CreateMediaParams{
 			TenantID: p.TenantID, Kind: kind, ContentType: contentType, Bytes: size, CreatedBy: &p.UserID,
 		})
+	})
+}
+
+// createPending inserts a pending media in scope with insert and presigns the PUT of its
+// original, in one transaction. The caller has checked the kind, type and size.
+func (s *Service) createPending(ctx context.Context, scope rls.Scope, contentType string, size int64,
+	insert func(*sqlc.Queries) (sqlc.Media, error),
+) (Upload, error) {
+	var out Upload
+	err := s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+		m, err := insert(q)
 		if err != nil {
 			return err
 		}
-		up, err := s.store.PresignPut(ctx, media.OriginalKey(p.TenantID, m.ID), contentType, size, media.UploadTTL)
+		up, err := s.store.PresignPut(ctx, media.OriginalKey(scope.TenantID, m.ID), contentType, size, media.UploadTTL)
 		if err != nil {
 			return err
 		}
@@ -145,10 +158,16 @@ func (s *Service) Complete(ctx context.Context, p tenancy.Principal, id uuid.UUI
 	if err != nil {
 		return Media{}, err
 	}
+	return s.finishUpload(ctx, p.Scope(), m)
+}
+
+// finishUpload is Complete for m, which the caller has read in scope and may complete.
+func (s *Service) finishUpload(ctx context.Context, scope rls.Scope, m sqlc.Media) (Media, error) {
 	if m.State != statePending {
 		return toMedia(m), nil
 	}
-	obj, err := s.store.Stat(ctx, media.OriginalKey(p.TenantID, id))
+	id := m.ID
+	obj, err := s.store.Stat(ctx, media.OriginalKey(scope.TenantID, id))
 	switch {
 	case errors.Is(err, storage.ErrNotFound):
 		return Media{}, ErrIncomplete
@@ -157,7 +176,7 @@ func (s *Service) Complete(ctx context.Context, p tenancy.Principal, id uuid.UUI
 	case obj.Size != m.Bytes:
 		return Media{}, ErrIncomplete
 	}
-	err = s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+	err = s.db.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		moved, err := q.MarkMediaProcessing(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Completed meanwhile: read what it is now.
@@ -169,7 +188,7 @@ func (s *Service) Complete(ctx context.Context, p tenancy.Principal, id uuid.UUI
 			return err
 		}
 		m = moved
-		return enq.Enqueue(ctx, MakeVariantsArgs{TenantID: p.TenantID, MediaID: id}, nil)
+		return enq.Enqueue(ctx, MakeVariantsArgs{TenantID: scope.TenantID, MediaID: id}, nil)
 	})
 	if err != nil {
 		return Media{}, fmt.Errorf("portfolio: complete upload: %w", err)

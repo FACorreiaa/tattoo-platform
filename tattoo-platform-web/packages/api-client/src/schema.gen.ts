@@ -1453,6 +1453,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/studios/{slug}/intake/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a visitor's intake draft
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The token lives for 7 days and is sent back as X-Tp-Intake, never in a URL. Only its hash is stored. At most 10 sessions an hour per caller.
+         */
+        post: operations["startIntakeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a visitor's upload of a reference image or a croqui
+         * @description Public. Creates a pending media of the session and presigns a PUT of the original, valid for 15 minutes, that takes only the declared type and size. The browser PUTs the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG or WebP and a croqui a PNG, both of 1 byte to 10 MiB, at most 3 of each per session. A refused kind, type or size costs no upload; a presign that fails does.
+         */
+        post: operations["createIntakeUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake/uploads/{mediaId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a visitor's file has been sent
+         * @description Public. As completeMediaUpload, for an upload of this session: checks the original is stored at its declared size and queues the variants. Completing a media that is no longer pending changes nothing.
+         */
+        post: operations["completeIntakeUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1561,6 +1621,27 @@ export interface components {
             /** @description The order the list is in. */
             sort: string;
         };
+        IntakeSession: {
+            /** @description Sent back as X-Tp-Intake. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        CreateIntakeUploadRequest: {
+            /** @enum {string} */
+            kind: "reference" | "croqui";
+            /** @description image/jpeg, image/png or image/webp; a croqui is image/png. */
+            contentType: string;
+            /**
+             * Format: int64
+             * @description The file's exact size, 1 byte to 10 MiB.
+             */
+            bytes: number;
+        };
+        IntakeUploadState: {
+            /** @enum {string} */
+            state: "pending" | "processing" | "ready" | "failed";
+        };
         CreateMediaUploadRequest: {
             /** @enum {string} */
             kind: "post" | "logo" | "cover";
@@ -1596,8 +1677,11 @@ export interface components {
         Media: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "post" | "logo" | "cover";
+            /**
+             * @description reference and croqui are a visitor's uploads, read by staff.
+             * @enum {string}
+             */
+            kind: "post" | "logo" | "cover" | "reference" | "croqui";
             /** @enum {string} */
             state: "pending" | "processing" | "ready" | "failed";
             /**
@@ -2569,6 +2653,8 @@ export interface components {
     parameters: {
         PostId: string;
         StudioSlug: string;
+        /** @description The token startIntakeSession returned. */
+        IntakeToken: string;
         /** @description The visitor's personal link token, set by GET /c/{token}. */
         VisitorCookie: string;
         MediaId: string;
@@ -7829,6 +7915,182 @@ export interface operations {
             };
             /** @description No studio has this slug (code studio_not_found). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startIntakeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSession"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 10 sessions an hour from this caller (code too_many_sessions). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createIntakeUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntakeUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The media id and where to send the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUpload"];
+                };
+            };
+            /** @description A body that does not bind, or a kind other than reference or croqui (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live session of this studio (code intake_session_invalid). A missing or malformed header and an unknown, expired or foreign token all get one body. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The type is not one the kind takes (invalid_media_type), or the size is not 1 byte to 10 MiB (invalid_media_size). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session has used its 3 uploads of this kind (code too_many_uploads). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The deployment has no blob store configured (code uploads_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeIntakeUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media's state, processing (or already further along). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeUploadState"];
+                };
+            };
+            /** @description No live session of this studio (code intake_session_invalid). A missing or malformed header and an unknown, expired or foreign token all get one body. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found), or the media is not an upload of this session (media_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The file has not been fully uploaded (code upload_incomplete). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

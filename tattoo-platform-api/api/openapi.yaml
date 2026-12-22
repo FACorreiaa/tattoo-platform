@@ -4045,6 +4045,138 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/sessions:
+    post:
+      operationId: startIntakeSession
+      summary: Start a visitor's intake draft
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. The token lives for 7
+        days and is sent back as X-Tp-Intake, never in a URL. Only its hash is stored. At
+        most 10 sessions an hour per caller.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+      responses:
+        "201":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeSession"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: More than 10 sessions an hour from this caller (code too_many_sessions).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/uploads:
+    post:
+      operationId: createIntakeUpload
+      summary: Start a visitor's upload of a reference image or a croqui
+      description: >-
+        Public. Creates a pending media of the session and presigns a PUT of the original,
+        valid for 15 minutes, that takes only the declared type and size. The browser PUTs
+        the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG
+        or WebP and a croqui a PNG, both of 1 byte to 10 MiB, at most 3 of each per
+        session. A refused kind, type or size costs no upload; a presign that fails does.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/IntakeToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIntakeUploadRequest"
+      responses:
+        "201":
+          description: The media id and where to send the file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaUpload"
+        "400":
+          description: A body that does not bind, or a kind other than reference or croqui (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            No live session of this studio (code intake_session_invalid). A missing or
+            malformed header and an unknown, expired or foreign token all get one body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The type is not one the kind takes (invalid_media_type), or the size is not 1 byte to 10 MiB (invalid_media_size).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: The session has used its 3 uploads of this kind (code too_many_uploads).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The deployment has no blob store configured (code uploads_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/uploads/{mediaId}/complete:
+    post:
+      operationId: completeIntakeUpload
+      summary: Say a visitor's file has been sent
+      description: >-
+        Public. As completeMediaUpload, for an upload of this session: checks the original
+        is stored at its declared size and queues the variants. Completing a media that is
+        no longer pending changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/MediaId"
+        - $ref: "#/components/parameters/IntakeToken"
+      responses:
+        "202":
+          description: The media's state, processing (or already further along).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeUploadState"
+        "401":
+          description: >-
+            No live session of this studio (code intake_session_invalid). A missing or
+            malformed header and an unknown, expired or foreign token all get one body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has this slug (code studio_not_found), or the media is not an upload of this session (media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The file has not been fully uploaded (code upload_incomplete).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     PostId:
@@ -4058,6 +4190,14 @@ components:
       name: slug
       in: path
       required: true
+      schema:
+        type: string
+    IntakeToken:
+      name: X-Tp-Intake
+      in: header
+      # Optional to the binder, so that a missing one is the same 401 as a wrong one.
+      required: false
+      description: The token startIntakeSession returned.
       schema:
         type: string
     VisitorCookie:
@@ -4345,6 +4485,37 @@ components:
         sort:
           type: string
           description: The order the list is in.
+    IntakeSession:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Sent back as X-Tp-Intake.
+        expiresAt:
+          type: string
+          format: date-time
+    CreateIntakeUploadRequest:
+      type: object
+      required: [kind, contentType, bytes]
+      properties:
+        kind:
+          type: string
+          enum: [reference, croqui]
+        contentType:
+          type: string
+          description: image/jpeg, image/png or image/webp; a croqui is image/png.
+        bytes:
+          type: integer
+          format: int64
+          description: The file's exact size, 1 byte to 10 MiB.
+    IntakeUploadState:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [pending, processing, ready, failed]
     CreateMediaUploadRequest:
       type: object
       required: [kind, contentType, bytes]
@@ -4404,7 +4575,8 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [post, logo, cover]
+          enum: [post, logo, cover, reference, croqui]
+          description: reference and croqui are a visitor's uploads, read by staff.
         state:
           type: string
           enum: [pending, processing, ready, failed]

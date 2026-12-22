@@ -565,7 +565,8 @@ is configuration plus a `main`.
   volume that bloat is negligible; if it ever matters, reindex as `app_owner`, for
   example from the migration job.
 - **Schedules.** Periodic jobs are enqueued by the elected leader only.
-  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock.
+  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock, and `jobs.DailyAtTime`
+  at an hour and minute.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
@@ -624,6 +625,9 @@ is configuration plus a `main`.
   deleted, so an abandoned draft keeps its files. `delete_media_objects` and the sweeps
   run on `default`, not `media`: they decode nothing, so they never wait behind image
   work. A stuck media therefore shows `processing` until the next sweep, at most a day.
+- **Intake sessions** (`intake/jobs.go`, queue `default`). The daily
+  `sweep_intake_sessions_all_tenants` (03:30 UTC) fans out one `sweep_intake_sessions` per
+  studio, which deletes its expired sessions. Their uploads are media, swept as above.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

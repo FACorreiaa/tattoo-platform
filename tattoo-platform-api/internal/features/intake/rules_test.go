@@ -9,21 +9,26 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/identity/identitytest"
 	"tt-platform-api/internal/features/intake"
+	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/storage"
 	"tt-platform-api/internal/platform/testdb"
 )
 
@@ -33,22 +38,51 @@ type site struct {
 	styles        *styles.Service
 	a, b          sqlc.Tenant
 	owner, artist string
+	d             testdb.DB
+	sys           *rls.Runner // the owner pool, for checks as the system scope
+	store         storage.Store
+	workers       *river.Workers
+	// offset moves the intake's and the portfolio's clock forward.
+	offset *atomic.Int64
 }
 
 // newSite is two studios with the ten default styles, and the first one's owner and artist
 // signed in.
 func newSite(t *testing.T) site {
 	t.Helper()
+	return newSiteOn(t, nil)
+}
+
+// newSiteOn is newSite on store, or on a disk store in a temporary directory when store is
+// nil.
+func newSiteOn(t *testing.T, store storage.Store) site {
+	t.Helper()
 	ctx := context.Background()
 	d := testdb.New(t)
 	runtime := jobstest.Runner(t, d.Runtime)
 	outbox := mailer.NewOutbox()
-	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
+	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: baseURL}, time.Now)
 	tenSvc := tenancy.NewService(runtime)
-	s := site{svc: intake.NewService(runtime), styles: styles.NewService(runtime)}
+	if store == nil {
+		var err error
+		store, _, err = storage.New(storage.Settings{Dir: t.TempDir()}, "dev", baseURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	offset := &atomic.Int64{}
+	clock := func() time.Time { return time.Now().Add(time.Duration(offset.Load())) }
+	media := portfolio.NewService(runtime, store, tenSvc, clock)
+	s := site{
+		svc: intake.NewService(runtime, uploads{media}, clock), styles: styles.NewService(runtime),
+		d: d, sys: rls.New(d.Owner), store: store, workers: river.NewWorkers(), offset: offset,
+	}
+	media.AddWorkers(s.workers)
+	s.svc.AddWorkers(s.workers)
 	s.server = httpx.NewServer(httpx.Deps{
 		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox,
 		Styles: styles.NewHandler(s.styles, tenSvc), Intake: intake.NewHandler(s.svc, tenSvc),
+		Portfolio: portfolio.NewHandler(media), Blobs: store, DevBlobs: storage.DevHandler(store),
 	})
 	q := sqlc.New(d.Owner)
 	studio := func(slug, name string) sqlc.Tenant {

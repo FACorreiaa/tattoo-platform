@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/portfolio"
@@ -401,5 +402,101 @@ func TestVariantsJobLastAttemptFailsMedia(t *testing.T) {
 	}
 	if state != "discarded" || attempt != 3 {
 		t.Fatalf("job %s after %d attempts, want discarded after 3", state, attempt)
+	}
+}
+
+// TestSweepKeepsIntakeAssets: a visitor's upload that is in a lead is never swept, one in
+// no lead goes after 8 days, and the studio's own media keep their rules (TestSweepMedia).
+func TestSweepKeepsIntakeAssets(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	data := photo(t, 64, 64)
+	var session uuid.UUID
+	if err := s.sys.WithTenant(ctx, rls.System(s.a.ID), func(q *sqlc.Queries) error {
+		row, err := q.CreateIntakeSession(ctx, sqlc.CreateIntakeSessionParams{
+			TenantID: s.a.ID, TokenHash: []byte("hash"), ExpiresAt: time.Now().Add(time.Hour),
+		})
+		session = row.ID
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	send := func() uuid.UUID {
+		t.Helper()
+		up, err := s.svc.CreateIntakeUpload(ctx, s.a.ID, session, portfolio.KindReference, "image/jpeg", int64(len(data)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.put(t, uploadBody{MediaID: up.MediaID, UploadURL: up.URL, UploadHeaders: up.Headers}, data)
+		if _, err := s.svc.CompleteIntakeUpload(ctx, s.a.ID, session, up.MediaID); err != nil {
+			t.Fatal(err)
+		}
+		return up.MediaID
+	}
+	inLead, loose := send(), send()
+	s.work(t, 2)
+	// Never sent: it goes at the same age, not after a day as a studio's pending upload.
+	pending, err := s.svc.CreateIntakeUpload(ctx, s.a.ID, session, portfolio.KindReference, "image/jpeg", int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.sys.WithTenant(ctx, rls.System(s.a.ID), func(q *sqlc.Queries) error {
+		name, phone := "Ana", "+351912345678"
+		var width pgtype.Numeric
+		if err := width.Scan("5.0"); err != nil {
+			return err
+		}
+		lead, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{
+			TenantID: s.a.ID, Name: &name, PhoneE164: &phone, Locale: "pt-PT", Idea: "a swallow",
+			View: "front", Zone: "forearm", Side: "left", WidthCm: width, Mode: "form",
+		})
+		if err != nil {
+			return err
+		}
+		return q.AddIntakeAsset(ctx, sqlc.AddIntakeAssetParams{
+			TenantID: s.a.ID, IntakeID: lead.ID, MediaID: inLead, Kind: portfolio.KindReference,
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	looseKeys := []string{media.OriginalKey(s.a.ID, loose)}
+	for _, src := range s.getMedia(t, s.owner, loose).Sources {
+		looseKeys = append(looseKeys, media.VariantKey(s.a.ID, loose, src.Box, "jpg"))
+	}
+
+	sweep := func(after time.Duration, wantJobs int) {
+		t.Helper()
+		s.offset.Store(int64(after))
+		if err := s.svc.SweepMedia(ctx, s.a.ID); err != nil {
+			t.Fatal(err)
+		}
+		s.work(t, wantJobs)
+	}
+	exists := func(id uuid.UUID) bool {
+		t.Helper()
+		return s.call(t, http.MethodGet, "/media/"+id.String(), s.owner, uuid.Nil, nil).Code == http.StatusOK
+	}
+	const day = 24 * time.Hour
+	for _, after := range []time.Duration{2 * day, 7*day + 12*time.Hour} {
+		sweep(after, 0)
+		if !exists(inLead) || !exists(loose) || !exists(pending.MediaID) {
+			t.Fatalf("after %v: want all three kept", after)
+		}
+	}
+	sweep(9*day, 1)
+	if !exists(inLead) || exists(loose) || exists(pending.MediaID) {
+		t.Fatal("after 9 days: want only the lead's reference left")
+	}
+	for _, k := range looseKeys {
+		if _, err := s.store.Stat(ctx, k); !errors.Is(err, storage.ErrNotFound) {
+			t.Fatalf("%s: %v, want deleted", k, err)
+		}
+	}
+	sweep(30*day, 0)
+	if !exists(inLead) {
+		t.Fatal("after 30 days: the lead's reference was swept")
+	}
+	if _, err := s.store.Stat(ctx, media.OriginalKey(s.a.ID, inLead)); err != nil {
+		t.Fatalf("the lead's reference lost its original: %v", err)
 	}
 }

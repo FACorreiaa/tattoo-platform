@@ -101,23 +101,28 @@ func clientConfig(workers *river.Workers, periodic []*river.PeriodicJob) *river.
 // DailyAt is a periodic schedule that fires once a day at hour:00 on loc's wall clock,
 // so across a DST change the gap is 23 or 25 hours. hour is 0 to 23.
 func DailyAt(hour int, loc *time.Location) river.PeriodicSchedule {
-	if hour < 0 || hour > 23 {
-		panic(fmt.Sprintf("jobs: DailyAt hour %d out of range", hour))
+	return DailyAtTime(hour, 0, loc)
+}
+
+// DailyAtTime is DailyAt at hour:minute. minute is 0 to 59.
+func DailyAtTime(hour, minute int, loc *time.Location) river.PeriodicSchedule {
+	if hour < 0 || hour > 23 || minute < 0 || minute > 59 {
+		panic(fmt.Sprintf("jobs: DailyAtTime %d:%d out of range", hour, minute))
 	}
-	return dailyAt{hour: hour, loc: loc}
+	return dailyAt{hour: hour, minute: minute, loc: loc}
 }
 
 type dailyAt struct {
-	hour int
-	loc  *time.Location
+	hour, minute int
+	loc          *time.Location
 }
 
-// Next is the first hour:00 in loc strictly after t.
+// Next is the first hour:minute in loc strictly after t.
 func (d dailyAt) Next(t time.Time) time.Time {
 	l := t.In(d.loc)
-	next := time.Date(l.Year(), l.Month(), l.Day(), d.hour, 0, 0, 0, d.loc)
+	next := time.Date(l.Year(), l.Month(), l.Day(), d.hour, d.minute, 0, 0, d.loc)
 	if !next.After(t) {
-		next = time.Date(l.Year(), l.Month(), l.Day()+1, d.hour, 0, 0, 0, d.loc)
+		next = time.Date(l.Year(), l.Month(), l.Day()+1, d.hour, d.minute, 0, 0, d.loc)
 	}
 	return next
 }

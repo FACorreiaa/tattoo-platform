@@ -1,6 +1,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +11,9 @@ import (
 	"time"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/features/intake"
+	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/platform/storage"
 )
 
 func TestCampaignEmailsArePacedOutsideDev(t *testing.T) {
@@ -52,5 +57,23 @@ func TestRootHandler(t *testing.T) {
 	}
 	if get(h, "/api/clients").Header().Get("X-From") != "api" {
 		t.Error("with WEB_DIR, /api/clients did not reach the API")
+	}
+}
+
+func TestIntakeUploadError(t *testing.T) {
+	other := errors.New("database down")
+	for from, want := range map[error]error{
+		portfolio.ErrInvalidKind:    intake.ErrInvalidKind,
+		portfolio.ErrInvalidType:    intake.ErrInvalidType,
+		portfolio.ErrInvalidSize:    intake.ErrInvalidSize,
+		portfolio.ErrTooManyUploads: intake.ErrTooManyUploads,
+		portfolio.ErrNotFound:       intake.ErrMediaNotFound,
+		portfolio.ErrIncomplete:     intake.ErrIncomplete,
+		storage.ErrUnavailable:      intake.ErrUnavailable,
+		other:                       other,
+	} {
+		if got := intakeUploadError(fmt.Errorf("portfolio: x: %w", from)); !errors.Is(got, want) {
+			t.Errorf("%v: got %v, want %v", from, got, want)
+		}
 	}
 }
