@@ -90,6 +90,9 @@ type PublicPage struct {
 	Next    string // empty after the last page
 	Sort    string
 	Applied []PublicStyle // the tags the filter applied, in the order they were sent
+	// Filterable is whether ListPublicTags would list anything, whatever the filter. nil on a
+	// page after the first.
+	Filterable *bool
 }
 
 // ListPublicPosts is a page of a studio's visible posts, newest published_at first, ties
@@ -98,7 +101,8 @@ type PublicPage struct {
 // archived, of an archived group or another studio's is ignored, so a shared link never
 // fails: the rest filter. Values of one group widen the result (OR) and groups narrow it
 // (AND). A post is visible when it is published and has a ready image, which the query
-// decides, so a page is full whenever more visible posts remain.
+// decides, so a page is full whenever more visible posts remain. The first page also says
+// whether the studio has anything to filter by (PublicPage.Filterable).
 func (s *Service) ListPublicPosts(ctx context.Context, slug string, in PublicQuery) (PublicPage, error) {
 	sort := sortRecent // the only sort of slice 1; another is taken as it
 	after, err := decodeCursor(in.Cursor, sort)
@@ -144,6 +148,12 @@ func (s *Service) ListPublicPosts(ctx context.Context, slug string, in PublicQue
 		params := sqlc.ListVisiblePostsParams{TagIds: tagIDs, RowLimit: int32(limit + 1)} //nolint:gosec // at most 25
 		if after != nil {
 			params.AfterPublishedAt, params.AfterID = &after.at, &after.id
+		} else {
+			filterable, err := q.AnyPublicTag(ctx)
+			if err != nil {
+				return err
+			}
+			page.Filterable = &filterable
 		}
 		rows, err := q.ListVisiblePosts(ctx, params)
 		if err != nil {

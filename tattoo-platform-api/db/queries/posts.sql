@@ -92,7 +92,7 @@ ORDER BY pm.post_id, pm.position;
 -- name: ListVisiblePosts :many
 -- The public gallery: visible posts, newest published_at first, ties by id descending.
 -- A visible post is published with at least one ready image; the same fragment is in
--- ListPublicTagFacets, so a count and a page agree. Keyset: pass the last row's
+-- ListPublicTagFacets and AnyPublicTag, so a count and a page agree. Keyset: pass the last row's
 -- published_at and id to get the page after it, or NULL for the first page.
 -- tag_ids are active values the service has already checked; empty means no filter. The
 -- tags are grouped by their group (ungrouped values are one group) and the post needs a
@@ -185,13 +185,43 @@ WHERE s.archived_at IS NULL AND (s.group_id IS NULL OR g.archived_at IS NULL)
 GROUP BY g.id, g.name, g.position, g.target, s.id, s.name, s.position
 ORDER BY g.position NULLS LAST, g.id NULLS LAST, s.position, lower(s.name), s.id;
 
+-- name: AnyPublicTag :one
+-- Whether ListPublicTagFacets would list anything: a visible post carries an active value of
+-- an active group, or an ungrouped one, by the same two ways. The three WHERE fragments
+-- (visible, active, and which group's target counts by which way) are that query's; keep
+-- them in step.
+SELECT EXISTS (
+    SELECT 1 FROM posts p
+    WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
+      AND (EXISTS (
+            SELECT 1
+            FROM post_styles ps
+            JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+            LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE ps.tenant_id = p.tenant_id AND ps.post_id = p.id
+              AND s.archived_at IS NULL AND (s.group_id IS NULL OR g.archived_at IS NULL)
+              AND coalesce(g.target, 'post') = 'post')
+        OR EXISTS (
+            SELECT 1
+            FROM post_media pm
+            JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+            JOIN styles s ON s.tenant_id = m.tenant_id AND s.id = m.photo_style_id
+            JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+              AND m.state = 'ready' AND cardinality(m.widths) > 0
+              AND s.archived_at IS NULL AND g.archived_at IS NULL AND g.target = 'photo'))
+)::bool AS any_tag;
+
 -- name: GetPublishedPost :one
 -- No row: no such post, or it is not published.
 SELECT * FROM posts WHERE id = @id AND state = 'published';
 
 -- name: ListPostStyleIDs :many
--- The style tags of post_ids, by id alone: styles is hidden from a guest, post_styles is
--- not. Archived styles are included.
+-- The style tags of post_ids, by id alone, for the console: archived styles, and those of an
+-- archived group, are included. A guest reads those of their own posts.
 SELECT post_id, style_id
 FROM post_styles
 WHERE post_id = ANY (@post_ids::uuid[])

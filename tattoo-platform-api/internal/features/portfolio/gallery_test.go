@@ -25,6 +25,8 @@ type galleryPage struct {
 	Applied []uuid.UUID
 	Sort    string
 	Next    string
+	// Filterable is nil when the field is absent.
+	Filterable *bool
 }
 
 func (g galleryPage) ids() []uuid.UUID {
@@ -67,6 +69,7 @@ func (s studio) gallery(t *testing.T, query string) galleryPage {
 		} `json:"applied"`
 		Sort       string `json:"sort"`
 		NextCursor string `json:"nextCursor"`
+		Filterable *bool  `json:"filterable"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode: %v: %s", err, rec.Body)
@@ -74,7 +77,7 @@ func (s studio) gallery(t *testing.T, query string) galleryPage {
 	if body.Applied == nil {
 		t.Fatalf("applied is absent or null: %s", rec.Body)
 	}
-	out := galleryPage{Sort: body.Sort, Next: body.NextCursor}
+	out := galleryPage{Sort: body.Sort, Next: body.NextCursor, Filterable: body.Filterable}
 	for _, a := range *body.Applied {
 		out.Applied = append(out.Applied, a.ID)
 	}
@@ -406,4 +409,93 @@ func TestPublicTagFacets(t *testing.T) {
 	}](t, got).Groups == nil {
 		t.Errorf("bravo: %d %s, want 200 and an empty array", got.Code, got.Body)
 	}
+}
+
+// The first page says whether the studio has anything to filter by: exactly when
+// listPublicTags would list something, whatever the page shows and whatever the filter is.
+func TestGalleryFilterable(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, s studio, estilo, tipo uuid.UUID)
+		want  bool
+	}{
+		{"no tag at all", func(*testing.T, studio, uuid.UUID, uuid.UUID) {}, false},
+		{"a tagged post beyond the first page", func(t *testing.T, s studio, estilo, _ uuid.UUID) {
+			s.publishTagged(t, []uuid.UUID{s.styleIn(t, s.a.ID, estilo, "Greek")}, nil)
+		}, true},
+		{"only an ungrouped value", func(t *testing.T, s studio, _, _ uuid.UUID) {
+			s.publishTagged(t, []uuid.UUID{s.style(t, s.a.ID, "Flash", 0)}, nil)
+		}, true},
+		{"only a Tipo", func(t *testing.T, s studio, _, tipo uuid.UUID) {
+			healed := s.styleIn(t, s.a.ID, tipo, "Cicatrizada")
+			s.publishTagged(t, nil, nil, &healed)
+		}, true},
+		{"only an archived value", func(t *testing.T, s studio, estilo, _ uuid.UUID) {
+			greek := s.styleIn(t, s.a.ID, estilo, "Greek")
+			s.publishTagged(t, []uuid.UUID{greek}, nil)
+			s.archiveStyle(t, greek)
+		}, false},
+		{"only an archived Tipo", func(t *testing.T, s studio, _, tipo uuid.UUID) {
+			healed := s.styleIn(t, s.a.ID, tipo, "Cicatrizada")
+			s.publishTagged(t, nil, &healed)
+			s.archiveStyle(t, healed)
+		}, false},
+		{"only a value of an archived group", func(t *testing.T, s studio, estilo, _ uuid.UUID) {
+			s.publishTagged(t, []uuid.UUID{s.styleIn(t, s.a.ID, estilo, "Greek")}, nil)
+			s.archiveGroup(t, estilo)
+		}, false},
+		{"only a tagged unpublished post", func(t *testing.T, s studio, estilo, tipo uuid.UUID) {
+			healed := s.styleIn(t, s.a.ID, tipo, "Cicatrizada")
+			id := s.publishTagged(t, []uuid.UUID{s.styleIn(t, s.a.ID, estilo, "Greek")}, &healed)
+			s.asSystem(t, s.a.ID, `UPDATE posts SET state = 'unpublished' WHERE id = $1`, id)
+		}, false},
+		{"only a tagged post with no ready image", func(t *testing.T, s studio, estilo, _ uuid.UUID) {
+			id := s.publishTagged(t, []uuid.UUID{s.styleIn(t, s.a.ID, estilo, "Greek")}, nil)
+			s.asSystem(t, s.a.ID, `UPDATE media SET state = 'processing' WHERE id IN (SELECT media_id FROM post_media WHERE post_id = $1)`, id)
+		}, false},
+		{"only a Tipo on a photo that is not ready", func(t *testing.T, s studio, _, tipo uuid.UUID) {
+			healed := s.styleIn(t, s.a.ID, tipo, "Cicatrizada")
+			s.publishTagged(t, nil, nil, &healed)
+			s.asSystem(t, s.a.ID, `UPDATE media SET state = 'processing' WHERE photo_style_id = $1`, healed)
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStudio(t)
+			tc.setup(t, s, s.group(t, s.a.ID, "Estilo", "post"), s.group(t, s.a.ID, "Tipo", "photo"))
+			for range 3 { // newer than what setup published, and untagged
+				s.publishTagged(t, nil, nil)
+			}
+			unused := s.styleIn(t, s.a.ID, s.group(t, s.a.ID, "Assunto", "post"), "Unused")
+			// Another studio's tags say nothing about this one's.
+			s.styleIn(t, s.b.ID, s.group(t, s.b.ID, "Estilo", "post"), "Greek")
+
+			if facets := s.tagFacets(t); (len(facets) > 0) != tc.want {
+				t.Fatalf("listPublicTags = %+v, want something listed: %v", facets, tc.want)
+			}
+			first := s.gallery(t, "?limit=2")
+			filtered := s.gallery(t, tagQuery(unused.String())+"&limit=2")
+			if len(filtered.Posts) != 0 || len(filtered.Applied) != 1 {
+				t.Fatalf("filtered by a value no post carries: posts %v applied %v", filtered.ids(), filtered.Applied)
+			}
+			for name, page := range map[string]galleryPage{"the first page": first, "a filtered first page with no posts": filtered} {
+				if page.Filterable == nil || *page.Filterable != tc.want {
+					t.Errorf("%s: filterable = %v, want %v", name, show(page.Filterable), tc.want)
+				}
+			}
+			if first.Next == "" {
+				t.Fatal("no second page")
+			}
+			if later := s.gallery(t, "?limit=2&cursor="+first.Next); later.Filterable != nil {
+				t.Errorf("a later page: filterable = %v, want it absent", *later.Filterable)
+			}
+		})
+	}
+}
+
+// show is b for a message: its value, or "absent".
+func show(b *bool) string {
+	if b == nil {
+		return "absent"
+	}
+	return fmt.Sprint(*b)
 }
