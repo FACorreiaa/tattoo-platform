@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { gated, json, offline, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import type { PublicPost, PublicStudio } from "./loadStudio.ts";
-import { forgetVisit, loadPostPage, loadStudioPage } from "./loadStudio.ts";
+import { forgetVisit, lastLoadFailed, loadPostPage, loadStudioPage } from "./loadStudio.ts";
 
 const STUDIO: PublicStudio = {
   slug: "demo",
@@ -66,7 +66,6 @@ describe(loadStudioPage, () => {
     expect(seen.map((request) => request.query)).toContain("?tag=a&tag=b&sort=recent");
   });
 
-  // The router keeps what the route's validator leaves out, so a link's other keys arrive here too.
   it("falls back to the studio already seen, and gives no posts, when a later load fails", async () => {
     expect.hasAssertions();
 
@@ -85,6 +84,23 @@ describe(loadStudioPage, () => {
     expect(second).not.toStrictEqual(first);
   });
 
+  // Else the router would keep the remembered studio as a fresh answer for a minute.
+  it("asks again for an address whose studio request failed, though its posts came", async () => {
+    expect.hasAssertions();
+
+    stubApi({
+      "GET /public/studios/demo": onceThen(json(200, STUDIO), offline),
+      "GET /public/studios/demo/posts": json(200, { items: [] }),
+    });
+    await loadStudioPage("demo");
+
+    expect(lastLoadFailed("demo", {})).toBe(false);
+
+    await loadStudioPage("demo");
+
+    expect(lastLoadFailed("demo", {})).toBe(true);
+  });
+
   it("is still not found when a studio seen before is gone", async () => {
     expect.hasAssertions();
 
@@ -97,6 +113,7 @@ describe(loadStudioPage, () => {
     await expect(loadStudioPage("demo")).resolves.toStrictEqual({ found: false });
   });
 
+  // The router keeps what the route's validator leaves out, so a link's other keys arrive here too.
   it("sends nothing else a link carries, so a stray cursor cannot break the page", async () => {
     expect.hasAssertions();
 

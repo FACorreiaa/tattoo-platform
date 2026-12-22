@@ -82,6 +82,7 @@ function GalleryFilters({
           slug={slug}
           open={sheet.open}
           tags={url.tags}
+          applied={applied}
           onOpenChange={setOpen}
           onApply={apply}
           returnFocus={button}

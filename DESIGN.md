@@ -352,9 +352,9 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
 - **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped
   at its own shape, in two columns on a phone and three from `md`, gaps step 2 and step 4. A post
   goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
-  (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image loads, `loading="lazy"`. "Ver mais" adds the
-  next 12 in place and moves focus to the first new tile. Nothing published: no gallery at all.
-  It is a lazy chunk, loaded after the hero.
+  (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image
+  loads, `loading="lazy"`. "Ver mais" adds the next 12 in place and moves focus to the first new
+  tile. Nothing published: no gallery at all. It is a lazy chunk, loaded after the hero.
 - **Filter.** Above the grid, a ghost "Filtrar" with the number of applied tags, one removable
   ghost button per tag and "Limpar". "Filtrar" shows only when there is a tag to filter by, and
   opens a bottom `Sheet` (its own lazy chunk) with one group of toggles per tag group and "Ver

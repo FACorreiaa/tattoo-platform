@@ -30,10 +30,22 @@ const NOT_FOUND = 404;
 /** The studios loaded in this visit, for a later load that cannot reach the API. */
 const seen = new Map<string, PublicStudio>();
 let failures = 0;
+/** The addresses whose newest answer is a failure: the router keeps it, and must not show it again. */
+const failedPages = new Set<string>();
+
+function pageKey(slug: string, { tag, sort }: GallerySearch): string {
+  return JSON.stringify([slug, tag, sort]);
+}
+
+/** Whether what was last answered for this address is a failure, so that it is asked for again. */
+function lastLoadFailed(slug: string, search: GallerySearch): boolean {
+  return failedPages.has(pageKey(slug, search));
+}
 
 /** Drops what was kept from earlier loads. For tests: the app keeps it as long as the tab lives. */
 function forgetVisit(): void {
   seen.clear();
+  failedPages.clear();
   failures = 0;
 }
 
@@ -106,10 +118,45 @@ function preloadCover(lookup: StudioLookup): StudioLookup {
   return lookup;
 }
 
+/** An abandoned load's answer is thrown away, so it says nothing about what the router keeps. */
+function recordAnswer(key: string, failed: boolean, signal: AbortSignal | undefined): void {
+  if (signal?.aborted !== true) {
+    failedPages[failed ? "add" : "delete"](key);
+  }
+}
+
 /** The studio's page when its posts could not be loaded, numbered. */
 function withoutPosts(studio: PublicStudio): StudioPageLookup {
   failures += 1;
   return { found: true, studio, posts: undefined, failure: failures };
+}
+
+/** Which of a load's two requests did not answer. */
+interface Failures {
+  studio: boolean;
+  posts: boolean;
+}
+
+/** What the route shows for the two answers, which may include what was kept from an earlier load. */
+function pageOf(
+  slug: string,
+  { lookup, posts }: { lookup: StudioLookup; posts: PublicPostList | undefined },
+  failed: Failures,
+): StudioPageLookup {
+  if (!lookup.found) {
+    return { found: false };
+  }
+  if (posts !== undefined) {
+    return { found: true, studio: lookup.studio, posts };
+  }
+  if (failed.posts) {
+    return withoutPosts(lookup.studio);
+  }
+  // The posts answered 404. With a studio only remembered, that is the studio gone.
+  if (failed.studio) {
+    return { found: false };
+  }
+  throw new Error(`GET /public/studios/${slug}/posts answered 404 for a studio that exists`);
 }
 
 /**
@@ -117,10 +164,13 @@ function withoutPosts(studio: PublicStudio): StudioPageLookup {
  * loaded in this visit, a request that fails leaves the page on screen: the studio as last seen, and no
  * posts, which the gallery says. A first visit fails the page, unless only a filtered list did.
  */
-async function loadStudioPage(slug: string, search: GallerySearch = {}): Promise<StudioPageLookup> {
+async function loadStudioPage(
+  slug: string,
+  search: GallerySearch = {},
+  signal?: AbortSignal,
+): Promise<StudioPageLookup> {
   const known = seen.get(slug);
-  let studioFailed = false;
-  let postsFailed = false;
+  const failed: Failures = { studio: false, posts: false };
   const studio = async (): Promise<StudioLookup> => {
     try {
       return await loadStudio(slug);
@@ -128,7 +178,7 @@ async function loadStudioPage(slug: string, search: GallerySearch = {}): Promise
       if (known === undefined) {
         throw error;
       }
-      studioFailed = true;
+      failed.studio = true;
       return { found: true, studio: known };
     }
   };
@@ -140,25 +190,13 @@ async function loadStudioPage(slug: string, search: GallerySearch = {}): Promise
       if (known === undefined && search.tag === undefined) {
         throw error;
       }
-      postsFailed = true;
+      failed.posts = true;
       return undefined;
     }
   };
   const [lookup, posts] = await Promise.all([studio().then(preloadCover), firstPage()]);
-  if (!lookup.found) {
-    return { found: false };
-  }
-  if (posts !== undefined) {
-    return { found: true, studio: lookup.studio, posts };
-  }
-  if (postsFailed) {
-    return withoutPosts(lookup.studio);
-  }
-  // The posts answered 404. With a studio only remembered, that is the studio gone.
-  if (studioFailed) {
-    return { found: false };
-  }
-  throw new Error(`GET /public/studios/${slug}/posts answered 404 for a studio that exists`);
+  recordAnswer(pageKey(slug, search), failed.studio || failed.posts, signal);
+  return pageOf(slug, { lookup, posts }, failed);
 }
 
 /** `/{slug}/p/{postId}`: the studio, for its name and the way back, and the post, at the same time. */
@@ -190,4 +228,4 @@ export type {
   StudioLookup,
   StudioPageLookup,
 };
-export { forgetVisit, loadPostPage, loadPosts, loadStudio, loadStudioPage, loadTags };
+export { forgetVisit, lastLoadFailed, loadPostPage, loadPosts, loadStudio, loadStudioPage, loadTags };

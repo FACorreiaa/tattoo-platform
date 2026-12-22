@@ -10,7 +10,7 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
-import type { PublicTagGroup } from "./loadStudio.ts";
+import type { PublicStyle, PublicTagGroup } from "./loadStudio.ts";
 import { loadTags } from "./loadStudio.ts";
 
 /** Names can be 40 characters long: on a phone they wrap inside their control. */
@@ -80,16 +80,21 @@ interface FormProps {
   slug: string;
   client: QueryClient;
   tags: readonly string[];
+  applied: readonly PublicStyle[];
   onApply: (ids: string[]) => void;
 }
 
 /** The groups on offer and "Ver trabalhos". Mounted with each opening, so it starts from the URL's tags. */
-function FilterForm({ slug, client, tags: current, onApply }: FormProps): ReactElement {
+function FilterForm({ slug, client, tags: current, applied, onApply }: FormProps): ReactElement {
   const [chosen, setChosen] = useState(() => [...current]);
   const tags = useQuery({ queryKey: ["public-tags", slug], queryFn: () => loadTags(slug) }, client);
   const apply = useCallback(() => {
-    onApply(chosen);
-  }, [chosen, onApply]);
+    // The URL can carry ids the API ignores, and only 20 count: keep what is on offer or applied. With
+    // nothing on offer yet, nothing can have been picked, and a tag still loading must not be lost.
+    const offered = tags.data?.flatMap(({ values }) => values);
+    const known = offered === undefined ? undefined : new Set([...offered, ...applied].map(({ id }) => id));
+    onApply(known === undefined ? chosen : chosen.filter((id) => known.has(id)));
+  }, [applied, chosen, onApply, tags.data]);
   return (
     <>
       <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 py-1">
@@ -113,6 +118,8 @@ interface FilterSheetProps {
   open: boolean;
   /** The newest URL's tags, one still loading included. */
   tags: readonly string[];
+  /** The tags the posts shown are filtered by. */
+  applied: readonly PublicStyle[];
   onOpenChange: (open: boolean) => void;
   onApply: (ids: string[]) => void;
   /** The button that opened the sheet: focus goes back to it on closing. */
@@ -120,7 +127,15 @@ interface FilterSheetProps {
 }
 
 /** "Filtrar trabalhos": the studio's tags in a bottom sheet. Its own chunk, fetched on the first opening. */
-function FilterSheet({ slug, open, tags, onOpenChange, onApply, returnFocus }: FilterSheetProps): ReactElement {
+function FilterSheet({
+  slug,
+  open,
+  tags,
+  applied,
+  onOpenChange,
+  onApply,
+  returnFocus,
+}: FilterSheetProps): ReactElement {
   // Its own client: public pages have none, and only this sheet needs one.
   const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
   const focusBack = useCallback(
@@ -143,7 +158,7 @@ function FilterSheet({ slug, open, tags, onOpenChange, onApply, returnFocus }: F
         <SheetHeader className="pr-16">
           <SheetTitle>{m.studio_gallery_filter_title()}</SheetTitle>
         </SheetHeader>
-        <FilterForm slug={slug} client={client} tags={tags} onApply={onApply} />
+        <FilterForm slug={slug} client={client} tags={tags} applied={applied} onApply={onApply} />
       </SheetContent>
     </Sheet>
   );

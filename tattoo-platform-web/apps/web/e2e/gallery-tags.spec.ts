@@ -213,9 +213,9 @@ test("a filtered page that fails is said, keeps what was shown, and can be tried
 });
 
 test("a filter change with no network keeps the page, and can be tried again once back", async ({ context, page }) => {
-  await page.goto("/demo");
-  await choose(page, filterButton(page), [MYTH]);
-  await expect(tile(page, POST_C)).toHaveCount(0);
+  // Straight to the filtered address: the one the chip leads to has then never been loaded.
+  await page.goto(filtered(MYTH));
+  await expect(tile(page, POST_B)).toBeVisible();
   const studio = page.getByRole("heading", { level: 1 });
 
   await context.setOffline(true);

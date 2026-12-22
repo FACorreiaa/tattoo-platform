@@ -68,6 +68,8 @@ function startServer(): SeenRequest[] {
   return stubApi({
     "GET /public/studios/demo": () => answer(server.studioDown, STUDIO),
     "GET /public/studios/demo/posts": posts,
+    // The post the unfiltered and the two-tag lists show.
+    "GET /public/studios/demo/posts/p0": () => answer(false, post("p0", { styles: [FINE] })),
     "GET /public/studios/demo/tags": () =>
       answer(false, { groups: [{ id: "g", name: "Estilo", target: "post", values }] }),
   });
