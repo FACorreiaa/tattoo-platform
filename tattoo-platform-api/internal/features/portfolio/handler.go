@@ -450,9 +450,10 @@ func (h *Handler) ListPublicPosts(ctx context.Context, req api.ListPublicPostsRe
 		return nil, err
 	}
 	out := api.ListPublicPosts200JSONResponse{
-		Items:   make([]api.PublicPost, 0, len(page.Posts)),
-		Applied: make([]api.PublicStyle, 0, len(page.Applied)),
-		Sort:    page.Sort,
+		Items:      make([]api.PublicPost, 0, len(page.Posts)),
+		Applied:    make([]api.PublicStyle, 0, len(page.Applied)),
+		Sort:       page.Sort,
+		Filterable: page.Filterable,
 	}
 	for i := range page.Posts {
 		out.Items = append(out.Items, publicPostToAPI(&page.Posts[i]))

@@ -34,12 +34,8 @@ const TAGS = "GET /public/studios/demo/tags";
 /** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
 const LAZY_MS = 4000;
 
-/** A tagged post: the filter is offered only when there is something to filter by. */
-const UNFILTERED: PublicPostList = {
-  items: [post("p1", { styles: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Fine line" }] })],
-  applied: [],
-  sort: "recent",
-};
+/** The filter is offered only when there is something to filter by. */
+const UNFILTERED: PublicPostList = { items: [post("p1")], applied: [], sort: "recent", filterable: true };
 
 function render(initial: PublicPostList = UNFILTERED, at = "/demo"): RenderedRoutes {
   return renderRoutes({ "/demo": () => <Gallery slug="demo" initial={initial} /> }, at);
@@ -146,6 +142,23 @@ describe("the filter sheet", () => {
     });
 
     expect(document.activeElement).toBe(screen.getByRole("button", { name: m.studio_gallery_filter() }));
+  });
+
+  // The API ignores ids it does not know, and applies 20 at most: dead ones would push every pick out.
+  it("drops from the URL the ids that are neither on offer nor applied", async () => {
+    expect.hasAssertions();
+
+    const dead = [...Array.from({ length: 20 }).keys()].map(
+      (index) => `tag=10000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+    );
+    const { history } = render(UNFILTERED, `/demo?${dead.join("&")}`);
+    const dialog = await open();
+    fireEvent.click(toggle(dialog, "Fine line"));
+    fireEvent.click(within(dialog).getByRole("button", { name: m.studio_gallery_filter_apply() }));
+
+    await waitFor(() => {
+      expect(history.location.search).toBe("?tag=00000000-0000-4000-8000-00000000000a");
+    });
   });
 
   it("changes nothing when closed, forgets the picks and returns focus", async () => {

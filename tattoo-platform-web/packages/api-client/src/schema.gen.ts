@@ -1715,6 +1715,8 @@ export interface components {
             nextCursor?: string;
             /** @description The tags the filter applied, with their names, in the order they were sent. */
             applied: components["schemas"]["PublicStyle"][];
+            /** @description Whether the studio has anything to filter by: a visible post carries an active tag, so listPublicTags lists something. It does not depend on the tags sent. Only on the first page, the one asked for with no cursor. */
+            filterable?: boolean;
             /** @description The order the list is in. */
             sort: string;
         };
@@ -3515,7 +3517,7 @@ export interface operations {
     listClients: {
         parameters: {
             query?: {
-                /** @description Case-insensitive search in the name, email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Control characters and bytes that are not UTF-8 are dropped. Empty or absent lists every client. */
+                /** @description Case-insensitive search in the name (accents ignored, so jose finds José), email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Control characters and bytes that are not UTF-8 are dropped. Empty or absent lists every client. */
                 q?: string;
             };
             header?: never;

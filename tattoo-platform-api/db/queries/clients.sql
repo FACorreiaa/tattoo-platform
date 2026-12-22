@@ -30,14 +30,19 @@ SELECT count(*) FROM clients;
 -- The clients the scope sees that match: @q (lowercase) in the name or email, @phone_q in
 -- the phone number, @handle_q in the Instagram handle. An empty @q matches every client;
 -- an empty @phone_q or @handle_q matches none. strpos, not LIKE, so % and _ in a search
--- are plain characters. Each carries its VIP tier, read under the same policies: a guest
--- sees no client_scores or vip_tiers row, so tier_rank and tier_name are null for them.
+-- are plain characters. The name ignores accents: both sides are decomposed (NFD) and lose
+-- their combining marks, U+0300 to U+036F, so jose finds José and José finds Jose. A letter
+-- Unicode does not decompose, such as ø, stays itself. A @q of marks alone folds to nothing,
+-- which strpos would find in every name, so it matches no name. Each carries its VIP tier,
+-- read under the same policies: a guest sees no client_scores or vip_tiers row, so tier_rank
+-- and tier_name are null for them.
 SELECT sqlc.embed(c), t.rank AS tier_rank, t.name AS tier_name
 FROM clients c
 LEFT JOIN client_scores s ON s.tenant_id = c.tenant_id AND s.client_id = c.id
 LEFT JOIN vip_tiers t ON t.tenant_id = s.tenant_id AND t.id = s.tier_id
+CROSS JOIN (SELECT regexp_replace(normalize(@q::text, NFD), '[\u0300-\u036f]', '', 'g') AS name_q) f
 WHERE @q::text = ''
-   OR strpos(lower(c.name), @q::text) > 0
+   OR (f.name_q <> '' AND strpos(regexp_replace(normalize(lower(c.name), NFD), '[\u0300-\u036f]', '', 'g'), f.name_q) > 0)
    OR strpos(coalesce(c.email, ''), @q::text) > 0
    OR (@phone_q::text <> '' AND strpos(coalesce(c.phone_e164, ''), @phone_q::text) > 0)
    OR (@handle_q::text <> '' AND strpos(coalesce(c.instagram_handle, ''), @handle_q::text) > 0)

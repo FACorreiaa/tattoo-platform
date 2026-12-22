@@ -21,11 +21,6 @@ function tilesOf(posts: PublicPost[]): Tile[] {
   });
 }
 
-/** Whether any of the posts carries a tag or a photo's Tipo: something to filter by. */
-function anyTagged(posts: PublicPost[]): boolean {
-  return posts.some((post) => post.styles.length > 0 || post.images.some((image) => image.tag !== undefined));
-}
-
 /** True from the first time `now` is: "Filtrar", once shown, stays, so focus is never lost with it. */
 function useOnceTrue(now: boolean): boolean {
   const [was, setWas] = useState(now);
@@ -59,7 +54,8 @@ function Gallery({
   const empty = !filterFailed && applied.length > 0 && tiles.length === 0;
 
   const url = useGalleryUrl(slug);
-  const offered = useOnceTrue(url.tags.length > 0 || applied.length > 0 || anyTagged(posts));
+  // The studio's answer, not the posts shown: the tagged ones can all be further down.
+  const offered = useOnceTrue(url.tags.length > 0 || applied.length > 0 || initial?.filterable === true);
   // What was pressed to clear goes away with the filters: focus moves to "Filtrar", which stays.
   const filterButton = useRef<HTMLButtonElement>(null);
   const clear = useCallback(() => {

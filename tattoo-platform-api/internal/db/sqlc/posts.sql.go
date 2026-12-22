@@ -12,6 +12,44 @@ import (
 	"github.com/google/uuid"
 )
 
+const anyPublicTag = `-- name: AnyPublicTag :one
+SELECT EXISTS (
+    SELECT 1 FROM posts p
+    WHERE p.state = 'published' AND EXISTS (
+        SELECT 1 FROM post_media pm JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+        WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+          AND m.state = 'ready' AND cardinality(m.widths) > 0)
+      AND (EXISTS (
+            SELECT 1
+            FROM post_styles ps
+            JOIN styles s ON s.tenant_id = ps.tenant_id AND s.id = ps.style_id
+            LEFT JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE ps.tenant_id = p.tenant_id AND ps.post_id = p.id
+              AND s.archived_at IS NULL AND (s.group_id IS NULL OR g.archived_at IS NULL)
+              AND coalesce(g.target, 'post') = 'post')
+        OR EXISTS (
+            SELECT 1
+            FROM post_media pm
+            JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+            JOIN styles s ON s.tenant_id = m.tenant_id AND s.id = m.photo_style_id
+            JOIN style_groups g ON g.tenant_id = s.tenant_id AND g.id = s.group_id
+            WHERE pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+              AND m.state = 'ready' AND cardinality(m.widths) > 0
+              AND s.archived_at IS NULL AND g.archived_at IS NULL AND g.target = 'photo'))
+)::bool AS any_tag
+`
+
+// Whether ListPublicTagFacets would list anything: a visible post carries an active value of
+// an active group, or an ungrouped one, by the same two ways. The three WHERE fragments
+// (visible, active, and which group's target counts by which way) are that query's; keep
+// them in step.
+func (q *Queries) AnyPublicTag(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, anyPublicTag)
+	var any_tag bool
+	err := row.Scan(&any_tag)
+	return any_tag, err
+}
+
 const createPost = `-- name: CreatePost :one
 
 INSERT INTO posts (tenant_id, artist_user_id, title, caption, credit)
@@ -378,8 +416,8 @@ type ListPostStyleIDsRow struct {
 	StyleID uuid.UUID
 }
 
-// The style tags of post_ids, by id alone: styles is hidden from a guest, post_styles is
-// not. Archived styles are included.
+// The style tags of post_ids, by id alone, for the console: archived styles, and those of an
+// archived group, are included. A guest reads those of their own posts.
 func (q *Queries) ListPostStyleIDs(ctx context.Context, postIds []uuid.UUID) ([]ListPostStyleIDsRow, error) {
 	rows, err := q.db.Query(ctx, listPostStyleIDs, postIds)
 	if err != nil {
@@ -632,7 +670,7 @@ type ListVisiblePostsParams struct {
 
 // The public gallery: visible posts, newest published_at first, ties by id descending.
 // A visible post is published with at least one ready image; the same fragment is in
-// ListPublicTagFacets, so a count and a page agree. Keyset: pass the last row's
+// ListPublicTagFacets and AnyPublicTag, so a count and a page agree. Keyset: pass the last row's
 // published_at and id to get the page after it, or NULL for the first page.
 // tag_ids are active values the service has already checked; empty means no filter. The
 // tags are grouped by their group (ungrouped values are one group) and the post needs a

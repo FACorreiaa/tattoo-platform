@@ -108,9 +108,6 @@ func (s *Service) RecordStyleView(ctx context.Context, slug, cookie, bucket stri
 		} else if err != nil {
 			return err
 		}
-		if err != nil {
-			return err
-		}
 		if known {
 			c, err := consentOf(ctx, q, v.ClientID)
 			if err != nil {

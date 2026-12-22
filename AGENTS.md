@@ -378,7 +378,7 @@ llm, imaging); do not create them before a task needs them.
 task db:up      # Postgres 18 + roles
 task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
-task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers and styles; run again to add what a release added
+task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers, styles and tag groups; run again to add what a release added
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
 task dev:api    # api only

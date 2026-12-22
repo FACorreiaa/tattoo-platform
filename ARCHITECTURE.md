@@ -683,9 +683,11 @@ Nothing deploys from this repo by itself. Manifests live in
   `task studio -- -slug <live slug> -name … -owner …` once per live studio. It creates Estilo,
   Assunto and Tipo, moves every ungrouped value into Estilo (Assunto for the Greek mythology and
   Roman defaults) and adds Animals and the four photo values, and it prints
-  `skipped (name taken): …` for any default whose name the studio already uses. It acts only on
-  a studio with no group, so a re-run changes nothing; values the old image writes after that
-  stay ungrouped and the owner places them from "Sem grupo".
+  `skipped (name taken): …` for any default whose name the studio already uses. A studio whose
+  owner made a group first gets only the photo group, Tipo, with its values; if the owner has a
+  "Tipo" of their own it is called "Tipo da foto", and if that is taken too the command fails and
+  names both. A studio that has its photo group is left alone, so a re-run changes nothing;
+  values the old image writes after that stay ungrouped and the owner places them from "Sem grupo".
 - Four database roles: `app_owner` migrates, `app_runtime` is the app, `app_backup` runs
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only

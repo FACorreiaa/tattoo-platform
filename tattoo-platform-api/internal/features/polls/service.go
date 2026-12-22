@@ -54,7 +54,8 @@ var (
 	ErrBadQuestion = errors.New("polls: bad question")
 	// ErrBadOptions means there are not 2 to 6 options of 1 to 80 characters.
 	ErrBadOptions = errors.New("polls: bad options")
-	// ErrStyleNotFound means an option names a style the studio has no active copy of.
+	// ErrStyleNotFound means an option names no active post value of the studio: unknown,
+	// archived, in an archived group, or a photo's Tipo.
 	ErrStyleNotFound = errors.New("polls: style not found")
 	// ErrStudioNotFound means no studio has the slug.
 	ErrStudioNotFound = errors.New("polls: studio not found")
@@ -172,13 +173,13 @@ func toPoll(p sqlc.Poll, opts []sqlc.PollOption, now time.Time) Poll {
 	return out
 }
 
-// writeOptions stores the options of poll, after checking each style is an active style
-// of the studio.
+// writeOptions stores the options of poll, after checking each style is an active post
+// value of the studio: not archived, not in an archived group, not a photo's Tipo.
 func writeOptions(ctx context.Context, q *sqlc.Queries, tenantID, poll uuid.UUID, opts []OptionInput) error {
 	for i, o := range opts {
 		if o.StyleID != nil {
-			st, err := q.GetStyle(ctx, *o.StyleID)
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && st.ArchivedAt != nil) {
+			_, err := q.GetActivePostStyle(ctx, *o.StyleID)
+			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrStyleNotFound
 			}
 			if err != nil {
