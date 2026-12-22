@@ -31,7 +31,7 @@ This plan changes that code; it does not build it again.
 ## Rulings made while planning
 
 1. **The migration is `00019_gallery_tags.sql`, not `00018`.**
-   - `00018_post_styles.sql` is on `main` (fe5d732, PR #17), but production runs `99b6a08`, which predates it.
+   - `00018_post_styles.sql` is on `main` (fe5d732, PR #17), and was deployed with `7d1dd38`, before this plan's release (it was not when the plan was written).
    - The new migration only adds, and it reuses `post_styles` and `post_view_daily` as they are: their shape is the spec's, and the 3-tag cap is an API rule, not SQL.
    - 2b's migrations move to `00020_intake.sql` and `00021_llm_usage.sql`. 2b's plan already allows this ("keep 2b's numbers above whatever is on `main`").
    - Cost if wrong: none, unless the owner would rather rewrite `00018` in place (question 1).
@@ -194,7 +194,7 @@ Deleted: `features/studio/StyleChips.tsx` and `features/portfolio/{StylePicker.t
 - Modify: `internal/rlstest/isolation_test.go` (fixtures, the `read` stance, `noDelete`), `internal/rlstest/guest_test.go`, `internal/rlstest/guest_writes_test.go`; generated `internal/db/sqlc/models.go`; `AGENTS.md` (§3 "Guest stance" and §5 step 1 name the third stance, `read`)
 
 **Interfaces:**
-- Produces, in the migration (it only adds, so the running `99b6a08` keeps working). Copy the shape of `00015_styles_and_signals.sql`.
+- Produces, in the migration (it only adds, so the running image, `7d1dd38`, keeps working). Copy the shape of `00015_styles_and_signals.sql`.
   - **`style_groups`:**
     - columns: `tenant_id uuid NOT NULL REFERENCES tenants`, `id uuid DEFAULT gen_random_uuid()`, `name text CHECK (char_length(name) BETWEEN 1 AND 40)`, `target text CHECK (target IN ('post','photo'))`, `position smallint NOT NULL`, `archived_at timestamptz`, `created_at`, `updated_at`;
     - `PRIMARY KEY (tenant_id, id)`;
