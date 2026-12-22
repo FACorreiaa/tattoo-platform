@@ -15,7 +15,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`: Features → Agenda, Portfolio (Instagram), Guest artists; Data model → Agenda; "Pilot feedback", ruling 8 and the concept page (services, policies); Risks (GDPR); open questions 4, 6, 8, 16.
 
-**Depends on:** gallery tags (`00019`) and Phase 2b slices 1 and 2 (`00020`, `00021`) on `main`. On 2026-12-22 the intake branch holds `00020` only, so 2b's interfaces below come from its **plan** (Tasks 5 and 8), not its code. Check them before Task 5. `contact.WhatsAppLink` is one of them: today it is the private `campaigns.whatsAppLink`.
+**Depends on:** gallery tags (`00019`) and Phase 2b slices 1 and 2 (`00020`, `00021`) on `main`. 2b's lead inbox was checked in code on 2026-12-22, on its unmerged branch at `dd8cd57` (migration `00020`, `internal/features/intake`, `contact.WhatsAppLink`); its chat (`00021`) and its web pages were not there yet. Check again on `main` before Task 5.
 
 **Migrations:** `00022` to `00028`, one per slice. Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
 
@@ -189,7 +189,8 @@ CHECK (client_id IS NOT NULL OR (name IS NOT NULL
 - Contact CHECKs copy `intakes`. The FK to `clients` is `ON DELETE CASCADE`; the FK to `intakes` is `ON DELETE SET NULL (intake_id)`, because erasing a client also cascades into `intakes` and would otherwise be refused here. **Every later table that points at `appointments` cascades from it.**
 - Scoped predicate for the three scoped tables: `artist_user_id = app_current_user_id()`.
 - Trigger `appointments_guest_guard` (`SECURITY INVOKER`, 42501): on INSERT, or when `client_id` changes, a guest may not set a client they cannot see; nor may they change `artist_user_id`. It must not check an unchanged `client_id`, or a guest could not move their own session with a matched client. Foreign keys bypass RLS, so the policy alone would accept any client id.
-- `app_runtime` has no `DELETE` on `appointments`.
+- `app_runtime` has no `DELETE` on `appointments` or `services`; their fixtures set `noDelete`.
+- Indexes on `appointments` for `(tenant_id, client_id)` and `(tenant_id, intake_id)`, both partial on not null, as `intakes_client` is: erasing a client looks rows up by them.
 
 - [ ] **Step 1: Write the failing tests.** Fixtures with stance for the six tables. In `schema_test.go`, on `d.Runtime`:
   - `TestNoOverlap`: overlapping `requested` + `confirmed` for one artist → `23P01`; touching ends (10–11, 11–12) → fine; another artist, another studio, or a `cancelled` row → fine.
@@ -265,7 +266,8 @@ func (s *Service) RecordKeptIn(ctx context.Context, q *sqlc.Queries, enq rls.Enq
 func (s *Service) VoidIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID, clientID uuid.UUID, eventIDs []uuid.UUID, by uuid.UUID) error
 ```
 
-- If 2b's `convertIntake` already has the matching code, move it into `clients.MatchOrCreateIn` and call it from there. It inserts with `ON CONFLICT (tenant_id, email) DO NOTHING RETURNING id` and selects when nothing came back: a unique violation would abort the transaction.
+- 2b has this code: `intake.Service.convert` with the queries `FindClientByContact` and `CreateClientFromIntake` (`ON CONFLICT (tenant_id, email) DO NOTHING`, then find again). Move that part into `clients.MatchOrCreateIn` and call it from `convert`, whose tests must pass unchanged. Lock the lead first (`LockIntake`), as `convert` does.
+- `MatchOrCreateIn` assigns nobody. When `created` is true the caller adds the `client_artists` row: `convert` as today, the agenda for the appointment's artist. A client created from a booking or a new contact has source `website` or none.
 - `RecordKeptIn` keeps `vip`'s own limits. A value over its maximum is 422 `invalid_value`.
 - Operations, all staff in this slice:
   - `listAgenda` (`?from&to&artistId`, at most 42 days) → `{timeZone, artists, appointments, busy, needsOutcome}`. An appointment over a busy block has `conflict: true`.
@@ -300,14 +302,15 @@ func (s *Service) VoidIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer,
 package agenda
 type Leads interface {
     // BookIn returns the lead's client, matched or created, and sets the lead to booked. Archived is ErrLeadArchived.
-    BookIn(ctx context.Context, q *sqlc.Queries, tenantID, intakeID uuid.UUID) (clientID uuid.UUID, err error)
+    // A new client is assigned to artistID. A lead already booked stays booked, so a second session is allowed.
+    BookIn(ctx context.Context, q *sqlc.Queries, tenantID, intakeID, artistID uuid.UUID) (clientID uuid.UUID, err error)
 }
 ```
 
-- `createAppointment` takes `intakeId?` in place of `clientId`/`contact`. Unknown → 404 `intake_not_found`; archived → 409 `invalid_transition`. `Intake` gains `appointment?: {id, startsAt, status}`.
+- `createAppointment` takes `intakeId?` in place of `clientId`/`contact`. Unknown → 404 `intake_not_found`; archived → 409 `invalid_transition`. `Intake` gains `appointment?: {id, startsAt, status}`, the latest by start.
 - Cancelling the session leaves the lead `booked`; the card shows the cancelled session.
 
-- [ ] **Step 1: Write the failing tests:** `TestLeadBecomesAppointment` (new client, lead `booked`, `intake_id` set, all in one transaction); `TestLeadSlotTakenRollsBack` (409, lead still `new`, no client created); `TestLeadWithClient` (reuses it); `TestArchivedLead`.
+- [ ] **Step 1: Write the failing tests:** `TestLeadBecomesAppointment` (new client, lead `booked`, `intake_id` set, all in one transaction); `TestLeadSlotTakenRollsBack` (409, lead still `new`, no client created); `TestLeadWithClient` (reuses it); `TestLeadSecondSession` (a `booked` lead takes another session); `TestLeadClientAssigned` (a new client belongs to the appointment's artist); `TestArchivedLead`.
 - [ ] **Step 2: Run** `go test ./internal/features/{agenda,intake}/`. Expected: FAIL.
 - [ ] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): a lead becomes an appointment`.
@@ -466,11 +469,13 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 ### Task 13: Guest agenda, guest booking and routed intakes
 
-**Files:** Create `db/migrations/00025_agenda_guests.sql`, `internal/features/agenda/{guests.go,guests_test.go}`. Modify `internal/features/intake/{inbox.go,submit.go,jobs.go}`, `internal/rlstest/isolation_test.go`, `internal/platform/httpx/access.go`.
+**Files:** Create `db/migrations/00025_agenda_guests.sql`, `internal/features/agenda/{guests.go,guests_test.go}`. Modify `internal/features/intake/{inbox.go,submit.go}`, `internal/rlstest/isolation_test.go`, `internal/platform/httpx/access.go`.
 
 **Interfaces: Produces**
 - `intakes.artist_user_id uuid NULL` with an index; `intakes_guest` scoped by it; `intake_assets_guest` scoped by `EXISTS` on the intake.
-- `media_guest`: `created_by = app_current_user_id() OR EXISTS (intake_assets ⋈ intakes WHERE artist_user_id = app_current_user_id())`, keeping the pinned prefix. A trigger (42501) stops a guest updating or deleting media they did not upload, since the policy is `FOR ALL`.
+- A known client's lead has no name or contacts of its own (`intakes` keeps only `client_id`), and a guest cannot read the client. So `submitIntake` with `artistId` and a live `tp_c` also adds the guest's `client_artists` row, in its System-scope transaction: the client came through their personal link (ruling 15). A typed contact is never matched there, as today.
+- The new-lead mail still goes to the owners only, as ruling 12 does for a guest's requests.
+- `media_guest`: `created_by = app_current_user_id() OR EXISTS (intake_assets ⋈ intakes WHERE artist_user_id = app_current_user_id())`, keeping the pinned prefix. A trigger (42501) stops a guest updating or deleting media they did not upload, since the policy is `FOR ALL`. It compares with `IS DISTINCT FROM`: `created_by` is NULL on every intake upload, and `<>` would let those through.
 - `func (s *Service) asOwnerOf(ctx, p tenancy.Principal, id uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer) error) error`: staff run in their scope; a guest's ownership is checked in the guest's scope, then `fn` runs as `rls.System` after re-reading the row `FOR UPDATE` with `artist_user_id = p.UserID` (ruling 15). Only confirm and outcome use it; a guest's decline, move and cancel stay in the guest's scope.
 - Now `member`: `listAgenda`, `getAppointment`, `confirmBooking`, `declineBooking`, `moveAppointment`, `cancelAppointment`, `setAppointmentOutcome`, `listIntakes`, `getIntake`, `setIntakeStatus`. `createAppointment`, `convertIntake` and every setting stay staff. Someone else's id is that item's 404; use `accessMemberItem` where the operation is on one item.
 - `listAgenda` for a guest: own appointments, and `busy: {artistId, startsAt, endsAt}[]` for the others.
@@ -482,6 +487,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
   - `TestGuestConfirmMatchedClient`: a request with an existing client's email → confirmed and linked; the guest gets no `client_artists` row, no client in the answer, 404 on the client, and still sees the typed contact.
   - `TestGuestConfirmNewClient`: created and assigned. `TestGuestMovesMatchedClient`: move and cancel work after a matched confirm.
   - `TestGuestOutcome`: the ledger is written although the guest cannot see the client.
+  - `TestGuestKnownClientLead`: a lead sent through a personal link to this guest shows the client's name; a lead with a typed contact gives no client.
   - `TestGuestIntakeMedia`: reads a routed lead's reference; not another's; cannot delete it.
   - `TestGuestSlotsOnlyInSpot`; `TestCancelledSpotStopsSlots`.
 - [ ] **Step 2: Run** `go test ./internal/features/{agenda,intake}/ ./internal/rlstest/`. Expected: FAIL.
@@ -536,7 +542,7 @@ func (s *Service) ExportClient(ctx context.Context, scope rls.Scope, clientID uu
 - `health_reads(id, appointment_id, client_id, read_by, read_at)`: append-only, no foreign keys, so it survives an erase.
 - Scoped predicates: `EXISTS` on the appointment's artist; for `health_reads`, `read_by = app_current_user_id()`.
 - `ReadHealth` checks the reader, inserts `health_reads` and selects in one transaction, then opens the box. A failed open leaves the audit row and returns `ErrUnreadable`.
-- `purge_health_all`, nightly, lists the studios through `Global` and enqueues `purge_health_answers{TenantID}` for each, as `vip`'s and `insights`' nightly jobs do. It deletes where the client's latest `ends_at` is older than `health_retention_months`.
+- `purge_health_all`, nightly at 04:30 UTC (`jobs.DailyAtTime`, which 2b adds), lists the studios through `Global` and enqueues `purge_health_answers{TenantID}` for each, as `vip`'s and `insights`' nightly jobs do. It deletes where the client's latest `ends_at` is older than `health_retention_months`.
 
 - [ ] **Step 1: Port `secretbox`** with its tests plus `TestAADSeparatesTenants`; add `vendorapi` and the queue. Run `go test ./internal/platform/{secretbox,vendorapi,jobs}/`. Commit `feat(api): sealed secrets and the integrations queue`.
 - [ ] **Step 2: Write the failing tests:** fixtures; `TestReadHealthAudited`: owner and artist read, one row each; `TestReadHealthRefused`: assistant and another artist → `ErrHealthRestricted`, no answers; a guest on another's session → not found; `TestHealthSealed`: the raw column does not contain the text; `TestPurge`: 23 and 25 months, and a client with an old and a recent session keeps both; `TestEraseClientCascades`: a session from a lead, with a form, answers, a reminder and a link, all go, and `health_reads` stays; `TestHealthNeverLogged`: errors and logs contain no answer.
@@ -756,7 +762,7 @@ After each slice, on `task dev` with a fresh seed, at 390 px in light and dark:
 
 ## Could not verify
 
-- **2b's code.** Its inbox and `convertIntake` are planned, not built.
+- **2b's chat and web pages.** Only its API without the chat was read, on a branch that can still change before it merges.
 - **The migration on Postgres.** `btree_gist` is marked trusted in the local 18.7 catalogue and `app_owner` owns every database, but nothing was run.
 - **Google's scope labels:** only the Cloud Console shows them. The longest `freebusy` range is not checked either, so reads go in 30-day pieces.
 - **Instagram's daily limit:** Meta's docs say 50 and 100.
