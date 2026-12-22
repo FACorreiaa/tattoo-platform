@@ -45,6 +45,11 @@ var (
 	errUnavailable     = api.Error{Code: "uploads_unavailable", Message: "uploads are not available right now"}
 	errMediaNotFound   = api.Error{Code: "media_not_found", Message: "no such media"}
 	errNotSent         = api.Error{Code: "upload_incomplete", Message: "the file has not been fully uploaded"}
+
+	errIntakeNotFound    = api.Error{Code: "intake_not_found", Message: "no such request"}
+	errInvalidTransition = api.Error{Code: "invalid_transition", Message: "the request cannot move to this status"}
+	errInvalidCursor     = api.Error{Code: "invalid_cursor", Message: "start again from the first page"}
+	errUnknownStatus     = api.Error{Code: "invalid_request", Message: "status is new, replied, booked or archived"}
 )
 
 func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bool) {
@@ -272,6 +277,101 @@ func (h *Handler) SubmitIntake(ctx context.Context, req api.SubmitIntakeRequestO
 		return api.SubmitIntake429JSONResponse(errTooManyIntakes), nil
 	}
 	return nil, err
+}
+
+// ListIntakes returns a page of the lead inbox, as staff.
+func (h *Handler) ListIntakes(ctx context.Context, req api.ListIntakesRequestObject) (api.ListIntakesResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ListIntakes401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ListIntakes403JSONResponse(errNoActiveStudio), nil
+	}
+	var status, cursor string
+	var limit int
+	if st := req.Params.Status; st != nil {
+		if !st.Valid() {
+			return api.ListIntakes400JSONResponse(errUnknownStatus), nil
+		}
+		status = string(*st)
+	}
+	if req.Params.Cursor != nil {
+		cursor = *req.Params.Cursor
+	}
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	page, err := h.svc.list(ctx, p, status, cursor, limit)
+	if errors.Is(err, ErrInvalidCursor) {
+		return api.ListIntakes400JSONResponse(errInvalidCursor), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.ListIntakes200JSONResponse(page), nil
+}
+
+// GetIntake returns one lead, as staff.
+func (h *Handler) GetIntake(ctx context.Context, req api.GetIntakeRequestObject) (api.GetIntakeResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.GetIntake401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.GetIntake403JSONResponse(errNoActiveStudio), nil
+	}
+	in, err := h.svc.get(ctx, p, req.IntakeId)
+	if errors.Is(err, ErrIntakeNotFound) {
+		return api.GetIntake404JSONResponse(errIntakeNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetIntake200JSONResponse(in), nil
+}
+
+// SetIntakeStatus moves a lead to another status, as staff.
+func (h *Handler) SetIntakeStatus(ctx context.Context, req api.SetIntakeStatusRequestObject) (api.SetIntakeStatusResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.SetIntakeStatus401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.SetIntakeStatus403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil || !req.Body.Status.Valid() {
+		return api.SetIntakeStatus400JSONResponse(errUnknownStatus), nil
+	}
+	in, err := h.svc.setStatus(ctx, p, req.IntakeId, string(req.Body.Status))
+	switch {
+	case err == nil:
+		return api.SetIntakeStatus200JSONResponse(in), nil
+	case errors.Is(err, ErrIntakeNotFound):
+		return api.SetIntakeStatus404JSONResponse(errIntakeNotFound), nil
+	case errors.Is(err, ErrInvalidTransition):
+		return api.SetIntakeStatus409JSONResponse(errInvalidTransition), nil
+	}
+	return nil, err
+}
+
+// ConvertIntake makes a lead's sender a client, as staff.
+func (h *Handler) ConvertIntake(ctx context.Context, req api.ConvertIntakeRequestObject) (api.ConvertIntakeResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ConvertIntake401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ConvertIntake403JSONResponse(errNoActiveStudio), nil
+	}
+	out, err := h.svc.convert(ctx, p, req.IntakeId)
+	if errors.Is(err, ErrIntakeNotFound) {
+		return api.ConvertIntake404JSONResponse(errIntakeNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.ConvertIntake200JSONResponse(out), nil
 }
 
 // callerBucket is the caller's rate-limit key; callers whose address is unknown share one.

@@ -175,17 +175,11 @@ func (s *Service) newIntakeMails(ctx context.Context, a NotifyNewIntakeArgs) ([]
 		if err != nil {
 			return err
 		}
-		// A known client's lead has no name of its own.
-		name := row.Intake.Name
-		if name == nil {
-			name = row.ClientName
-		}
 		data := i18n.NewIntakeData{
-			Zone: row.Intake.Zone,
-			URL:  strings.TrimSuffix(s.cfg.PublicBaseURL, "/") + "/app/intakes/" + a.IntakeID.String(),
-		}
-		if name != nil {
-			data.FirstName = firstName(*name)
+			// A known client's lead has no name of its own.
+			FirstName: firstName(firstSet(row.Intake.Name, row.ClientName)),
+			Zone:      row.Intake.Zone,
+			URL:       strings.TrimSuffix(s.cfg.PublicBaseURL, "/") + "/app/intakes/" + a.IntakeID.String(),
 		}
 		if data.FirstName == "" {
 			if data.FirstName, err = i18n.Message(st.DefaultLocale, "new_intake.someone"); err != nil {
@@ -195,15 +189,9 @@ func (s *Service) newIntakeMails(ctx context.Context, a NotifyNewIntakeArgs) ([]
 		if row.StyleName != nil {
 			data.Style = *row.StyleName
 		}
-		separator, err := i18n.Message(st.DefaultLocale, "number.decimal")
-		if err != nil {
+		if data.Size, err = sizeText(st.DefaultLocale, row.Intake.WidthCm, row.Intake.HeightCm); err != nil {
 			return err
 		}
-		size := cmString(row.Intake.WidthCm)
-		if height := cmString(row.Intake.HeightCm); height != "" {
-			size += " × " + height
-		}
-		data.Size = strings.ReplaceAll(size, ".", separator) + " cm"
 		subject, text, html, err := i18n.Render(st.DefaultLocale, newIntakeTemplate, data)
 		if err != nil {
 			return err

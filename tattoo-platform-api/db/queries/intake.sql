@@ -112,6 +112,22 @@ LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
 WHERE i.id = @id;
 
+-- name: ListIntakeThumbnails :many
+-- The one image each of the leads is shown with in the inbox: its croqui, else its first
+-- reference, of those that are ready ('croqui' sorts before 'reference'). A lead with none
+-- has no row.
+SELECT DISTINCT ON (a.intake_id)
+       a.intake_id, a.media_id, m.width, m.height, m.widths, m.variant_widths, m.variant_heights, m.variant_format
+FROM intake_assets a
+JOIN media m ON m.tenant_id = a.tenant_id AND m.id = a.media_id
+WHERE a.intake_id = ANY(@intake_ids::uuid[]) AND m.state = 'ready'
+ORDER BY a.intake_id, a.kind, a.position, a.media_id;
+
+-- name: LockIntake :one
+-- One lead, locked until the transaction ends: who reads client_id here is the only one
+-- who may set it.
+SELECT * FROM intakes WHERE id = @id FOR UPDATE;
+
 -- name: ListIntakeAssets :many
 -- A lead's images with what is needed to show them, the croqui first, then the references
 -- in the visitor's order.
@@ -150,6 +166,9 @@ ORDER BY coalesce(email = sqlc.narg(email)::text, false) DESC,
 LIMIT 1;
 
 -- name: CreateClientFromIntake :one
+-- No row: the studio has a client with this email, stored since FindClientByContact
+-- looked; find it again.
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
 VALUES (@tenant_id, @name, @email, @phone_e164, @instagram_handle, @locale, @source)
+ON CONFLICT (tenant_id, email) DO NOTHING
 RETURNING *;

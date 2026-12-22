@@ -121,6 +121,26 @@ func (h *handlers) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeR
 	return h.intake.GetPublicIntake(ctx, req)
 }
 
+// ListIntakes lists the lead inbox.
+func (h *handlers) ListIntakes(ctx context.Context, req api.ListIntakesRequestObject) (api.ListIntakesResponseObject, error) {
+	return h.intake.ListIntakes(ctx, req)
+}
+
+// GetIntake returns one lead.
+func (h *handlers) GetIntake(ctx context.Context, req api.GetIntakeRequestObject) (api.GetIntakeResponseObject, error) {
+	return h.intake.GetIntake(ctx, req)
+}
+
+// SetIntakeStatus moves a lead to another status.
+func (h *handlers) SetIntakeStatus(ctx context.Context, req api.SetIntakeStatusRequestObject) (api.SetIntakeStatusResponseObject, error) {
+	return h.intake.SetIntakeStatus(ctx, req)
+}
+
+// ConvertIntake makes a lead's sender a client.
+func (h *handlers) ConvertIntake(ctx context.Context, req api.ConvertIntakeRequestObject) (api.ConvertIntakeResponseObject, error) {
+	return h.intake.ConvertIntake(ctx, req)
+}
+
 // StartIntakeSession starts a visitor's intake draft.
 func (h *handlers) StartIntakeSession(ctx context.Context, req api.StartIntakeSessionRequestObject) (api.StartIntakeSessionResponseObject, error) {
 	return h.intake.StartIntakeSession(ctx, req)

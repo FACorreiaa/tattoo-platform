@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"tt-platform-api/internal/platform/i18n"
 )
 
 // The sizes a tattoo may have, in tenths of a centimetre.
@@ -40,4 +42,23 @@ func cmString(n pgtype.Numeric) string {
 		return ""
 	}
 	return strconv.FormatFloat(f.Float64, 'f', -1, 64)
+}
+
+// sizeText is a lead's size as locale writes it: "12,5 cm", or "14 × 6 cm" with a height.
+func sizeText(locale string, width, height pgtype.Numeric) (string, error) {
+	separator, err := i18n.Message(locale, "number.decimal")
+	if err != nil {
+		return "", err
+	}
+	size := cmString(width)
+	if h := cmString(height); h != "" {
+		size += " × " + h
+	}
+	return strings.ReplaceAll(size, ".", separator) + " cm", nil
+}
+
+// cmFloat is a stored size as the API answers it.
+func cmFloat(n pgtype.Numeric) float64 {
+	f, _ := n.Float64Value()
+	return f.Float64
 }

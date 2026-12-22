@@ -71,6 +71,7 @@ func (q *Queries) CountIntakesByStatus(ctx context.Context) ([]CountIntakesBySta
 const createClientFromIntake = `-- name: CreateClientFromIntake :one
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, email) DO NOTHING
 RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
 `
 
@@ -84,6 +85,8 @@ type CreateClientFromIntakeParams struct {
 	Source          *string
 }
 
+// No row: the studio has a client with this email, stored since FindClientByContact
+// looked; find it again.
 func (q *Queries) CreateClientFromIntake(ctx context.Context, arg CreateClientFromIntakeParams) (Client, error) {
 	row := q.db.QueryRow(ctx, createClientFromIntake,
 		arg.TenantID,
@@ -479,6 +482,58 @@ func (q *Queries) ListIntakeAssets(ctx context.Context, intakeID uuid.UUID) ([]L
 	return items, nil
 }
 
+const listIntakeThumbnails = `-- name: ListIntakeThumbnails :many
+SELECT DISTINCT ON (a.intake_id)
+       a.intake_id, a.media_id, m.width, m.height, m.widths, m.variant_widths, m.variant_heights, m.variant_format
+FROM intake_assets a
+JOIN media m ON m.tenant_id = a.tenant_id AND m.id = a.media_id
+WHERE a.intake_id = ANY($1::uuid[]) AND m.state = 'ready'
+ORDER BY a.intake_id, a.kind, a.position, a.media_id
+`
+
+type ListIntakeThumbnailsRow struct {
+	IntakeID       uuid.UUID
+	MediaID        uuid.UUID
+	Width          *int32
+	Height         *int32
+	Widths         []int32
+	VariantWidths  []int32
+	VariantHeights []int32
+	VariantFormat  *string
+}
+
+// The one image each of the leads is shown with in the inbox: its croqui, else its first
+// reference, of those that are ready ('croqui' sorts before 'reference'). A lead with none
+// has no row.
+func (q *Queries) ListIntakeThumbnails(ctx context.Context, intakeIds []uuid.UUID) ([]ListIntakeThumbnailsRow, error) {
+	rows, err := q.db.Query(ctx, listIntakeThumbnails, intakeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListIntakeThumbnailsRow{}
+	for rows.Next() {
+		var i ListIntakeThumbnailsRow
+		if err := rows.Scan(
+			&i.IntakeID,
+			&i.MediaID,
+			&i.Width,
+			&i.Height,
+			&i.Widths,
+			&i.VariantWidths,
+			&i.VariantHeights,
+			&i.VariantFormat,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listIntakes = `-- name: ListIntakes :many
 SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, c.name AS client_name, s.name AS style_name
 FROM intakes i
@@ -608,6 +663,49 @@ func (q *Queries) ListSessionMedia(ctx context.Context, sessionID uuid.UUID) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockIntake = `-- name: LockIntake :one
+SELECT tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at FROM intakes WHERE id = $1 FOR UPDATE
+`
+
+// One lead, locked until the transaction ends: who reads client_id here is the only one
+// who may set it.
+func (q *Queries) LockIntake(ctx context.Context, id uuid.UUID) (Intake, error) {
+	row := q.db.QueryRow(ctx, lockIntake, id)
+	var i Intake
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Status,
+		&i.ClientID,
+		&i.Name,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.Email,
+		&i.Locale,
+		&i.Source,
+		&i.ReferrerName,
+		&i.FirstTattoo,
+		&i.CoverUp,
+		&i.StyleID,
+		&i.Idea,
+		&i.View,
+		&i.Zone,
+		&i.Side,
+		&i.Croqui,
+		&i.WidthCm,
+		&i.HeightCm,
+		&i.BudgetMaxCents,
+		&i.BudgetAcknowledged,
+		&i.PreferredDays,
+		&i.AvailabilityNote,
+		&i.Mode,
+		&i.CreatedAt,
+		&i.StatusChangedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const setIntakeClient = `-- name: SetIntakeClient :execrows

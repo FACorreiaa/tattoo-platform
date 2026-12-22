@@ -112,6 +112,11 @@ var operationAccess = map[string]access{
 	"GetIntakeRules":    accessStaff,
 	"UpdateIntakeRules": accessOwner,
 	"GetPublicIntake":   accessOpen,
+	// The lead inbox holds strangers' contact details and writes clients: staff only.
+	"ListIntakes":     accessStaff,
+	"GetIntake":       accessStaff,
+	"SetIntakeStatus": accessStaff,
+	"ConvertIntake":   accessStaff,
 	// A visitor's draft and uploads: the slug names the studio and X-Tp-Intake the
 	// session, so they are not in staleTabOps.
 	"StartIntakeSession":   accessOpen,

@@ -32,6 +32,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/contact"
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/rls"
@@ -634,7 +635,7 @@ func (s *Service) OpenMessage(ctx context.Context, p tenancy.Principal, campaign
 			}
 			body = renderPage(body, s.cfg.PublicBaseURL+"/c/"+raw)
 		}
-		link = whatsAppLink(*m.PhoneE164, body)
+		link = contact.WhatsAppLink(*m.PhoneE164, body)
 		return nil
 	})
 	if err != nil {
@@ -841,7 +842,7 @@ func (r renderer) render(cl *sqlc.CampaignAudienceRow) (RenderedMessage, error) 
 	// The column requires a link for WhatsApp. For a body with {page} it is a placeholder:
 	// Queue and Preview leave it out, and openCampaignMessage builds the real one.
 	if r.c.Channel == ChannelWhatsApp {
-		m.WaLink = whatsAppLink(*cl.PhoneE164, m.Body)
+		m.WaLink = contact.WhatsAppLink(*cl.PhoneE164, m.Body)
 	}
 	return m, nil
 }
