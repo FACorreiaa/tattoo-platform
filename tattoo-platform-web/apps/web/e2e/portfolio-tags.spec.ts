@@ -125,3 +125,66 @@ test("a guest has the pickers, reads archived values and saves a tag and a Tipo"
   await expect(toggle(page, "Assunto", "Animais")).toHaveAttribute("aria-pressed", "true");
   await expect(type(page, "1").locator("option:checked")).toHaveText("Fresca");
 });
+
+/** Forty characters, the longest a value's name can be: with spaces to wrap at, and with none. */
+const LONG_PICKABLE = ["Linha fina com flores e ramos selvagens ", "Neotradicionalornamentalgeometricofloral"];
+const LONG_RETIRED = ["Realismo a preto e cinzento com detalhes", "Blackworkpontilhismomandalasagradaescura"];
+
+/** The elements that reach past the screen's right edge, and how far the page scrolls sideways. */
+function sideways(page: Page): Promise<{ scroll: number; past: string[] }> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const elements = [...document.querySelectorAll("main button, main li > span, main select")];
+    return {
+      scroll: document.documentElement.scrollWidth - width,
+      past: elements.filter((each) => each.getBoundingClientRect().right > width).map((each) => each.textContent ?? ""),
+    };
+  });
+}
+
+test("forty-character names wrap on a phone, as toggles, badges and remove buttons", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+  const draft = await twoPhotoDraft(page);
+  const studio = await signedInStudio(page.request);
+  const own = (name: string): Promise<string> => ownValue(studio, "Estilo", name.trim().padEnd(40, "s"));
+  const pickable = [];
+  const retired = [];
+  for (const [index, name] of LONG_PICKABLE.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- one value after another: each takes the next position
+    pickable.push(await own(name));
+    // oxlint-disable-next-line no-await-in-loop -- as above
+    retired.push(await own(LONG_RETIRED[index] ?? ""));
+  }
+  const archive = async (ids: string[]): Promise<void> => {
+    for (const id of ids) {
+      // oxlint-disable-next-line no-await-in-loop -- a handful, in order
+      const response = await page.request.post(`/api/styles/${id}/archive`, { headers: studio.headers });
+      expect(response.ok(), "archive").toBe(true);
+    }
+  };
+  const id = draft.address.split("/").pop() ?? "";
+  const saved = await page.request.get(`/api/posts/${id}`);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the API's own documented answer
+  const post = (await saved.json()) as { title: string; caption: string; credit: string; media: { mediaId: string }[] };
+  const tagged = await page.request.patch(`/api/posts/${id}`, {
+    headers: studio.headers,
+    data: {
+      title: post.title,
+      caption: post.caption,
+      credit: post.credit,
+      media: post.media.map(({ mediaId }) => ({ mediaId })),
+      styleIds: retired,
+    },
+  });
+  expect(tagged.ok(), "PATCH /posts/{id}").toBe(true);
+  await archive(retired);
+
+  await page.goto(draft.address);
+  await expect(
+    page.getByRole("button", { name: say("post_tags_remove", { name: LONG_RETIRED[0] ?? "" }) }),
+  ).toBeVisible();
+  expect(await sideways(page)).toStrictEqual({ scroll: 0, past: [] });
+  await archive(pickable);
+});

@@ -132,13 +132,62 @@ describe("tagPicker", () => {
     expect(document.activeElement?.textContent).toBe(m.post_tags_hint());
   });
 
-  it("treats the values of an archived group as archived", async () => {
+  it("shows an archived tag under its own group, after that group's toggles", async () => {
+    expect.hasAssertions();
+
+    show(CATALOGUE, [TRIBAL.id]);
+    const list = await screen.findByRole("list", { name: STYLE_GROUP.name });
+    const toggles = screen.getByRole("toolbar", { name: STYLE_GROUP.name });
+    const next = screen.getByRole("toolbar", { name: SUBJECT_GROUP.name });
+
+    expect(within(list).getByText(m.post_tags_archived({ name: TRIBAL.name }))).toBeDefined();
+    expect(toggles.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(list.compareDocumentPosition(next)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.queryByRole("list", { name: SUBJECT_GROUP.name })).toBeNull();
+  });
+
+  it("shows an archived group, without toggles, only while the post has one of its tags", async () => {
     expect.hasAssertions();
 
     show({ ...CATALOGUE, items: [STYLE_GROUP, { ...SUBJECT_GROUP, archived: true }] }, [ROMAN.id]);
+    const list = await screen.findByRole("list", { name: SUBJECT_GROUP.name });
 
-    await expect(screen.findByText(m.post_tags_archived({ name: ROMAN.name }))).resolves.toBeDefined();
+    expect(within(list).getByText(m.post_tags_archived({ name: ROMAN.name }))).toBeDefined();
     expect(screen.queryByRole("toolbar", { name: SUBJECT_GROUP.name })).toBeNull();
-    expect(screen.queryByRole("button", { name: ROMAN.name })).toBeNull();
+
+    fireEvent.click(button(m.post_tags_remove({ name: ROMAN.name })));
+
+    expect(screen.queryByText(SUBJECT_GROUP.name)).toBeNull();
+    expect(document.activeElement?.textContent).toBe(m.post_tags_hint());
+  });
+
+  it("shows an archived ungrouped tag under Sem grupo", async () => {
+    expect.hasAssertions();
+
+    show({ ...CATALOGUE, ungrouped: [{ ...LOOSE, archived: true }] }, [LOOSE.id]);
+    const list = await screen.findByRole("list", { name: m.styles_ungrouped() });
+
+    expect(within(list).getByText(m.post_tags_archived({ name: LOOSE.name }))).toBeDefined();
+  });
+
+  it("counts archived and ungrouped tags among the ten", async () => {
+    expect.hasAssertions();
+
+    const picked = [...MANY.slice(0, 8), TRIBAL, LOOSE].map(({ id }) => id);
+    show({ ...CATALOGUE, items: [{ ...STYLE_GROUP, values: [...MANY, TRIBAL] }], ungrouped: [LOOSE] }, picked);
+    await screen.findByRole("button", { name: LOOSE.name });
+
+    expect(button("Valor 9").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(m.post_tags_full())).toBeDefined();
+    expect(toSend()).toStrictEqual(picked);
+  });
+
+  it("links each group of toggles to the line that says why they are disabled", async () => {
+    expect.hasAssertions();
+
+    show(CATALOGUE);
+    const toggles = await screen.findByRole("toolbar", { name: STYLE_GROUP.name });
+
+    expect(toggles.getAttribute("aria-describedby")).toBe(screen.getByText(m.post_tags_hint()).id);
   });
 });

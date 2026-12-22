@@ -1,17 +1,16 @@
-import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useState } from "react";
 
-import { styleGroupsQuery } from "@/features/styles/groupsQueries.ts";
 import type { Style } from "@/features/styles/stylesQueries.ts";
 
 import type { Post } from "./portfolioQueries.ts";
 import { tiposOf } from "./postForm.ts";
+import { useStyleCatalogue } from "./useStyleCatalogue.ts";
 
 interface PhotoTipos {
   /** Each image's Tipo, by its id in the uploader; "" or absent for none. */
   chosen: Readonly<Record<string, string>>;
   choose: (imageId: string, styleId: string) => void;
-  /** The photo group's values on offer; undefined while unknown, or when the studio has no photo group. */
+  /** The photo group's values on offer; undefined while the groups are not known, or with no photo group. */
   values: Style[] | undefined;
   /** The name of the value `styleId` when it is not on offer, to show on the photo that has it. */
   archivedName: (styleId: string) => string | undefined;
@@ -23,12 +22,12 @@ interface PhotoTipos {
  */
 function usePhotoTipos(studioSlug: string, post: Post | undefined): PhotoTipos {
   const [chosen, setChosen] = useState<Record<string, string>>(() => tiposOf(post));
-  const { data } = useQuery(styleGroupsQuery(studioSlug));
+  const { catalogue } = useStyleCatalogue(studioSlug, post);
   const choose = useCallback((imageId: string, styleId: string) => {
     setChosen((current) => ({ ...current, [imageId]: styleId }));
   }, []);
   return useMemo(() => {
-    const groups = data?.items.filter((group) => group.target === "photo") ?? [];
+    const groups = catalogue?.items.filter((group) => group.target === "photo") ?? [];
     const values = groups.flatMap((group) => (group.archived ? [] : group.values.filter((value) => !value.archived)));
     const offered = new Set(values.map(({ id }) => id));
     const all = groups.flatMap((group) => group.values);
@@ -38,7 +37,7 @@ function usePhotoTipos(studioSlug: string, post: Post | undefined): PhotoTipos {
       values: groups.length === 0 ? undefined : values,
       archivedName: (styleId) => (offered.has(styleId) ? undefined : all.find(({ id }) => id === styleId)?.name),
     };
-  }, [choose, chosen, data]);
+  }, [catalogue, choose, chosen]);
 }
 
 export type { PhotoTipos };

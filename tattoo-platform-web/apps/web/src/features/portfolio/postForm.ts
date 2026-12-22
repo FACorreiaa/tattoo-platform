@@ -68,6 +68,17 @@ function tiposOf(post: Post | undefined): Record<string, string> {
 }
 
 /**
+ * The saved post has a tag or a Tipo the groups do not. Values are only ever archived, never deleted, so
+ * the groups are then out of date.
+ */
+function lacksSavedValues(catalogue: StyleGroupList, post: Post): boolean {
+  const all = [...catalogue.items.flatMap((group) => group.values), ...catalogue.ungrouped];
+  const known = new Set(all.map(({ id }) => id));
+  const saved = [...post.styleIds, ...post.media.flatMap((media) => media.photoStyleId ?? [])];
+  return saved.some((id) => !known.has(id));
+}
+
+/**
  * The tags to send: the chosen ones the studio's groups know as a post's, archived ones included, since
  * the API keeps an archived tag the post already has. Until the groups are known nothing is said, and the
  * API leaves the tags as they are.
@@ -163,6 +174,7 @@ export {
   FIELD_OF_CODE,
   fieldsOf,
   itemsOf,
+  lacksSavedValues,
   NOTE_TEXTS,
   problems,
   readinessOf,
