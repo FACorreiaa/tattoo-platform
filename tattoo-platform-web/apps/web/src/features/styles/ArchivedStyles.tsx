@@ -7,49 +7,76 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import type { StyleGroup } from "./groupsQueries.ts";
+import { restoreStyleGroup } from "./groupsQueries.ts";
 import type { Style } from "./stylesQueries.ts";
 import { restoreStyle, stylesFailureMessage } from "./stylesQueries.ts";
 import { useRefreshStyles } from "./useStyleWrites.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
+const ROW = "flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-2";
+const NAME = "min-w-0 flex-1 text-base break-words text-muted-foreground";
 
-interface RestoreProps {
-  style: Style;
-  isPending: boolean;
-  isDisabled: boolean;
-  onRestore: (styleId: string) => void;
+/** What "Repor" brings back. */
+interface Target {
+  kind: "style" | "group";
+  id: string;
 }
 
-function RestoreButton({ style, isPending, isDisabled, onRestore }: RestoreProps): ReactElement {
+async function restore({ kind, id }: Target): Promise<void> {
+  await (kind === "group" ? restoreStyleGroup(id) : restoreStyle(id));
+}
+
+interface RowProps {
+  kind: Target["kind"];
+  id: string;
+  name: string;
+  /** The button's accessible name; without it there is no button. */
+  label: string | undefined;
+  /** The restore on its way, if one is. */
+  pending: Target | undefined;
+  onRestore: (target: Target) => void;
+}
+
+function ArchivedRow({ kind, id, name, label, pending, onRestore }: RowProps): ReactElement {
   const press = useCallback(() => {
-    onRestore(style.id);
-  }, [onRestore, style.id]);
+    onRestore({ kind, id });
+  }, [id, kind, onRestore]);
   return (
-    <Button
-      aria-label={m.styles_restore({ name: style.name })}
-      isPending={isPending}
-      isDisabled={isDisabled}
-      onPress={press}
-    >
-      {m.styles_restore_short()}
-    </Button>
+    <li className={ROW}>
+      {/* A group stands out from the values: it is in heavier type. */}
+      <span className={kind === "group" ? `${NAME} font-semibold` : NAME}>{name}</span>
+      {label === undefined ? undefined : (
+        <Button
+          aria-label={label}
+          isPending={pending?.id === id}
+          isDisabled={pending !== undefined && pending.id !== id}
+          onPress={press}
+        >
+          {m.styles_restore_short()}
+        </Button>
+      )}
+    </li>
   );
 }
 
 interface ArchivedStylesProps {
   studioSlug: string;
-  archived: readonly Style[];
+  groups: readonly StyleGroup[];
+  /** Archived values whose group is active, or that have none. */
+  values: readonly Style[];
   canEdit: boolean;
 }
 
 /**
- * The archived styles, whose names stay reserved. The owner brings one back with "Repor", at the place it
- * had; with 40 active already the API refuses and the page says there is no room.
+ * The archived groups and values, whose names stay reserved. The owner brings one back with "Repor", at
+ * the place it had; at a limit the API refuses and the page says there is no room.
  */
-function ArchivedStyles({ studioSlug, archived, canEdit }: ArchivedStylesProps): ReactElement {
+function ArchivedStyles({ studioSlug, groups, values, canEdit }: ArchivedStylesProps): ReactElement {
   const refresh = useRefreshStyles(studioSlug);
-  const restore = useMutation({ mutationFn: restoreStyle, onSuccess: refresh });
-  const { mutate } = restore;
+  const write = useMutation({ mutationFn: restore, onSuccess: refresh });
+  const { mutate } = write;
+  const pending = write.isPending ? write.variables : undefined;
   return (
     <section aria-labelledby="styles-archived" className="flex max-w-(--container-prose) flex-col gap-4">
       <div className="flex flex-col gap-2">
@@ -59,25 +86,31 @@ function ArchivedStyles({ studioSlug, archived, canEdit }: ArchivedStylesProps):
         <p className="text-base text-muted-foreground">{m.styles_archived_hint()}</p>
       </div>
       <ul aria-labelledby="styles-archived" className="flex flex-col border-t border-border">
-        {archived.map((style) => (
-          <li
-            key={style.id}
-            className="flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-2"
-          >
-            <span className="min-w-0 flex-1 text-base break-words text-muted-foreground">{style.name}</span>
-            {canEdit ? (
-              <RestoreButton
-                style={style}
-                isPending={restore.isPending && restore.variables === style.id}
-                isDisabled={restore.isPending && restore.variables !== style.id}
-                onRestore={mutate}
-              />
-            ) : undefined}
-          </li>
+        {groups.map(({ id, name }) => (
+          <ArchivedRow
+            key={id}
+            kind="group"
+            id={id}
+            name={name}
+            label={canEdit ? m.styles_group_restore({ name }) : undefined}
+            pending={pending}
+            onRestore={mutate}
+          />
+        ))}
+        {values.map(({ id, name }) => (
+          <ArchivedRow
+            key={id}
+            kind="style"
+            id={id}
+            name={name}
+            label={canEdit ? m.styles_restore({ name }) : undefined}
+            pending={pending}
+            onRestore={mutate}
+          />
         ))}
       </ul>
-      {restore.isError && !isStudioSwitch(restore.error) ? (
-        <ErrorNote>{stylesFailureMessage(restore.error)}</ErrorNote>
+      {write.isError && !isStudioSwitch(write.error) ? (
+        <ErrorNote>{stylesFailureMessage(write.error)}</ErrorNote>
       ) : undefined}
     </section>
   );

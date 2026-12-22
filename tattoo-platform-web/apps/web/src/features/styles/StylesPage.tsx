@@ -8,9 +8,10 @@ import { CONSOLE_TITLE } from "@/ui/typography.ts";
 import { StyleLists } from "./StyleLists.tsx";
 
 /**
- * `/app/styles`: the studio's styles, which tag the portfolio and say what a client looks at. The owner
- * adds, renames, reorders, archives and restores; artists and assistants read the same lists (the API
- * lets staff list and only the owner write). A guest who opens it directly (the nav never offers it) is
+ * `/app/styles`, "Etiquetas": the studio's tag groups and their values, which tag the portfolio and say
+ * what a client looks at. The owner adds, renames, reorders, archives, restores and moves values between
+ * post groups; artists and assistants read the same lists (the API lets members list and only the owner
+ * write). A guest who opens it directly (the nav never offers it) is
  * told it is not theirs, and nothing is asked of the API.
  */
 function StylesPage(): ReactElement {

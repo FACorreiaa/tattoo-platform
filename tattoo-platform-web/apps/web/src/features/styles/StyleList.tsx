@@ -1,28 +1,18 @@
-import { ArrowDown, ArrowUp } from "lucide-react";
 import type { ReactElement } from "react";
-import { useCallback } from "react";
 
-import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
-import { Button } from "@/ui/Button.tsx";
-import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { Arrows } from "./Arrows.tsx";
+import type { StyleGroup } from "./groupsQueries.ts";
+import { MoveToGroup } from "./MoveToGroup.tsx";
+import { ReorderStatus } from "./ReorderStatus.tsx";
 import { ArchiveStyle, RenameStyle } from "./StyleDialogs.tsx";
-import type { Direction, Style } from "./stylesQueries.ts";
-import { stylesFailureMessage } from "./stylesQueries.ts";
+import type { Style } from "./stylesQueries.ts";
 import type { Reorder } from "./useReorder.ts";
-import { moveButtonId, useReorder } from "./useReorder.ts";
+import { useValueOrder } from "./useValueOrder.ts";
 
 const ROW = "flex min-h-11 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border py-2";
 const NAME = "min-w-0 flex-1 text-base break-words";
-/** A square 44 px button for an arrow. */
-const ARROW = "size-11 px-0";
-
-/** An arrow up or down, 20 px, `currentColor`. */
-function Arrow({ direction }: { direction: Direction }): ReactElement {
-  const Icon = direction === "up" ? ArrowUp : ArrowDown;
-  return <Icon aria-hidden="true" className="size-5" />;
-}
 
 interface RowProps {
   studioSlug: string;
@@ -30,68 +20,69 @@ interface RowProps {
   index: number;
   count: number;
   reorder: Reorder;
+  targets: readonly StyleGroup[];
+  onMoved: (styleId: string) => void;
 }
 
-/** One active style, for the owner: its name, the two arrows, "Mudar o nome" and "Arquivar". */
-function OwnerRow({ studioSlug, style, index, count, reorder }: RowProps): ReactElement {
-  const { move, pending } = reorder;
-  const up = useCallback(() => {
-    move(index, "up");
-  }, [index, move]);
-  const down = useCallback(() => {
-    move(index, "down");
-  }, [index, move]);
-  const moving = pending?.styleId === style.id ? pending.direction : undefined;
+/** One value, for the owner: its name, the arrows, "Mudar o nome", "Arquivar" and "Mover para". */
+function OwnerRow({ studioSlug, style, index, count, reorder, targets, onMoved }: RowProps): ReactElement {
   return (
     <li className={ROW}>
       <span data-testid="style-name" className={NAME}>
         {style.name}
       </span>
       <div className="flex flex-wrap gap-2">
-        <Button
-          id={moveButtonId(style.id, "up")}
-          aria-label={m.styles_move_up({ name: style.name })}
-          className={ARROW}
-          isDisabled={index === 0}
-          isPending={moving === "up"}
-          onPress={up}
-        >
-          <Arrow direction="up" />
-        </Button>
-        <Button
-          id={moveButtonId(style.id, "down")}
-          aria-label={m.styles_move_down({ name: style.name })}
-          className={ARROW}
-          isDisabled={index === count - 1}
-          isPending={moving === "down"}
-          onPress={down}
-        >
-          <Arrow direction="down" />
-        </Button>
+        <Arrows
+          kind="style"
+          id={style.id}
+          index={index}
+          count={count}
+          reorder={reorder}
+          upLabel={m.styles_move_up({ name: style.name })}
+          downLabel={m.styles_move_down({ name: style.name })}
+        />
         <RenameStyle studioSlug={studioSlug} style={style} />
         <ArchiveStyle studioSlug={studioSlug} style={style} />
       </div>
+      {targets.length === 0 ? undefined : (
+        <MoveToGroup studioSlug={studioSlug} style={style} targets={targets} onMoved={onMoved} />
+      )}
     </li>
   );
 }
 
 interface ActiveStylesProps {
   studioSlug: string;
-  active: readonly Style[];
-  archived: readonly Style[];
-  /** The owner changes the styles; everyone else on the staff reads them. */
+  /** The id of the group; undefined for the values that belong to none. */
+  groupId: string | undefined;
+  /** Every value of the list, archived ones included, as the query gives them. */
+  values: readonly Style[];
+  /** The id of the heading that names the list. */
+  labelledBy: string;
+  /** Where its values can move to; none for the photo group. */
+  targets: readonly StyleGroup[];
+  /** The owner changes the values; everyone else on the staff reads them. */
   canEdit: boolean;
+  onMoved: (styleId: string) => void;
 }
 
-/** The active styles in order. For the owner each row has its controls; a move is said to a screen reader. */
-function ActiveStyles({ studioSlug, active, archived, canEdit }: ActiveStylesProps): ReactElement {
-  const reorder = useReorder(studioSlug, active, archived);
+/** A group's active values in order. For the owner each row has its controls; a move is said to a screen reader. */
+function ActiveStyles({
+  studioSlug,
+  groupId,
+  values,
+  labelledBy,
+  targets,
+  canEdit,
+  onMoved,
+}: ActiveStylesProps): ReactElement | undefined {
+  const { active, reorder } = useValueOrder(studioSlug, groupId, values);
   if (active.length === 0) {
-    return <p className="text-base text-muted-foreground">{m.styles_empty()}</p>;
+    return undefined;
   }
   return (
-    <div className="flex max-w-(--container-prose) flex-col gap-3">
-      <ul aria-label={m.styles_list_label()} className="flex flex-col border-t border-border">
+    <div className="flex flex-col gap-3">
+      <ul aria-labelledby={labelledBy} className="flex flex-col border-t border-border">
         {active.map((style, index) =>
           canEdit ? (
             <OwnerRow
@@ -101,6 +92,8 @@ function ActiveStyles({ studioSlug, active, archived, canEdit }: ActiveStylesPro
               index={index}
               count={active.length}
               reorder={reorder}
+              targets={targets}
+              onMoved={onMoved}
             />
           ) : (
             <li key={style.id} className={ROW}>
@@ -111,10 +104,7 @@ function ActiveStyles({ studioSlug, active, archived, canEdit }: ActiveStylesPro
           ),
         )}
       </ul>
-      <output className="sr-only">{reorder.said}</output>
-      {reorder.error === null || isStudioSwitch(reorder.error) ? undefined : (
-        <ErrorNote>{stylesFailureMessage(reorder.error)}</ErrorNote>
-      )}
+      <ReorderStatus reorder={reorder} />
     </div>
   );
 }
