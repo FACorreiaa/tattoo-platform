@@ -1,13 +1,14 @@
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
+import { formatCents } from "@/lib/euros.ts";
+import { SIDE_LABELS, VIEW_LABELS, weekdayLabel, ZONE_LABELS } from "@/lib/intakeTerms.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
-import { formatCents, parseCm } from "./amounts.ts";
+import { parseCm } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_UNSURE } from "./answers.ts";
 import { budgetOf, ideaOf } from "./checks.ts";
-import type { PublicIntake } from "./decline.ts";
-import { SIDE_LABELS, SOURCE_LABELS, VIEW_LABELS, weekdayLabel, YES_NO_LABELS, ZONE_LABELS } from "./labels.ts";
+import { SOURCE_LABELS, YES_NO_LABELS } from "./labels.ts";
+import type { StepProps } from "./stepProps.ts";
 import type { StepId } from "./steps.ts";
 
 interface SummaryRow {
@@ -15,9 +16,8 @@ interface SummaryRow {
   value: string;
 }
 
-interface SummaryContext {
-  intake: Pick<PublicIntake, "minSessionCents" | "styles">;
-  client: Visitor | undefined;
+interface SummaryContext extends Pick<StepProps, "client"> {
+  intake: Pick<StepProps["intake"], "minSessionCents" | "styles">;
 }
 
 type Rows = (answers: IntakeAnswers, context: SummaryContext) => readonly SummaryRow[];
@@ -49,7 +49,7 @@ function handleOf(instagram: string): string {
   return handle === "" ? "" : `@${handle}`;
 }
 
-function contactRows(answers: IntakeAnswers, client: Visitor | undefined): readonly SummaryRow[] {
+function contactRows(answers: IntakeAnswers, client: SummaryContext["client"]): readonly SummaryRow[] {
   if (client !== undefined) {
     return [{ label: m.intake_name_label(), value: client.firstName ?? "" }];
   }

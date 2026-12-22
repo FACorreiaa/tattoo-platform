@@ -1,5 +1,7 @@
+import { WEEKDAYS, ZONES } from "@/lib/intakeTerms.ts";
+
 import type { IntakeAnswers, YesNo } from "./answers.ts";
-import { NO_ANSWERS, SIDES, SOURCES, VIEWS, WEEKDAYS, ZONES } from "./answers.ts";
+import { NO_ANSWERS, SIDES, SOURCES, VIEWS } from "./answers.ts";
 
 /** What the browser keeps of an intake: the answers, the session's token and the ids of the images sent. */
 interface IntakeDraft extends IntakeAnswers {

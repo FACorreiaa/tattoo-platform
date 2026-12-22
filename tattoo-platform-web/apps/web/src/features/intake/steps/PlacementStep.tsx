@@ -1,12 +1,13 @@
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
-import type { BodySide, BodyView } from "@/features/intake/answers.ts";
-import { SIDES, VIEWS, ZONES } from "@/features/intake/answers.ts";
+import { SIDES, VIEWS } from "@/features/intake/answers.ts";
 import { declineFor } from "@/features/intake/decline.ts";
-import { declineReason, optionsOf, SIDE_LABELS, VIEW_LABELS, ZONE_LABELS } from "@/features/intake/labels.ts";
+import { declineReason, optionsOf } from "@/features/intake/labels.ts";
 import type { StepProps } from "@/features/intake/stepProps.ts";
 import { zonesOf } from "@/features/intake/zones.ts";
+import type { BodySide, BodyView } from "@/lib/intakeTerms.ts";
+import { SIDE_LABELS, VIEW_LABELS, ZONE_LABELS, ZONES } from "@/lib/intakeTerms.ts";
 import { m } from "@/paraglide/messages.js";
 import { ChipGroup } from "@/ui/ChipGroup.tsx";
 import { Select } from "@/ui/Select.tsx";

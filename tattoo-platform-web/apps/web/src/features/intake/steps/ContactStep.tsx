@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
-import type { Weekday } from "@/features/intake/answers.ts";
 import { KnownClient } from "@/features/intake/KnownClient.tsx";
 import { weekdayOptions } from "@/features/intake/labels.ts";
 import { PrivacyText } from "@/features/intake/PrivacyText.tsx";
 import type { StepProps } from "@/features/intake/stepProps.ts";
+import type { Weekday } from "@/lib/intakeTerms.ts";
 import { m } from "@/paraglide/messages.js";
 import { ChipSet } from "@/ui/ChipGroup.tsx";
 import { HandleField } from "@/ui/HandleField.tsx";

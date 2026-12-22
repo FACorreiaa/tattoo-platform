@@ -1,14 +1,13 @@
 import type { components } from "@tp/api-client";
 
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
-import { getVisitor } from "@/features/visitor/useVisitor.ts";
+import type { Visitor } from "@/features/visitor/getVisitor.ts";
+import { getVisitor } from "@/features/visitor/getVisitor.ts";
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError } from "@/lib/apiFailure.ts";
 
 import type { PublicIntake } from "./decline.ts";
 
 type SubmitIntake = components["schemas"]["SubmitIntake"];
-type MediaUpload = components["schemas"]["MediaUpload"];
 
 /** What the form needs to open: the studio's rules and who is asking; that there is no studio; or no answer. */
 type IntakeAnswer = { found: true; intake: PublicIntake; visitor: Visitor } | { found: false } | { failed: true };
@@ -65,28 +64,6 @@ async function startSession(slug: string): Promise<IntakeSessionStart> {
   return data;
 }
 
-/** `POST /public/studios/{slug}/intake/uploads` for a reference image. A refusal throws. */
-async function createReference(slug: string, token: string, file: File): Promise<MediaUpload> {
-  const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intake/uploads", {
-    params: { path: { slug }, header: withToken(token) },
-    body: { kind: "reference", contentType: file.type, bytes: file.size },
-  });
-  if (data === undefined) {
-    throw new ApiFailureError("POST /intake/uploads", response, error);
-  }
-  return data;
-}
-
-/** Says the file has been sent. A lead takes it from then on: nobody waits for its variants here. */
-async function completeReference(slug: string, token: string, mediaId: string): Promise<void> {
-  const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intake/uploads/{mediaId}/complete", {
-    params: { path: { slug, mediaId }, header: withToken(token) },
-  });
-  if (data === undefined) {
-    throw new ApiFailureError("POST /intake/uploads/{mediaId}/complete", response, error);
-  }
-}
-
 /** `POST /public/studios/{slug}/intakes`. Never sent twice by itself: a refused submit counts too. */
 async function submitIntake(slug: string, token: string, body: SubmitIntake): Promise<SubmitAnswer> {
   try {
@@ -105,4 +82,4 @@ async function submitIntake(slug: string, token: string, body: SubmitIntake): Pr
 }
 
 export type { IntakeAnswer, SubmitAnswer, SubmitIntake };
-export { completeReference, createReference, FAILED, getIntake, startSession, submitIntake };
+export { FAILED, getIntake, startSession, submitIntake, withToken };

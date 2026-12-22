@@ -1,6 +1,7 @@
+import { formatCents } from "@/lib/euros.ts";
 import { m } from "@/paraglide/messages.js";
 
-import { chosenCents, formatCents, parseCm, parseEuros } from "./amounts.ts";
+import { chosenCents, parseCm, parseEuros } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_MORE, BUDGET_UNSURE } from "./answers.ts";
 import { isEmail, isInstagram, isPhone } from "./contact.ts";

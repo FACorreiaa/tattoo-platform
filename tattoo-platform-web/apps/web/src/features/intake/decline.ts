@@ -1,6 +1,6 @@
 import type { components } from "@tp/api-client";
 
-import type { Zone } from "./answers.ts";
+import type { Zone } from "@/lib/intakeTerms.ts";
 
 type PublicIntake = components["schemas"]["PublicIntake"];
 type DeclineCode = "declined_style" | "declined_placement" | "declined_cover_up" | "declined_below_minimum";

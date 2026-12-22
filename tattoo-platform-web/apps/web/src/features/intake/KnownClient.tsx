@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
+import type { Visitor } from "@/features/visitor/getVisitor.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 

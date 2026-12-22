@@ -1,9 +1,10 @@
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
-import { budgetSteps, chosenCents, formatCents } from "@/features/intake/amounts.ts";
+import { chosenCents } from "@/features/intake/amounts.ts";
 import { BUDGET_MORE, BUDGET_UNSURE } from "@/features/intake/answers.ts";
 import type { StepProps } from "@/features/intake/stepProps.ts";
+import { budgetSteps, formatCents } from "@/lib/euros.ts";
 import { m } from "@/paraglide/messages.js";
 import { Checkbox } from "@/ui/Checkbox.tsx";
 import { ChipGroup } from "@/ui/ChipGroup.tsx";

@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { codeOf } from "@/lib/apiFailure.ts";
 import type { PutFile } from "@/lib/storePut.ts";
-import { putWithProgress } from "@/lib/storePut.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { hasArrived, SESSION_OVER } from "./arrival.ts";
-import { completeReference, createReference } from "./intakeApi.ts";
+import { loadSendReference } from "./loadSendReference.ts";
 import type { ReferenceItem } from "./references.ts";
 import { cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch } from "./references.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
@@ -113,7 +112,7 @@ function useItemList({ current: currentDraft, update }: IntakeDraftStore): ItemL
 interface SenderDeps {
   slug: string;
   session: IntakeSession;
-  put: PutFile;
+  put: PutFile | undefined;
   list: ItemList;
   draft: IntakeDraftStore;
   startOver: (why: string) => void;
@@ -164,11 +163,9 @@ function useSender({
       try {
         token = await ensure();
         signal.throwIfAborted();
-        const { mediaId, uploadUrl: url, uploadHeaders: headers } = await createReference(slug, token, file);
+        const { sendReference } = await loadSendReference();
         signal.throwIfAborted();
-        await put({ url, headers, file, signal, onProgress });
-        signal.throwIfAborted();
-        await completeReference(slug, token, mediaId);
+        const mediaId = await sendReference({ slug, token, file, signal, onProgress, put });
         signal.throwIfAborted();
         change(withPatch(current(), id, { state: "sent", mediaId }));
       } catch (error) {
@@ -189,7 +186,7 @@ function useSender({
 function useReferenceUploads(
   slug: string,
   session: IntakeSession,
-  { draft, onArrived, put = putWithProgress }: ReferenceOptions,
+  { draft, onArrived, put }: ReferenceOptions,
 ): UseReferenceUploads {
   const list = useItemList(draft);
   const [refusal, setRefusal] = useState<string>();

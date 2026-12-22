@@ -1,7 +1,8 @@
+import { formatCents } from "@/lib/euros.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 
-import { formatCents, parseCm } from "./amounts.ts";
+import { parseCm } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_UNSURE } from "./answers.ts";
 import type { FieldErrors } from "./checks.ts";

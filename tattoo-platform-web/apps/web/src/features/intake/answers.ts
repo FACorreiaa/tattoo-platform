@@ -1,36 +1,14 @@
 import type { components } from "@tp/api-client";
 
-type BodyView = components["schemas"]["BodyView"];
-type Zone = components["schemas"]["Zone"];
-type BodySide = components["schemas"]["BodySide"];
+import type { BodySide, BodyView, Weekday, Zone } from "@/lib/intakeTerms.ts";
+
 type Source = components["schemas"]["ClientSource"];
-type Weekday = components["schemas"]["Weekday"];
 /** A yes or no question; "" while it is not answered. */
 type YesNo = "" | "yes" | "no";
 
 const SOURCES: readonly Source[] = ["instagram", "referral", "walk_in", "website", "event", "other"];
 const VIEWS: readonly BodyView[] = ["front", "back", "left", "right"];
-/** In the contract's order, head to foot. */
-const ZONES: readonly Zone[] = [
-  "head_neck",
-  "chest",
-  "stomach",
-  "ribs",
-  "upper_back",
-  "lower_back",
-  "shoulder",
-  "upper_arm",
-  "forearm",
-  "hand",
-  "fingers",
-  "hip",
-  "thigh",
-  "calf",
-  "ankle_foot",
-  "other",
-];
 const SIDES: readonly BodySide[] = ["left", "right", "center"];
-const WEEKDAYS: readonly Weekday[] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 /** The budget answers that are not an amount on a chip. */
 const BUDGET_UNSURE = "unsure";
@@ -95,5 +73,5 @@ const NO_ANSWERS: IntakeAnswers = {
 /** What a step's control reports: only the answers it changed. */
 type AnswersPatch = Partial<IntakeAnswers>;
 
-export type { AnswersPatch, BodySide, BodyView, IntakeAnswers, Source, Weekday, YesNo, Zone };
-export { BUDGET_MORE, BUDGET_UNSURE, NO_ANSWERS, SIDES, SOURCES, VIEWS, WEEKDAYS, ZONES };
+export type { AnswersPatch, IntakeAnswers, Source, YesNo };
+export { BUDGET_MORE, BUDGET_UNSURE, NO_ANSWERS, SIDES, SOURCES, VIEWS };

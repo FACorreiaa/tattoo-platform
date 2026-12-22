@@ -5,7 +5,7 @@ import type { SentIntake } from "@/features/intake/sentIntakes.ts";
 import type { StepProps } from "@/features/intake/stepProps.ts";
 import type { StepId } from "@/features/intake/steps.ts";
 import { SummaryList } from "@/features/intake/SummaryList.tsx";
-import { BackToStudio } from "@/features/studio/PostLinks.tsx";
+import { BackToStudio } from "@/features/studio/BackToStudio.tsx";
 import { m } from "@/paraglide/messages.js";
 import { PAGE_TITLE } from "@/ui/typography.ts";
 

@@ -1,4 +1,4 @@
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
+import type { Visitor } from "@/features/visitor/getVisitor.ts";
 
 import type { AnswersPatch, IntakeAnswers } from "./answers.ts";
 import type { FieldErrors } from "./checks.ts";

@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
+import type { Visitor } from "@/features/visitor/getVisitor.ts";
 
 import type { IntakeAnswers } from "./answers.ts";
 import type { ReferenceItem } from "./references.ts";

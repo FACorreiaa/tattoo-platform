@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { Zone } from "./answers.ts";
-import { VIEWS, ZONES } from "./answers.ts";
+import type { Zone } from "@/lib/intakeTerms.ts";
+import { ZONES } from "@/lib/intakeTerms.ts";
+
+import { VIEWS } from "./answers.ts";
 import { zonesOf } from "./zones.ts";
 
 /** Every value of the contract's `Zone`: a record, so the type check fails when one is added. */

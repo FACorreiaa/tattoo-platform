@@ -1,4 +1,4 @@
-import type { BodyView, Zone } from "./answers.ts";
+import type { BodyView, Zone } from "@/lib/intakeTerms.ts";
 
 /** The zones each view shows, head to foot; `other` is last in every one. */
 const ZONES_BY_VIEW: Readonly<Record<BodyView, readonly Zone[]>> = {

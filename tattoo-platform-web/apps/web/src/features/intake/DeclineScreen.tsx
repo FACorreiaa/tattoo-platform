@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
-import { BackToStudio } from "@/features/studio/PostLinks.tsx";
+import { BackToStudio } from "@/features/studio/BackToStudio.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { PAGE_TITLE } from "@/ui/typography.ts";

@@ -5,10 +5,14 @@ import type { PutFile } from "@/lib/storePut.ts";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, pause, stubApi } from "@/testing/stubApi.ts";
 
+import { loadSendReference } from "./loadSendReference.ts";
 import { useIntakeDraft } from "./useIntakeDraft.ts";
 import { useIntakeSession } from "./useIntakeSession.ts";
 import type { UseReferenceUploads } from "./useReferenceUploads.ts";
 import { useReferenceUploads } from "./useReferenceUploads.ts";
+
+// The upload's chunk, once: the tests time the requests, not the module.
+await loadSendReference();
 
 // The upload hook with its real draft and session, against a stubbed API and a stubbed PUT.
 

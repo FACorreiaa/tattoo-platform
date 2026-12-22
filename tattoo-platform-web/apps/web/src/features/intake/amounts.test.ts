@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { budgetSteps, chosenCents, parseCm, parseEuros } from "./amounts.ts";
+import { chosenCents, parseCm, parseEuros } from "./amounts.ts";
 
 describe(parseCm, () => {
   it.each([
@@ -32,21 +32,6 @@ describe(parseEuros, () => {
 
   it.each(["", "0", "-5", "12,5", "250,50", "muito", "99999999"])("refuses %j", (text) => {
     expect(parseEuros(text)).toBeUndefined();
-  });
-});
-
-describe(budgetSteps, () => {
-  it("starts at the studio's minimum", () => {
-    expect(budgetSteps(6000, [])).toStrictEqual([6000, 12_000, 24_000]);
-  });
-
-  it("is 100, 200 and 400 euros without a minimum", () => {
-    expect(budgetSteps(0, [])).toStrictEqual([10_000, 20_000, 40_000]);
-  });
-
-  it("is the studio's own amounts when it set them, whatever its minimum", () => {
-    expect(budgetSteps(6000, [8000, 15_000])).toStrictEqual([8000, 15_000]);
-    expect(budgetSteps(0, [8000, 15_000])).toStrictEqual([8000, 15_000]);
   });
 });
 

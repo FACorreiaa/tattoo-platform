@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { useCallback, useEffect, useState } from "react";
 
 import { MessagePage } from "@/features/public/MessagePage.tsx";
-import type { Visitor } from "@/features/visitor/useVisitor.ts";
+import type { Visitor } from "@/features/visitor/getVisitor.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { MAIN_ID } from "@/ui/mainId.ts";
