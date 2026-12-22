@@ -1409,6 +1409,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intake/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the studio's intake refuses (staff)
+         * @description A studio that never saved rules has the defaults: nothing excluded, cover-ups accepted, no minimum, no reply time. excludedStyleIds holds active styles only, so an excluded style that was archived since is left out.
+         */
+        get: operations["getIntakeRules"];
+        /**
+         * Replace the intake rules (owner only)
+         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated list entries are saved once. Send X-Tp-Tenant.
+         */
+        put: operations["updateIntakeRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the public intake form of a studio offers and refuses
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. styles are the active styles the studio does not exclude, in catalogue order.
+         */
+        get: operations["getPublicIntake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2458,6 +2502,62 @@ export interface components {
         CampaignMessageStatusInput: {
             /** @description sent or skipped. A plain string, so that a bad one is a 422. */
             status: string;
+        };
+        /**
+         * @description A place on the body.
+         * @enum {string}
+         */
+        Zone: "head_neck" | "chest" | "stomach" | "ribs" | "upper_back" | "lower_back" | "shoulder" | "upper_arm" | "forearm" | "hand" | "fingers" | "hip" | "thigh" | "calf" | "ankle_foot" | "other";
+        /** @enum {string} */
+        BodyView: "front" | "back" | "left" | "right";
+        /** @enum {string} */
+        BodySide: "left" | "right" | "center";
+        IntakeRules: {
+            excludedStyleIds: string[];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean;
+            /**
+             * Format: int32
+             * @description The smallest budget the studio takes, in EUR cents; 0 is no minimum.
+             */
+            minSessionCents: number;
+            /**
+             * Format: int16
+             * @description Days within which the studio replies; absent when it promises none.
+             */
+            replyDays?: number;
+        };
+        /** @description IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are nullable only so that the server can tell a missing one from false or 0. */
+        IntakeRulesInput: {
+            excludedStyleIds: string[];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean | null;
+            /**
+             * Format: int32
+             * @description 0 to 1000000.
+             */
+            minSessionCents: number | null;
+            /**
+             * Format: int16
+             * @description 1 to 30; left out for none.
+             */
+            replyDays?: number;
+        };
+        PublicIntake: {
+            studioName: string;
+            /** @description The studio's default locale. */
+            locale: string;
+            styles: components["schemas"]["PublicStyle"][];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean;
+            /** Format: int32 */
+            minSessionCents: number;
+            /** @enum {string} */
+            currency: "EUR";
+            /** Format: int16 */
+            replyDays?: number;
+            /** @description Whether step 1 can be a chat. */
+            chat: boolean;
         };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
@@ -7581,6 +7681,153 @@ export interface operations {
                 content?: never;
             };
             /** @description Not a public image of this studio (code media_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getIntakeRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeRules"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateIntakeRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeRulesInput"];
+            };
+        };
+        responses: {
+            /** @description The saved rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeRules"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones or acceptsCoverUps, or names a zone outside the enum (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_style, invalid_zone, invalid_minimum or invalid_reply_days. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The intake of the studio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicIntake"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;

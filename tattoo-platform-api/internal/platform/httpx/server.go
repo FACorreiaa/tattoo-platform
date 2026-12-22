@@ -21,6 +21,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
@@ -50,6 +51,9 @@ type Deps struct {
 	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
 	// do not reach it.
 	VIP *vip.Handler
+	// Intake serves the intake rules and the public form. Nil only in tests that do not
+	// reach it.
+	Intake *intake.Handler
 	// Consent serves consent records and the public unsubscribe link. Nil only in tests
 	// that do not reach it.
 	Consent *consent.Handler
@@ -92,6 +96,7 @@ type handlers struct {
 	insights  *insights.Handler
 	polls     *polls.Handler
 	portfolio *portfolio.Handler
+	intake    *intake.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -99,6 +104,21 @@ var _ api.StrictServerInterface = (*handlers)(nil)
 // GetHealth is the liveness probe.
 func (h *handlers) GetHealth(_ context.Context, _ api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: api.HealthStatusOk}, nil
+}
+
+// GetIntakeRules returns the studio's intake rules.
+func (h *handlers) GetIntakeRules(ctx context.Context, req api.GetIntakeRulesRequestObject) (api.GetIntakeRulesResponseObject, error) {
+	return h.intake.GetIntakeRules(ctx, req)
+}
+
+// UpdateIntakeRules replaces the studio's intake rules.
+func (h *handlers) UpdateIntakeRules(ctx context.Context, req api.UpdateIntakeRulesRequestObject) (api.UpdateIntakeRulesResponseObject, error) {
+	return h.intake.UpdateIntakeRules(ctx, req)
+}
+
+// GetPublicIntake returns what a studio's public form offers and refuses, by slug.
+func (h *handlers) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRequestObject) (api.GetPublicIntakeResponseObject, error) {
+	return h.intake.GetPublicIntake(ctx, req)
 }
 
 // GetPublicStudio is the public studio lookup.
@@ -450,6 +470,7 @@ func NewServer(deps Deps) *echo.Echo {
 		insights:  deps.Insights,
 		polls:     deps.Polls,
 		portfolio: deps.Portfolio,
+		intake:    deps.Intake,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

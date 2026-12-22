@@ -107,6 +107,11 @@ var operationAccess = map[string]access{
 	"ArchiveStyleGroup": accessOwner,
 	"RestoreStyleGroup": accessOwner,
 	"ListPublicStyles":  accessOpen,
+	// The intake rules: staff read them, the owner changes them. The public form names its
+	// studio by slug, so it is not in staleTabOps.
+	"GetIntakeRules":    accessStaff,
+	"UpdateIntakeRules": accessOwner,
+	"GetPublicIntake":   accessOpen,
 	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,

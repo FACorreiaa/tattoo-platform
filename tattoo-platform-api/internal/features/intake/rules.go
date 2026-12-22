@@ -1,0 +1,182 @@
+// Package intake is the public form a visitor with no account asks for a tattoo with, and
+// what the studio will not take.
+package intake
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/rls"
+)
+
+var (
+	// ErrOwnerOnly means a change of the rules by someone who is not the owner.
+	ErrOwnerOnly = errors.New("intake: owner only")
+	// ErrInvalidStyle means an excluded style that is not an active style of the studio.
+	ErrInvalidStyle = errors.New("intake: invalid style")
+	// ErrInvalidZone means an excluded zone that is not one of the body zones.
+	ErrInvalidZone = errors.New("intake: invalid zone")
+	// ErrInvalidMinimum means a minimum outside 0 to 1 000 000 cents.
+	ErrInvalidMinimum = errors.New("intake: invalid minimum")
+	// ErrInvalidReplyDays means a reply time outside 1 to 30 days.
+	ErrInvalidReplyDays = errors.New("intake: invalid reply days")
+)
+
+// Rules is what a studio will not take.
+type Rules struct {
+	ExcludedStyleIDs []uuid.UUID
+	ExcludedZones    []string
+	AcceptsCoverUps  bool
+	MinSessionCents  int32
+	ReplyDays        *int16
+}
+
+// Style is a style the intake offers.
+type Style struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Service holds the intake.
+type Service struct {
+	db *rls.Runner
+}
+
+// NewService returns the intake over r.
+func NewService(r *rls.Runner) *Service { return &Service{db: r} }
+
+// The limits of the rules, as the CHECKs of intake_rules.
+const (
+	maxMinSessionCents = 1_000_000
+	maxReplyDays       = 30
+)
+
+// Rules is the studio's rules. Excluded styles that are no longer active are left out, so
+// that what is read can always be saved again.
+func (s *Service) Rules(ctx context.Context, p tenancy.Principal) (Rules, error) {
+	var out Rules
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		var err error
+		out, _, err = read(ctx, q, p.TenantID)
+		return err
+	})
+	return out, wrap("rules", err)
+}
+
+// UpdateRules replaces the studio's rules, as the owner. Repeated entries are saved once.
+func (s *Service) UpdateRules(ctx context.Context, p tenancy.Principal, in Rules) (Rules, error) {
+	if p.Role != "owner" {
+		return Rules{}, ErrOwnerOnly
+	}
+	zones := unique(in.ExcludedZones)
+	if slices.ContainsFunc(zones, func(z string) bool { return !api.Zone(z).Valid() }) {
+		return Rules{}, ErrInvalidZone
+	}
+	if in.MinSessionCents < 0 || in.MinSessionCents > maxMinSessionCents {
+		return Rules{}, ErrInvalidMinimum
+	}
+	if in.ReplyDays != nil && (*in.ReplyDays < 1 || *in.ReplyDays > maxReplyDays) {
+		return Rules{}, ErrInvalidReplyDays
+	}
+	excluded := unique(in.ExcludedStyleIDs)
+	var out Rules
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		active, err := q.ListActivePostStyles(ctx)
+		if err != nil {
+			return err
+		}
+		for _, id := range excluded {
+			if !isActive(active, id) {
+				return ErrInvalidStyle
+			}
+		}
+		row, err := q.UpsertIntakeRules(ctx, sqlc.UpsertIntakeRulesParams{
+			TenantID: p.TenantID, ExcludedStyleIds: excluded, ExcludedZones: zones,
+			AcceptsCoverUps: in.AcceptsCoverUps, MinSessionCents: in.MinSessionCents, ReplyDays: in.ReplyDays,
+		})
+		out = toRules(row)
+		return err
+	})
+	if err != nil {
+		return Rules{}, wrap("update rules", err)
+	}
+	return out, nil
+}
+
+// Public is what the public form of a studio needs: its rules and the styles it offers, in
+// catalogue order. The studio is known from its slug, so it runs as the system scope.
+func (s *Service) Public(ctx context.Context, tenantID uuid.UUID) (Rules, []Style, error) {
+	var rules Rules
+	var offered []Style
+	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+		r, active, err := read(ctx, q, tenantID)
+		if err != nil {
+			return err
+		}
+		rules = r
+		for _, st := range active {
+			if !slices.Contains(r.ExcludedStyleIDs, st.ID) {
+				offered = append(offered, Style{ID: st.ID, Name: st.Name})
+			}
+		}
+		return nil
+	})
+	return rules, offered, wrap("public", err)
+}
+
+// read returns a studio's rules, the defaults when it never saved any, and its active
+// styles. The rules name only excluded styles that are among them.
+func read(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (Rules, []sqlc.Style, error) {
+	active, err := q.ListActivePostStyles(ctx)
+	if err != nil {
+		return Rules{}, nil, err
+	}
+	row, err := q.GetIntakeRules(ctx, tenantID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Rules{AcceptsCoverUps: true}, active, nil // the column defaults
+	}
+	if err != nil {
+		return Rules{}, nil, err
+	}
+	r := toRules(row)
+	r.ExcludedStyleIDs = slices.DeleteFunc(r.ExcludedStyleIDs, func(id uuid.UUID) bool { return !isActive(active, id) })
+	return r, active, nil
+}
+
+func toRules(row sqlc.IntakeRule) Rules {
+	return Rules{
+		ExcludedStyleIDs: row.ExcludedStyleIds, ExcludedZones: row.ExcludedZones,
+		AcceptsCoverUps: row.AcceptsCoverUps, MinSessionCents: row.MinSessionCents, ReplyDays: row.ReplyDays,
+	}
+}
+
+func isActive(active []sqlc.Style, id uuid.UUID) bool {
+	return slices.ContainsFunc(active, func(s sqlc.Style) bool { return s.ID == id })
+}
+
+// unique is in without its repeats, in the order given.
+func unique[T comparable](in []T) []T {
+	out := make([]T, 0, len(in))
+	for _, v := range in {
+		if !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// wrap adds the operation to an unexpected error; the sentinel errors stay as they are.
+func wrap(op string, err error) error {
+	if err == nil || errors.Is(err, ErrInvalidStyle) {
+		return err
+	}
+	return fmt.Errorf("intake: %s: %w", op, err)
+}

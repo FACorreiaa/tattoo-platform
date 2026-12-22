@@ -25,6 +25,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
@@ -142,6 +143,7 @@ func run() error {
 		Insights:       insights.NewHandler(insightsSvc, cfg.Env != "dev"),
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
+		Intake:         intake.NewHandler(intake.NewService(runner), tenSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
