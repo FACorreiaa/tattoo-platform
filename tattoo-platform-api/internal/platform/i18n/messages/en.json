@@ -73,6 +73,7 @@
   "styles.photo.flash": "Flash",
   "styles.photo.sketch": "Sketch",
   "new_intake.subject": "New tattoo request",
+  "new_intake.someone": "Someone",
   "new_intake.body": "%s sent a request through your studio's form.",
   "new_intake.style": "Style: %s",
   "new_intake.zone": "Placement: %s",

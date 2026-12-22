@@ -73,6 +73,7 @@
   "styles.photo.flash": "Flash",
   "styles.photo.sketch": "Esboço",
   "new_intake.subject": "Novo pedido de tatuagem",
+  "new_intake.someone": "Alguém",
   "new_intake.body": "%s enviou um pedido pelo formulário do teu estúdio.",
   "new_intake.style": "Estilo: %s",
   "new_intake.zone": "Zona: %s",

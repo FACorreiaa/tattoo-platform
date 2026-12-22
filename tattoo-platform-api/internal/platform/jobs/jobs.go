@@ -25,12 +25,12 @@ import (
 // second per team by default, whatever the API key). Campaign mail runs one at a time and
 // waits CAMPAIGN_EMAIL_INTERVAL between two emails (campaigns.Config.EmailInterval), which
 // leaves the rest of the limit to sign-in links; those keep two workers of their own, so
-// they never wait behind a campaign. The pace is per process, so Resend's 429 stays the
-// backstop: it makes a mail job snooze for Retry-After, spending no attempt
-// (mailer.RetryAfter).
+// they never wait behind a campaign. New-lead mail shares the campaigns' queue and is not
+// paced. The pace is per process, so Resend's 429 stays the backstop: it makes a mail job
+// snooze for Retry-After, spending no attempt (mailer.RetryAfter).
 const (
 	QueueDefault = river.QueueDefault
-	// QueueEmail is for studio mail: campaigns and other bulk sends.
+	// QueueEmail is for studio mail: campaigns, other bulk sends and new-lead mail.
 	QueueEmail = "email"
 	// QueueAuthEmail is for sign-in links alone, so a large campaign never holds one up.
 	QueueAuthEmail = "auth_email"

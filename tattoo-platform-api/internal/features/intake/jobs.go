@@ -185,8 +185,11 @@ func (s *Service) newIntakeMails(ctx context.Context, a NotifyNewIntakeArgs) ([]
 			URL:  strings.TrimSuffix(s.cfg.PublicBaseURL, "/") + "/app/intakes/" + a.IntakeID.String(),
 		}
 		if name != nil {
-			if words := strings.Fields(*name); len(words) > 0 {
-				data.FirstName = words[0]
+			data.FirstName = firstName(*name)
+		}
+		if data.FirstName == "" {
+			if data.FirstName, err = i18n.Message(st.DefaultLocale, "new_intake.someone"); err != nil {
+				return err
 			}
 		}
 		if row.StyleName != nil {

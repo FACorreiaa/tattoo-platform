@@ -290,7 +290,7 @@ func TestSubmitCreatesLead(t *testing.T) {
 	s.work(t, 2)
 
 	rec := s.send201(t, raw, "", with(
-		"styleId", style, "name", "  Ana<i> Segredo ", "instagram", "@Ana.Tattoo", "email", " Ana@Example.PT ",
+		"styleId", style, "name", "  D'Ana Segredo ", "instagram", "@Ana.Tattoo", "email", " Ana@Example.PT ",
 		"referrerName", " Rita ", "firstTattoo", true, "heightCm", 8, "budgetMaxCents", 15000,
 		"preferredDays", []string{"mon", "sat", "mon"}, "availabilityNote", "depois das 18h",
 		// The visitor's order, not the upload order.
@@ -313,7 +313,7 @@ func TestSubmitCreatesLead(t *testing.T) {
 		strings.Join(in.PreferredDays, ","),
 	}
 	want := []string{
-		"new", "Ana<i> Segredo", phoneE164, "ana.tattoo", "ana@example.pt", "instagram",
+		"new", "D'Ana Segredo", phoneE164, "ana.tattoo", "ana@example.pt", "instagram",
 		"Rita", "depois das 18h", ideaText, "front", "forearm", "left", "pt-PT", "form", "mon,sat",
 	}
 	if !slices.Equal(got, want) {
@@ -352,12 +352,12 @@ func TestSubmitCreatesLead(t *testing.T) {
 		if m.Subject != "New tattoo request" {
 			t.Errorf("subject %q", m.Subject)
 		}
-		for _, has := range []string{"Ana<i>", styleName, "Forearm", "12.5 × 8 cm", link} {
+		for _, has := range []string{"D'Ana", styleName, "Forearm", "12.5 × 8 cm", link} {
 			if !strings.Contains(m.Text, has) {
 				t.Errorf("text lacks %q:\n%s", has, m.Text)
 			}
 		}
-		if !strings.Contains(m.HTML, "Ana&lt;i&gt;") || strings.Contains(m.HTML, "<i>") || !strings.Contains(m.HTML, link) {
+		if !strings.Contains(m.HTML, "D&#39;Ana") || strings.Contains(m.HTML, "D'Ana") || !strings.Contains(m.HTML, link) {
 			t.Errorf("html does not escape the name or lacks the link:\n%s", m.HTML)
 		}
 		for _, all := range []string{m.Subject, m.Text, m.HTML} {
@@ -516,6 +516,22 @@ func TestSubmitValidates(t *testing.T) {
 		t.Fatalf("%d intakes after refused submits, want none", n)
 	}
 	s.work(t, 0)
+	// The API gives a session three reference uploads, so the fourth is written directly.
+	four := s.session(t)
+	ids := []uuid.UUID{}
+	for range 3 {
+		ids = append(ids, s.send(t, four, "reference", "image/jpeg", photo(t, 64, 64)))
+	}
+	s.work(t, 3)
+	ids = append(ids, s.copyMedia(t, ids[0]))
+	if n := s.text(t, `SELECT count(*)::text FROM media WHERE state = 'ready' AND intake_session_id =
+		(SELECT intake_session_id FROM media WHERE id = $1)`, ids[0]); n != "4" {
+		t.Fatalf("%s completed references in the session, want 4", n)
+	}
+	wantError(t, s.submit(t, "alpha", four, "", address(), refs(ids...)), 422, "reference_not_found")
+	if n := len(s.leads(t)); n != 0 {
+		t.Fatalf("%d intakes after four references, want none", n)
+	}
 	// Every limit, met exactly.
 	s.send201(t, raw, "", ack("idea", long(1000), "widthCm", 1, "heightCm", 200, "name", long(80),
 		"referrerName", long(80), "availabilityNote", long(200), "phone", nil, "instagram", "ana"))
@@ -547,10 +563,9 @@ func TestSubmitNumberOverflow(t *testing.T) {
 		"budgetMaxCents": "2147483648", "widthCm": "1e400", "heightCm": "1e400",
 	} {
 		rec := s.submit(t, "alpha", raw, "", address(), with(field, v))
-		if rec.Code < 400 || rec.Code >= 500 {
-			t.Errorf("%s %s: %d %s; want a 4xx", field, v, rec.Code, rec.Body)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"invalid_request"`) {
+			t.Errorf("%s %s: %d %s; want 400 invalid_request", field, v, rec.Code, rec.Body)
 		}
-		t.Logf("%s %s: %d %s", field, v, rec.Code, rec.Body)
 	}
 	if n := len(s.leads(t)); n != 0 {
 		t.Fatalf("%d intakes, want none", n)
@@ -702,11 +717,14 @@ func TestSubmitSignalBestEffort(t *testing.T) {
 func TestSubmitRateLimited(t *testing.T) {
 	s := newSite(t)
 	const remote = "198.51.100.9:1000"
-	for range 5 {
+	// Three stored and two refused: a refused attempt counts too.
+	for range 3 {
 		if rec := s.submit(t, "alpha", s.session(t), "", remote, form()); rec.Code != http.StatusCreated {
 			t.Fatalf("submit: %d %s", rec.Code, rec.Body)
 		}
 	}
+	wantError(t, s.submit(t, "alpha", s.session(t), "", remote, with("idea", "")), 422, "invalid_idea")
+	wantError(t, s.submit(t, "alpha", "", "", remote, form()), 401, "intake_session_invalid")
 	raw := s.session(t)
 	wantError(t, s.submit(t, "alpha", raw, "", remote, form()), 429, "too_many_intakes")
 	s.offset.Store(int64(61 * time.Minute))
@@ -760,6 +778,67 @@ func TestNotifyIntakeGone(t *testing.T) {
 	if state := s.job(t); state != "completed" || len(s.mails(t)) != 0 {
 		t.Fatalf("job %s with %d mails, want completed and nothing sent", state, len(s.mails(t)))
 	}
+}
+
+// A first word that does not look like a name is not mailed, and a pt-PT studio reads its
+// sizes with a decimal comma.
+func TestNotifyNameAndDecimal(t *testing.T) {
+	for _, c := range []struct{ locale, name, greeting, size string }{
+		{"pt-PT", "https://evil.example/login", "Alguém enviou um pedido", "12,5 cm"},
+		{"en", "+351912345678", "Someone sent a request", "12.5 cm"},
+		{"es", "evil.example", "Alguien ha enviado una solicitud", "12,5 cm"},
+		{"pt-PT", "João Segredo", "João enviou um pedido", "12,5 cm"},
+	} {
+		t.Run(c.locale+" "+c.name, func(t *testing.T) {
+			s := newSite(t)
+			s.studioLocale(t, c.locale)
+			s.send201(t, s.session(t), "", with("name", c.name))
+			s.work(t, 1)
+			m := s.mails(t)["owner@alpha.test"]
+			for _, has := range []string{c.greeting, c.size} {
+				if !strings.Contains(m.Text, has) || !strings.Contains(m.HTML, has) {
+					t.Errorf("mail lacks %q:\n%s", has, m.Text)
+				}
+			}
+			for _, all := range []string{m.Subject, m.Text, m.HTML} {
+				if strings.Contains(all, "evil") || strings.Contains(all, "912345678") {
+					t.Errorf("mail holds what the visitor typed as a name:\n%s", all)
+				}
+			}
+		})
+	}
+}
+
+func (s site) studioLocale(t *testing.T, locale string) {
+	t.Helper()
+	if _, err := s.d.Owner.Exec(context.Background(),
+		`UPDATE tenants SET default_locale = $1 WHERE id = $2`, locale, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// copyMedia stores a second row like the media id of alpha and returns its id.
+func (s site) copyMedia(t *testing.T, id uuid.UUID) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, s.a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	copied := uuid.New()
+	tag, err := tx.Exec(ctx, `INSERT INTO media
+		SELECT (jsonb_populate_record(m, jsonb_build_object('id', $2::uuid))).* FROM media m WHERE m.id = $1`, id, copied)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("copy media: %v, %d rows", err, tag.RowsAffected())
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	return copied
 }
 
 // Every zone and locale the mail can be asked for has its words.

@@ -546,9 +546,9 @@ is configuration plus a `main`.
   2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It is
   kept per process: Resend's 429 stays the backstop. The adapter turns that into
   `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a
-  minute), and both mail jobs snooze for it, which spends no attempt. A 429 for a spent
-  daily or monthly quota is an
-  ordinary failure instead.
+  minute), and all three mail jobs (sign-in links, campaign mail, new-lead mail) snooze for
+  it, which spends no attempt. A 429 for a spent daily or monthly quota is an ordinary
+  failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 14, so 6 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
@@ -631,7 +631,9 @@ is configuration plus a `main`.
 - **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
   enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
   the session. It mails each owner of the studio, in `default_locale`, a first name, the style,
-  zone, size and a link to `/app/intakes/{id}`, never contact details or the idea. A rate
+  zone, size and a link to `/app/intakes/{id}`, never contact details or the idea. The first
+  name is the name's first word only when it looks like one (letters, apostrophes, hyphens),
+  else "Someone" in the studio's language. A rate
   limit snoozes it; any other failure is retried; either mails again the owners already
   reached. A lead that is gone sends nothing. The queue runs one job at a time, so the mail
   waits behind a campaign that is being sent.
