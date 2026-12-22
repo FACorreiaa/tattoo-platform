@@ -2,12 +2,12 @@ import type { ReactElement } from "react";
 import { useRef } from "react";
 
 import { DeclineScreen } from "./DeclineScreen.tsx";
+import type { IntakeFormProps, IntakeFormState } from "./formState.ts";
 import { declineReason, titleOf } from "./labels.ts";
 import { StepFrame } from "./StepFrame.tsx";
 import { Confirmation, Summary } from "./steps/Summary.tsx";
 import { STEP_SCREENS } from "./stepScreens.ts";
 import { useFocusOn } from "./useFocusOn.ts";
-import type { IntakeFormProps, IntakeFormState } from "./useIntakeForm.ts";
 import { useIntakeForm } from "./useIntakeForm.ts";
 
 /** What is said above the buttons, first what stopped the visitor now: focus goes to it. Images that were lost are said on their own step, by the images. */
@@ -28,7 +28,7 @@ interface CurrentScreenProps extends Pick<IntakeFormProps, "intake" | "slug"> {
 }
 
 function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement {
-  const { answers, client, declined, screen, sent, uploads, changeAnswer, submit, go, edit, change } = form;
+  const { answers, client, declined, screen, sent, uploads, changeAnswer, submit, edit, change } = form;
   const { studioName, minSessionCents } = intake;
   if (sent !== undefined) {
     return <Confirmation slug={slug} intake={intake} uploads={uploads} sent={sent} />;
@@ -52,10 +52,17 @@ function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement
       notes={notesOf(form)}
       isSending={form.isSending}
       onSubmit={submit}
-      onBack={go}
+      onBack={form.before === undefined ? undefined : form.back}
     >
       {Step === undefined ? (
-        <Summary intake={intake} answers={answers} uploads={uploads} client={client} onEdit={edit} />
+        <Summary
+          intake={intake}
+          answers={answers}
+          uploads={uploads}
+          client={client}
+          isSending={form.isSending}
+          onEdit={edit}
+        />
       ) : (
         <Step
           intake={intake}
@@ -63,6 +70,7 @@ function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement
           uploads={uploads}
           client={client}
           errors={form.errors}
+          isSending={form.isSending}
           onChange={change}
         />
       )}

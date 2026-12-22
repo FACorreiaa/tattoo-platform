@@ -1,3 +1,7 @@
+import { useCallback } from "react";
+
+import type { SentIntake } from "./sentIntakes.ts";
+import { keepSent, useSent } from "./sentIntakes.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 import { useIntakeDraft } from "./useIntakeDraft.ts";
 import type { IntakeSession } from "./useIntakeSession.ts";
@@ -9,14 +13,25 @@ interface IntakeWork {
   store: IntakeDraftStore;
   session: IntakeSession;
   uploads: UseReferenceUploads;
+  /** What was sent, once it was: then the draft is gone. */
+  sent: SentIntake | undefined;
 }
 
-/** What the visitor has put in so far: the answers, the session at the studio and its images. */
-function useIntakeWork(slug: string): IntakeWork {
+/**
+ * What the visitor has put in so far in this `visit`: the answers, the session at the studio and its images; or
+ * what was sent of it.
+ */
+function useIntakeWork(slug: string, visit: string, replyDays: number | undefined): IntakeWork {
   const store = useIntakeDraft(slug);
   const session = useIntakeSession(slug, store);
-  const uploads = useReferenceUploads(slug, session, { draft: store });
-  return { store, session, uploads };
+  const onArrived = useCallback(
+    (missed: number) => {
+      keepSent(visit, { already: true, missed, replyDays });
+    },
+    [replyDays, visit],
+  );
+  const uploads = useReferenceUploads(slug, session, { draft: store, onArrived });
+  return { store, session, uploads, sent: useSent(visit) };
 }
 
 export type { IntakeWork };

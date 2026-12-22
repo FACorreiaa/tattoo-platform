@@ -15,7 +15,7 @@ import { keepDraft, on, press, refuse, settle, STUDIO_NAME, SUBMIT, visit } from
 const HOUR_MS = 3_600_000;
 const GONE = refuse(401, "intake_session_invalid");
 
-/** An hour from now, or an hour ago: the session's end, for the browser's own clock. */
+/** The session's end, `hours` from now (or ago) for the browser's own clock. */
 function inHours(hours: number): string {
   return new Date(Date.now() + hours * HOUR_MS).toISOString();
 }
@@ -38,7 +38,7 @@ function alreadyThere(): HTMLElement | null {
 describe("an intake whose answer was lost", () => {
   beforeEach(() => {
     localStorage.setItem(LOCALE_STORAGE_KEY, "pt-PT");
-    keepDraft({ token: "tok", expiresAt: inHours(1), references: ["m1"] });
+    keepDraft({ token: "tok", expiresAt: inHours(48), references: ["m1"] });
   });
 
   afterEach(() => {
@@ -61,6 +61,17 @@ describe("an intake whose answer was lost", () => {
     expect(alreadyThere()).not.toBeNull();
     expect(screen.getByText(m.intake_sent_reply_other({ days: "2" }))).toBeDefined();
     expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+  });
+
+  it("is still recognised with a little over a day left", async () => {
+    expect.assertions(1);
+
+    keepDraft({ token: "tok", expiresAt: inHours(25) });
+    await open(onceThen(offline, GONE));
+    await send();
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
   });
 
   it("does not list answers that may have changed since it arrived", async () => {
@@ -90,10 +101,14 @@ describe("an intake whose answer was lost", () => {
     expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
   });
 
-  it("starts over when the session had reached its end: it may not have arrived", async () => {
+  // The phone's clock can be slow: a session about to end by it may have ended already.
+  it.each([
+    ["had reached its end", -1],
+    ["may have, by a clock a day slow", 23],
+  ])("starts over when the session %s: it may not have arrived", async (_name, hours) => {
     expect.assertions(3);
 
-    keepDraft({ token: "tok", expiresAt: inHours(-1) });
+    keepDraft({ token: "tok", expiresAt: inHours(hours) });
     await open(onceThen(offline, GONE));
     await send();
     await send();
@@ -109,7 +124,7 @@ describe("an intake whose answer was lost", () => {
   ])("starts over when the submit before was answered, with %s", async (_name, first) => {
     expect.assertions(3);
 
-    keepDraft({ token: "tok", expiresAt: inHours(1) });
+    keepDraft({ token: "tok", expiresAt: inHours(48) });
     await open(onceThen(first, GONE));
     await send();
 
@@ -146,7 +161,7 @@ describe("an intake whose answer was lost", () => {
   ])("stays marked as unanswered through %s", async (_name, answer) => {
     expect.assertions(1);
 
-    keepDraft({ token: "tok", expiresAt: inHours(1), unanswered: true });
+    keepDraft({ token: "tok", expiresAt: inHours(48), unanswered: true });
     await open(answer);
     await send();
 
@@ -156,7 +171,7 @@ describe("an intake whose answer was lost", () => {
   it("is taken as not stored once the API answered about its session", async () => {
     expect.assertions(3);
 
-    keepDraft({ token: "tok", expiresAt: inHours(1), unanswered: true });
+    keepDraft({ token: "tok", expiresAt: inHours(48), unanswered: true });
     await open(onceThen(refuse(400, "invalid_request"), GONE));
     await send();
 

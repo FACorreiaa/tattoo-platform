@@ -15,7 +15,7 @@ import { TextField } from "@/ui/TextField.tsx";
 const YES_NO = ["yes", "no"] as const;
 
 /** What the visitor wants: how they came, whether it covers another tattoo, the idea and its images. */
-function IdeaStep({ intake, answers, errors, onChange, uploads }: StepProps): ReactElement {
+function IdeaStep({ intake, answers, errors, onChange, uploads, isSending }: StepProps): ReactElement {
   const sources = useMemo(() => optionsOf(SOURCES, SOURCE_LABELS), []);
   const yesNo = useMemo(() => optionsOf(YES_NO, YES_NO_LABELS), []);
   const changeSource = useCallback(
@@ -84,7 +84,7 @@ function IdeaStep({ intake, answers, errors, onChange, uploads }: StepProps): Re
         error={errors.coverUp ?? (declined ? m.intake_declined_cover_up() : undefined)}
       />
       <IdeaField value={answers.idea} onChange={changeIdea} error={errors.idea} />
-      <ReferenceUploader uploads={uploads} />
+      <ReferenceUploader uploads={uploads} isDisabled={isSending} />
     </>
   );
 }

@@ -47,7 +47,7 @@ describe("an image added to an intake that had arrived", () => {
   ])("says once that the studio has the request, without the %i just added", async (count, missed) => {
     expect.assertions(5);
 
-    keepDraft(unanswered(1));
+    keepDraft(unanswered(48));
     await addImages(count);
     const heading = await on(m.intake_sent_title());
 
@@ -60,7 +60,8 @@ describe("an image added to an intake that had arrived", () => {
 
   it.each<[string, Partial<IntakeDraft>]>([
     ["the session had reached its end", unanswered(-1)],
-    ["no submit went unanswered", { ...unanswered(1), unanswered: undefined }],
+    ["it may have, by a clock a day slow", unanswered(23)],
+    ["no submit went unanswered", { ...unanswered(48), unanswered: undefined }],
   ])("starts over when %s", async (_name, patch) => {
     expect.assertions(4);
 
@@ -77,13 +78,14 @@ describe("an image added to an intake that had arrived", () => {
     ["starting", { [UPLOADS]: GONE }],
     ["ending", { [complete("m1")]: GONE }],
   ])("is found out by an upload %s, and only the images that did not go are counted", async (_name, routes) => {
-    expect.assertions(3);
+    expect.assertions(4);
 
-    writeDraft("demo", { ...EMPTY_DRAFT, ...unanswered(1), references: ["m0"] });
+    writeDraft("demo", { ...EMPTY_DRAFT, ...unanswered(48), references: ["m0"] });
     const form = open({ ...working(), ...routes });
     await add(form, image());
 
-    expect(form.uploads()).toMatchObject({ items: [], missed: 1 });
+    expect(form.uploads().items).toHaveLength(0);
+    expect(form.missed).toStrictEqual([1]);
     expect(form.uploads().lost).toBeUndefined();
     expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
   });

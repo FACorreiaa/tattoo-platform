@@ -57,6 +57,14 @@ function keptItems(mediaIds: readonly string[]): readonly ReferenceItem[] {
   return mediaIds.map((mediaId) => ({ id: mediaId, mediaId, state: "sent", progress: 100 }));
 }
 
+/** That `count` images were cut short when the page was left; undefined for none. */
+function cutText(count = 0): string | undefined {
+  if (count === 0) {
+    return undefined;
+  }
+  return count === 1 ? m.intake_refs_cut_one() : m.intake_refs_cut_other({ count: String(count) });
+}
+
 /** The list with `patch` applied to the image `id`; the same list when it is no longer there. */
 function withPatch(
   items: readonly ReferenceItem[],
@@ -74,4 +82,4 @@ function sentIds(items: readonly ReferenceItem[]): readonly string[] {
 }
 
 export type { ReferenceItem };
-export { ACCEPTED_TYPES, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch };
+export { ACCEPTED_TYPES, cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch };

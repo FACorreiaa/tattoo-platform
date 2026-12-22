@@ -119,6 +119,9 @@ test("a visitor fills every step with two images, sends it, and the owner has th
     await expect(visitor.getByText("12,5 × 6 cm")).toBeVisible();
     await visitor.getByRole("button", { name: say("intake_submit") }).click();
     await expect(heading(visitor, "intake_sent_title")).toBeVisible();
+    // Sent: back leaves the form, and does not open its steps again.
+    await visitor.goBack();
+    await visitor.waitForURL("**/demo");
   } finally {
     await phone.close();
   }
@@ -151,10 +154,11 @@ test("a reload keeps the step and its answers", async ({ page }) => {
   await expect(page.getByLabel(say("intake_width_label"))).toHaveValue("12,5");
   await expect(page.getByRole("checkbox")).toBeChecked();
   await page.getByRole("button", { name: say("intake_back") }).click();
+  await expect(heading(page, "intake_step_placement")).toBeInViewport({ ratio: 1 });
   await expect(page.getByLabel(say("intake_zone_label"))).toHaveValue("forearm");
-  // The browser's own back goes a step back too, and leaves nothing behind.
+  // "Voltar" is the browser's back, so the browser's own goes on from there, to the step before.
   await page.goBack();
-  await expect(heading(page, "intake_step_size")).toBeVisible();
+  await expect(heading(page, "intake_step_idea")).toBeVisible();
 });
 
 test("a zone the studio does not tattoo ends at the second step, politely", async ({ page }) => {

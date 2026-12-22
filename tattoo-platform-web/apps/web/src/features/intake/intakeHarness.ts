@@ -1,7 +1,8 @@
+import type { RouterHistory } from "@tanstack/react-router";
 import { act, fireEvent, screen } from "@testing-library/react";
-import type { ReactElement } from "react";
-import { createElement } from "react";
 
+import type { AppLocale } from "@/features/i18n/locale.ts";
+import { setLocale } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
@@ -11,7 +12,7 @@ import { answered } from "./answersFixture.ts";
 import type { PublicIntake } from "./decline.ts";
 import type { IntakeDraft } from "./draftStorage.ts";
 import { EMPTY_DRAFT, writeDraft } from "./draftStorage.ts";
-import { IntakePage } from "./IntakePage.tsx";
+import { HarnessPage } from "./HarnessPage.tsx";
 
 // The whole page, on a real router and draft, against a stubbed API.
 
@@ -21,6 +22,8 @@ const VISITOR = "GET /public/studios/demo/visitor";
 const SESSIONS = "POST /public/studios/demo/intake/sessions";
 const SUBMIT = "POST /public/studios/demo/intakes";
 const PATH = "/demo/intake";
+const STUDIO = "/demo";
+const STUDIO_TEXT = "studio";
 const OK = 200;
 const CREATED = 201;
 const SETTLE_MS = 20;
@@ -48,16 +51,23 @@ function refuse(status: number, code: string): Handler {
   return json(status, { code, message: "x" });
 }
 
-function Page(): ReactElement {
-  return createElement(IntakePage, { slug: "demo" });
-}
-
 function Studio(): string {
-  return "studio";
+  return STUDIO_TEXT;
 }
 
-/** Opens the page at `hash`, for a visitor the studio does not know unless `routes` say otherwise. */
-function visit(routes: Routes = {}, hash = ""): SeenRequest[] {
+async function settle(): Promise<void> {
+  await act(async () => {
+    await pause(SETTLE_MS);
+  });
+}
+
+interface Visit {
+  seen: SeenRequest[];
+  history: RouterHistory;
+}
+
+/** Opens `path`, for a visitor the studio does not know unless `routes` say otherwise. */
+function openAt(path: string, routes: Routes = {}): Visit {
   const seen = stubApi({
     [INTAKE]: rules(),
     [VISITOR]: json(OK, { known: false, consent: "unasked" }),
@@ -65,8 +75,39 @@ function visit(routes: Routes = {}, hash = ""): SeenRequest[] {
     [SUBMIT]: json(CREATED, { replyDays: 2 }),
     ...routes,
   });
-  renderRoutes({ [PATH]: Page, "/demo": Studio }, `${PATH}${hash}`);
-  return seen;
+  const { history } = renderRoutes({ [PATH]: HarnessPage, [STUDIO]: Studio }, path);
+  return { seen, history };
+}
+
+/** Opens the form at `hash`, with nothing behind it in the browser's history. */
+function visit(routes: Routes = {}, hash = ""): SeenRequest[] {
+  return openAt(`${PATH}${hash}`, routes).seen;
+}
+
+/** Opens the form from the studio's page, which stays behind it in the browser's history. */
+async function visitFromStudio(routes: Routes = {}): Promise<Visit> {
+  const visited = openAt(STUDIO, routes);
+  await screen.findByText(STUDIO_TEXT);
+  act(() => {
+    visited.history.push(PATH);
+  });
+  return visited;
+}
+
+/** The browser's own back (-1) or forward (1). */
+async function travel(history: RouterHistory, steps: number): Promise<void> {
+  act(() => {
+    history.go(steps);
+  });
+  await settle();
+}
+
+/** Another language, chosen in the page's footer. */
+async function speak(locale: AppLocale): Promise<void> {
+  act(() => {
+    setLocale(locale);
+  });
+  await settle();
 }
 
 /** Leaves a finished draft in the browser, as an earlier visit would, but for `patch`. */
@@ -97,12 +138,6 @@ function on(title: string): Promise<HTMLElement> {
   return screen.findByRole("heading", { level: 1, name: new RegExp(`${title}$`, "u") });
 }
 
-async function settle(): Promise<void> {
-  await act(async () => {
-    await pause(SETTLE_MS);
-  });
-}
-
 function bodies(seen: readonly SeenRequest[], route: string): unknown[] {
   return seen.filter(({ key }) => key === route).map(({ body }) => body);
 }
@@ -115,14 +150,20 @@ export {
   KNOWN,
   next,
   on,
+  openAt,
+  PATH,
   press,
   refuse,
   rules,
   SESSIONS,
   settle,
+  speak,
+  STUDIO,
   STUDIO_NAME,
   SUBMIT,
+  travel,
   type,
   visit,
+  visitFromStudio,
   VISITOR,
 };

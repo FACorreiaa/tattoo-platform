@@ -12,6 +12,8 @@ interface StepProps {
   errors: FieldErrors;
   onChange: (patch: AnswersPatch) => void;
   uploads: UseReferenceUploads;
+  /** The request is on its way: nothing can be added to it. */
+  isSending: boolean;
   /** The client the visitor is, by their personal link, unless they said it is not theirs. */
   client: Visitor | undefined;
 }

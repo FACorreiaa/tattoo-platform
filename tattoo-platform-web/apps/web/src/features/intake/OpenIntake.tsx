@@ -6,8 +6,8 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
+import type { IntakeFormProps } from "./formState.ts";
 import { IntakeForm } from "./IntakeForm.tsx";
-import type { IntakeFormProps } from "./useIntakeForm.ts";
 
 // The visitor's part of the footer, in its own chunk, as on the studio's other pages.
 const VisitorFooter = lazy(async () => {

@@ -9,6 +9,13 @@ const PROBLEM = '[aria-invalid="true"], [data-needs-answer]';
  */
 function useFocusOn(root: RefObject<HTMLElement | null>, view: string, hasProblem: boolean): void {
   const seen = useRef(view);
+  // Back would put the page where it was scrolled to, away from what has the focus.
+  useEffect(() => {
+    globalThis.history.scrollRestoration = "manual";
+    return () => {
+      globalThis.history.scrollRestoration = "auto";
+    };
+  }, []);
   useEffect(() => {
     if (seen.current === view) {
       return;

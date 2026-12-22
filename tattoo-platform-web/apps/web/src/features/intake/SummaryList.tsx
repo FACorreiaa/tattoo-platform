@@ -3,6 +3,7 @@ import { useCallback, useId } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
+import { ErrorIcon } from "@/ui/ErrorNote.tsx";
 
 import type { IntakeAnswers } from "./answers.ts";
 import { SCREEN_TITLES } from "./labels.ts";
@@ -13,7 +14,21 @@ import { STEPS } from "./steps.ts";
 import type { SummaryContext, SummaryRow } from "./summaryRows.ts";
 import { summaryRows } from "./summaryRows.ts";
 
-/** The images, small: which ones go with the request. */
+/** What there is to know about an image that has not been sent, in words. */
+function ThumbState({ state }: Pick<ReferenceItem, "state">): ReactElement | undefined {
+  if (state === "uploading") {
+    return <p className="text-sm text-muted-foreground">{m.intake_refs_sending()}</p>;
+  }
+  // Not an alert: it says how things are, and "Enviar" says what to do about it.
+  return state === "failed" ? (
+    <p className="flex items-start gap-1 text-sm text-destructive">
+      <ErrorIcon />
+      {m.intake_refs_unsent()}
+    </p>
+  ) : undefined;
+}
+
+/** The images, small: which ones go with the request, and which are not there yet. */
 function ReferenceThumbs({ items }: { items: readonly ReferenceItem[] }): ReactElement {
   return (
     <div className="flex flex-col gap-2">
@@ -21,8 +36,9 @@ function ReferenceThumbs({ items }: { items: readonly ReferenceItem[] }): ReactE
       <dd>
         <ul className="flex flex-wrap gap-2">
           {items.map((item, index) => (
-            <li key={item.id} className="w-24">
+            <li key={item.id} className="flex w-24 flex-col gap-1">
               <ReferenceImage item={item} number={index + 1} />
+              <ThumbState state={item.state} />
             </li>
           ))}
         </ul>
@@ -44,10 +60,11 @@ interface SummarySectionProps {
   step: StepId;
   rows: readonly SummaryRow[];
   references: readonly ReferenceItem[];
+  isDisabled: boolean;
   onEdit?: ((step: StepId) => void) | undefined;
 }
 
-function SummarySection({ step, rows, references, onEdit }: SummarySectionProps): ReactElement {
+function SummarySection({ step, rows, references, isDisabled, onEdit }: SummarySectionProps): ReactElement {
   const titleId = useId();
   const title = SCREEN_TITLES[step]();
   const edit = useCallback(() => {
@@ -60,7 +77,7 @@ function SummarySection({ step, rows, references, onEdit }: SummarySectionProps)
           {title}
         </h2>
         {onEdit !== undefined && (
-          <Button aria-label={m.intake_edit_step({ step: title })} onPress={edit}>
+          <Button aria-label={m.intake_edit_step({ step: title })} isDisabled={isDisabled} onPress={edit}>
             {m.intake_edit()}
           </Button>
         )}
@@ -80,12 +97,15 @@ interface SummaryListProps extends SummaryContext {
   references: readonly ReferenceItem[];
   /** Opens a step to change its answers; left out once the intake was sent. */
   onEdit?: ((step: StepId) => void) | undefined;
+  /** The way back to each step is held, while the request is on its way. */
+  isDisabled?: boolean | undefined;
 }
 
 const NO_REFERENCES: readonly ReferenceItem[] = [];
 
 /** Every answer, step by step. The images are the idea's. */
-function SummaryList({ answers, references, onEdit, client, minSessionCents }: SummaryListProps): ReactElement {
+function SummaryList(props: SummaryListProps): ReactElement {
+  const { answers, references, onEdit, isDisabled = false, client, minSessionCents } = props;
   return (
     <div className="flex flex-col gap-8">
       {STEPS.map((step) => (
@@ -94,6 +114,7 @@ function SummaryList({ answers, references, onEdit, client, minSessionCents }: S
           step={step}
           rows={summaryRows(step, answers, { client, minSessionCents })}
           references={step === "idea" ? references : NO_REFERENCES}
+          isDisabled={isDisabled}
           onEdit={onEdit}
         />
       ))}

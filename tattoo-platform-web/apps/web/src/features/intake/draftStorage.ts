@@ -10,6 +10,8 @@ interface IntakeDraft extends IntakeAnswers {
   unanswered?: boolean | undefined;
   /** Media ids, never image data. */
   references: readonly string[];
+  /** How many images were on their way, or had failed: they are gone when the page is left. */
+  unsent?: number | undefined;
 }
 
 const EMPTY_DRAFT: IntakeDraft = { ...NO_ANSWERS, references: [] };
@@ -35,6 +37,7 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
   const days = stored["preferredDays"];
   const { references } = stored;
   const minimum = stored["minimumSeen"];
+  const { unsent } = stored;
   const token = textOf(stored["token"]);
   const expiresAt = textOf(stored["expiresAt"]);
   return {
@@ -62,6 +65,7 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
     ...(expiresAt === "" ? {} : { expiresAt }),
     ...(stored["unanswered"] === true ? { unanswered: true } : {}),
     references: Array.isArray(references) ? references.filter((id): id is string => typeof id === "string") : [],
+    ...(typeof unsent === "number" ? { unsent } : {}),
   };
 }
 

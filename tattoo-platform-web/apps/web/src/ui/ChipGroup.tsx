@@ -33,11 +33,21 @@ function ChipFrame({ label, labelId, ids, message, children }: ChipFrameProps): 
   );
 }
 
-function Chips<Value extends string>({ options }: { options: readonly ChipOption<Value>[] }): ReactElement {
+interface ChipsProps<Value extends string> {
+  options: readonly ChipOption<Value>[];
+  isInvalid?: boolean | undefined;
+}
+
+function Chips<Value extends string>({ options, isInvalid = false }: ChipsProps<Value>): ReactElement {
   return (
     <>
       {options.map((option) => (
-        <ToggleGroupItem key={option.value} value={option.value}>
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          // The group has no edge of its own: its chips carry the error's, as a field does.
+          className={isInvalid ? "border-destructive" : undefined}
+        >
           {option.label}
         </ToggleGroupItem>
       ))}
@@ -88,7 +98,7 @@ function ChipGroup<Value extends string>(props: ChipGroupProps<Value>): ReactEle
         aria-invalid={message === undefined ? undefined : true}
         aria-describedby={ids.describedBy}
       >
-        <Chips options={options} />
+        <Chips options={options} isInvalid={message !== undefined} />
       </ToggleGroup>
     </ChipFrame>
   );

@@ -66,16 +66,22 @@ async function settle(): Promise<void> {
 interface OpenUploads {
   uploads: () => UseReferenceUploads;
   seen: SeenRequest[];
+  /** Each time an upload found out that the intake had arrived: how many images did not go with it. */
+  missed: number[];
   leave: () => void;
 }
 
 function open(routes: Routes, put: PutFile = vi.fn<PutFile>(() => Promise.resolve())): OpenUploads {
   const seen = stubApi(routes);
+  const missed: number[] = [];
+  const onArrived = (count: number): void => {
+    missed.push(count);
+  };
   const { result, unmount } = renderHook(() => {
     const draft = useIntakeDraft("demo");
-    return useReferenceUploads("demo", useIntakeSession("demo", draft), { draft, put });
+    return useReferenceUploads("demo", useIntakeSession("demo", draft), { draft, put, onArrived });
   });
-  return { uploads: () => result.current, seen, leave: unmount };
+  return { uploads: () => result.current, seen, missed, leave: unmount };
 }
 
 async function add(form: OpenUploads, ...files: File[]): Promise<void> {

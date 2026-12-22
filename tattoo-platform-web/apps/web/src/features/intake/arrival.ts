@@ -9,15 +9,19 @@ const SESSION_OVER = "intake_session_invalid";
  */
 const SAYS_NOTHING: ReadonlySet<string> = new Set(["too_many_intakes", "studio_not_found", FAILED]);
 
+/** A day: more than a phone's clock is slow by. */
+const CLOCK_MARGIN_MS = 86_400_000;
+
 /**
  * Whether the API's `code`, to a request with `token`, says that the submit nobody answered had arrived. The
- * API ends a session as it stores its lead, so one that is gone before its time was submitted. For the
- * submit, which passes the draft from before it left its own mark, and the uploads alike.
+ * API ends a session as it stores its lead, so one that is gone well before its time was submitted; one about
+ * to end by the phone's clock may have ended, and its request is not taken as received. For the submit, which passes the draft from before it left its own mark, and the uploads alike.
  */
 function hasArrived(code: string | undefined, token: string, draft: IntakeDraft): boolean {
   const { unanswered, expiresAt } = draft;
   const isMarked = unanswered === true && draft.token === token;
-  return code === SESSION_OVER && isMarked && expiresAt !== undefined && Date.now() < Date.parse(expiresAt);
+  const hasTimeLeft = expiresAt !== undefined && Date.parse(expiresAt) - Date.now() > CLOCK_MARGIN_MS;
+  return code === SESSION_OVER && isMarked && hasTimeLeft;
 }
 
 /** The mark an unanswered submit left, once a later one was answered with `code`. */

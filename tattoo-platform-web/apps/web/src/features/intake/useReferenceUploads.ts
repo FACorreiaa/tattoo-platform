@@ -8,7 +8,7 @@ import { m } from "@/paraglide/messages.js";
 import { hasArrived, SESSION_OVER } from "./arrival.ts";
 import { completeReference, createReference } from "./intakeApi.ts";
 import type { ReferenceItem } from "./references.ts";
-import { keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch } from "./references.ts";
+import { cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch } from "./references.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 import type { IntakeSession } from "./useIntakeSession.ts";
 
@@ -18,11 +18,6 @@ interface UseReferenceUploads {
   refusal: string | undefined;
   /** The images went with their session: why, and what to do. Stands until one is added. */
   lost: string | undefined;
-  /**
-   * An upload found out that the intake had arrived (`hasArrived`): how many images here did not go with it.
-   * The draft is cleared by then.
-   */
-  missed: number | undefined;
   /** The deployment has nowhere to put images (503 `uploads_unavailable`). */
   unavailable: boolean;
   add: (files: readonly File[]) => void;
@@ -34,6 +29,11 @@ interface UseReferenceUploads {
 interface ReferenceOptions {
   /** Where the ids of the images sent are kept. */
   draft: IntakeDraftStore;
+  /**
+   * An upload found out that the intake had arrived (`hasArrived`): how many images here did not go with it.
+   * The draft is cleared by then.
+   */
+  onArrived: (missed: number) => void;
   /** How a file reaches the blob store; tests pass their own. */
   put?: PutFile | undefined;
 }
@@ -44,7 +44,7 @@ let added = 0;
 interface ItemList {
   items: readonly ReferenceItem[];
   current: () => readonly ReferenceItem[];
-  /** Replaces the list, and keeps the ids of the images sent in the draft. */
+  /** Replaces the list, and keeps the ids of the images sent in the draft, with how many are not. */
   change: (next: readonly ReferenceItem[]) => void;
   /** The signal that stops the image `id`: when it is removed, or the page is left. */
   start: (id: string) => AbortSignal;
@@ -74,8 +74,10 @@ function useItemList({ current: currentDraft, update }: IntakeDraftStore): ItemL
       latest.current = next;
       setItems(next);
       const references = sentIds(next);
-      if (references.join(",") !== currentDraft().references.join(",")) {
-        update({ references });
+      const unsent = next.length - references.length || undefined;
+      const kept = currentDraft();
+      if (references.join(",") !== kept.references.join(",") || unsent !== kept.unsent) {
+        update({ references, unsent });
       }
     },
     [currentDraft, update],
@@ -187,12 +189,12 @@ function useSender({
 function useReferenceUploads(
   slug: string,
   session: IntakeSession,
-  { draft, put = putWithProgress }: ReferenceOptions,
+  { draft, onArrived, put = putWithProgress }: ReferenceOptions,
 ): UseReferenceUploads {
   const list = useItemList(draft);
   const [refusal, setRefusal] = useState<string>();
-  const [lost, setLost] = useState<string>();
-  const [missed, setMissed] = useState<number>();
+  // An earlier visit, or the page before a change of language, was left with images on their way.
+  const [lost, setLost] = useState(() => cutText(draft.current().unsent));
   const [unavailable, setUnavailable] = useState(false);
   const { items, current, change, remove: removeItem } = list;
 
@@ -208,16 +210,17 @@ function useReferenceUploads(
     },
     [removeAll],
   );
-  const onArrived = useCallback(() => {
+  const arrived = useCallback(() => {
     // The others on their way are stopped with their images, so this is found out once.
-    setMissed(current().filter(({ state }) => state !== "sent").length);
+    const missed = current().filter(({ state }) => state !== "sent").length;
     removeAll();
     draft.clear();
-  }, [current, draft, removeAll]);
+    onArrived(missed);
+  }, [current, draft, onArrived, removeAll]);
   const onUnavailable = useCallback(() => {
     setUnavailable(true);
   }, []);
-  const send = useSender({ slug, session, put, list, draft, startOver, onArrived, onUnavailable });
+  const send = useSender({ slug, session, put, list, draft, startOver, onArrived: arrived, onUnavailable });
 
   const add = useCallback(
     (files: readonly File[]) => {
@@ -242,7 +245,7 @@ function useReferenceUploads(
     },
     [removeItem],
   );
-  return { items, refusal, lost, missed, unavailable, add, remove, startOver };
+  return { items, refusal, lost, unavailable, add, remove, startOver };
 }
 
 export type { UseReferenceUploads };

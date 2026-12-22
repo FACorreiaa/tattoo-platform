@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 
 import type { AnswersPatch } from "./answers.ts";
+import type { ScreenId } from "./steps.ts";
 import type { Refusal } from "./submission.ts";
 
 interface Refusals {
@@ -26,6 +27,11 @@ function without(refusal: Refusal | undefined, patch: AnswersPatch): Refusal | u
   return { screen: refusal.screen, errors: Object.fromEntries(errors) };
 }
 
+/** What stands in the way on `screen`: the errors on its fields, and what is about no single answer. */
+function refusedOn(screen: ScreenId, { refusal }: Refusals): Pick<Refusal, "errors"> & { note: string | undefined } {
+  return refusal?.screen === screen ? { errors: refusal.errors, note: refusal.note } : { errors: {}, note: undefined };
+}
+
 /** What was refused last, by the form or by the API. */
 function useRefusals(): Refusals {
   const [refusal, setRefusal] = useState<Refusal>();
@@ -44,4 +50,4 @@ function useRefusals(): Refusals {
 }
 
 export type { Refusals };
-export { useRefusals };
+export { refusedOn, useRefusals };

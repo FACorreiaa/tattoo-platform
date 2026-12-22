@@ -586,9 +586,6 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 	}
 }
 
-// Seed events are dated from each run, so a reseed months later gives the same spread. 200
-// days on, events left at their first dates would put every client's latest activity past
-// 180 days (recency 0.5): Marta Costa's 819 would fall to Gold and most tiers would empty.
 // addIntake stores a lead with an image, an open session and rules nobody seeded, as a
 // visitor and a studio owner would leave them.
 func addIntake(t *testing.T, d testdb.DB, tenant uuid.UUID) {
@@ -670,6 +667,9 @@ func TestSeedResetsDemoIntake(t *testing.T) {
 	}
 }
 
+// Seed events are dated from each run, so a reseed months later gives the same spread. 200
+// days on, events left at their first dates would put every client's latest activity past
+// 180 days (recency 0.5): Marta Costa's 819 would fall to Gold and most tiers would empty.
 func TestSeedRedatesEvents(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()

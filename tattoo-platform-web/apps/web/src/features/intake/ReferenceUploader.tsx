@@ -28,10 +28,11 @@ function ReferenceState({ item, name }: { item: ReferenceItem; name: string }): 
 interface ReferenceTileProps {
   item: ReferenceItem;
   number: number;
+  isDisabled: boolean;
   onRemove: (id: string) => void;
 }
 
-function ReferenceTile({ item, number, onRemove }: ReferenceTileProps): ReactElement {
+function ReferenceTile({ item, number, isDisabled, onRemove }: ReferenceTileProps): ReactElement {
   const text = String(number);
   const remove = useCallback(() => {
     onRemove(item.id);
@@ -43,14 +44,22 @@ function ReferenceTile({ item, number, onRemove }: ReferenceTileProps): ReactEle
       </div>
       <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
         <ReferenceState item={item} name={m.intake_refs_name({ number: text })} />
-        <Button onPress={remove}>{m.intake_refs_remove({ number: text })}</Button>
+        <Button isDisabled={isDisabled} onPress={remove}>
+          {m.intake_refs_remove({ number: text })}
+        </Button>
       </div>
     </li>
   );
 }
 
+interface ReferenceUploaderProps {
+  uploads: UseReferenceUploads;
+  /** The images stay as they are, while a request with them is on its way. */
+  isDisabled: boolean;
+}
+
 /** Up to three images of what the visitor has in mind, sent as they are added. */
-function ReferenceUploader({ uploads }: { uploads: UseReferenceUploads }): ReactElement {
+function ReferenceUploader({ uploads, isDisabled }: ReferenceUploaderProps): ReactElement {
   const { items, refusal, lost, unavailable, add, remove } = uploads;
   const labelId = useId();
   const hintId = useId();
@@ -83,7 +92,13 @@ function ReferenceUploader({ uploads }: { uploads: UseReferenceUploads }): React
       {items.length > 0 && (
         <ul className="flex w-full flex-col gap-4">
           {items.map((item, index) => (
-            <ReferenceTile key={item.id} item={item} number={index + 1} onRemove={removeAndStay} />
+            <ReferenceTile
+              key={item.id}
+              item={item}
+              number={index + 1}
+              isDisabled={isDisabled}
+              onRemove={removeAndStay}
+            />
           ))}
         </ul>
       )}
@@ -95,7 +110,7 @@ function ReferenceUploader({ uploads }: { uploads: UseReferenceUploads }): React
           label={m.intake_refs_add()}
           accept={ACCEPT}
           onFiles={add}
-          isDisabled={items.length >= MAX_REFERENCES}
+          isDisabled={isDisabled || items.length >= MAX_REFERENCES}
           describedBy={hintId}
         />
       )}

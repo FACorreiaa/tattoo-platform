@@ -8,7 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { PAGE_TITLE } from "@/ui/typography.ts";
 
 import type { ScreenId } from "./steps.ts";
-import { screenBefore, SCREENS, STEPS } from "./steps.ts";
+import { SCREENS, STEPS } from "./steps.ts";
 
 const FULL = 100;
 
@@ -20,7 +20,8 @@ interface StepFrameProps {
   notes: readonly string[];
   isSending: boolean;
   onSubmit: () => void;
-  onBack: (screen: ScreenId) => void;
+  /** "Voltar"; left out on the first step. */
+  onBack: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -57,7 +58,6 @@ function StepHeader({
 /** One screen of the form: its header, its questions, and on or back. */
 function StepFrame(props: StepFrameProps): ReactElement {
   const { studioName, screen, title, notes, isSending, onSubmit, onBack, children } = props;
-  const before = screenBefore(screen);
   const submit = useCallback(
     (event: SyntheticEvent) => {
       event.preventDefault();
@@ -65,11 +65,6 @@ function StepFrame(props: StepFrameProps): ReactElement {
     },
     [onSubmit],
   );
-  const back = useCallback(() => {
-    if (before !== undefined) {
-      onBack(before);
-    }
-  }, [before, onBack]);
   return (
     <>
       <StepHeader studioName={studioName} screen={screen} title={title} />
@@ -85,7 +80,11 @@ function StepFrame(props: StepFrameProps): ReactElement {
           <Button type="submit" variant="primary" isPending={isSending}>
             {screen === "summary" ? m.intake_submit() : m.intake_next()}
           </Button>
-          {before !== undefined && <Button onPress={back}>{m.intake_back()}</Button>}
+          {onBack !== undefined && (
+            <Button isDisabled={isSending} onPress={onBack}>
+              {m.intake_back()}
+            </Button>
+          )}
         </div>
       </form>
     </>
