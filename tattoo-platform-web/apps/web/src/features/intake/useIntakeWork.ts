@@ -25,7 +25,7 @@ interface IntakeWork {
 function useIntakeWork(slug: string, visit: string, intake: PublicIntake): IntakeWork {
   const { replyDays, styles } = intake;
   const store = useIntakeDraft(slug, styles);
-  const session = useIntakeSession(slug, store);
+  const session = useIntakeSession(slug, visit, store);
   const onArrived = useCallback(
     (missed: number) => {
       keepSent(visit, { already: true, missed, replyDays });

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 
+import { draftOnPage } from "./formOnPage.ts";
 import { startSession } from "./intakeApi.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 
@@ -15,29 +16,35 @@ interface IntakeSession {
   renew: (dead: string) => boolean;
 }
 
-/** The visitor's session at the studio, kept in `draft`. Uploads and the submit go through it. */
-function useIntakeSession(slug: string, { draft, current, update }: IntakeDraftStore): IntakeSession {
-  // One start for everyone who asks while it is on its way: images are added several at a time.
-  const starting = useRef<Promise<string>>(undefined);
+/**
+ * The session start on its way in each visit (`useFormPlace`). One for everyone who asks meanwhile: images are added
+ * several at a time, and a change of language puts another form on the page.
+ */
+const starting = new Map<string, Promise<string>>();
+
+/** Starts a session and keeps it in the draft of whichever form is on the page by then. */
+async function start(slug: string, visit: string, own: IntakeDraftStore): Promise<string> {
+  try {
+    const { token, expiresAt } = await startSession(slug);
+    draftOnPage(visit, own).update({ token, expiresAt, unanswered: undefined });
+    return token;
+  } finally {
+    starting.delete(visit);
+  }
+}
+
+/** The visitor's session at the studio, kept in the draft. Uploads and the submit go through it. */
+function useIntakeSession(slug: string, visit: string, store: IntakeDraftStore): IntakeSession {
+  const { draft, current, update } = store;
   const ensure = useCallback((): Promise<string> => {
     const { token } = current();
     if (token !== undefined) {
       return Promise.resolve(token);
     }
-    const start = async (): Promise<string> => {
-      try {
-        const { token: fresh, expiresAt } = await startSession(slug);
-        update({ token: fresh, expiresAt, unanswered: undefined });
-        starting.current = undefined;
-        return fresh;
-      } catch (error) {
-        starting.current = undefined;
-        throw error;
-      }
-    };
-    starting.current ??= start();
-    return starting.current;
-  }, [current, slug, update]);
+    const started = starting.get(visit) ?? start(slug, visit, store);
+    starting.set(visit, started);
+    return started;
+  }, [current, slug, store, visit]);
   const renew = useCallback(
     (dead: string) => {
       if (current().token !== dead) {

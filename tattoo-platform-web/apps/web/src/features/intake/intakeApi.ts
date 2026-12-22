@@ -24,6 +24,12 @@ const SERVER_ERROR = 500;
 /** The code of an answer that is not the API's own word, and of none at all. */
 const FAILED = "failed";
 const TOKEN_HEADER = "X-Tp-Intake";
+const GIVE_UP_MS = 60_000;
+
+/** Gives up on what holds the form: the browser alone may wait for minutes, or for good. */
+function inTime(): AbortSignal {
+  return AbortSignal.timeout(GIVE_UP_MS);
+}
 
 /** The headers of a request about the draft: its session's token. */
 function withToken(token: string): Record<typeof TOKEN_HEADER, string> {
@@ -32,10 +38,11 @@ function withToken(token: string): Record<typeof TOKEN_HEADER, string> {
 
 /** `GET /public/studios/{slug}/intake`, and who the visitor is, at the same time. */
 async function getIntake(slug: string): Promise<IntakeAnswer> {
+  const signal = inTime();
   try {
     const [{ data, response }, visitor] = await Promise.all([
-      apiClient.GET("/public/studios/{slug}/intake", { params: { path: { slug } } }),
-      getVisitor(slug),
+      apiClient.GET("/public/studios/{slug}/intake", { params: { path: { slug } }, signal }),
+      getVisitor(slug, signal),
     ]);
     if (response.status === NOT_FOUND) {
       return { found: false };
@@ -50,6 +57,7 @@ async function getIntake(slug: string): Promise<IntakeAnswer> {
 async function startSession(slug: string): Promise<IntakeSessionStart> {
   const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intake/sessions", {
     params: { path: { slug } },
+    signal: inTime(),
   });
   if (data === undefined) {
     throw new ApiFailureError("POST /intake/sessions", response, error);
@@ -85,6 +93,7 @@ async function submitIntake(slug: string, token: string, body: SubmitIntake): Pr
     const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intakes", {
       params: { path: { slug }, header: withToken(token) },
       body,
+      signal: inTime(),
     });
     if (data !== undefined) {
       return { ok: true, replyDays: data.replyDays };

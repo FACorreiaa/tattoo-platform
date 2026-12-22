@@ -19,6 +19,8 @@ const MIB = 1_048_576;
 const CREATED = 201;
 const ACCEPTED = 202;
 const SETTLE_MS = 20;
+/** Numbers the forms opened: each is a visit of its own. */
+let visits = 0;
 
 function complete(mediaId: string): string {
   return `${UPLOADS}/${mediaId}/complete`;
@@ -77,9 +79,11 @@ function open(routes: Routes, put: PutFile = vi.fn<PutFile>(() => Promise.resolv
   const onArrived = (count: number): void => {
     missed.push(count);
   };
+  visits += 1;
+  const visit = `visit-${visits}`;
   const { result, unmount } = renderHook(() => {
     const draft = useIntakeDraft("demo", []);
-    return useReferenceUploads("demo", useIntakeSession("demo", draft), { draft, put, onArrived });
+    return useReferenceUploads("demo", useIntakeSession("demo", visit, draft), { draft, put, onArrived });
   });
   return { uploads: () => result.current, seen, missed, leave: unmount };
 }

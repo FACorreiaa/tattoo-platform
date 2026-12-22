@@ -20,18 +20,9 @@ import {
   travel,
   visitFromStudio,
 } from "./intakeHarness.ts";
+import { goToSummary } from "./intakeSteps.ts";
 
 // The browser's own back and forward, which a phone's gestures are, against what the form shows.
-
-/** From the first step to the summary of the draft in the browser. */
-async function goToSummary(): Promise<void> {
-  for (const title of [m.intake_step_idea, m.intake_step_placement, m.intake_step_size, m.intake_step_contact]) {
-    // oxlint-disable-next-line no-await-in-loop -- one step after the other
-    await on(title());
-    next();
-  }
-  await on(m.intake_step_summary());
-}
 
 describe("the browser's history", () => {
   beforeEach(() => {

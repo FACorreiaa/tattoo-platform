@@ -1,12 +1,13 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
 import { held } from "@/testing/stubApi.ts";
 
-import { readDraft } from "./draftStorage.ts";
+import { EMPTY_DRAFT, readDraft } from "./draftStorage.ts";
 import { keepDraft, on, press, refuse, SESSIONS, settle, speak, STUDIO_NAME, SUBMIT, visit } from "./intakeHarness.ts";
+import { keepSent, useSent } from "./sentIntakes.ts";
 import { image, stubPreviews, UPLOADS } from "./uploadsHarness.ts";
 
 // Another language remounts the whole page: nothing the visitor did may go with it unsaid.
@@ -86,28 +87,30 @@ describe("a change of language", () => {
     expect(readDraft("demo").unsent).toBe(1);
   });
 
-  it("confirms the send it interrupted, whatever an image said about it meanwhile", async () => {
-    expect.assertions(4);
+  it("confirms the send it interrupted", async () => {
+    expect.assertions(2);
 
     const { handler, release } = held();
-    const expiresAt = new Date(Date.now() + 48 * HOUR_MS).toISOString();
-    keepDraft({ token: "tok", expiresAt });
-    visit({ [SUBMIT]: handler, [UPLOADS]: refuse(401, "intake_session_invalid") }, "#summary");
+    keepDraft();
+    visit({ [SUBMIT]: handler }, "#summary");
     await on(m.intake_step_summary());
     press(m.intake_submit());
     await settle();
     await speak("en");
-    press(m.intake_edit_step({ step: m.intake_step_idea() }));
-    await on(m.intake_step_idea());
-    await addImages(image());
-
-    expect(screen.getByText(m.intake_sent_already({ studio: STUDIO_NAME }))).toBeDefined();
-
     release(Response.json({ replyDays: 2 }, { status: 201 }));
     await settle();
 
     expect(screen.getByText(m.intake_sent_body({ studio: STUDIO_NAME }))).toBeDefined();
-    expect(screen.queryByText(m.intake_sent_already({ studio: STUDIO_NAME }))).toBeNull();
     expect(screen.getByText("Uma andorinha em voo.")).toBeDefined();
+  });
+
+  it("takes the studio's own word over what is found out later", () => {
+    expect.assertions(1);
+
+    const replyDays = 2;
+    keepSent("visit", { already: false, answers: EMPTY_DRAFT, references: [], client: undefined, replyDays });
+    keepSent("visit", { already: true, missed: 1, replyDays });
+
+    expect(renderHook(() => useSent("visit")).result.current?.already).toBe(false);
   });
 });

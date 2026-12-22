@@ -1,10 +1,6 @@
-import { useState } from "react";
-
-import { useSingleFlight } from "@/lib/useSingleFlight.ts";
-
 import type { DeclineCode } from "./decline.ts";
 import type { FormOnPage } from "./formOnPage.ts";
-import { nextForm, useOnPage } from "./formOnPage.ts";
+import { beginSend, draftOnPage, endSend, nextForm, useIsSending, useOnPage } from "./formOnPage.ts";
 import type { IntakeFormProps, IntakeFormState } from "./formState.ts";
 import { heldBackBy, sendIntake } from "./sendIntake.ts";
 import { keepSent } from "./sentIntakes.ts";
@@ -31,8 +27,6 @@ interface UseSendOptions
 function useSend(options: UseSendOptions): SendState {
   const { slug, place, intake, refreshRules, work, client, refusals } = options;
   const { store, session, uploads } = work;
-  const [isSending, setIsSending] = useState(false);
-  const flight = useSingleFlight();
   const { visit } = place;
   const refused: FormOnPage["refused"] = (outcome) => {
     if (outcome.kind === "gone") {
@@ -50,17 +44,16 @@ function useSend(options: UseSendOptions): SendState {
   const run = async (): Promise<void> => {
     const { draft: answers } = store;
     const references = uploads.items.map(({ preview: _preview, ...image }) => image);
-    setIsSending(true);
-    const outcome = await sendIntake(deps);
-    flight.end();
-    setIsSending(false);
+    const outcome = await sendIntake(deps).finally(() => {
+      endSend(visit);
+    });
     if (outcome.kind === "sent") {
       const { already, replyDays } = outcome;
       keepSent(
         visit,
         already ? { already, missed: 0, replyDays } : { already, answers, references, client, replyDays },
       );
-      store.clear();
+      draftOnPage(visit, store).clear();
     } else {
       const form = await nextForm(visit);
       form.refused(outcome);
@@ -70,12 +63,12 @@ function useSend(options: UseSendOptions): SendState {
     const note = heldBackBy(uploads);
     if (note !== undefined) {
       refusals.refuse({ screen: "summary", errors: {}, note });
-    } else if (flight.begin()) {
+    } else if (beginSend(visit)) {
       refusals.forget();
       void run();
     }
   };
-  return { isSending, send };
+  return { isSending: useIsSending(visit), send };
 }
 
 export type { SendState };

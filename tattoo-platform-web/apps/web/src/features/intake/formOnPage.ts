@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 
 import type { SendDeps, SendOutcome } from "./sendIntake.ts";
+import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 
 /** The form as it is on the page now. */
 interface FormOnPage {
@@ -16,6 +17,9 @@ interface FormOnPage {
  */
 const forms = new Map<string, FormOnPage>();
 const waiting = new Map<string, ((form: FormOnPage) => void)[]>();
+/** The visits with a send on its way, whichever form started it: a second one would be a second lead. */
+const sending = new Set<string>();
+const listeners = new Set<() => void>();
 
 /** Makes `form` the one on the page in `visit`, for as long as it is there. */
 function useOnPage(visit: string, form: FormOnPage): void {
@@ -32,9 +36,12 @@ function useOnPage(visit: string, form: FormOnPage): void {
   });
 }
 
-/** The form on the page in `visit`; undefined while there is none. */
-function formNow(visit: string): FormOnPage | undefined {
-  return forms.get(visit);
+/**
+ * The draft to write to for a request made in `visit`: the one of the form on the page, which `own` is no longer
+ * after a change of language. While there is none it is `own`, whose copy in the browser the next form opens with.
+ */
+function draftOnPage(visit: string, own: IntakeDraftStore): IntakeDraftStore {
+  return forms.get(visit)?.deps.draft ?? own;
 }
 
 /** The form on the page in `visit`, or the next one there: it is still opening, or the visitor left and may return. */
@@ -49,5 +56,41 @@ function nextForm(visit: string): Promise<FormOnPage> {
   });
 }
 
+function tellAll(): void {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+/** Starts a send in `visit`; false when one is on its way already. */
+function beginSend(visit: string): boolean {
+  if (sending.has(visit)) {
+    return false;
+  }
+  sending.add(visit);
+  tellAll();
+  return true;
+}
+
+function endSend(visit: string): void {
+  sending.delete(visit);
+  tellAll();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Whether a send is on its way in `visit`. */
+function useIsSending(visit: string): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    useCallback(() => sending.has(visit), [visit]),
+  );
+}
+
 export type { FormOnPage };
-export { formNow, nextForm, useOnPage };
+export { beginSend, draftOnPage, endSend, nextForm, useIsSending, useOnPage };

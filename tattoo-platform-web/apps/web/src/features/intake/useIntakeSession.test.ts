@@ -23,9 +23,15 @@ function open(handler: Handler): { session: () => IntakeSession; seen: SeenReque
   const seen = stubApi({ [SESSIONS]: handler });
   const { result } = renderHook(() => {
     const draft = useIntakeDraft("demo", []);
-    return useIntakeSession("demo", draft);
+    return useIntakeSession("demo", "visit", draft);
   });
   return { session: () => result.current, seen };
+}
+
+/** The way to ask for a session on the form of `visit` at the studio `slug`. */
+function asking(slug: string, visit: string): () => Promise<string> {
+  const { result } = renderHook(() => useIntakeSession(slug, visit, useIntakeDraft(slug, [])));
+  return () => result.current.ensure();
 }
 
 describe(useIntakeSession, () => {
@@ -121,6 +127,19 @@ describe(useIntakeSession, () => {
       expect(codeOf(failure)).toBe("too_many_sessions");
 
       await expect(session().ensure()).resolves.toBe("one");
+    });
+  });
+
+  it("keeps the starts of two visits, and of two studios, apart", async () => {
+    expect.assertions(1);
+
+    stubApi({
+      [SESSIONS]: tokens("one", "two"),
+      "POST /public/studios/outro/intake/sessions": tokens("other"),
+    });
+    const asked = [asking("demo", "first"), asking("demo", "second"), asking("outro", "third")];
+    await act(async () => {
+      await expect(Promise.all(asked.map((ensure) => ensure()))).resolves.toStrictEqual(["one", "two", "other"]);
     });
   });
 });

@@ -3,7 +3,7 @@ import { m } from "@/paraglide/messages.js";
 
 import { hasArrived, markAfter, SESSION_OVER } from "./arrival.ts";
 import type { DeclineCode, PublicIntake } from "./decline.ts";
-import { formNow, nextForm } from "./formOnPage.ts";
+import { draftOnPage, nextForm } from "./formOnPage.ts";
 import type { SubmitIntake } from "./intakeApi.ts";
 import { submitIntake } from "./intakeApi.ts";
 import type { Refusal } from "./submission.ts";
@@ -100,7 +100,7 @@ async function refused(code: string, token: string, deps: SendDeps): Promise<Sen
  * the page: the visitor may have left, and the browser must not go on saying that nobody answered.
  */
 function mark(token: string, unanswered: boolean | undefined, deps: SendDeps): void {
-  const { draft } = formNow(deps.visit)?.deps ?? deps;
+  const draft = draftOnPage(deps.visit, deps.draft);
   if (draft.current().token === token) {
     draft.update({ unanswered });
   }
@@ -108,7 +108,8 @@ function mark(token: string, unanswered: boolean | undefined, deps: SendDeps): v
 
 /** One submit of `body`, and what its answer, or the lack of one, means to the form on the page by then. */
 async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promise<SendOutcome> {
-  const { visit, slug, draft, intake } = deps;
+  const { visit, slug, intake } = deps;
+  const draft = draftOnPage(visit, deps.draft);
   const before = draft.current();
   // Marked before it leaves: a visitor who reloads while it is on its way gets no answer either.
   draft.update({ unanswered: true });
