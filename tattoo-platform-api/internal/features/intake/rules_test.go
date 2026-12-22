@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -350,4 +351,49 @@ func TestPublicIntakeOffersStyles(t *testing.T) {
 		t.Errorf("first style is named %q, want %q", p.Styles[0].Name, mine[0].Name)
 	}
 	wantError(t, s.call(t, http.MethodGet, "/public/studios/nobody/intake", "", nil), http.StatusNotFound, "studio_not_found")
+}
+
+// The form shows the styles under their groups' names, so each says its group; an ungrouped one
+// says none. They come in the catalogue's order, an excluded one left out.
+func TestPublicIntakeNamesGroups(t *testing.T) {
+	s := newSite(t)
+	ctx := context.Background()
+	owner := tenancy.Principal{TenantID: s.a.ID, Role: "owner"}
+	loose := s.catalogue(t, s.a)
+	for _, st := range loose[1:] {
+		s.archive(t, st.ID)
+	}
+	group := func(name string, values ...string) []uuid.UUID {
+		g, err := s.styles.CreateGroup(ctx, owner, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []uuid.UUID{}
+		for _, v := range values {
+			st, err := s.styles.Create(ctx, owner, v, &g.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids = append(ids, st.ID)
+		}
+		return ids
+	}
+	group("Estilo", "Dotwork", "Tribal")
+	subjects := group("Assunto", "Animais", "Flores")
+	decode[rulesBody](t, s.call(t, http.MethodPut, "/intake/rules", s.owner,
+		valid(map[string]any{"excludedStyleIds": []uuid.UUID{subjects[0]}})))
+
+	rec := s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil)
+	p := decode[struct{ Styles []map[string]any }](t, rec)
+	got := []string{}
+	for _, st := range p.Styles {
+		name, grouped := st["groupName"]
+		got = append(got, fmt.Sprint(name, "/", st["name"], " ", grouped))
+	}
+	want := []string{
+		"Estilo/Dotwork true", "Estilo/Tribal true", "Assunto/Flores true", "<nil>/" + loose[0].Name + " false",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("offered %q, want %q", got, want)
+	}
 }

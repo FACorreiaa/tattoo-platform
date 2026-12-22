@@ -20,7 +20,7 @@ function Summary({ intake, answers, uploads, client, isSending, onEdit }: Summar
       answers={answers}
       references={uploads.items}
       client={client}
-      minSessionCents={intake.minSessionCents}
+      intake={intake}
       isDisabled={isSending}
       onEdit={onEdit}
     />
@@ -50,7 +50,7 @@ interface ConfirmationProps extends Pick<StepProps, "intake" | "uploads"> {
 
 /** The studio has it: when it answers, and what was sent, unless that may not be what is on the page now. */
 function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): ReactElement {
-  const { studioName, minSessionCents } = intake;
+  const { studioName } = intake;
   const studio = useMemo(() => ({ slug, name: studioName }), [slug, studioName]);
   const reply = replyText(sent.replyDays);
   // As they are on the page, with their local files, unless it was remounted since.
@@ -74,12 +74,7 @@ function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): React
         <BackToStudio studio={studio} />
       </div>
       {!sent.already && (
-        <SummaryList
-          answers={sent.answers}
-          references={references}
-          client={sent.client}
-          minSessionCents={minSessionCents}
-        />
+        <SummaryList answers={sent.answers} references={references} client={sent.client} intake={intake} />
       )}
     </>
   );

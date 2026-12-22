@@ -1,8 +1,8 @@
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
-import type { ScreenId } from "./steps.ts";
-import { screenOf } from "./steps.ts";
+import type { ScreenId, StepId } from "./steps.ts";
+import { screenOf, stepsFor } from "./steps.ts";
 
 /**
  * What the browser's history keeps with each of the form's entries: `visit` is the form they belong to, and
@@ -22,6 +22,8 @@ declare module "@tanstack/react-router" {
 }
 
 interface FormPlace extends Place {
+  /** The form's steps, in order. */
+  steps: readonly StepId[];
   /** The screen the address names. */
   named: ScreenId;
   /** Opens a screen in front of this one. */
@@ -40,15 +42,16 @@ function placeOf({ intake, __TSR_key: key = "" }: { intake?: Place; __TSR_key?: 
 }
 
 /** Where the visitor is in the form, by the browser's history, and the ways to move in it. */
-function useFormPlace(): FormPlace {
+function useFormPlace(offersStyles: boolean): FormPlace {
+  const steps = stepsFor(offersStyles);
   const { hash, state } = useLocation();
   const navigate = useNavigate();
   const { history } = useRouter();
   // Read when asked, not when rendered: a send that ends later finds the visitor where they are by then.
   const here = useCallback(() => {
     const { location } = history;
-    return { ...placeOf(location.state), named: screenOf(location.hash.replace("#", "")) };
-  }, [history]);
+    return { ...placeOf(location.state), named: screenOf(steps, location.hash.replace("#", "")) };
+  }, [history, steps]);
   const open = useCallback(
     (next: ScreenId, mark?: Place["mark"]) => {
       const { visit, trail, named } = here();
@@ -88,8 +91,8 @@ function useFormPlace(): FormPlace {
   }, [here, history]);
   const { visit, trail, mark } = placeOf(state);
   return useMemo(
-    () => ({ visit, trail, mark, named: screenOf(hash), open, backTo, rename, rewind }),
-    [visit, trail, mark, hash, open, backTo, rename, rewind],
+    () => ({ steps, visit, trail, mark, named: screenOf(steps, hash), open, backTo, rename, rewind }),
+    [steps, visit, trail, mark, hash, open, backTo, rename, rewind],
   );
 }
 

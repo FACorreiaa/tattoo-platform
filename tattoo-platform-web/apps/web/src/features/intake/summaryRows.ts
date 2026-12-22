@@ -6,6 +6,7 @@ import { formatCents, parseCm } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_UNSURE } from "./answers.ts";
 import { budgetOf, ideaOf } from "./checks.ts";
+import type { PublicIntake } from "./decline.ts";
 import { SIDE_LABELS, SOURCE_LABELS, VIEW_LABELS, weekdayLabel, YES_NO_LABELS, ZONE_LABELS } from "./labels.ts";
 import type { StepId } from "./steps.ts";
 
@@ -15,7 +16,7 @@ interface SummaryRow {
 }
 
 interface SummaryContext {
-  minSessionCents: number;
+  intake: Pick<PublicIntake, "minSessionCents" | "styles">;
   client: Visitor | undefined;
 }
 
@@ -66,6 +67,12 @@ function daysOf({ preferredDays }: IntakeAnswers): string {
 }
 
 const ROWS: Readonly<Record<StepId, Rows>> = {
+  style: ({ styleId }, { intake }) => [
+    {
+      label: m.intake_summary_style(),
+      value: intake.styles.find(({ id }) => id === styleId)?.name ?? m.intake_style_unsure(),
+    },
+  ],
   idea: (answers) => [
     { label: m.intake_summary_idea(), value: ideaOf(answers.idea) },
     { label: m.intake_summary_cover(), value: labelOf(answers.coverUp, YES_NO_LABELS) },
@@ -81,9 +88,9 @@ const ROWS: Readonly<Record<StepId, Rows>> = {
     { label: m.intake_summary_view(), value: labelOf(view, VIEW_LABELS) },
     { label: m.intake_summary_side(), value: labelOf(side, SIDE_LABELS) },
   ],
-  size: (answers, { minSessionCents }) => [
+  size: (answers, { intake }) => [
     { label: m.intake_summary_size(), value: sizeOf(answers) },
-    { label: m.intake_summary_budget(), value: budgetText(answers, minSessionCents) },
+    { label: m.intake_summary_budget(), value: budgetText(answers, intake.minSessionCents) },
   ],
   contact: (answers, { client }) => [
     ...contactRows(answers, client),

@@ -55,6 +55,17 @@ async function goOn(page: Page): Promise<void> {
   await page.getByRole("button", { name: say("intake_next") }).click();
 }
 
+/** The first step, for a visitor with no style in mind. */
+async function passStyle(page: Page): Promise<void> {
+  await expect(heading(page, "intake_step_style")).toBeVisible();
+  await page.getByRole("button", { name: say("intake_style_unsure") }).click();
+}
+
+async function pickStyle(page: Page, name: string): Promise<void> {
+  await expect(heading(page, "intake_step_style")).toBeVisible();
+  await page.getByRole("radio", { name, exact: true }).click();
+}
+
 async function fillIdea(page: Page): Promise<void> {
   await expect(heading(page, "intake_step_idea")).toBeVisible();
   await choose(page, "intake_source_label", "intake_source_instagram");
@@ -80,8 +91,9 @@ async function fillSize(page: Page): Promise<void> {
     .click();
 }
 
-/** The first three steps, up to the contact. */
+/** The first four steps, up to the contact. */
 async function fillToContact(page: Page): Promise<void> {
+  await passStyle(page);
   await fillIdea(page);
   await goOn(page);
   await fillPlacement(page);
@@ -99,6 +111,8 @@ test("a visitor fills every step with two images, sends it, and the owner has th
     const visitor = await phone.newPage();
     await visitor.goto("/demo");
     await visitor.getByRole("link", { name: say("intake_ask") }).click();
+    await pickStyle(visitor, "Fineline");
+    await visitor.getByRole("button", { name: say("intake_style_confirm") }).click();
     await fillIdea(visitor);
     const [first, second] = IMAGE_HUES;
     await visitor.getByLabel(say("intake_refs_add")).setInputFiles([
@@ -133,6 +147,7 @@ test("a visitor fills every step with two images, sends it, and the owner has th
   expect(await lead(page.request, sent?.["id"])).toMatchObject({
     name: "Rita Visitante",
     phone: "+447700900398",
+    styleName: "Fineline",
     idea: IDEA,
     placement: { view: "front", zone: "forearm", side: "left" },
     widthCm: 12.5,
@@ -144,6 +159,7 @@ test("a visitor fills every step with two images, sends it, and the owner has th
 
 test("a reload keeps the step and its answers", async ({ page }) => {
   await page.goto(FORM);
+  await passStyle(page);
   await fillIdea(page);
   await goOn(page);
   await fillPlacement(page);
@@ -161,8 +177,9 @@ test("a reload keeps the step and its answers", async ({ page }) => {
   await expect(heading(page, "intake_step_idea")).toBeVisible();
 });
 
-test("a zone the studio does not tattoo ends at the second step, politely", async ({ page }) => {
+test("a zone the studio does not tattoo ends at its step, politely", async ({ page }) => {
   await page.goto(FORM);
+  await passStyle(page);
   await fillIdea(page);
   await goOn(page);
   await fillPlacement(page, "fingers");
@@ -238,6 +255,9 @@ test("a refused send shows why, on the screen the visitor is looking at", async 
 
 test("every step passes axe in light and dark", async ({ page }) => {
   await page.goto(FORM);
+  await expect(heading(page, "intake_step_style")).toBeVisible();
+  expect(await seriousViolations(page), "axe on the styles").toStrictEqual([]);
+  await passStyle(page);
   await expect(heading(page, "intake_step_idea")).toBeVisible();
   // With its errors showing: the most there is on a step.
   await goOn(page);

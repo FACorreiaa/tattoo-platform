@@ -16,7 +16,7 @@ interface Decline {
 
 /** The step that holds the answer a studio said no to. */
 const STEP_OF_DECLINE: Readonly<Record<DeclineCode, StepId>> = {
-  declined_style: "idea",
+  declined_style: "style",
   declined_cover_up: "idea",
   declined_placement: "placement",
   declined_below_minimum: "size",
@@ -47,4 +47,5 @@ function useDecline({ mark, open, backTo }: FormPlace): Decline {
   return { declined, decline, changeAnswer, forget };
 }
 
+export type { Decline };
 export { useDecline };

@@ -5,6 +5,8 @@ import { reachable, screenAfter, screenBefore } from "./steps.ts";
 import type { FormPlace } from "./useFormPlace.ts";
 
 interface ScreenNavigation {
+  /** The form's steps, in order. */
+  steps: readonly StepId[];
   screen: ScreenId;
   /** Where "Voltar" goes: the step before, or the summary a step was opened from. Undefined on the first step. */
   before: ScreenId | undefined;
@@ -22,9 +24,9 @@ interface ScreenNavigation {
  * Once the intake `isSent` there are no steps to go to: its entries lead back to the form's first one.
  */
 function useScreen(place: FormPlace, isDone: (step: StepId) => boolean, isSent: boolean): ScreenNavigation {
-  const { named, mark, trail, open, backTo, rename, rewind } = place;
-  const screen = reachable(named, isDone);
-  const before = mark === "editing" ? "summary" : screenBefore(screen);
+  const { steps, named, mark, trail, open, backTo, rename, rewind } = place;
+  const screen = reachable(steps, named, isDone);
+  const before = mark === "editing" ? "summary" : screenBefore(steps, screen);
   useEffect(() => {
     if (!isSent && screen !== named) {
       rename(screen);
@@ -39,9 +41,9 @@ function useScreen(place: FormPlace, isDone: (step: StepId) => boolean, isSent: 
     if (mark === "editing") {
       backTo("summary");
     } else {
-      open(screenAfter(screen));
+      open(screenAfter(steps, screen));
     }
-  }, [backTo, mark, open, screen]);
+  }, [backTo, mark, open, screen, steps]);
   const back = useCallback(() => {
     if (before !== undefined) {
       backTo(before);
@@ -53,7 +55,7 @@ function useScreen(place: FormPlace, isDone: (step: StepId) => boolean, isSent: 
     },
     [open],
   );
-  return { screen, before, advance, back, edit };
+  return { steps, screen, before, advance, back, edit };
 }
 
 export type { ScreenNavigation };

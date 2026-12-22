@@ -42,10 +42,11 @@ type Rules struct {
 	ReplyDays        *int16
 }
 
-// Style is a style the intake offers.
+// Style is a style the intake offers, with the name of its group, nil when it has none.
 type Style struct {
-	ID   uuid.UUID
-	Name string
+	ID        uuid.UUID
+	Name      string
+	GroupName *string
 }
 
 // Config is the intake's settings.
@@ -145,14 +146,42 @@ func (s *Service) Public(ctx context.Context, tenantID uuid.UUID) (Rules, []Styl
 			return err
 		}
 		rules = r
+		groups, err := groupNames(ctx, q)
+		if err != nil {
+			return err
+		}
 		for _, st := range active {
 			if !slices.Contains(r.ExcludedStyleIDs, st.ID) {
-				offered = append(offered, Style{ID: st.ID, Name: st.Name})
+				offered = append(offered, Style{ID: st.ID, Name: st.Name, GroupName: groups.of(st)})
 			}
 		}
 		return nil
 	})
 	return rules, offered, wrap("public", err)
+}
+
+// names is what the studio calls its groups of styles.
+type names map[uuid.UUID]string
+
+func groupNames(ctx context.Context, q *sqlc.Queries) (names, error) {
+	groups, err := q.ListStyleGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(names, len(groups))
+	for i := range groups {
+		out[groups[i].ID] = groups[i].Name
+	}
+	return out, nil
+}
+
+// of is the name of st's group, nil for an ungrouped style.
+func (n names) of(st sqlc.Style) *string {
+	if st.GroupID == nil {
+		return nil
+	}
+	name := n[*st.GroupID] // always there: a foreign key holds it
+	return &name
 }
 
 // read returns a studio's rules, the defaults when it never saved any, and its active

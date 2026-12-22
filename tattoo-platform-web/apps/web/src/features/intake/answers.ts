@@ -38,6 +38,10 @@ const BUDGET_MORE = "more";
 
 /** What the visitor answered, as the controls hold it: text as typed, "" while there is no answer. */
 interface IntakeAnswers {
+  /** The style the visitor said yes to; "" for none, or for "ainda não sei". */
+  styleId: string;
+  /** The style whose work they are looking at, kept so that coming back finds it. */
+  stylePick: string;
   source: "" | Source;
   referrerName: string;
   firstTattoo: YesNo;
@@ -64,6 +68,8 @@ interface IntakeAnswers {
 }
 
 const NO_ANSWERS: IntakeAnswers = {
+  styleId: "",
+  stylePick: "",
   source: "",
   referrerName: "",
   firstTattoo: "",

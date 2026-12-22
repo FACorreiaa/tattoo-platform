@@ -78,7 +78,7 @@ function open(routes: Routes, put: PutFile = vi.fn<PutFile>(() => Promise.resolv
     missed.push(count);
   };
   const { result, unmount } = renderHook(() => {
-    const draft = useIntakeDraft("demo");
+    const draft = useIntakeDraft("demo", []);
     return useReferenceUploads("demo", useIntakeSession("demo", draft), { draft, put, onArrived });
   });
   return { uploads: () => result.current, seen, missed, leave: unmount };

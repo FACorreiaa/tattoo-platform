@@ -2724,11 +2724,18 @@ export interface components {
              */
             replyDays?: number;
         };
+        IntakeStyle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The tag group the style is in; left out for an ungrouped one. */
+            groupName?: string;
+        };
         PublicIntake: {
             studioName: string;
             /** @description The studio's default locale. */
             locale: string;
-            styles: components["schemas"]["PublicStyle"][];
+            styles: components["schemas"]["IntakeStyle"][];
             excludedZones: components["schemas"]["Zone"][];
             acceptsCoverUps: boolean;
             /** Format: int32 */

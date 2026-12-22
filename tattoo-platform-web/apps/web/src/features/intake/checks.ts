@@ -85,6 +85,8 @@ function when(isWrong: boolean, text: () => string): string | undefined {
 }
 
 const CHECKS: Readonly<Record<StepId, Check>> = {
+  // "Ainda não sei" is an answer too.
+  style: () => ({}),
   idea: (answers) => ({
     source: when(answers.source === "", m.intake_source_error),
     referrerName: when(

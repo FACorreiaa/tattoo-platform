@@ -9,6 +9,7 @@ import type { SubmitIntake } from "./intakeApi.ts";
 import { refusalOf, submissionOf } from "./submission.ts";
 
 const MINIMUM = 6000;
+const STYLES = [{ id: "fineline", name: "Fineline" }];
 const COMPLETE: SubmitIntake = {
   source: "instagram",
   firstTattoo: false,
@@ -30,7 +31,7 @@ const COMPLETE: SubmitIntake = {
 
 function sent(patch: AnswersPatch, known = false): SubmitIntake | undefined {
   const answers = { ...answered(MINIMUM), ...patch };
-  return submissionOf(answers, { references: ["m1"], known, minSessionCents: MINIMUM });
+  return submissionOf(answers, { references: ["m1"], known, styles: STYLES, minSessionCents: MINIMUM });
 }
 
 /** `COMPLETE` without `left`, and with `more`. */
@@ -58,6 +59,19 @@ describe(submissionOf, () => {
     );
   });
 
+  it("sends the style the visitor said yes to, not the one they were looking at", () => {
+    expect(sent({ styleId: "fineline", stylePick: "" })).toMatchObject({ styleId: "fineline" });
+    expect(sent({ stylePick: "fineline" })).not.toHaveProperty("styleId");
+  });
+
+  it("sends no style to a studio that offers none any more", () => {
+    const answers = { ...answered(MINIMUM), styleId: "fineline" };
+
+    expect(
+      submissionOf(answers, { references: [], known: false, styles: [], minSessionCents: MINIMUM }),
+    ).not.toHaveProperty("styleId");
+  });
+
   it("names who recommended the studio only for a recommendation", () => {
     expect(sent({ source: "referral", referrerName: " Rui " })).toMatchObject({ referrerName: "Rui" });
     expect(sent({ source: "event", referrerName: "Rui" })).not.toHaveProperty("referrerName");
@@ -73,7 +87,7 @@ describe(submissionOf, () => {
 
   it("acknowledges only the minimum the visitor confirmed", () => {
     expect(sent({ minimumSeen: 5000 })).toMatchObject({ budgetAcknowledged: false });
-    expect(submissionOf(answered(0), { references: [], known: false, minSessionCents: 0 })).toMatchObject({
+    expect(submissionOf(answered(0), { references: [], known: false, styles: [], minSessionCents: 0 })).toMatchObject({
       budgetAcknowledged: false,
       budgetMaxCents: 10_000,
     });
@@ -82,6 +96,7 @@ describe(submissionOf, () => {
 
 describe(refusalOf, () => {
   it.each([
+    ["invalid_style", "style", "stylePick"],
     ["invalid_idea", "idea", "idea"],
     ["invalid_placement", "placement", "zone"],
     ["invalid_size", "size", "widthCm"],
@@ -105,7 +120,6 @@ describe(refusalOf, () => {
     ["too_many_intakes", (): string => m.intake_error_too_many()],
     ["too_many_sessions", (): string => m.intake_error_too_many()],
     ["invalid_request", (): string => m.intake_error_request()],
-    ["invalid_style", (): string => m.intake_error_request()],
     ["failed", (): string => m.intake_error_failed()],
     ["internal", (): string => m.intake_error_failed()],
   ])("says %s on the summary, about no single answer", (code, text) => {

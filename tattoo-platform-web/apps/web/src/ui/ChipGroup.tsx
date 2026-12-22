@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useCallback, useId, useMemo } from "react";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group.tsx";
+import { cn } from "@/lib/cn.ts";
 
 import type { FieldMessageIds } from "./fieldMessage.ts";
 import { errorText, useFieldMessageIds } from "./fieldMessage.ts";
@@ -10,6 +11,8 @@ import { FieldMessage } from "./FieldMessage.tsx";
 interface ChipOption<Value extends string> {
   value: Value;
   label: string;
+  /** What the option is one of; the names show when there is more than one. */
+  group?: string | undefined;
 }
 
 interface ChipFrameProps {
@@ -33,6 +36,9 @@ function ChipFrame({ label, labelId, ids, message, children }: ChipFrameProps): 
   );
 }
 
+/** A chip can be a name of the studio's own, 40 characters long: on a phone it wraps inside its control. */
+const WRAPS = "max-w-full shrink whitespace-normal wrap-anywhere py-2";
+
 interface ChipsProps<Value extends string> {
   options: readonly ChipOption<Value>[];
   isInvalid?: boolean | undefined;
@@ -46,10 +52,51 @@ function Chips<Value extends string>({ options, isInvalid = false }: ChipsProps<
           key={option.value}
           value={option.value}
           // The group has no edge of its own: its chips carry the error's, as a field does.
-          className={isInvalid ? "border-destructive" : undefined}
+          className={cn(WRAPS, isInvalid && "border-destructive")}
         >
           {option.label}
         </ToggleGroupItem>
+      ))}
+    </>
+  );
+}
+
+/** The options of each group, in the order the groups first appear. */
+function groupsOf<Value extends string>(options: readonly ChipOption<Value>[]): Map<string, ChipOption<Value>[]> {
+  const groups = new Map<string, ChipOption<Value>[]>();
+  for (const option of options) {
+    const { group = "" } = option;
+    groups.set(group, [...(groups.get(group) ?? []), option]);
+  }
+  return groups;
+}
+
+/** Whether the options are of more than one group: only then do the names say anything. */
+function isGrouped(options: readonly ChipOption<string>[]): boolean {
+  return options.some(({ group }) => group !== options[0]?.group);
+}
+
+/** The chips of one group under its name. The choice, and the arrow keys, are still the whole field's. */
+function NamedChips<Value extends string>({ name, ...chips }: ChipsProps<Value> & { name: string }): ReactElement {
+  return (
+    <fieldset className="max-w-full min-w-0">
+      <legend className="pb-2 text-sm wrap-anywhere text-muted-foreground">{name}</legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <Chips options={chips.options} isInvalid={chips.isInvalid} />
+      </div>
+    </fieldset>
+  );
+}
+
+/** Every chip, under its group's name when there is more than one group. */
+function GroupedChips<Value extends string>({ options, isInvalid }: ChipsProps<Value>): ReactElement {
+  if (!isGrouped(options)) {
+    return <Chips options={options} isInvalid={isInvalid} />;
+  }
+  return (
+    <>
+      {[...groupsOf(options)].map(([name, chips]) => (
+        <NamedChips key={name} name={name} options={chips} isInvalid={isInvalid} />
       ))}
     </>
   );
@@ -97,8 +144,9 @@ function ChipGroup<Value extends string>(props: ChipGroupProps<Value>): ReactEle
         aria-labelledby={labelId}
         aria-invalid={message === undefined ? undefined : true}
         aria-describedby={ids.describedBy}
+        className={isGrouped(options) ? "gap-4 pt-2" : undefined}
       >
-        <Chips options={options} isInvalid={message !== undefined} />
+        <GroupedChips options={options} isInvalid={message !== undefined} />
       </ToggleGroup>
     </ChipFrame>
   );

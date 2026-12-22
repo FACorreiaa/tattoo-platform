@@ -6,10 +6,13 @@ import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_UNSURE } from "./answers.ts";
 import type { FieldErrors } from "./checks.ts";
 import { budgetOf, ideaOf } from "./checks.ts";
+import type { PublicIntake } from "./decline.ts";
 import type { SubmitIntake } from "./intakeApi.ts";
 import type { ScreenId, StepId } from "./steps.ts";
 
 interface SubmissionContext {
+  /** The styles the studio offers; with none there is no style to send. */
+  styles: PublicIntake["styles"];
   /** The media ids of the images that are in. */
   references: readonly string[];
   /** The lead goes to the client of the visitor's personal link, with no contact details. */
@@ -46,7 +49,7 @@ function contactOf({ name, phone, instagram, email }: IntakeAnswers): Partial<Su
  */
 function submissionOf(answers: IntakeAnswers, context: SubmissionContext): SubmitIntake | undefined {
   const { source, view, zone, side, firstTattoo } = answers;
-  const { references, known, minSessionCents } = context;
+  const { references, known, styles, minSessionCents } = context;
   const widthCm = parseCm(answers.widthCm);
   if (source === "" || view === "" || zone === "" || side === "" || widthCm === undefined) {
     return undefined;
@@ -56,6 +59,7 @@ function submissionOf(answers: IntakeAnswers, context: SubmissionContext): Submi
   const budgetMaxCents = budgetOf(answers, minSessionCents);
   const availabilityNote = answers.availabilityNote.trim();
   return {
+    ...(answers.styleId === "" || styles.length === 0 ? {} : { styleId: answers.styleId }),
     source,
     ...(referrerName === "" ? {} : { referrerName }),
     ...(firstTattoo === "" ? {} : { firstTattoo: firstTattoo === "yes" }),
@@ -84,6 +88,7 @@ interface FieldRefusal {
 
 /** The API's refusals about one answer: its step, its field, and what to say on it. */
 const FIELD_REFUSALS: Readonly<Record<string, FieldRefusal>> = {
+  invalid_style: { step: "style", field: "stylePick", text: () => m.intake_style_gone() },
   invalid_idea: { step: "idea", field: "idea", text: () => m.intake_idea_error() },
   invalid_placement: { step: "placement", field: "zone", text: () => m.intake_zone_error() },
   invalid_size: { step: "size", field: "widthCm", text: () => m.intake_size_error() },
@@ -104,7 +109,6 @@ const FIELD_REFUSALS: Readonly<Record<string, FieldRefusal>> = {
 /** The refusals about no single answer, said on the summary. */
 const NOTES: Readonly<Record<string, () => string>> = {
   invalid_request: () => m.intake_error_request(),
-  invalid_style: () => m.intake_error_request(),
   too_many_intakes: () => m.intake_error_too_many(),
   too_many_sessions: () => m.intake_error_too_many(),
 };

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { EMPTY_DRAFT } from "./draftStorage.ts";
 import { useIntakeDraft } from "./useIntakeDraft.ts";
 
+const STYLES = [{ id: "fineline", name: "Fineline" }];
 const KEY = "tp-intake:demo";
 const DAY_MS = 86_400_000;
 const START = new Date("2026-12-22T10:00:00Z");
@@ -14,13 +15,13 @@ function stored(): string {
 
 /** Writes a draft as an earlier visit did, then comes back `days` later. */
 function comeBackAfter(days: number): ReturnType<typeof useIntakeDraft> {
-  const before = renderHook(() => useIntakeDraft("demo"));
+  const before = renderHook(() => useIntakeDraft("demo", STYLES));
   act(() => {
     before.result.current.update({ idea: "Uma andorinha", token: "tok", references: ["m1"] });
   });
   before.unmount();
   vi.setSystemTime(START.getTime() + days * DAY_MS);
-  return renderHook(() => useIntakeDraft("demo")).result.current;
+  return renderHook(() => useIntakeDraft("demo", STYLES)).result.current;
 }
 
 describe(useIntakeDraft, () => {
@@ -59,7 +60,7 @@ describe(useIntakeDraft, () => {
     });
     vi.setSystemTime(START.getTime() + 12 * DAY_MS);
 
-    expect(renderHook(() => useIntakeDraft("demo")).result.current.draft).toMatchObject({
+    expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toMatchObject({
       idea: "Uma andorinha",
       name: "Ana",
     });
@@ -68,11 +69,11 @@ describe(useIntakeDraft, () => {
   it("keeps one draft per studio", () => {
     comeBackAfter(0);
 
-    expect(renderHook(() => useIntakeDraft("outro")).result.current.draft).toStrictEqual(EMPTY_DRAFT);
+    expect(renderHook(() => useIntakeDraft("outro", STYLES)).result.current.draft).toStrictEqual(EMPTY_DRAFT);
   });
 
   it("clears the draft, in the browser too", () => {
-    const { result } = renderHook(() => useIntakeDraft("demo"));
+    const { result } = renderHook(() => useIntakeDraft("demo", STYLES));
     act(() => {
       result.current.update({ idea: "Uma andorinha" });
     });
@@ -88,7 +89,7 @@ describe(useIntakeDraft, () => {
   });
 
   it("keeps two changes made before a render", () => {
-    const { result } = renderHook(() => useIntakeDraft("demo"));
+    const { result } = renderHook(() => useIntakeDraft("demo", STYLES));
     act(() => {
       result.current.update({ idea: "Uma andorinha" });
       result.current.update({ name: "Ana" });
@@ -105,7 +106,7 @@ describe(useIntakeDraft, () => {
   ])("starts afresh from a stored draft that is %s", (_name, text) => {
     localStorage.setItem(KEY, text);
 
-    expect(renderHook(() => useIntakeDraft("demo")).result.current.draft).toStrictEqual(EMPTY_DRAFT);
+    expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toStrictEqual(EMPTY_DRAFT);
   });
 
   it("leaves out stored answers the form does not offer", () => {
@@ -118,10 +119,21 @@ describe(useIntakeDraft, () => {
     };
     localStorage.setItem(KEY, JSON.stringify({ savedAt: START.getTime(), draft }));
 
-    expect(renderHook(() => useIntakeDraft("demo")).result.current.draft).toStrictEqual({
+    expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toStrictEqual({
       ...EMPTY_DRAFT,
       idea: "Uma andorinha",
       preferredDays: ["mon"],
+    });
+  });
+
+  it("keeps the style chosen and the one looked at while the studio offers them, and drops them after", () => {
+    const draft = { idea: "Uma andorinha", styleId: "gone", stylePick: "fineline" };
+    localStorage.setItem(KEY, JSON.stringify({ savedAt: START.getTime(), draft }));
+
+    expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toStrictEqual({
+      ...EMPTY_DRAFT,
+      idea: "Uma andorinha",
+      stylePick: "fineline",
     });
   });
 
@@ -132,7 +144,7 @@ describe(useIntakeDraft, () => {
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("denied", "SecurityError");
     });
-    const { result } = renderHook(() => useIntakeDraft("demo"));
+    const { result } = renderHook(() => useIntakeDraft("demo", STYLES));
     act(() => {
       result.current.update({ idea: "Uma andorinha" });
     });

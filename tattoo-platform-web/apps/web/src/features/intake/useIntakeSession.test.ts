@@ -22,7 +22,7 @@ function tokens(...names: string[]): Handler {
 function open(handler: Handler): { session: () => IntakeSession; seen: SeenRequest[] } {
   const seen = stubApi({ [SESSIONS]: handler });
   const { result } = renderHook(() => {
-    const draft = useIntakeDraft("demo");
+    const draft = useIntakeDraft("demo", []);
     return useIntakeSession("demo", draft);
   });
   return { session: () => result.current, seen };

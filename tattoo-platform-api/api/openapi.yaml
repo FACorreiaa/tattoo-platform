@@ -6505,6 +6505,18 @@ components:
           type: integer
           format: int16
           description: 1 to 30; left out for none.
+    IntakeStyle:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        groupName:
+          type: string
+          description: The tag group the style is in; left out for an ungrouped one.
     PublicIntake:
       type: object
       required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, currency, chat]
@@ -6517,7 +6529,7 @@ components:
         styles:
           type: array
           items:
-            $ref: "#/components/schemas/PublicStyle"
+            $ref: "#/components/schemas/IntakeStyle"
         excludedZones:
           type: array
           items:

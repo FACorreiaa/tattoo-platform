@@ -44,9 +44,10 @@ const POST_BUDGET_KIB = 120;
 const POLL_BUDGET_KIB = 135;
 /**
  * The intake form, `/$slug/intake`: public, opened from the studio page and from Instagram. Gated at its
- * measured first load, rounded up to the next 5 KiB (Phase 2b ruling 18).
+ * measured first load, rounded up to the next 5 KiB (Phase 2b ruling 18): 158.5 with the style step, whose
+ * pictures come in a chunk of their own.
  */
-const INTAKE_BUDGET_KIB = 155;
+const INTAKE_BUDGET_KIB = 160;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {

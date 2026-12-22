@@ -7,6 +7,7 @@ import type { UseReferenceUploads } from "./useReferenceUploads.ts";
 
 /** What every step gets; each takes what it asks about. */
 interface StepProps {
+  slug: string;
   intake: PublicIntake;
   answers: IntakeAnswers;
   errors: FieldErrors;

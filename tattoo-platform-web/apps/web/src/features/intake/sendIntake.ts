@@ -35,7 +35,12 @@ interface SendDeps {
 
 /** The hard no's shown as a page of their own; a budget under the minimum is answered on its field. */
 const DECLINES: readonly DeclineCode[] = ["declined_style", "declined_placement", "declined_cover_up"];
-const ABOUT_RULES: ReadonlySet<string> = new Set([...DECLINES, "declined_below_minimum", "minimum_not_acknowledged"]);
+const ABOUT_RULES: ReadonlySet<string> = new Set([
+  ...DECLINES,
+  "invalid_style",
+  "declined_below_minimum",
+  "minimum_not_acknowledged",
+]);
 
 function say(note: string): SendOutcome {
   return { kind: "refused", refusal: { screen: "summary", errors: {}, note } };
@@ -110,6 +115,7 @@ async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
   const body = submissionOf(answers, {
     references: answers.references,
     known,
+    styles: intake.styles,
     minSessionCents: intake.minSessionCents,
   });
   if (body === undefined) {

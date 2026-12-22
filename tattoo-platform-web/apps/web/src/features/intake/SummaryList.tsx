@@ -10,7 +10,7 @@ import { SCREEN_TITLES } from "./labels.ts";
 import { ReferenceImage } from "./ReferenceImage.tsx";
 import type { ReferenceItem } from "./references.ts";
 import type { StepId } from "./steps.ts";
-import { STEPS } from "./steps.ts";
+import { stepsFor } from "./steps.ts";
 import type { SummaryContext, SummaryRow } from "./summaryRows.ts";
 import { summaryRows } from "./summaryRows.ts";
 
@@ -105,14 +105,14 @@ const NO_REFERENCES: readonly ReferenceItem[] = [];
 
 /** Every answer, step by step. The images are the idea's. */
 function SummaryList(props: SummaryListProps): ReactElement {
-  const { answers, references, onEdit, isDisabled = false, client, minSessionCents } = props;
+  const { answers, references, onEdit, isDisabled = false, client, intake } = props;
   return (
     <div className="flex flex-col gap-8">
-      {STEPS.map((step) => (
+      {stepsFor(intake.styles.length > 0).map((step) => (
         <SummarySection
           key={step}
           step={step}
-          rows={summaryRows(step, answers, { client, minSessionCents })}
+          rows={summaryRows(step, answers, { client, intake })}
           references={step === "idea" ? references : NO_REFERENCES}
           isDisabled={isDisabled}
           onEdit={onEdit}

@@ -8,6 +8,7 @@ import type { IntakeWork } from "./useIntakeWork.ts";
 import type { Refusals } from "./useRefusals.ts";
 import type { ScreenNavigation } from "./useScreen.ts";
 import type { SendState } from "./useSend.ts";
+import type { StyleChoice } from "./useStyleChoice.ts";
 
 interface IntakeFormProps {
   slug: string;
@@ -30,6 +31,8 @@ interface IntakeFormState
   declined: DeclineCode | undefined;
   /** What was sent, once it was. */
   sent: SentIntake | undefined;
+  /** The style step's own buttons. */
+  styleChoice: StyleChoice;
   change: (patch: AnswersPatch) => void;
   /** "Continuar", or "Enviar" on the summary. */
   submit: () => void;

@@ -55,6 +55,7 @@ const ZONE_LABELS: Readonly<Record<Zone, Words>> = {
 const YES_NO_LABELS: Readonly<Record<"no" | "yes", Words>> = { yes: m.intake_yes, no: m.intake_no };
 
 const SCREEN_TITLES: Readonly<Record<ScreenId, Words>> = {
+  style: m.intake_step_style,
   idea: m.intake_step_idea,
   placement: m.intake_step_placement,
   size: m.intake_step_size,

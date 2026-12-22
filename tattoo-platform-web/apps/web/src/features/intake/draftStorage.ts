@@ -41,6 +41,8 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
   const token = textOf(stored["token"]);
   const expiresAt = textOf(stored["expiresAt"]);
   return {
+    styleId: textOf(stored["styleId"]),
+    stylePick: textOf(stored["stylePick"]),
     source: oneOf(SOURCES, stored["source"]),
     referrerName: textOf(stored["referrerName"]),
     firstTattoo: oneOf(YES_NO, stored["firstTattoo"]),

@@ -13,7 +13,11 @@ interface Judge {
 }
 
 /** The hard no that an answer given on `step` meets, if any. The budget's is said on its field. */
-function declineOn(step: StepId, { coverUp, zone }: IntakeAnswers, intake: PublicIntake): DeclineCode | undefined {
+function declineOn(step: StepId, answers: IntakeAnswers, intake: PublicIntake): DeclineCode | undefined {
+  const { styleId, coverUp, zone } = answers;
+  if (step === "style" && styleId !== "") {
+    return declineFor(intake, { styleId });
+  }
   if (step === "idea") {
     return declineFor(intake, { coverUp: coverUp === "yes" });
   }

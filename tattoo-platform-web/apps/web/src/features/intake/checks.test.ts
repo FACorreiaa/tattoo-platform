@@ -4,7 +4,7 @@ import type { AnswersPatch } from "./answers.ts";
 import { answered } from "./answersFixture.ts";
 import { budgetOf, problemsOf } from "./checks.ts";
 import type { StepId } from "./steps.ts";
-import { STEPS } from "./steps.ts";
+import { stepsFor } from "./steps.ts";
 
 const MINIMUM = 6000;
 
@@ -15,7 +15,7 @@ function stopped(step: StepId, patch: AnswersPatch, known = false): string[] {
 
 describe(problemsOf, () => {
   it("lets a complete intake through every step", () => {
-    expect(STEPS.flatMap((step) => stopped(step, {}))).toStrictEqual([]);
+    expect(stepsFor(true).flatMap((step) => stopped(step, {}))).toStrictEqual([]);
   });
 
   it.each<[string, StepId, AnswersPatch, string[]]>([

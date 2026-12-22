@@ -47,10 +47,12 @@ function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement
   return (
     <StepFrame
       studioName={studioName}
+      steps={form.steps}
       screen={screen}
       title={titleOf(screen, client)}
       notes={notesOf(form)}
       isSending={form.isSending}
+      styleChoice={form.styleChoice}
       onSubmit={submit}
       onBack={form.before === undefined ? undefined : form.back}
     >
@@ -65,6 +67,7 @@ function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement
         />
       ) : (
         <Step
+          slug={slug}
           intake={intake}
           answers={answers}
           uploads={uploads}

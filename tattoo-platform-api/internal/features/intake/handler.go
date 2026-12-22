@@ -148,14 +148,14 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 		return nil, err
 	}
 	out := api.GetPublicIntake200JSONResponse{
-		StudioName: st.Name, Locale: st.DefaultLocale, Styles: make([]api.PublicStyle, 0, len(styles)),
+		StudioName: st.Name, Locale: st.DefaultLocale, Styles: make([]api.IntakeStyle, 0, len(styles)),
 		ExcludedZones: zonesToAPI(rules.ExcludedZones), AcceptsCoverUps: rules.AcceptsCoverUps,
 		MinSessionCents: rules.MinSessionCents, ReplyDays: rules.ReplyDays,
 		Currency: api.PublicIntakeCurrencyEUR,
 		Chat:     false, // no chat yet
 	}
 	for _, s := range styles {
-		out.Styles = append(out.Styles, api.PublicStyle{Id: s.ID, Name: s.Name})
+		out.Styles = append(out.Styles, api.IntakeStyle{Id: s.ID, Name: s.Name, GroupName: s.GroupName})
 	}
 	return out, nil
 }

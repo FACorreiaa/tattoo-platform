@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 
+import type { PublicIntake } from "./decline.ts";
 import type { SentIntake } from "./sentIntakes.ts";
 import { keepSent, useSent } from "./sentIntakes.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
@@ -21,8 +22,9 @@ interface IntakeWork {
  * What the visitor has put in so far in this `visit`: the answers, the session at the studio and its images; or
  * what was sent of it.
  */
-function useIntakeWork(slug: string, visit: string, replyDays: number | undefined): IntakeWork {
-  const store = useIntakeDraft(slug);
+function useIntakeWork(slug: string, visit: string, intake: PublicIntake): IntakeWork {
+  const { replyDays, styles } = intake;
+  const store = useIntakeDraft(slug, styles);
   const session = useIntakeSession(slug, store);
   const onArrived = useCallback(
     (missed: number) => {
