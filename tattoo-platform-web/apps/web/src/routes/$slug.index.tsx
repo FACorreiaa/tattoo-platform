@@ -7,7 +7,7 @@ import { StudioRoute } from "@/features/studio/StudioPage.tsx";
 
 const studioRoute = getRouteApi("/$slug/");
 
-/** How long an answer is kept for the way back from one of the studio's posts. */
+/** How long an answer is kept for the way back from one of the studio's posts. Leaving the console drops it (`router.tsx`). */
 const KEPT_MS = 300_000;
 
 function Studio(): ReactElement {
