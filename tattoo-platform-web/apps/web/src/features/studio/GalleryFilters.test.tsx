@@ -17,10 +17,10 @@ import type { PublicPostList } from "./loadStudio.ts";
 const sheet = vi.hoisted(() => vi.fn<typeof FilterSheet>());
 vi.mock(import("./FilterSheet.tsx"), () => ({ FilterSheet: sheet }));
 
-const FINE = { id: "s-fine", name: "Fine line" };
-const HEALED = { id: "t-healed", name: "Cicatrizada" };
+const FINE = { id: "00000000-0000-4000-8000-00000000000a", name: "Fine line" };
+const HEALED = { id: "00000000-0000-4000-8000-00000000000b", name: "Cicatrizada" };
 const FILTERED: PublicPostList = { items: [post("p1")], applied: [FINE, HEALED], sort: "recent" };
-const START = "/demo?tag=s-fine&tag=t-healed&tag=junk";
+const START = "/demo?tag=00000000-0000-4000-8000-00000000000a&tag=00000000-0000-4000-8000-00000000000b&tag=junk";
 
 function chip(name: string): HTMLElement {
   return screen.getByRole("button", { name: m.studio_gallery_remove_tag({ name }) });
@@ -32,6 +32,13 @@ function filterButton(count: number): HTMLElement {
 }
 
 const RELOAD = "loader answers";
+
+/** A post whose only tag is its first photo's Tipo. */
+function typed(id: string, tag: typeof HEALED): ReturnType<typeof post> {
+  const plain = post(id);
+  const [first] = plain.images;
+  return { ...plain, images: first === undefined ? [] : [{ ...first, tag }] };
+}
 
 function renderGallery(initial: PublicPostList | undefined, at = "/demo"): RenderedRoutes {
   return renderRoutes({ "/demo": () => <Gallery slug="demo" initial={initial} /> }, at);
@@ -77,7 +84,7 @@ describe("the gallery's filters", () => {
   it("has no chips and no empty state without a filter", async () => {
     expect.hasAssertions();
 
-    renderGallery({ ...UNFILTERED, items: [] });
+    renderGallery({ ...UNFILTERED, items: [post("p1", { styles: [FINE] })] });
     await screen.findByRole("button", { name: m.studio_gallery_filter() });
 
     expect(screen.queryByRole("button", { name: m.studio_gallery_clear() })).toBeNull();
@@ -92,7 +99,7 @@ describe("the gallery's filters", () => {
     fireEvent.click(chip("Fine line"));
 
     await waitFor(() => {
-      expect(history.location.search).toBe("?tag=t-healed");
+      expect(history.location.search).toBe("?tag=00000000-0000-4000-8000-00000000000b");
     });
 
     expect(document.activeElement).toBe(filterButton(2));
@@ -141,11 +148,16 @@ describe("the gallery's filters", () => {
     expect.hasAssertions();
 
     const seen = stubApi({ "GET /public/studios/demo/posts": json(200, { items: [post("p3")] }) });
-    renderGallery({ ...FILTERED, nextCursor: "c2" }, "/demo?tag=s-fine&tag=t-healed&sort=recent");
+    renderGallery(
+      { ...FILTERED, nextCursor: "c2" },
+      "/demo?tag=00000000-0000-4000-8000-00000000000a&tag=00000000-0000-4000-8000-00000000000b&sort=recent",
+    );
     fireEvent.click(await screen.findByRole("button", { name: m.studio_gallery_more() }));
     await screen.findByRole("link", { name: "Trabalho p3" });
 
-    expect(seen.map((request) => request.query)).toStrictEqual(["?cursor=c2&tag=s-fine&tag=t-healed&sort=recent"]);
+    expect(seen.map((request) => request.query)).toStrictEqual([
+      "?cursor=c2&tag=00000000-0000-4000-8000-00000000000a&tag=00000000-0000-4000-8000-00000000000b&sort=recent",
+    ]);
   });
 
   it("shows the new first page when the loader answers, and drops a late next page of the old one", async () => {
@@ -204,5 +216,42 @@ describe("the gallery's filters", () => {
     await waitFor(() => {
       expect(sheet).toHaveBeenCalledWith(expect.objectContaining({ open: true }), undefined);
     });
+  });
+
+  it("offers no filter when no post carries a tag", async () => {
+    expect.hasAssertions();
+
+    renderGallery({ ...UNFILTERED, items: [post("p1"), post("p2")] });
+    await screen.findByRole("img", { name: "Trabalho p1" });
+
+    expect(screen.queryByRole("button", { name: m.studio_gallery_filter() })).toBeNull();
+  });
+
+  it("offers the filter when a photo's Tipo is the only tag", async () => {
+    expect.hasAssertions();
+
+    renderGallery({ ...UNFILTERED, items: [typed("p1", HEALED)] });
+    await screen.findByRole("img", { name: "Trabalho p1" });
+
+    expect(filterButton(0)).toBeDefined();
+  });
+
+  it("offers the filter on a filtered address with no results", async () => {
+    expect.hasAssertions();
+
+    renderGallery({ ...UNFILTERED, items: [] }, START);
+
+    await expect(screen.findByRole("button", { name: m.studio_gallery_filter() })).resolves.toBeDefined();
+  });
+
+  it("keeps the filter button once shown, when the next answer has no tags", async () => {
+    expect.hasAssertions();
+
+    renderReloading({ ...UNFILTERED, items: [post("p1", { styles: [FINE] })] }, { ...UNFILTERED, items: [post("p9")] });
+    await screen.findByRole("button", { name: m.studio_gallery_filter() });
+    fireEvent.click(screen.getByRole("button", { name: RELOAD }));
+    await screen.findByRole("img", { name: "Trabalho p9" });
+
+    expect(filterButton(0)).toBeDefined();
   });
 });

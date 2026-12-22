@@ -10,7 +10,7 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
-import type { PublicStyle, PublicTagGroup } from "./loadStudio.ts";
+import type { PublicTagGroup } from "./loadStudio.ts";
 import { loadTags } from "./loadStudio.ts";
 
 /** Names can be 40 characters long: on a phone they wrap inside their control. */
@@ -79,13 +79,13 @@ function FacetSkeleton(): ReactElement {
 interface FormProps {
   slug: string;
   client: QueryClient;
-  applied: readonly PublicStyle[];
+  tags: readonly string[];
   onApply: (ids: string[]) => void;
 }
 
-/** The groups on offer and "Ver trabalhos". Mounted with each opening, so it starts from what is applied. */
-function FilterForm({ slug, client, applied, onApply }: FormProps): ReactElement {
-  const [chosen, setChosen] = useState(() => applied.map(({ id }) => id));
+/** The groups on offer and "Ver trabalhos". Mounted with each opening, so it starts from the URL's tags. */
+function FilterForm({ slug, client, tags: current, onApply }: FormProps): ReactElement {
+  const [chosen, setChosen] = useState(() => [...current]);
   const tags = useQuery({ queryKey: ["public-tags", slug], queryFn: () => loadTags(slug) }, client);
   const apply = useCallback(() => {
     onApply(chosen);
@@ -111,7 +111,8 @@ function FilterForm({ slug, client, applied, onApply }: FormProps): ReactElement
 interface FilterSheetProps {
   slug: string;
   open: boolean;
-  applied: readonly PublicStyle[];
+  /** The newest URL's tags, one still loading included. */
+  tags: readonly string[];
   onOpenChange: (open: boolean) => void;
   onApply: (ids: string[]) => void;
   /** The button that opened the sheet: focus goes back to it on closing. */
@@ -119,7 +120,7 @@ interface FilterSheetProps {
 }
 
 /** "Filtrar trabalhos": the studio's tags in a bottom sheet. Its own chunk, fetched on the first opening. */
-function FilterSheet({ slug, open, applied, onOpenChange, onApply, returnFocus }: FilterSheetProps): ReactElement {
+function FilterSheet({ slug, open, tags, onOpenChange, onApply, returnFocus }: FilterSheetProps): ReactElement {
   // Its own client: public pages have none, and only this sheet needs one.
   const client = useMemo(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }), []);
   const focusBack = useCallback(
@@ -142,10 +143,11 @@ function FilterSheet({ slug, open, applied, onOpenChange, onApply, returnFocus }
         <SheetHeader className="pr-16">
           <SheetTitle>{m.studio_gallery_filter_title()}</SheetTitle>
         </SheetHeader>
-        <FilterForm slug={slug} client={client} applied={applied} onApply={onApply} />
+        <FilterForm slug={slug} client={client} tags={tags} onApply={onApply} />
       </SheetContent>
     </Sheet>
   );
 }
 
+export type { FilterSheetProps };
 export { FilterSheet };

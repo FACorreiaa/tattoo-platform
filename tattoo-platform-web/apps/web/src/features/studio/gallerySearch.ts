@@ -16,7 +16,8 @@ const UUID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/iu;
  */
 function validateGallerySearch(raw: Record<string, unknown>): GallerySearch {
   const sent: unknown[] = Array.isArray(raw["tag"]) ? raw["tag"] : [raw["tag"]];
-  const ids = sent.filter((id): id is string => typeof id === "string" && UUID.test(id));
+  // In lower case, as the API writes them: the gallery compares the two.
+  const ids = sent.filter((id): id is string => typeof id === "string" && UUID.test(id)).map((id) => id.toLowerCase());
   const tag = [...new Set(ids)].slice(0, MAX_TAGS);
   return { tag: tag.length > 0 ? tag : undefined, sort: raw["sort"] === "recent" ? "recent" : undefined };
 }

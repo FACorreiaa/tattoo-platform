@@ -349,16 +349,18 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   network is said to screen readers), a website as its host, an email as the address.
 - **Guest spots.** One line each, "Guest: {name}, {dates}", the days from `Intl` in the page's
   locale and read in UTC, so they never move with the visitor's time zone.
-- **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped at its own shape, in two columns on a phone
-  and three from `md`, gaps step 2 and step 4. A post goes to the shortest column, so a later page
-  only adds to the columns' feet. No visible heading (the section is named for screen readers),
-  `radius-sm` corners, a `card` fill while an image loads, `loading="lazy"`. "Ver mais" adds the
+- **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped
+  at its own shape, in two columns on a phone and three from `md`, gaps step 2 and step 4. A post
+  goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
+  (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image loads, `loading="lazy"`. "Ver mais" adds the
   next 12 in place and moves focus to the first new tile. Nothing published: no gallery at all.
   It is a lazy chunk, loaded after the hero.
 - **Filter.** Above the grid, a ghost "Filtrar" with the number of applied tags, one removable
-  ghost button per tag and "Limpar". "Filtrar" opens a bottom `Sheet` (its own lazy chunk) with
-  one group of toggles per tag group and "Ver trabalhos", the sheet's one `primary`. The URL holds
-  the filter. Nothing matching: one sentence and "Limpar filtros".
+  ghost button per tag and "Limpar". "Filtrar" shows only when there is a tag to filter by, and
+  opens a bottom `Sheet` (its own lazy chunk) with one group of toggles per tag group and "Ver
+  trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
+  "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
+  keeps what was shown, says so and offers to try again.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the

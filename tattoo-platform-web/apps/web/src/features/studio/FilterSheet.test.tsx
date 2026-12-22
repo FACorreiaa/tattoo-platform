@@ -8,6 +8,7 @@ import type { RenderedRoutes } from "@/testing/renderRoutes.tsx";
 import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
 import { Gallery } from "./Gallery.tsx";
+import { post } from "./galleryFixtures.ts";
 import type { PublicPostList, PublicTagGroup } from "./loadStudio.ts";
 
 // The view beacons go to a spy: the test DOM has no `navigator.sendBeacon`.
@@ -15,15 +16,30 @@ const beacon = vi.hoisted(() => vi.fn<(slug: string, signal: Signal) => void>())
 vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon }));
 
 const GROUPS: PublicTagGroup[] = [
-  { id: "g-style", name: "Estilo", target: "post", values: [{ id: "s-fine", name: "Fine line", count: 2 }] },
-  { id: "g-type", name: "Tipo", target: "photo", values: [{ id: "t-healed", name: "Cicatrizada", count: 1 }] },
-  { target: "post", values: [{ id: "s-roses", name: "Rosas", count: 1 }] },
+  {
+    id: "g-style",
+    name: "Estilo",
+    target: "post",
+    values: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Fine line", count: 2 }],
+  },
+  {
+    id: "g-type",
+    name: "Tipo",
+    target: "photo",
+    values: [{ id: "00000000-0000-4000-8000-00000000000b", name: "Cicatrizada", count: 1 }],
+  },
+  { target: "post", values: [{ id: "00000000-0000-4000-8000-00000000000c", name: "Rosas", count: 1 }] },
 ];
 const TAGS = "GET /public/studios/demo/tags";
 /** A cold lazy import can take longer than `findBy`'s default second on a busy machine. */
 const LAZY_MS = 4000;
 
-const UNFILTERED: PublicPostList = { items: [], applied: [], sort: "recent" };
+/** A tagged post: the filter is offered only when there is something to filter by. */
+const UNFILTERED: PublicPostList = {
+  items: [post("p1", { styles: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Fine line" }] })],
+  applied: [],
+  sort: "recent",
+};
 
 function render(initial: PublicPostList = UNFILTERED, at = "/demo"): RenderedRoutes {
   return renderRoutes({ "/demo": () => <Gallery slug="demo" initial={initial} /> }, at);
@@ -80,7 +96,10 @@ describe("the filter sheet", () => {
   it("starts with the applied tags chosen", async () => {
     expect.hasAssertions();
 
-    render({ ...UNFILTERED, applied: [{ id: "t-healed", name: "Cicatrizada" }] }, "/demo?tag=t-healed");
+    render(
+      { ...UNFILTERED, applied: [{ id: "00000000-0000-4000-8000-00000000000b", name: "Cicatrizada" }] },
+      "/demo?tag=00000000-0000-4000-8000-00000000000b",
+    );
     const dialog = await open();
 
     expect(toggle(dialog, "Cicatrizada").getAttribute("aria-pressed")).toBe("true");
@@ -101,8 +120,8 @@ describe("the filter sheet", () => {
     fireEvent.click(toggle(dialog, "Rosas"));
 
     expect(beacon.mock.calls).toStrictEqual([
-      ["demo", { kind: "style_view", styleId: "s-fine" }],
-      ["demo", { kind: "style_view", styleId: "s-roses" }],
+      ["demo", { kind: "style_view", styleId: "00000000-0000-4000-8000-00000000000a" }],
+      ["demo", { kind: "style_view", styleId: "00000000-0000-4000-8000-00000000000c" }],
     ]);
   });
 
@@ -118,7 +137,9 @@ describe("the filter sheet", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: m.studio_gallery_filter_apply() }));
     await waitFor(() => {
-      expect(history.location.search).toBe("?tag=s-fine&tag=t-healed");
+      expect(history.location.search).toBe(
+        "?tag=00000000-0000-4000-8000-00000000000a&tag=00000000-0000-4000-8000-00000000000b",
+      );
     });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();

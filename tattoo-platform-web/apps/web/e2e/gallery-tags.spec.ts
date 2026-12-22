@@ -2,6 +2,7 @@ import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
+import { chip, choose, filterButton, tile } from "./fixtures/gallery.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { ownValue, styleGroups } from "./fixtures/tags.ts";
@@ -124,31 +125,6 @@ test.afterAll(async () => {
   reseed();
 });
 
-function tile(page: Page, name: string): Locator {
-  return page.getByRole("link", { name, exact: true });
-}
-
-function filterButton(page: Page, count = 0): Locator {
-  const name = count === 0 ? say("studio_gallery_filter") : say("studio_gallery_filter_count", { count: `${count}` });
-  return page.getByRole("button", { name, exact: true });
-}
-
-function chip(page: Page, name: string): Locator {
-  return page.getByRole("button", { name: say("studio_gallery_remove_tag", { name }), exact: true });
-}
-
-/** Opens the sheet, turns the values on and applies. */
-async function choose(page: Page, button: Locator, names: string[]): Promise<void> {
-  await button.click();
-  const sheet = page.getByRole("dialog", { name: say("studio_gallery_filter_title") });
-  for (const name of names) {
-    // oxlint-disable-next-line no-await-in-loop -- one press at a time, as a visitor does
-    await sheet.getByRole("button", { name, exact: true }).click();
-  }
-  await sheet.getByRole("button", { name: say("studio_gallery_filter_apply") }).click();
-  await expect(sheet).toHaveCount(0);
-}
-
 test("a filter chosen in the sheet shows the matching post by its cover, and survives a reload", async ({ page }) => {
   await page.goto("/demo");
   await expect(tile(page, POST_A)).toBeVisible();
@@ -231,10 +207,43 @@ test("a filtered page that fails is said, keeps what was shown, and can be tried
   await expect(tile(page, POST_C)).toBeVisible();
 
   await page.unroute(failing);
-  // The URL already asks for it: choosing the same again loads it again.
-  await choose(page, filterButton(page), [MYTH]);
+  await page.getByRole("button", { name: say("common_retry") }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(tile(page, POST_C)).toHaveCount(0);
+});
+
+test("a filter change with no network keeps the page, and can be tried again once back", async ({ context, page }) => {
+  await page.goto("/demo");
+  await choose(page, filterButton(page), [MYTH]);
+  await expect(tile(page, POST_C)).toHaveCount(0);
+  const studio = page.getByRole("heading", { level: 1 });
+
+  await context.setOffline(true);
+  await chip(page, MYTH).click();
+  await expect(page.getByRole("alert")).toHaveText(say("studio_gallery_filter_failed"));
+  await expect(studio).toBeVisible();
+  await expect(tile(page, POST_B)).toBeVisible();
+
+  await context.setOffline(false);
+  await page.getByRole("button", { name: say("common_retry") }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(tile(page, POST_C)).toBeVisible();
+  await expect(filterButton(page)).toBeFocused();
+});
+
+test("a filter sheet that does not arrive is said, and arrives on the next press", async ({ page }) => {
+  await page.goto("/demo");
+  await expect(tile(page, POST_C)).toBeVisible();
+  const chunk = /\/FilterSheet[^/]*\.(?:tsx|js)(?:\?.*)?$/u;
+  await page.route(chunk, (route) => route.abort());
+
+  await filterButton(page).click();
+  await expect(page.getByRole("alert")).toHaveText(say("studio_gallery_tags_failed"));
+  await expect(tile(page, POST_C)).toBeVisible();
+
+  await page.unroute(chunk);
+  await filterButton(page).click();
+  await expect(page.getByRole("dialog", { name: say("studio_gallery_filter_title") })).toBeVisible();
 });
 
 test("a post's tags lead to the filtered gallery, and a photo's Tipo is shown", async ({ page }) => {

@@ -1,86 +1,91 @@
-import { useNavigate } from "@tanstack/react-router";
 import type { ReactElement, RefObject } from "react";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { useCallback } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { ActiveFilters } from "./ActiveFilters.tsx";
-import type { GallerySearch } from "./gallerySearch.ts";
+import { FilterFailed } from "./FilterFailed.tsx";
 import type { PublicStyle } from "./loadStudio.ts";
-
-// Its own chunk, fetched when "Filtrar" is first pressed: most visitors only look.
-const FilterSheet = lazy(async () => {
-  const module = await import("./FilterSheet.tsx");
-  return { default: module.FilterSheet };
-});
+import { useFilterSheet } from "./useFilterSheet.ts";
+import type { GalleryUrl } from "./useGalleryUrl.ts";
 
 interface GalleryFiltersProps {
   slug: string;
-  sort: GallerySearch["sort"];
+  url: GalleryUrl;
   applied: readonly PublicStyle[];
+  /** There is something to filter by, or a filter to change: "Filtrar" shows. */
+  offered: boolean;
   /** The loader could not get the page the URL asks for. */
   failed: boolean;
+  failure: number | undefined;
   /** "Filtrar": where focus goes when a filter, and what was pressed to remove it, are gone. */
   button: RefObject<HTMLButtonElement | null>;
   onClear: () => void;
 }
 
 /** "Filtrar" with its sheet, and the applied filters. The URL holds them: choosing navigates. */
-function GalleryFilters({ slug, sort, applied, failed, button, onClear }: GalleryFiltersProps): ReactElement {
-  const navigate = useNavigate();
-  const show = useCallback(
-    (tag: string[]) => {
-      const search = { tag: tag.length > 0 ? tag : undefined, sort };
-      void navigate({ to: "/$slug", params: { slug }, search, resetScroll: false });
-    },
-    [navigate, slug, sort],
-  );
+function GalleryFilters({
+  slug,
+  url,
+  applied,
+  offered,
+  failed,
+  failure,
+  button,
+  onClear,
+}: GalleryFiltersProps): ReactElement | undefined {
+  const { change, loading } = url;
+  const sheet = useFilterSheet();
+  const { Sheet, setOpen, press } = sheet;
   const remove = useCallback(
     (removed: string) => {
       button.current?.focus();
-      show(applied.map(({ id }) => id).filter((id) => id !== removed));
+      change((tags) => tags.filter((id) => id !== removed));
     },
-    [applied, button, show],
+    [button, change],
   );
-
-  const [sheetAsked, setSheetAsked] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const openSheet = useCallback(() => {
-    setSheetAsked(true);
-    setSheetOpen(true);
-  }, []);
   const apply = useCallback(
-    (tag: string[]) => {
-      setSheetOpen(false);
-      show(tag);
+    (tags: string[]) => {
+      setOpen(false);
+      change(() => tags);
     },
-    [show],
+    [change, setOpen],
   );
 
+  if (!offered && !failed) {
+    return undefined;
+  }
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button ref={button} aria-haspopup="dialog" aria-expanded={sheetOpen} onPress={openSheet}>
-          {applied.length === 0
-            ? m.studio_gallery_filter()
-            : m.studio_gallery_filter_count({ count: String(applied.length) })}
-        </Button>
-        <ActiveFilters applied={applied} onRemove={remove} onClear={onClear} />
-      </div>
-      {failed && <ErrorNote>{m.studio_gallery_filter_failed()}</ErrorNote>}
-      {sheetAsked && (
-        <Suspense>
-          <FilterSheet
-            slug={slug}
-            open={sheetOpen}
-            applied={applied}
-            onOpenChange={setSheetOpen}
-            onApply={apply}
-            returnFocus={button}
-          />
-        </Suspense>
+      {offered && (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            ref={button}
+            aria-haspopup="dialog"
+            aria-expanded={sheet.open}
+            isPending={loading || sheet.loading}
+            onPress={press}
+          >
+            {applied.length === 0
+              ? m.studio_gallery_filter()
+              : m.studio_gallery_filter_count({ count: String(applied.length) })}
+          </Button>
+          <ActiveFilters applied={applied} onRemove={remove} onClear={onClear} />
+        </div>
+      )}
+      {failed && <FilterFailed failure={failure} pending={loading} focusAfter={button} />}
+      {sheet.failed && <ErrorNote>{m.studio_gallery_tags_failed()}</ErrorNote>}
+      {Sheet !== undefined && (
+        <Sheet
+          slug={slug}
+          open={sheet.open}
+          tags={url.tags}
+          onOpenChange={setOpen}
+          onApply={apply}
+          returnFocus={button}
+        />
       )}
     </div>
   );

@@ -36,4 +36,13 @@ describe(validateGallerySearch, () => {
       expect(validateGallerySearch(raw)).toStrictEqual({ tag: undefined, sort: undefined });
     }
   });
+
+  // The API answers ids in lower case, and the gallery compares the URL's with them.
+  it("writes ids in lower case", () => {
+    expect.hasAssertions();
+
+    const sent = ["0000000A-0000-4000-8000-00000000000B", "0000000a-0000-4000-8000-00000000000b"];
+
+    expect(validateGallerySearch({ tag: sent }).tag).toStrictEqual(["0000000a-0000-4000-8000-00000000000b"]);
+  });
 });

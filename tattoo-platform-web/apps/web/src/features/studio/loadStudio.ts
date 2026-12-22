@@ -13,8 +13,13 @@ type PublicPost = components["schemas"]["PublicPost"];
 type PublicPostList = components["schemas"]["PublicPostList"];
 type PublicTagGroup = components["schemas"]["PublicTagGroup"];
 type StudioLookup = { found: true; studio: PublicStudio } | { found: false };
-/** `posts` is absent when a filtered page could not be loaded: the studio still shows. */
-type StudioPageLookup = { found: true; studio: PublicStudio; posts: PublicPostList | undefined } | { found: false };
+/**
+ * `posts` is absent when their page could not be loaded and the studio still shows; `failure` then
+ * numbers the failure, so that one after another is told apart.
+ */
+type StudioPageLookup =
+  | { found: true; studio: PublicStudio; posts: PublicPostList | undefined; failure?: number }
+  | { found: false };
 /** A post page's answer: the post, or not found with the studio when only the post is missing. */
 type PostPageLookup =
   | { found: true; studio: PublicStudio; post: PublicPost }
@@ -22,15 +27,27 @@ type PostPageLookup =
 
 const NOT_FOUND = 404;
 
+/** The studios loaded in this visit, for a later load that cannot reach the API. */
+const seen = new Map<string, PublicStudio>();
+let failures = 0;
+
+/** Drops what was kept from earlier loads. For tests: the app keeps it as long as the tab lives. */
+function forgetVisit(): void {
+  seen.clear();
+  failures = 0;
+}
+
 /** `GET /public/studios/{slug}`. An unknown slug is an answer; anything else unexpected throws. */
 async function loadStudio(slug: string): Promise<StudioLookup> {
   const { data, response } = await apiClient.GET("/public/studios/{slug}", { params: { path: { slug } } });
   if (response.status === NOT_FOUND) {
+    seen.delete(slug);
     return { found: false };
   }
   if (data === undefined) {
     throw new Error(`GET /public/studios/${slug} answered ${response.status}`);
   }
+  seen.set(slug, data);
   return { found: true, studio: data };
 }
 
@@ -89,30 +106,59 @@ function preloadCover(lookup: StudioLookup): StudioLookup {
   return lookup;
 }
 
+/** The studio's page when its posts could not be loaded, numbered. */
+function withoutPosts(studio: PublicStudio): StudioPageLookup {
+  failures += 1;
+  return { found: true, studio, posts: undefined, failure: failures };
+}
+
 /**
- * `/{slug}`: the studio and its first page of posts, asked for at the same time. A filtered page that
- * fails leaves the studio on screen, where the gallery says so; the unfiltered one fails the page.
+ * `/{slug}`: the studio and its first page of posts, asked for at the same time. Once the studio has
+ * loaded in this visit, a request that fails leaves the page on screen: the studio as last seen, and no
+ * posts, which the gallery says. A first visit fails the page, unless only a filtered list did.
  */
 async function loadStudioPage(slug: string, search: GallerySearch = {}): Promise<StudioPageLookup> {
-  let failed = false;
-  const [lookup, posts] = await Promise.all([
-    loadStudio(slug).then(preloadCover),
-    // Only the filter and the order: a link can carry anything else, a stale cursor included.
-    loadPosts(slug, { tag: search.tag, sort: search.sort }).catch((error: unknown) => {
-      if (search.tag === undefined) {
+  const known = seen.get(slug);
+  let studioFailed = false;
+  let postsFailed = false;
+  const studio = async (): Promise<StudioLookup> => {
+    try {
+      return await loadStudio(slug);
+    } catch (error) {
+      if (known === undefined) {
         throw error;
       }
-      failed = true;
+      studioFailed = true;
+      return { found: true, studio: known };
+    }
+  };
+  const firstPage = async (): Promise<PublicPostList | undefined> => {
+    try {
+      // Only the filter and the order: a link can carry anything else, a stale cursor included.
+      return await loadPosts(slug, { tag: search.tag, sort: search.sort });
+    } catch (error) {
+      if (known === undefined && search.tag === undefined) {
+        throw error;
+      }
+      postsFailed = true;
       return undefined;
-    }),
-  ]);
+    }
+  };
+  const [lookup, posts] = await Promise.all([studio().then(preloadCover), firstPage()]);
   if (!lookup.found) {
     return { found: false };
   }
-  if (posts === undefined && !failed) {
-    throw new Error(`GET /public/studios/${slug}/posts answered 404 for a studio that exists`);
+  if (posts !== undefined) {
+    return { found: true, studio: lookup.studio, posts };
   }
-  return { found: true, studio: lookup.studio, posts };
+  if (postsFailed) {
+    return withoutPosts(lookup.studio);
+  }
+  // The posts answered 404. With a studio only remembered, that is the studio gone.
+  if (studioFailed) {
+    return { found: false };
+  }
+  throw new Error(`GET /public/studios/${slug}/posts answered 404 for a studio that exists`);
 }
 
 /** `/{slug}/p/{postId}`: the studio, for its name and the way back, and the post, at the same time. */
@@ -144,4 +190,4 @@ export type {
   StudioLookup,
   StudioPageLookup,
 };
-export { loadPostPage, loadPosts, loadStudio, loadStudioPage, loadTags };
+export { forgetVisit, loadPostPage, loadPosts, loadStudio, loadStudioPage, loadTags };

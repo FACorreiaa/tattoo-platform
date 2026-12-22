@@ -27,7 +27,15 @@ const VisitorFooter = lazy(async () => {
 });
 
 /** `/{slug}`: the studio's public page. Phone first; visitors arrive from an Instagram bio link. */
-function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPostList | undefined }): ReactElement {
+function StudioPage({
+  studio,
+  posts,
+  failure,
+}: {
+  studio: PublicStudio;
+  posts: PublicPostList | undefined;
+  failure: number | undefined;
+}): ReactElement {
   useDocumentTitle(studio.name);
   const { bio, links, cover, logo } = studio.profile;
   return (
@@ -49,7 +57,7 @@ function StudioPage({ studio, posts }: { studio: PublicStudio; posts: PublicPost
         {(posts === undefined || posts.items.length > 0 || posts.applied.length > 0) && (
           <div className="mx-auto w-full max-w-page px-4 pt-16 sm:px-6">
             <Suspense>
-              <Gallery slug={studio.slug} initial={posts} />
+              <Gallery slug={studio.slug} initial={posts} failure={failure} />
             </Suspense>
           </div>
         )}
@@ -69,7 +77,7 @@ function StudioRoute({ lookup }: { lookup: StudioPageLookup }): ReactElement {
   if (!lookup.found) {
     return <MessagePage title={m.studio_not_found_title()} body={m.studio_not_found_body()} />;
   }
-  return <StudioPage studio={lookup.studio} posts={lookup.posts} />;
+  return <StudioPage studio={lookup.studio} posts={lookup.posts} failure={lookup.failure} />;
 }
 
 export { StudioRoute };
