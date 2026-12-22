@@ -67,6 +67,7 @@
   "styles.group.style": "Style",
   "styles.group.subject": "Subject",
   "styles.group.photo": "Type",
+  "styles.group.photo_alt": "Photo type",
   "styles.default.animals": "Animals",
   "styles.photo.healed": "Healed",
   "styles.photo.fresh": "Fresh",

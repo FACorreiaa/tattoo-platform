@@ -52,6 +52,7 @@ This plan changes that code; it does not build it again.
 6. **`?style=` is replaced by `?tag=`**, with no alias. `?style=` is not deployed, and the web and API ship in one image. 2b's `fetchStyleWork` calls `?tag=`.
 7. **`create-studio`'s defaults run once per studio.**
    - `EnsureDefaultGroups` acts only when the studio has no `style_groups` row, archived ones included, as `EnsureDefaultStyles` acts only on a studio with no styles.
+     *Superseded by the final review: a studio with groups but no photo group gets the photo group alone, named "Tipo da foto" when the owner already has a "Tipo".*
    - A later re-run changes nothing. Values the old image writes after that stay ungrouped, and the owner places them from "Sem grupo".
    - A default value whose name the studio already uses is skipped (the `styles_name` index is per studio, across groups), and `create-studio` prints its name.
    - Cost if wrong: the owner places a value or two by hand.

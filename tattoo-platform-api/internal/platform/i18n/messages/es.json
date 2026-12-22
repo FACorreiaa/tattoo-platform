@@ -67,6 +67,7 @@
   "styles.group.style": "Estilo",
   "styles.group.subject": "Tema",
   "styles.group.photo": "Tipo",
+  "styles.group.photo_alt": "Tipo de foto",
   "styles.default.animals": "Animales",
   "styles.photo.healed": "Cicatrizado",
   "styles.photo.fresh": "Reciente",

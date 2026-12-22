@@ -9,8 +9,8 @@
 //
 // It sends no email: the owner signs in by asking for a link with that address. A run that
 // failed half way is finished by running it again with the same slug and owner. It never
-// changes a studio that already exists, beyond giving it the default tiers and styles if it has none, and the default style groups
-// if it has no group.
+// changes a studio that already exists, beyond giving it the default tiers and styles if it has none, the default style groups
+// if it has no group, and the photo group (Tipo) with its values if it has groups but not that one.
 // After a deploy that adds a default set (styles came with migration 00015), run it once for
 // each studio that is already live to give it that set.
 package main
@@ -136,7 +136,8 @@ func create(ctx context.Context, r *rls.Runner, in studio) (result, error) {
 	if err := svc.EnsureDefaultStyles(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its styles failed; run this again: %w", out.Slug, err)
 	}
-	// Only a studio with no groups gets them, once; a re-run changes nothing.
+	// All three groups for a studio with none, the photo group alone for one that lacks only
+	// that; a re-run changes nothing.
 	if out.Skipped, err = svc.EnsureDefaultGroups(ctx, out.ID, out.Locale); err != nil {
 		return result{}, fmt.Errorf("studio %s exists, but its style groups failed; run this again: %w", out.Slug, err)
 	}
