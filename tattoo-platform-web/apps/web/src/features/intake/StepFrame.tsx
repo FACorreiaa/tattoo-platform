@@ -76,7 +76,10 @@ function StepFrame(props: StepFrameProps): ReactElement {
       <form noValidate onSubmit={submit} className="flex flex-col gap-8">
         {children}
         {notes.map((note) => (
-          <ErrorNote key={note}>{note}</ErrorNote>
+          // Focus comes here when the note is why the visitor is still on this screen (`useFocusOn`).
+          <div key={note} tabIndex={-1} data-needs-answer>
+            <ErrorNote>{note}</ErrorNote>
+          </div>
         ))}
         <div className="flex flex-col gap-2 sm:flex-row-reverse sm:justify-end sm:gap-4">
           <Button type="submit" variant="primary" isPending={isSending}>

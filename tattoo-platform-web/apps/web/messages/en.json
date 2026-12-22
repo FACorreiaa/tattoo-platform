@@ -834,7 +834,7 @@
   "intake_minimum": "Minimum session: {amount}",
   "intake_minimum_ack": "I know the minimum is {amount}",
   "intake_minimum_error": "Confirm you have seen the studio's minimum.",
-  "intake_contact_notice": "The studio {studio} receives these details to answer your request.",
+  "intake_contact_notice": "{studio} receives these details to answer your request.",
   "intake_name_label": "Name",
   "intake_name_error": "Write your name, up to 80 characters.",
   "intake_phone_label": "WhatsApp",
@@ -885,6 +885,7 @@
   "intake_declined_change": "Change the answer",
   "intake_sent_title": "Request sent",
   "intake_sent_body": "{studio} has your request.",
+  "intake_sent_already": "{studio} already has your request: it arrived when you sent it before. If you changed an answer after that, tell the studio when they reply.",
   "intake_sent_reply_one": "The studio usually replies within 1 day.",
   "intake_sent_reply_other": "The studio usually replies within {days} days."
 }

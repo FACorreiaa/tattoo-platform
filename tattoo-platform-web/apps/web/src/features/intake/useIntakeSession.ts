@@ -26,8 +26,8 @@ function useIntakeSession(slug: string, { draft, current, update }: IntakeDraftS
     }
     const start = async (): Promise<string> => {
       try {
-        const fresh = await startSession(slug);
-        update({ token: fresh });
+        const { token: fresh, expiresAt } = await startSession(slug);
+        update({ token: fresh, expiresAt, unanswered: undefined });
         starting.current = undefined;
         return fresh;
       } catch (error) {
@@ -43,7 +43,7 @@ function useIntakeSession(slug: string, { draft, current, update }: IntakeDraftS
       if (current().token !== dead) {
         return false;
       }
-      update({ token: undefined });
+      update({ token: undefined, expiresAt: undefined, unanswered: undefined });
       return true;
     },
     [current, update],

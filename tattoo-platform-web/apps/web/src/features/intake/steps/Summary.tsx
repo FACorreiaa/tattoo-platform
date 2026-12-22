@@ -39,9 +39,9 @@ interface ConfirmationProps extends Pick<StepProps, "intake" | "uploads"> {
   sent: SentIntake;
 }
 
-/** The studio has it: when it answers, and what was sent. */
+/** The studio has it: when it answers, and what was sent, unless that may not be what is on the page now. */
 function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): ReactElement {
-  const { answers, client, replyDays } = sent;
+  const { answers, client, already, replyDays } = sent;
   const { studioName, minSessionCents } = intake;
   const studio = useMemo(() => ({ slug, name: studioName }), [slug, studioName]);
   const reply = replyText(replyDays);
@@ -51,11 +51,15 @@ function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): React
         <h1 tabIndex={-1} className={PAGE_TITLE}>
           {m.intake_sent_title()}
         </h1>
-        <p className="text-base">{m.intake_sent_body({ studio: studioName })}</p>
+        <p className="text-base">
+          {already ? m.intake_sent_already({ studio: studioName }) : m.intake_sent_body({ studio: studioName })}
+        </p>
         {reply !== undefined && <p className="text-base">{reply}</p>}
         <BackToStudio studio={studio} />
       </div>
-      <SummaryList answers={answers} references={uploads.items} client={client} minSessionCents={minSessionCents} />
+      {!already && (
+        <SummaryList answers={answers} references={uploads.items} client={client} minSessionCents={minSessionCents} />
+      )}
     </>
   );
 }

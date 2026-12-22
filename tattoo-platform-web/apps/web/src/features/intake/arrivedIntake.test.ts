@@ -1,0 +1,136 @@
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
+import { m } from "@/paraglide/messages.js";
+import type { Handler } from "@/testing/stubApi.ts";
+import { held, json, offline, onceThen } from "@/testing/stubApi.ts";
+
+import { EMPTY_DRAFT, readDraft } from "./draftStorage.ts";
+import { keepDraft, on, press, refuse, settle, STUDIO_NAME, SUBMIT, visit } from "./intakeHarness.ts";
+
+// A lead ends its session as it is stored, so a session gone before its time says that the submit nobody
+// answered did arrive.
+
+const HOUR_MS = 3_600_000;
+const GONE = refuse(401, "intake_session_invalid");
+
+/** An hour from now, or an hour ago: the session's end, for the browser's own clock. */
+function inHours(hours: number): string {
+  return new Date(Date.now() + hours * HOUR_MS).toISOString();
+}
+
+/** Opens the summary of the draft in the browser. */
+async function open(submit: Handler): Promise<void> {
+  visit({ [SUBMIT]: submit }, "#summary");
+  await on(m.intake_step_summary());
+}
+
+async function send(): Promise<void> {
+  press(m.intake_submit());
+  await settle();
+}
+
+function alreadyThere(): HTMLElement | null {
+  return screen.queryByText(m.intake_sent_already({ studio: STUDIO_NAME }));
+}
+
+describe("an intake whose answer was lost", () => {
+  beforeEach(() => {
+    localStorage.setItem(LOCALE_STORAGE_KEY, "pt-PT");
+    keepDraft({ token: "tok", expiresAt: inHours(1), references: ["m1"] });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("is said to have arrived when the session is gone before its time, and is forgotten here", async () => {
+    expect.assertions(5);
+
+    await open(onceThen(offline, GONE));
+    await send();
+
+    expect(readDraft("demo").unanswered).toBe(true);
+
+    await send();
+
+    await expect(on(m.intake_sent_title())).resolves.toBeDefined();
+    expect(alreadyThere()).not.toBeNull();
+    expect(screen.getByText(m.intake_sent_reply_other({ days: "2" }))).toBeDefined();
+    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+  });
+
+  it("does not list answers that may have changed since it arrived", async () => {
+    expect.assertions(1);
+
+    await open(onceThen(offline, GONE));
+    await send();
+    await send();
+    await on(m.intake_sent_title());
+
+    expect(screen.queryByText("Uma andorinha em voo.")).toBeNull();
+  });
+
+  it.each([
+    ["was not answered", offline],
+    ["was still on its way", held().handler],
+  ])("is recognised after a reload when it %s", async (_name, first) => {
+    expect.assertions(2);
+
+    await open(first);
+    await send();
+    cleanup();
+    await open(GONE);
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+  });
+
+  it("starts over when the session had reached its end: it may not have arrived", async () => {
+    expect.assertions(3);
+
+    keepDraft({ token: "tok", expiresAt: inHours(-1) });
+    await open(onceThen(offline, GONE));
+    await send();
+    await send();
+
+    expect(alreadyThere()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_session());
+    expect(readDraft("demo").idea).toBe("Uma andorinha em voo.");
+  });
+
+  it.each([
+    ["a server error", refuse(500, "internal")],
+    ["a refusal", refuse(422, "invalid_request")],
+  ])("starts over when the submit before was answered, with %s", async (_name, first) => {
+    expect.assertions(3);
+
+    keepDraft({ token: "tok", expiresAt: inHours(1) });
+    await open(onceThen(first, GONE));
+    await send();
+
+    expect(readDraft("demo").unanswered).toBeUndefined();
+
+    await send();
+
+    expect(alreadyThere()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_session());
+  });
+
+  it("is confirmed as any other when the next submit goes through", async () => {
+    expect.assertions(3);
+
+    await open(onceThen(offline, json(201, { replyDays: 2 })));
+    await send();
+    await send();
+    await on(m.intake_sent_title());
+
+    expect(alreadyThere()).toBeNull();
+    expect(screen.getByText(m.intake_sent_body({ studio: STUDIO_NAME }))).toBeDefined();
+    expect(screen.getByText("Uma andorinha em voo.")).toBeDefined();
+  });
+});

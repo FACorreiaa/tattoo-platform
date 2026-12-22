@@ -5,7 +5,7 @@ import { codeOf } from "@/lib/apiFailure.ts";
 import type { Handler, SeenRequest } from "@/testing/stubApi.ts";
 import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
-import { readDraft } from "./draftStorage.ts";
+import { EMPTY_DRAFT, readDraft, writeDraft } from "./draftStorage.ts";
 import { useIntakeDraft } from "./useIntakeDraft.ts";
 import type { IntakeSession } from "./useIntakeSession.ts";
 import { useIntakeSession } from "./useIntakeSession.ts";
@@ -88,6 +88,25 @@ describe(useIntakeSession, () => {
     });
 
     expect(seen).toHaveLength(2);
+  });
+
+  it("keeps when the session ends, and nothing about the one before it", async () => {
+    expect.assertions(2);
+
+    const old = { token: "old", expiresAt: "2026-12-20T10:00:00Z", unanswered: true };
+    writeDraft("demo", { ...EMPTY_DRAFT, ...old });
+    const { session } = open(tokens("one"));
+    act(() => {
+      session().renew("old");
+    });
+
+    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+
+    await act(async () => {
+      await session().ensure();
+    });
+
+    expect(readDraft("demo")).toStrictEqual({ ...EMPTY_DRAFT, token: "one", expiresAt: "2026-12-29T10:00:00Z" });
   });
 
   it("passes a refusal on, and can start again after it", async () => {

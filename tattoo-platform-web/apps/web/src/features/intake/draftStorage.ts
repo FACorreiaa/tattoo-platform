@@ -4,6 +4,10 @@ import { NO_ANSWERS, SIDES, SOURCES, VIEWS, WEEKDAYS, ZONES } from "./answers.ts
 /** What the browser keeps of an intake: the answers, the session's token and the ids of the images sent. */
 interface IntakeDraft extends IntakeAnswers {
   token?: string | undefined;
+  /** When the session of `token` ends, as the API said it. */
+  expiresAt?: string | undefined;
+  /** The last submit with `token` has had no answer: the studio may have the lead. */
+  unanswered?: boolean | undefined;
   /** Media ids, never image data. */
   references: readonly string[];
 }
@@ -32,6 +36,7 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
   const { references } = stored;
   const minimum = stored["minimumSeen"];
   const token = textOf(stored["token"]);
+  const expiresAt = textOf(stored["expiresAt"]);
   return {
     source: oneOf(SOURCES, stored["source"]),
     referrerName: textOf(stored["referrerName"]),
@@ -54,6 +59,8 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
     preferredDays: Array.isArray(days) ? WEEKDAYS.filter((day) => days.includes(day)) : [],
     availabilityNote: textOf(stored["availabilityNote"]),
     ...(token === "" ? {} : { token }),
+    ...(expiresAt === "" ? {} : { expiresAt }),
+    ...(stored["unanswered"] === true ? { unanswered: true } : {}),
     references: Array.isArray(references) ? references.filter((id): id is string => typeof id === "string") : [],
   };
 }

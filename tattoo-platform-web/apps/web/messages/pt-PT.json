@@ -834,7 +834,7 @@
   "intake_minimum": "Sessão mínima: {amount}",
   "intake_minimum_ack": "Sei que o mínimo é {amount}",
   "intake_minimum_error": "Confirma que viste o mínimo do estúdio.",
-  "intake_contact_notice": "O estúdio {studio} recebe estes dados para responder ao teu pedido.",
+  "intake_contact_notice": "{studio} recebe estes dados para responder ao teu pedido.",
   "intake_name_label": "Nome",
   "intake_name_error": "Escreve o teu nome, até 80 caracteres.",
   "intake_phone_label": "WhatsApp",
@@ -885,6 +885,7 @@
   "intake_declined_change": "Mudar a resposta",
   "intake_sent_title": "Pedido enviado",
   "intake_sent_body": "{studio} já recebeu o teu pedido.",
+  "intake_sent_already": "{studio} já tem o teu pedido: chegou num envio anterior. Se mudaste alguma resposta depois disso, diz ao estúdio quando te responder.",
   "intake_sent_reply_one": "O estúdio responde normalmente em 1 dia.",
   "intake_sent_reply_other": "O estúdio responde normalmente em {days} dias."
 }

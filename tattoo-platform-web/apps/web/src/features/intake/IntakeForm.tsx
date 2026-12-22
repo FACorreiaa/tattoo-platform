@@ -10,9 +10,9 @@ import { useFocusOn } from "./useFocusOn.ts";
 import type { IntakeFormProps, IntakeFormState } from "./useIntakeForm.ts";
 import { useIntakeForm } from "./useIntakeForm.ts";
 
-/** What is said above the buttons. Images that were lost are said on their own step, by the images. */
+/** What is said above the buttons, first what stopped the visitor now: focus goes to it. Images that were lost are said on their own step, by the images. */
 function notesOf({ note, screen, uploads: { lost } }: IntakeFormState): readonly string[] {
-  return [screen === "idea" ? undefined : lost, note].filter((text) => text !== undefined);
+  return [note, screen === "idea" ? undefined : lost].filter((text) => text !== undefined);
 }
 
 /** What the visitor is looking at; it changes when they are taken somewhere, and focus follows. */
@@ -75,7 +75,8 @@ function IntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFormP
   const form = useIntakeForm({ slug, intake, visitor, refreshRules, onGone });
   const root = useRef<HTMLDivElement>(null);
   const isLost = form.screen === "idea" && form.uploads.lost !== undefined;
-  useFocusOn(root, viewOf(form), Object.keys(form.errors).length > 0 || isLost);
+  const isRefused = form.note !== undefined || Object.keys(form.errors).length > 0;
+  useFocusOn(root, viewOf(form), isRefused || isLost);
   return (
     <div ref={root} className="flex flex-col gap-8">
       <CurrentScreen slug={slug} intake={intake} form={form} />

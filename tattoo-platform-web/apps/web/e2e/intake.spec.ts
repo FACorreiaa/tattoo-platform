@@ -205,6 +205,33 @@ test("a client on their personal link is greeted, gives no contact, and the lead
   expect(await lead(page.request, sent?.["id"])).toMatchObject({ client: { id: clientId } });
 });
 
+test("a refused send shows why, on the screen the visitor is looking at", async ({ page }) => {
+  // Refused here, not by the API: a refusal of its own would count towards the hour's limit.
+  let answer = { status: 429, code: "too_many_intakes" };
+  await page.route("**/api/public/studios/demo/intakes", (route) =>
+    route.fulfill({ status: answer.status, json: { code: answer.code, message: "x" } }),
+  );
+  await page.route("**/api/public/studios/demo/visitor", (route) =>
+    route.fulfill({ json: { known: true, firstName: CLIENT.firstName, consent: "granted" } }),
+  );
+  await page.goto(FORM);
+  await fillToContact(page);
+  await expect(heading(page, "intake_known_hello", { name: CLIENT.firstName })).toBeVisible();
+  await goOn(page);
+  await expect(heading(page, "intake_step_summary")).toBeVisible();
+  await page.getByRole("button", { name: say("intake_submit") }).click();
+  const refused = page.getByRole("alert").filter({ hasText: say("intake_error_too_many") });
+  await expect(refused).toBeInViewport({ ratio: 1 });
+  expect(await seriousViolations(page), "axe on a refused summary").toStrictEqual([]);
+
+  // A refusal that belongs to another step is in view there too.
+  answer = { status: 422, code: "contact_required" };
+  await page.getByRole("button", { name: say("intake_submit") }).click();
+  await expect(heading(page, "intake_step_contact")).toBeVisible();
+  const gone = page.getByRole("alert").filter({ hasText: say("intake_known_gone") });
+  await expect(gone).toBeInViewport({ ratio: 1 });
+});
+
 test("every step passes axe in light and dark", async ({ page }) => {
   await page.goto(FORM);
   await expect(heading(page, "intake_step_idea")).toBeVisible();

@@ -834,7 +834,7 @@
   "intake_minimum": "Sesión mínima: {amount}",
   "intake_minimum_ack": "Sé que el mínimo es {amount}",
   "intake_minimum_error": "Confirma que has visto el mínimo del estudio.",
-  "intake_contact_notice": "El estudio {studio} recibe estos datos para responder a tu solicitud.",
+  "intake_contact_notice": "{studio} recibe estos datos para responder a tu solicitud.",
   "intake_name_label": "Nombre",
   "intake_name_error": "Escribe tu nombre, de hasta 80 caracteres.",
   "intake_phone_label": "WhatsApp",
@@ -885,6 +885,7 @@
   "intake_declined_change": "Cambiar la respuesta",
   "intake_sent_title": "Solicitud enviada",
   "intake_sent_body": "{studio} ya tiene tu solicitud.",
+  "intake_sent_already": "{studio} ya tiene tu solicitud: llegó en un envío anterior. Si cambiaste alguna respuesta después, díselo al estudio cuando te responda.",
   "intake_sent_reply_one": "El estudio suele responder en 1 día.",
   "intake_sent_reply_other": "El estudio suele responder en {days} días."
 }

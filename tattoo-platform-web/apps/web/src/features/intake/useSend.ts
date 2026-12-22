@@ -15,6 +15,8 @@ import type { Refusals } from "./useRefusals.ts";
 interface SentIntake {
   answers: IntakeAnswers;
   client: Visitor | undefined;
+  /** An earlier submit had arrived: what is in `answers` may have changed since. */
+  already: boolean;
   replyDays: number | undefined;
 }
 
@@ -55,7 +57,7 @@ function useSend({ slug, intake, refreshRules, work, client, refusals, onRefused
     flight.end();
     setIsSending(false);
     if (outcome.kind === "sent") {
-      setSent({ answers: draft, client, replyDays: outcome.replyDays });
+      setSent({ answers: draft, client, already: outcome.already, replyDays: outcome.replyDays });
       store.clear();
     } else {
       onRefused(outcome);

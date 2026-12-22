@@ -2,6 +2,8 @@ import { codeOf } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { DeclineCode, PublicIntake } from "./decline.ts";
+import type { IntakeDraft } from "./draftStorage.ts";
+import type { SubmitIntake } from "./intakeApi.ts";
 import { submitIntake } from "./intakeApi.ts";
 import type { Refusal } from "./submission.ts";
 import { refusalOf, submissionOf } from "./submission.ts";
@@ -9,9 +11,12 @@ import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 import type { IntakeSession } from "./useIntakeSession.ts";
 import type { UseReferenceUploads } from "./useReferenceUploads.ts";
 
-/** How a submit went: sent, no such studio, a hard no, or what to change and where. */
+/**
+ * How a submit went: sent (`already`, by an earlier submit whose answer was lost), no such studio, a hard no,
+ * or what to change and where.
+ */
 type SendOutcome =
-  | { kind: "sent"; replyDays: number | undefined }
+  | { kind: "sent"; already: boolean; replyDays: number | undefined }
   | { kind: "gone" }
   | { kind: "declined"; code: DeclineCode }
   | { kind: "refused"; refusal: Refusal };
@@ -47,6 +52,14 @@ function sessionOver(token: string, { draft, session, uploads }: SendDeps, why: 
   return { kind: "refused", refusal: { screen: "idea", errors: {} } };
 }
 
+/**
+ * Whether the submit before, with this token, arrived though nobody said so. The API ends a session as it
+ * stores its lead, so one that is gone before its time was submitted.
+ */
+function hasArrived({ unanswered, expiresAt }: IntakeDraft): boolean {
+  return unanswered === true && expiresAt !== undefined && Date.now() < Date.parse(expiresAt);
+}
+
 /** What the API's `code` means for the form, once the draft and the rules are up to date with it. */
 async function refused(code: string, token: string, deps: SendDeps): Promise<SendOutcome> {
   if (code === "intake_session_invalid") {
@@ -70,9 +83,29 @@ async function refused(code: string, token: string, deps: SendDeps): Promise<Sen
     : { kind: "declined", code: declined };
 }
 
+/** One submit of `body`, and what its answer, or the lack of one, means. */
+async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promise<SendOutcome> {
+  const { slug, draft, intake } = deps;
+  const before = draft.current();
+  // Marked before it leaves: a visitor who reloads while it is on its way gets no answer either.
+  draft.update({ unanswered: true });
+  const answer = await submitIntake(slug, token, body);
+  if (answer.ok) {
+    return { kind: "sent", already: false, replyDays: answer.replyDays };
+  }
+  if (answer.unanswered) {
+    return say(m.intake_error_failed());
+  }
+  if (answer.code === "intake_session_invalid" && hasArrived(before)) {
+    return { kind: "sent", already: true, replyDays: intake.replyDays };
+  }
+  draft.update({ unanswered: undefined });
+  return refused(answer.code, token, deps);
+}
+
 /** Sends the draft once. A refused submit counts towards the hour's limit, so nothing here tries again. */
 async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
-  const { slug, draft, session, intake, known } = deps;
+  const { draft, session, intake, known } = deps;
   let token = "";
   try {
     token = await session.ensure();
@@ -88,11 +121,7 @@ async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
   if (body === undefined) {
     return say(m.intake_error_request());
   }
-  const answer = await submitIntake(slug, token, body);
-  if (answer.ok) {
-    return { kind: "sent", replyDays: answer.replyDays };
-  }
-  return answer.unanswered ? say(m.intake_error_failed()) : refused(answer.code, token, deps);
+  return deliver(token, body, deps);
 }
 
 export type { SendDeps, SendOutcome };

@@ -12,14 +12,16 @@ type MediaUpload = components["schemas"]["MediaUpload"];
 
 /** What the form needs to open: the studio's rules and who is asking; that there is no studio; or no answer. */
 type IntakeAnswer = { found: true; intake: PublicIntake; visitor: Visitor } | { found: false } | { failed: true };
+type IntakeSessionStart = components["schemas"]["IntakeSession"];
 /**
- * The studio has the lead, or the API's error `code`. `unanswered` is a submit nobody confirmed: no answer,
- * or a server error on the way back. The lead may be stored all the same.
+ * The studio has the lead, or the API's error `code`; "failed" says nothing about whether it was stored.
+ * `unanswered` is a submit with no answer at all, which a server error is not.
  */
 type SubmitAnswer = { ok: true; replyDays: number | undefined } | { ok: false; code: string; unanswered: boolean };
 
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
+const FAILED = "failed";
 const TOKEN_HEADER = "X-Tp-Intake";
 
 /** The headers of a request about the draft: its session's token. */
@@ -43,15 +45,15 @@ async function getIntake(slug: string): Promise<IntakeAnswer> {
   }
 }
 
-/** `POST /public/studios/{slug}/intake/sessions`: a new session's token. A refusal throws. */
-async function startSession(slug: string): Promise<string> {
+/** `POST /public/studios/{slug}/intake/sessions`: a new session's token and end. A refusal throws. */
+async function startSession(slug: string): Promise<IntakeSessionStart> {
   const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intake/sessions", {
     params: { path: { slug } },
   });
   if (data === undefined) {
     throw new ApiFailureError("POST /intake/sessions", response, error);
   }
-  return data.token;
+  return data;
 }
 
 /** `POST /public/studios/{slug}/intake/uploads` for a reference image. A refusal throws. */
@@ -86,9 +88,9 @@ async function submitIntake(slug: string, token: string, body: SubmitIntake): Pr
     if (data !== undefined) {
       return { ok: true, replyDays: data.replyDays };
     }
-    return { ok: false, code: error?.code ?? "failed", unanswered: response.status >= SERVER_ERROR };
+    return { ok: false, code: response.status >= SERVER_ERROR ? FAILED : (error?.code ?? FAILED), unanswered: false };
   } catch {
-    return { ok: false, code: "failed", unanswered: true };
+    return { ok: false, code: FAILED, unanswered: true };
   }
 }
 
