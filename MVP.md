@@ -108,9 +108,11 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 
 ## Before the pilot (found during the build, not in the phase table)
 
-- [ ] Confirm before cancelling a guest spot (cancelling cannot be undone)
-- [ ] Production database collation is not `C` (accent-insensitive client search)
-- [ ] Vet River v0.51.2 and tidwall gjson/match/pretty/sjson (Sonatype check was down); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
+- [x] Confirm before cancelling a guest spot (cancelling cannot be undone) (#25)
+- [x] Production database collation is not `C`: checked on 2026-12-22, `en_US.utf8` (libc), and `lower('ÉÁÇ')` folds, so client search ignores case on accented names (#25)
+- [x] Client search ignores accents in names: `jose` finds `José`, and `josé` finds `Jose` (#27)
+- [x] Vet River v0.51.2 and tidwall gjson v1.20.0, match v1.2.0, pretty v1.2.1, sjson v1.2.5: on 2026-12-22 no known vulnerabilities (govulncheck, Go vulnerability database, GitHub advisories), MPL-2.0 and MIT, all maintained, no upgrade needed (#25); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
+- [ ] Bump `getkin/kin-openapi` (v0.142.0; its advisories are fixed by v0.149.0) and `golang.org/x/net` (v0.63.0; fixed in v0.64.0). Found by the same scan; not reachable in production, since only a test loads the spec
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
