@@ -534,6 +534,9 @@ func TestIntakeImages(t *testing.T) {
 	if !slices.Equal(refs, []uuid.UUID{first, second}) {
 		t.Errorf("references %v, want the ready ones in the visitor's order", refs)
 	}
+	if got.ReferencesProcessing != 0 || got.ReferencesFailed != 1 {
+		t.Errorf("%d processing and %d failed, want the broken one failed", got.ReferencesProcessing, got.ReferencesFailed)
+	}
 	if got.Croqui == nil || got.Croqui.MediaId != sketch {
 		t.Errorf("croqui %+v", got.Croqui)
 	}
@@ -590,16 +593,17 @@ func TestIntakeImages(t *testing.T) {
 	if th := thumb(); th == nil || th.MediaId != first {
 		t.Errorf("thumbnail %+v, want the first ready reference", th)
 	}
-	if in := s.intake(t, id); in.Croqui != nil {
-		t.Errorf("croqui %+v while processing", in.Croqui)
+	if in := s.intake(t, id); in.Croqui != nil || in.ReferencesProcessing != 0 {
+		t.Errorf("croqui %+v while processing, %d references processing", in.Croqui, in.ReferencesProcessing)
 	}
 	notReady(first)
 	notReady(second)
 	if th := thumb(); th != nil {
 		t.Errorf("thumbnail %+v, want none", th)
 	}
-	if in := s.intake(t, id); in.References == nil || len(in.References) != 0 {
-		t.Errorf("references %+v, want an empty list", in.References)
+	if in := s.intake(t, id); in.References == nil || len(in.References) != 0 || in.ReferencesProcessing != 2 || in.ReferencesFailed != 1 {
+		t.Errorf("references %+v, %d processing, %d failed, want an empty list, 2 and 1",
+			in.References, in.ReferencesProcessing, in.ReferencesFailed)
 	}
 }
 

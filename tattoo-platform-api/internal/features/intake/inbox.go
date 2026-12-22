@@ -34,8 +34,11 @@ const (
 	statusArchived = "archived"
 )
 
-// stateReady is the state of an upload whose variants can be shown.
-const stateReady = "ready"
+// The states of an upload once it is settled: its variants can be shown, or never will be.
+const (
+	stateReady  = "ready"
+	stateFailed = "failed"
+)
 
 // nextStatuses are the statuses a lead may move to from each (planning ruling 13).
 var nextStatuses = map[string][]string{
@@ -240,7 +243,7 @@ func getIntake(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (sqlc.GetInta
 }
 
 // detail is the lead as the console shows it. Images whose variants are not ready are left
-// out.
+// out; the references among them are counted.
 func detail(ctx context.Context, q *sqlc.Queries, studioID, id uuid.UUID) (api.Intake, error) {
 	row, err := getIntake(ctx, q, id)
 	if err != nil {
@@ -279,14 +282,18 @@ func detail(ctx context.Context, q *sqlc.Queries, studioID, id uuid.UUID) (api.I
 	}
 	for i := range assets {
 		a := &assets[i]
-		if a.State != stateReady {
-			continue
-		}
 		ref := mediaRef(a.MediaID, a.Width, a.Height, a.Widths, a.VariantWidths, a.VariantHeights, a.VariantFormat)
-		if a.Kind == assetCroqui {
-			out.Croqui = &ref
-		} else {
+		switch {
+		case a.Kind == assetCroqui:
+			if a.State == stateReady {
+				out.Croqui = &ref
+			}
+		case a.State == stateReady:
 			out.References = append(out.References, ref)
+		case a.State == stateFailed:
+			out.ReferencesFailed++
+		default:
+			out.ReferencesProcessing++
 		}
 	}
 

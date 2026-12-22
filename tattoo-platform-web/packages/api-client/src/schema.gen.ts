@@ -2941,6 +2941,10 @@ export interface components {
             client?: components["schemas"]["ClientRef"];
             /** @description The ready reference images, in the visitor's order. */
             references: components["schemas"]["MediaRef"][];
+            /** @description How many more reference images are still being prepared. */
+            referencesProcessing: number;
+            /** @description How many reference images could not be read; they never become ready. */
+            referencesFailed: number;
             croqui?: components["schemas"]["MediaRef"];
             quote: components["schemas"]["IntakeQuote"];
         };

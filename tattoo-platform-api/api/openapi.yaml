@@ -6793,7 +6793,7 @@ components:
       type: object
       required:
         [id, status, name, locale, coverUp, idea, placement, widthCm, budgetAcknowledged, preferredDays,
-          mode, createdAt, statusChangedAt, references, quote]
+          mode, createdAt, statusChangedAt, references, referencesProcessing, referencesFailed, quote]
       properties:
         id:
           type: string
@@ -6866,6 +6866,12 @@ components:
           description: The ready reference images, in the visitor's order.
           items:
             $ref: "#/components/schemas/MediaRef"
+        referencesProcessing:
+          type: integer
+          description: How many more reference images are still being prepared.
+        referencesFailed:
+          type: integer
+          description: How many reference images could not be read; they never become ready.
         croqui:
           # The exported drawing, once ready.
           $ref: "#/components/schemas/MediaRef"
