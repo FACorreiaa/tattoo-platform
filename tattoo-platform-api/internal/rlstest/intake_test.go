@@ -3,6 +3,8 @@ package rlstest
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math/big"
 	"slices"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/rls"
@@ -150,13 +153,47 @@ func TestSweepableIntakeMedia(t *testing.T) {
 	if ids := sweepable(8*day - time.Hour); len(ids) != 0 {
 		t.Errorf("before 8 days the sweep offers %v, want nothing", ids)
 	}
-	ids := sweepable(30 * day)
+	ids := sweepable(8*day + time.Hour)
 	for state, id := range young {
 		if !slices.Contains(ids, id) {
-			t.Errorf("after 30 days the sweep does not offer the %s media in no lead", state)
+			t.Errorf("after 8 days the sweep does not offer the %s media in no lead", state)
 		}
 	}
 	if slices.Contains(ids, inLead) {
 		t.Error("the sweep offers a media that is in a lead")
+	}
+}
+
+// TestIntakeNilSlices: a nil Go slice is sent as NULL, and the array columns are NOT NULL,
+// so the queries that write them take nil as empty.
+func TestIntakeNilSlices(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	r := rls.New(d.Runtime)
+	tenant := seedTenant(t, d, "studio-a")
+
+	err := r.WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
+		rules, err := q.UpsertIntakeRules(ctx, sqlc.UpsertIntakeRulesParams{TenantID: tenant})
+		if err != nil {
+			return fmt.Errorf("rules: %w", err)
+		}
+		if len(rules.ExcludedStyleIds) != 0 || len(rules.ExcludedZones) != 0 {
+			t.Errorf("rules = %+v, want empty lists", rules)
+		}
+		lead, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{
+			TenantID: tenant, Name: ptr("Nil"), InstagramHandle: ptr("nil"), Locale: "pt-PT",
+			Idea: "Nil", View: "front", Zone: "forearm", Side: "left",
+			WidthCm: pgtype.Numeric{Int: big.NewInt(100), Exp: -1, Valid: true}, Mode: "form",
+		})
+		if err != nil {
+			return fmt.Errorf("lead: %w", err)
+		}
+		if len(lead.PreferredDays) != 0 {
+			t.Errorf("preferred days = %v, want none", lead.PreferredDays)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

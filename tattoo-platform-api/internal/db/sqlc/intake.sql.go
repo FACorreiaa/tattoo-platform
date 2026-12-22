@@ -121,7 +121,7 @@ INSERT INTO intakes (
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13, $14, $15, $16, $17,
-    $18, $19, $20, $21, $22::text[],
+    $18, $19, $20, $21, coalesce($22::text[], '{}'::text[]),
     $23, $24
 )
 RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at
@@ -715,7 +715,10 @@ func (q *Queries) TakeReferenceSlot(ctx context.Context, id uuid.UUID) (int16, e
 
 const upsertIntakeRules = `-- name: UpsertIntakeRules :one
 INSERT INTO intake_rules (tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days)
-VALUES ($1, $2::uuid[], $3::text[], $4, $5, $6)
+VALUES (
+    $1, coalesce($2::uuid[], '{}'::uuid[]),
+    coalesce($3::text[], '{}'::text[]), $4, $5, $6
+)
 ON CONFLICT (tenant_id) DO UPDATE
 SET excluded_style_ids = EXCLUDED.excluded_style_ids,
     excluded_zones = EXCLUDED.excluded_zones,
@@ -735,7 +738,7 @@ type UpsertIntakeRulesParams struct {
 	ReplyDays        *int16
 }
 
-// Saves all the rules; the first save inserts the row.
+// Saves all the rules; the first save inserts the row. A nil list is saved as empty.
 func (q *Queries) UpsertIntakeRules(ctx context.Context, arg UpsertIntakeRulesParams) (IntakeRule, error) {
 	row := q.db.QueryRow(ctx, upsertIntakeRules,
 		arg.TenantID,

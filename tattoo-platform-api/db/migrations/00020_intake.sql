@@ -126,6 +126,8 @@ CREATE TABLE intakes (
 
 -- The inbox, newest first within a status.
 CREATE INDEX intakes_inbox ON intakes (tenant_id, status, created_at DESC, id DESC);
+-- A client's leads, which erasing the client deletes.
+CREATE INDEX intakes_client ON intakes (tenant_id, client_id) WHERE client_id IS NOT NULL;
 
 ALTER TABLE intakes ENABLE ROW LEVEL SECURITY;
 ALTER TABLE intakes FORCE ROW LEVEL SECURITY;
@@ -185,8 +187,14 @@ ALTER TABLE media
         CHECK ((kind IN ('reference', 'croqui')) = (intake_session_id IS NOT NULL)),
     ADD CONSTRAINT media_intake_bytes
         CHECK (kind NOT IN ('reference', 'croqui') OR bytes <= 10485760);
+-- A session's uploads, which a submit reads.
+CREATE INDEX media_intake_session_id ON media (tenant_id, intake_session_id)
+    WHERE intake_session_id IS NOT NULL;
 
 -- +goose Down
+DROP INDEX media_intake_session_id;
+DROP INDEX intakes_client;
+
 ALTER TABLE media
     DROP CONSTRAINT media_intake_bytes,
     DROP CONSTRAINT media_intake_session,
