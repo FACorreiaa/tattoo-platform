@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import { standing, useActiveSession } from "@/features/session/activeSession.ts";
+import { styleGroupsKey } from "@/features/styles/groupsQueries.ts";
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
@@ -72,6 +73,9 @@ function fieldMessage(error: unknown, credit: string): string {
     : portfolioFailureMessage(error, m.post_save_failed);
 }
 
+/** The refusals that mean the groups on screen are out of date: reading them again shows what changed. */
+const STALE_TAGS = new Set(["invalid_style", "invalid_photo_style"]);
+
 function usePostSave({ studioSlug, post, fields, onCreated, initialNote }: PostSaveOptions): PostSave {
   const creditRequired = standing(useActiveSession()).role === "guest";
   const queryClient = useQueryClient();
@@ -89,6 +93,9 @@ function usePostSave({ studioSlug, post, fields, onCreated, initialNote }: PostS
       }
     },
     onError: (error) => {
+      if (STALE_TAGS.has(codeOf(error) ?? "")) {
+        void queryClient.invalidateQueries({ queryKey: styleGroupsKey(studioSlug) });
+      }
       const field = FIELD_OF_CODE[codeOf(error) ?? ""];
       if (field !== undefined) {
         setErrors({ [field]: fieldMessage(error, fields().credit) });

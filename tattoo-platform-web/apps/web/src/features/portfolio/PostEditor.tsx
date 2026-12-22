@@ -8,8 +8,9 @@ import type { PostNote, PostText } from "./postForm.ts";
 import { altsOf, fieldsOf, itemsOf, readinessOf, withStyles } from "./postForm.ts";
 import { PostImages } from "./PostImages.tsx";
 import { PostTextFields } from "./PostTextFields.tsx";
+import { usePhotoTipos } from "./usePhotoTipos.ts";
 import { usePostSave } from "./usePostSave.ts";
-import { usePostStyles } from "./usePostStyles.ts";
+import { usePostTags } from "./usePostTags.ts";
 import { useUpload } from "./useUpload.ts";
 
 interface PostEditorProps {
@@ -40,8 +41,8 @@ function usePostText(post: Post | undefined): PostTextState {
 }
 
 /**
- * A post's images in order, each with its alt text and earlier/later buttons, then the title, the caption
- * (counted to 2200), the credit, and the actions. Images are sent as the whole ordered list; the server
+ * A post's images in order, each with its alt text, Tipo and earlier/later buttons, then the title, the
+ * caption (counted to 2200), the credit, the tags, and the actions. Images are sent as the whole ordered list; the server
  * applies the difference (ruling T10).
  */
 function PostEditor({ studioSlug, post, onCreated, initialNote }: PostEditorProps): ReactElement {
@@ -51,19 +52,20 @@ function PostEditor({ studioSlug, post, onCreated, initialNote }: PostEditorProp
   const changeAlt = useCallback((id: string, alt: string) => {
     setAlts((current) => ({ ...current, [id]: alt }));
   }, []);
-  const styles = usePostStyles(studioSlug, post);
-  const { toSend } = styles;
+  const tags = usePostTags(studioSlug, post);
+  const tipos = usePhotoTipos(studioSlug, post);
+  const { toSend } = tags;
   const fields = useCallback(
-    () => withStyles(fieldsOf(text, upload.items, alts), toSend),
-    [alts, text, toSend, upload.items],
+    () => withStyles(fieldsOf(text, upload.items, { alts, tipos: tipos.chosen }), toSend),
+    [alts, text, tipos.chosen, toSend, upload.items],
   );
   const save = usePostSave({ studioSlug, post, fields, onCreated, initialNote });
   const { creditRequired } = save;
   const saved = useMemo(() => (post === undefined ? undefined : { id: post.id, state: post.state }), [post]);
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-12">
-      <PostImages upload={upload} alts={alts} onAlt={changeAlt} error={save.errors.images} />
-      <PostTextFields text={text} errors={save.errors} creditRequired={creditRequired} styles={styles} />
+      <PostImages upload={upload} alts={alts} onAlt={changeAlt} tipos={tipos} error={save.errors.images} />
+      <PostTextFields text={text} errors={save.errors} creditRequired={creditRequired} tags={tags} />
       <PostActions
         studioSlug={studioSlug}
         saved={saved}

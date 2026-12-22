@@ -1,6 +1,7 @@
+import type { StyleGroupList } from "@/features/styles/groupsQueries.ts";
 import { m } from "@/paraglide/messages.js";
 
-import type { Post, PostFields, PublicStyle } from "./portfolioQueries.ts";
+import type { Post, PostFields } from "./portfolioQueries.ts";
 import { characterCount, MAX_ALT, MAX_CAPTION, MAX_CREDIT, MAX_TITLE } from "./portfolioQueries.ts";
 import type { UploadItem } from "./uploadSteps.ts";
 
@@ -25,6 +26,8 @@ const FIELD_OF_CODE: Readonly<Record<string, PostField>> = {
   invalid_credit: "credit",
   invalid_alt: "images",
   invalid_style: "styles",
+  too_many_tags: "styles",
+  invalid_photo_style: "images",
   invalid_media: "images",
   invalid_media_count: "images",
   media_not_found: "images",
@@ -59,18 +62,23 @@ function altsOf(post: Post | undefined): Record<string, string> {
   return Object.fromEntries((post?.media ?? []).map((media) => [media.mediaId, media.alt ?? ""]));
 }
 
+/** A saved post's Tipos, by the image's id in the uploader. */
+function tiposOf(post: Post | undefined): Record<string, string> {
+  return Object.fromEntries((post?.media ?? []).map((media) => [media.mediaId, media.photoStyleId ?? ""]));
+}
+
 /**
- * The tags to send: those still listed as active, in the order picked. The API refuses an archived style
- * even when it is already on the post, so the editor sends only styles `listPublicStyles` names and one
- * archived since it was tagged is dropped rather than failing the save. Until the list is known nothing
- * is said, and the API leaves the tags as they are.
+ * The tags to send: the chosen ones the studio's groups know as a post's, archived ones included, since
+ * the API keeps an archived tag the post already has. Until the groups are known nothing is said, and the
+ * API leaves the tags as they are.
  */
-function styleIdsToSend(selected: readonly string[], listed: readonly PublicStyle[] | undefined): string[] | undefined {
-  if (listed === undefined) {
+function tagIdsToSend(chosen: readonly string[], catalogue: StyleGroupList | undefined): string[] | undefined {
+  if (catalogue === undefined) {
     return undefined;
   }
-  const active = new Set(listed.map((style) => style.id));
-  return selected.filter((id) => active.has(id));
+  const postValues = catalogue.items.flatMap((group) => (group.target === "post" ? group.values : []));
+  const known = new Set([...postValues, ...catalogue.ungrouped].map(({ id }) => id));
+  return chosen.filter((id) => known.has(id));
 }
 
 /** `fields` with the style tags when they are known to send; without them the API leaves the tags alone. */
@@ -78,15 +86,29 @@ function withStyles(fields: PostFields, styleIds: string[] | undefined): PostFie
   return styleIds === undefined ? fields : { ...fields, styleIds };
 }
 
-/** The body for the API: the text, and every image that has a media, in order, with its alt text. */
-function fieldsOf(text: PostText, items: readonly UploadItem[], alts: Readonly<Record<string, string>>): PostFields {
+/** What the artist wrote about each image, by the image's id in the uploader. */
+interface ImageNotes {
+  alts: Readonly<Record<string, string>>;
+  tipos: Readonly<Record<string, string>>;
+}
+
+/**
+ * The body for the API: the text, and every image that has a media, in order, with its alt text and its
+ * Tipo. The API takes a Tipo left out as none, so every image that has one sends it.
+ */
+function fieldsOf(text: PostText, items: readonly UploadItem[], { alts, tipos }: ImageNotes): PostFields {
   return {
     title: text.title.trim(),
     caption: text.caption,
     credit: text.credit.trim(),
-    media: items.flatMap((item) =>
-      item.mediaId === undefined ? [] : [{ mediaId: item.mediaId, alt: (alts[item.id] ?? "").trim() }],
-    ),
+    media: items.flatMap((item) => {
+      if (item.mediaId === undefined) {
+        return [];
+      }
+      const image = { mediaId: item.mediaId, alt: (alts[item.id] ?? "").trim() };
+      const tipo = tipos[item.id] ?? "";
+      return [tipo === "" ? image : { ...image, photoStyleId: tipo }];
+    }),
   };
 }
 
@@ -136,4 +158,15 @@ function readinessOf(items: readonly UploadItem[]): Readiness {
 }
 
 export type { PostAction, PostErrors, PostField, PostNote, PostText, ProblemOptions, Readiness };
-export { altsOf, FIELD_OF_CODE, fieldsOf, itemsOf, NOTE_TEXTS, problems, readinessOf, styleIdsToSend, withStyles };
+export {
+  altsOf,
+  FIELD_OF_CODE,
+  fieldsOf,
+  itemsOf,
+  NOTE_TEXTS,
+  problems,
+  readinessOf,
+  tagIdsToSend,
+  tiposOf,
+  withStyles,
+};

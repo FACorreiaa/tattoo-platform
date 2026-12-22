@@ -6,8 +6,8 @@ import { TextField } from "@/ui/TextField.tsx";
 
 import { characterCount, MAX_CAPTION } from "./portfolioQueries.ts";
 import type { PostErrors, PostText } from "./postForm.ts";
-import { StylePicker } from "./StylePicker.tsx";
-import type { PostStyles } from "./usePostStyles.ts";
+import { TagPicker } from "./TagPicker.tsx";
+import type { PostTags } from "./usePostTags.ts";
 
 interface PostTextFieldsProps {
   text: PostText & {
@@ -18,11 +18,11 @@ interface PostTextFieldsProps {
   errors: PostErrors;
   /** The caller is a guest: the credit is asked for before publishing. */
   creditRequired: boolean;
-  styles: PostStyles;
+  tags: PostTags;
 }
 
-/** The title, the caption (counted to 2200), the credit, and the style tags. */
-function PostTextFields({ text, errors, creditRequired, styles }: PostTextFieldsProps): ReactElement {
+/** The title, the caption (counted to 2200), the credit, and the tags. */
+function PostTextFields({ text, errors, creditRequired, tags }: PostTextFieldsProps): ReactElement {
   const { setTitle, setCaption, setCredit } = text;
   return (
     <div className="flex flex-col gap-6">
@@ -47,7 +47,7 @@ function PostTextFields({ text, errors, creditRequired, styles }: PostTextFields
         onChange={setCredit}
         error={errors.credit}
       />
-      <StylePicker styles={styles} error={errors.styles} />
+      <TagPicker tags={tags} error={errors.styles} />
     </div>
   );
 }

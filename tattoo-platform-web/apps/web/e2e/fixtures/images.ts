@@ -184,7 +184,7 @@ interface NewPost {
   title?: string;
   caption: string;
   credit?: string;
-  /** The post's style tags: ids of active styles of the studio, at most three. */
+  /** The post's style tags: ids of active post-group values of the studio, at most ten. */
   styleIds?: string[];
   images: { jpeg: Buffer; alt?: string }[];
 }
