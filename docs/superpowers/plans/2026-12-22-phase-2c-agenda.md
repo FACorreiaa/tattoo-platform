@@ -38,6 +38,8 @@ Task 15's step 1 is one commit with what slices 5, 6 and 7 share: `secretbox`, t
 
 Each has a default that this plan builds unless you say otherwise.
 
+**Answered 2026-12-22:** the owner accepted the plan with all twelve defaults as written, and chose subagent-driven execution, one slice at a time. The pilot's Instagram is Business or Creator, and the pilot uses several Google calendars.
+
 1. **Lead to appointment: a draft?** Default: **no draft status**. "Marcar sessão" on a lead opens the appointment form already filled in; saving creates the client and the appointment and marks the lead `booked`. *Deviates from the spec's "draft appointment": a draft with no time is a second inbox to clean.*
 2. **Does a request hold the slot?** Default: yes, for 48 hours or until 2 hours before the start, whichever comes first. Then it expires, the slot opens again and the client is told.
 3. **What can be booked directly?** Default: only services you mark "Marcação online". Every other service shows "Pedir orçamento" and opens the intake.
