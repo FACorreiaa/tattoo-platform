@@ -343,3 +343,20 @@ func TestIntakeMediaNeverPublic(t *testing.T) {
 		wantError(t, s.visit(t, http.MethodGet, path, "", nil), http.StatusNotFound, "media_not_found")
 	}
 }
+
+// A visitor's image is private: not even staff can publish it.
+func TestIntakeReferenceStaysInConsole(t *testing.T) {
+	s := newSite(t)
+	id := s.send(t, s.session(t), "reference", "image/jpeg", photo(t, 1000, 800))
+	s.work(t, 1)
+	// Ready, so that the refusals below are for its kind and not its state.
+	if m := decode[mediaBody](t, s.call(t, http.MethodGet, "/media/"+id.String(), s.owner, nil)); m.State != "ready" {
+		t.Fatalf("media %+v, want ready", m)
+	}
+	wantError(t, s.call(t, http.MethodPost, "/posts", s.owner,
+		map[string]any{"caption": "x", "media": []map[string]any{{"mediaId": id}}}), 422, "invalid_media")
+	for _, field := range []string{"logoMediaId", "coverMediaId"} {
+		wantError(t, s.call(t, http.MethodPut, "/studio/profile", s.owner,
+			map[string]any{"bio": "", "links": []any{}, field: id}), 422, "media_not_found")
+	}
+}

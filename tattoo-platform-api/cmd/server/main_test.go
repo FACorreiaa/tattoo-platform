@@ -1,19 +1,29 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/jobs/jobstest"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/storage"
+	"tt-platform-api/internal/platform/testdb"
+	"tt-platform-api/internal/platform/token"
 )
 
 func TestCampaignEmailsArePacedOutsideDev(t *testing.T) {
@@ -75,5 +85,59 @@ func TestIntakeUploadError(t *testing.T) {
 		if got := intakeUploadError(fmt.Errorf("portfolio: x: %w", from)); !errors.Is(got, want) {
 			t.Errorf("%v: got %v, want %v", from, got, want)
 		}
+	}
+}
+
+// The adapter over a real portfolio.Service: what it hands the intake is what the media
+// flow answered.
+func TestIntakeUploads(t *testing.T) {
+	ctx := t.Context()
+	const base = "http://app.test"
+	d := testdb.New(t)
+	runner := jobstest.Runner(t, d.Runtime)
+	store, _, err := storage.New(storage.Settings{Dir: t.TempDir()}, "dev", base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	studio, err := sqlc.New(d.Owner).CreateTenant(ctx, sqlc.CreateTenantParams{Slug: "alpha", Name: "Alpha Ink", DefaultLocale: "en"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var session sqlc.IntakeSession
+	_, hash := token.New()
+	if err := runner.WithTenant(ctx, rls.System(studio.ID), func(q *sqlc.Queries) error {
+		var err error
+		session, err = q.CreateIntakeSession(ctx, sqlc.CreateIntakeSessionParams{
+			TenantID: studio.ID, TokenHash: hash, ExpiresAt: time.Now().Add(time.Hour),
+		})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var uploads intake.Uploads = intakeUploads{portfolio.NewService(runner, store, tenancy.NewService(runner), time.Now)}
+
+	var file bytes.Buffer
+	if err := png.Encode(&file, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	up, err := uploads.Create(ctx, studio.ID, session.ID, "croqui", "image/png", int64(file.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if up.Headers["Content-Type"] != "image/png" || !up.ExpiresAt.After(time.Now()) {
+		t.Fatalf("upload %+v, want the PNG's headers and a future expiry", up)
+	}
+	put := httptest.NewRequestWithContext(ctx, http.MethodPut, strings.TrimPrefix(up.URL, base+"/api"), bytes.NewReader(file.Bytes()))
+	for k, v := range up.Headers {
+		put.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	storage.DevHandler(store).ServeHTTP(rec, put)
+	if rec.Code/100 != 2 {
+		t.Fatalf("put %s: %d %s", up.URL, rec.Code, rec.Body)
+	}
+	state, err := uploads.Complete(ctx, studio.ID, session.ID, up.MediaID)
+	if err != nil || state != "processing" {
+		t.Fatalf("complete: %q, %v; want processing", state, err)
 	}
 }
