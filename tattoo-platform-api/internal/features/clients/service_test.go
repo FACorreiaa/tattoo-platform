@@ -3,6 +3,7 @@ package clients_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -469,16 +470,45 @@ func TestListSearch(t *testing.T) {
 	}
 }
 
-// TestListSearchFoldsNonASCIICase stores a name in capitals with accents and finds it by its
-// lowercase words: Go lowercases the query, Postgres the column, and both must agree on É and Â.
-func TestListSearchFoldsNonASCIICase(t *testing.T) {
+// TestListSearchIgnoresAccents finds a name by its letters alone, whichever side carries the
+// accents, in whichever case, and however they are encoded: "e\u0301" is the e and combining
+// accent a Mac file name or paste can hold, where a keyboard types the single letter "é".
+func TestListSearchIgnoresAccents(t *testing.T) {
 	w := newWorld(t)
-	w.create(t, w.owner, clients.ClientInput{Name: "ÉRICA ÂNGELO"})
-	w.create(t, w.owner, clients.ClientInput{Name: "Erica Angelo"})
-	for _, q := range []string{"érica", "ângelo", "ÉRICA", "érica ângelo"} {
-		items, _, err := w.svc.List(context.Background(), w.owner, q)
-		if got := names(items); err != nil || len(got) != 1 || got[0] != "ÉRICA ÂNGELO" {
-			t.Errorf("q=%q: %v, %v; want [ÉRICA ÂNGELO]", q, got, err)
+	const decomposed = "Jose\u0301 Decomposto"
+	for _, name := range []string{"José Muñoz", "Jose Lima", decomposed, "MARIA DA CONCEIÇÃO", "ÉRICA ÂNGELO", "Erica Angelo"} {
+		w.create(t, w.owner, clients.ClientInput{Name: name})
+	}
+	w.create(t, w.ownerB, clients.ClientInput{Name: "José de Bravo"})
+
+	joses := []string{decomposed, "Jose Lima", "José Muñoz"}
+	ericas := []string{"ÉRICA ÂNGELO", "Erica Angelo"}
+	for _, tc := range []struct {
+		q    string
+		want []string
+	}{
+		{"jose", joses},
+		{"JOSÉ", joses},
+		{"josé", joses},
+		{"jose\u0301", joses},
+		{"munoz", []string{"José Muñoz"}},
+		{"conceicao", []string{"MARIA DA CONCEIÇÃO"}},
+		{"Conceição", []string{"MARIA DA CONCEIÇÃO"}},
+		{"érica", ericas},
+		{"ERICA ANGELO", ericas},
+		{"ângelo", ericas},
+		// Nothing is left of a lone accent once accents are ignored: it matches no one,
+		// where an empty search matches everyone.
+		{"\u0301", nil},
+		{"josefa", nil},
+	} {
+		items, n, err := w.svc.List(context.Background(), w.owner, tc.q)
+		// The order of names that differ only in accents is the collation's business.
+		got, want := names(items), slices.Clone(tc.want)
+		slices.Sort(got)
+		slices.Sort(want)
+		if err != nil || n != len(want) || !slices.Equal(got, want) {
+			t.Errorf("q=%+q: %+q (%d), %v; want %+q", tc.q, got, n, err, want)
 		}
 	}
 }

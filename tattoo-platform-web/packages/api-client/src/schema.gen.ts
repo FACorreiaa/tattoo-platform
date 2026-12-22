@@ -2845,7 +2845,7 @@ export interface operations {
     listClients: {
         parameters: {
             query?: {
-                /** @description Case-insensitive search in the name, email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Control characters and bytes that are not UTF-8 are dropped. Empty or absent lists every client. */
+                /** @description Case-insensitive search in the name (accents ignored, so jose finds José), email, phone number (separators ignored) and Instagram handle (a leading @ ignored). Control characters and bytes that are not UTF-8 are dropped. Empty or absent lists every client. */
                 q?: string;
             };
             header?: never;

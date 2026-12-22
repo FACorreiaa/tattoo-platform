@@ -147,11 +147,11 @@ func isStaff(p tenancy.Principal) bool {
 }
 
 // List returns the clients p may see in p's studio that match q, ordered by name, and
-// their count. q is matched case-insensitively against the name, email, phone number
-// (spaces, dashes, dots and brackets ignored) and Instagram handle (a leading @
-// ignored); a blank q matches every client. Control characters and bytes that are not
-// UTF-8 are dropped from q first: no name can hold them, and Postgres refuses a NUL. No
-// pagination yet.
+// their count. q is matched case-insensitively against the name (accents ignored on
+// both sides, in SQL), email, phone number (spaces, dashes, dots and brackets ignored) and
+// Instagram handle (a leading @ ignored); a blank q matches every client. Control
+// characters and bytes that are not UTF-8 are dropped from q first: no name can hold them,
+// and Postgres refuses a NUL. No pagination yet.
 func (s *Service) List(ctx context.Context, p tenancy.Principal, q string) ([]Client, int, error) {
 	q = strings.ToLower(strings.TrimSpace(searchable(q)))
 	params := sqlc.SearchClientsParams{
