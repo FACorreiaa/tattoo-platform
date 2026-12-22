@@ -1,12 +1,12 @@
 import { useState } from "react";
 
 import { useSingleFlight } from "@/lib/useSingleFlight.ts";
-import { m } from "@/paraglide/messages.js";
 
 import type { DeclineCode } from "./decline.ts";
+import type { FormOnPage } from "./formOnPage.ts";
+import { nextForm, useOnPage } from "./formOnPage.ts";
 import type { IntakeFormProps, IntakeFormState } from "./formState.ts";
-import type { SendOutcome } from "./sendIntake.ts";
-import { sendIntake } from "./sendIntake.ts";
+import { heldBackBy, sendIntake } from "./sendIntake.ts";
 import { keepSent } from "./sentIntakes.ts";
 import type { FormPlace } from "./useFormPlace.ts";
 import type { IntakeWork } from "./useIntakeWork.ts";
@@ -27,21 +27,14 @@ interface UseSendOptions
   decline: (code: DeclineCode) => void;
 }
 
-/** Why the images hold the submit back, while they do. */
-function imagesProblem({ items }: IntakeWork["uploads"]): string | undefined {
-  if (items.some(({ state }) => state === "uploading")) {
-    return m.intake_refs_wait();
-  }
-  return items.some(({ state }) => state === "failed") ? m.intake_refs_failed() : undefined;
-}
-
 /** Sending the draft. What was sent is in `useSent`: this page may have been remounted by then. */
 function useSend(options: UseSendOptions): SendState {
   const { slug, place, intake, refreshRules, work, client, refusals } = options;
   const { store, session, uploads } = work;
   const [isSending, setIsSending] = useState(false);
   const flight = useSingleFlight();
-  const refused = (outcome: Exclude<SendOutcome, { kind: "sent" }>): void => {
+  const { visit } = place;
+  const refused: FormOnPage["refused"] = (outcome) => {
     if (outcome.kind === "gone") {
       options.onGone();
     } else if (outcome.kind === "declined") {
@@ -51,27 +44,30 @@ function useSend(options: UseSendOptions): SendState {
       place.backTo(outcome.refusal.screen);
     }
   };
+  const known = client !== undefined;
+  const deps = { visit, slug, draft: store, session, uploads, intake, known, refreshRules };
+  useOnPage(visit, { deps, refused });
   const run = async (): Promise<void> => {
     const { draft: answers } = store;
     const references = uploads.items.map(({ preview: _preview, ...image }) => image);
-    const known = client !== undefined;
     setIsSending(true);
-    const outcome = await sendIntake({ slug, draft: store, session, uploads, intake, known, refreshRules });
+    const outcome = await sendIntake(deps);
     flight.end();
     setIsSending(false);
     if (outcome.kind === "sent") {
       const { already, replyDays } = outcome;
       keepSent(
-        place.visit,
+        visit,
         already ? { already, missed: 0, replyDays } : { already, answers, references, client, replyDays },
       );
       store.clear();
     } else {
-      refused(outcome);
+      const form = await nextForm(visit);
+      form.refused(outcome);
     }
   };
   const send = (): void => {
-    const note = imagesProblem(uploads);
+    const note = heldBackBy(uploads);
     if (note !== undefined) {
       refusals.refuse({ screen: "summary", errors: {}, note });
     } else if (flight.begin()) {

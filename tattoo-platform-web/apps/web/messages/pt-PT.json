@@ -767,6 +767,7 @@
   "intake_style_portfolio": "Ver o portfólio",
   "intake_style_new_tab": "(abre num separador novo)",
   "intake_style_gone": "Este estilo já não está disponível. Escolhe outro.",
+  "intake_style_gone_send": "O estilo que escolheste já não está disponível. Podes enviar o pedido sem ele.",
   "intake_source_label": "Como chegaste ao estúdio?",
   "intake_source_instagram": "Instagram",
   "intake_source_referral": "Recomendação",

@@ -767,6 +767,7 @@
   "intake_style_portfolio": "See the portfolio",
   "intake_style_new_tab": "(opens in a new tab)",
   "intake_style_gone": "This style is no longer available. Pick another.",
+  "intake_style_gone_send": "The style you picked is no longer available. You can send the request without it.",
   "intake_source_label": "How did you find the studio?",
   "intake_source_instagram": "Instagram",
   "intake_source_referral": "Someone told me",

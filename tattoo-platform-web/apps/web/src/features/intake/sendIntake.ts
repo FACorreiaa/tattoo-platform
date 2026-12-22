@@ -3,6 +3,7 @@ import { m } from "@/paraglide/messages.js";
 
 import { hasArrived, markAfter, SESSION_OVER } from "./arrival.ts";
 import type { DeclineCode, PublicIntake } from "./decline.ts";
+import { formNow, nextForm } from "./formOnPage.ts";
 import type { SubmitIntake } from "./intakeApi.ts";
 import { submitIntake } from "./intakeApi.ts";
 import type { Refusal } from "./submission.ts";
@@ -22,6 +23,8 @@ type SendOutcome =
   | { kind: "refused"; refusal: Refusal };
 
 interface SendDeps {
+  /** The form's visit (`useFormPlace`), which finds the form on the page once the API answers. */
+  visit: string;
   slug: string;
   draft: IntakeDraftStore;
   session: IntakeSession;
@@ -41,6 +44,14 @@ const ABOUT_RULES: ReadonlySet<string> = new Set([
   "declined_below_minimum",
   "minimum_not_acknowledged",
 ]);
+
+/** Why the images hold the submit back, while they do. */
+function heldBackBy({ items }: UseReferenceUploads): string | undefined {
+  if (items.some(({ state }) => state === "uploading")) {
+    return m.intake_refs_wait();
+  }
+  return items.some(({ state }) => state === "failed") ? m.intake_refs_failed() : undefined;
+}
 
 function say(note: string): SendOutcome {
   return { kind: "refused", refusal: { screen: "summary", errors: {}, note } };
@@ -73,16 +84,31 @@ async function refused(code: string, token: string, deps: SendDeps): Promise<Sen
     deps.draft.update({ notKnown: true });
     return { kind: "refused", refusal: { screen: "contact", errors: {}, note: m.intake_known_gone() } };
   }
-  const { minSessionCents } = (ABOUT_RULES.has(code) ? await deps.refreshRules() : undefined) ?? deps.intake;
+  const { minSessionCents, styles } = (ABOUT_RULES.has(code) ? await deps.refreshRules() : undefined) ?? deps.intake;
+  if (code === "invalid_style" && styles.length === 0) {
+    // There is no step left to say it on, and nothing to change: the next request goes without one.
+    return say(m.intake_style_gone_send());
+  }
   const declined = DECLINES.find((decline) => decline === code);
   return declined === undefined
     ? { kind: "refused", refusal: refusalOf(code, minSessionCents) }
     : { kind: "declined", code: declined };
 }
 
-/** One submit of `body`, and what its answer, or the lack of one, means. */
+/**
+ * Marks the draft of the session `token` as the API's answer leaves it. At once, whether or not there is a form on
+ * the page: the visitor may have left, and the browser must not go on saying that nobody answered.
+ */
+function mark(token: string, unanswered: boolean | undefined, deps: SendDeps): void {
+  const { draft } = formNow(deps.visit)?.deps ?? deps;
+  if (draft.current().token === token) {
+    draft.update({ unanswered });
+  }
+}
+
+/** One submit of `body`, and what its answer, or the lack of one, means to the form on the page by then. */
 async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promise<SendOutcome> {
-  const { slug, draft, intake } = deps;
+  const { visit, slug, draft, intake } = deps;
   const before = draft.current();
   // Marked before it leaves: a visitor who reloads while it is on its way gets no answer either.
   draft.update({ unanswered: true });
@@ -91,24 +117,25 @@ async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promi
     return { kind: "sent", already: false, replyDays: answer.replyDays };
   }
   if (answer.unanswered) {
+    await nextForm(visit);
     return say(m.intake_error_failed());
   }
   if (hasArrived(answer.code, token, before)) {
     return { kind: "sent", already: true, replyDays: intake.replyDays };
   }
-  if (draft.current().token === token) {
-    draft.update({ unanswered: markAfter(answer.code, before) });
-  }
-  return refused(answer.code, token, deps);
+  mark(token, markAfter(answer.code, before), deps);
+  const { deps: shown } = await nextForm(visit);
+  return refused(answer.code, token, shown);
 }
 
 /** Sends the draft once. A refused submit counts towards the hour's limit, so nothing here tries again. */
 async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
-  const { draft, session, intake, known } = deps;
+  const { visit, draft, session, intake, known } = deps;
   let token = "";
   try {
     token = await session.ensure();
   } catch (error) {
+    await nextForm(visit);
     return say(codeOf(error) === "too_many_sessions" ? m.intake_error_too_many() : m.public_poll_failed_body());
   }
   const answers = draft.current();
@@ -125,4 +152,4 @@ async function sendIntake(deps: SendDeps): Promise<SendOutcome> {
 }
 
 export type { SendDeps, SendOutcome };
-export { sendIntake };
+export { heldBackBy, sendIntake };

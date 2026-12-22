@@ -3,6 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import { LOCALE_STORAGE_KEY } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
+import { json, onceThen } from "@/testing/stubApi.ts";
 
 import { readDraft } from "./draftStorage.ts";
 import {
@@ -147,5 +148,36 @@ describe("the style chosen", () => {
     await pick("Blackwork");
 
     expect(screen.queryByText(m.intake_style_gone())).toBeNull();
+  });
+
+  it.each([
+    ["the studio's only style", STYLES.slice(0, 1)],
+    ["every style", STYLES],
+  ])("says on the summary that %s is gone, and sends the request without it", async (_name, before) => {
+    expect.assertions(4);
+
+    let styles = before;
+    keepDraft({ styleId: "fineline", stylePick: "fineline" });
+    const seen = visit(
+      {
+        ...offering(before),
+        [INTAKE]: (request) => rules({ styles })(request),
+        [SUBMIT]: onceThen(refuse(422, "invalid_style"), json(201, { replyDays: 2 })),
+      },
+      "#summary",
+    );
+    await on(m.intake_step_summary());
+    styles = [];
+    press(m.intake_submit());
+    await settle();
+
+    await expect(on(m.intake_step_summary())).resolves.toBeDefined();
+    expect(document.activeElement?.textContent).toBe(m.intake_style_gone_send());
+
+    press(m.intake_submit());
+    await on(m.intake_sent_title());
+
+    expect(bodies(seen, SUBMIT)[0]).toHaveProperty("styleId", "fineline");
+    expect(bodies(seen, SUBMIT)[1]).not.toHaveProperty("styleId");
   });
 });

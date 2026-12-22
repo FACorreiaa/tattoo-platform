@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { ScreenId, StepId } from "./steps.ts";
 import { screenOf, stepsFor } from "./steps.ts";
 import { isFormPath, useFormLocation } from "./useFormLocation.ts";
+import { useGoBack } from "./useGoBack.ts";
 
 /**
  * What the browser's history keeps with each of the form's entries: `visit` is the form they belong to, and
@@ -51,6 +52,7 @@ function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
   const { hash, state } = useFormLocation(slug);
   const navigate = useNavigate();
   const { history } = useRouter();
+  const goBack = useGoBack(history);
   // Read when asked, not when rendered: a send that ends later finds the visitor where they are by then.
   const here = useCallback(() => {
     const { location } = history;
@@ -90,17 +92,17 @@ function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
       if (behind === -1) {
         rename(target);
       } else {
-        history.go(behind - at.trail.length);
+        goBack(at.trail.length - behind);
       }
     },
-    [here, history, rename],
+    [goBack, here, rename],
   );
   const rewind = useCallback(() => {
     const behind = here()?.trail.length ?? 0;
     if (behind > 0) {
-      history.go(-behind);
+      goBack(behind);
     }
-  }, [here, history]);
+  }, [goBack, here]);
   const { visit, trail, mark } = placeOf(state);
   return useMemo(
     () => ({ steps, visit, trail, mark, named: screenOf(steps, hash), open, backTo, rename, rewind }),
