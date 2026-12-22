@@ -131,6 +131,11 @@ func (h *handlers) CreateIntakeUpload(ctx context.Context, req api.CreateIntakeU
 	return h.intake.CreateIntakeUpload(ctx, req)
 }
 
+// SubmitIntake turns a visitor's draft into a lead.
+func (h *handlers) SubmitIntake(ctx context.Context, req api.SubmitIntakeRequestObject) (api.SubmitIntakeResponseObject, error) {
+	return h.intake.SubmitIntake(ctx, req)
+}
+
 // CompleteIntakeUpload checks a visitor's file arrived.
 func (h *handlers) CompleteIntakeUpload(ctx context.Context, req api.CompleteIntakeUploadRequestObject) (api.CompleteIntakeUploadResponseObject, error) {
 	return h.intake.CompleteIntakeUpload(ctx, req)

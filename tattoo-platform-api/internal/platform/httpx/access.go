@@ -117,6 +117,7 @@ var operationAccess = map[string]access{
 	"StartIntakeSession":   accessOpen,
 	"CreateIntakeUpload":   accessOpen,
 	"CompleteIntakeUpload": accessOpen,
+	"SubmitIntake":         accessOpen,
 	// A personal link reaches one client of the studio: staff only. GET /c/:token is a
 	// plain route, not an operation.
 	"MintClientLink":    accessStaff,

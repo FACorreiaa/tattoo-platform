@@ -15,6 +15,7 @@ import (
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
 )
@@ -47,19 +48,32 @@ type Style struct {
 	Name string
 }
 
-// Service holds the intake.
-type Service struct {
-	db      *rls.Runner
-	uploads Uploads
-	now     func() time.Time
-	// starts counts the sessions an address starts.
-	starts *ratelimit.Limiter
+// Config is the intake's settings.
+type Config struct {
+	PublicBaseURL string // origin of the web app; the new-lead mail links under it
 }
 
-// NewService returns the intake over r, with uploads for a visitor's files and the clock
-// now. Its rate limits are in memory, for the one API pod.
-func NewService(r *rls.Runner, uploads Uploads, now func() time.Time) *Service {
-	return &Service{db: r, uploads: uploads, now: now, starts: ratelimit.New(sessionsPerHour, time.Hour, now)}
+// Service holds the intake.
+type Service struct {
+	db       *rls.Runner
+	uploads  Uploads
+	visitors Visitors
+	mail     mailer.Mailer
+	cfg      Config
+	now      func() time.Time
+	// starts counts the sessions an address starts, submits the leads it submits.
+	starts, submits *ratelimit.Limiter
+}
+
+// NewService returns the intake over r, with uploads for a visitor's files, visitors for
+// personal links, m for the new-lead mail and the clock now. Its rate limits are in memory,
+// for the one API pod.
+func NewService(r *rls.Runner, uploads Uploads, visitors Visitors, m mailer.Mailer, cfg Config, now func() time.Time) *Service {
+	return &Service{
+		db: r, uploads: uploads, visitors: visitors, mail: m, cfg: cfg, now: now,
+		starts:  ratelimit.New(sessionsPerHour, time.Hour, now),
+		submits: ratelimit.New(submitsPerHour, time.Hour, now),
+	}
 }
 
 // The limits of the rules, as the CHECKs of intake_rules.

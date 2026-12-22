@@ -20,6 +20,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/identity/identitytest"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
@@ -43,7 +44,9 @@ type site struct {
 	store         storage.Store
 	workers       *river.Workers
 	// offset moves the intake's and the portfolio's clock forward.
-	offset *atomic.Int64
+	offset   *atomic.Int64
+	outbox   *mailer.Outbox
+	visitors *visitors
 }
 
 // newSite is two studios with the ten default styles, and the first one's owner and artist
@@ -74,9 +77,11 @@ func newSiteOn(t *testing.T, store storage.Store) site {
 	clock := func() time.Time { return time.Now().Add(time.Duration(offset.Load())) }
 	media := portfolio.NewService(runtime, store, tenSvc, clock)
 	s := site{
-		svc: intake.NewService(runtime, uploads{media}, clock), styles: styles.NewService(runtime),
-		d: d, sys: rls.New(d.Owner), store: store, workers: river.NewWorkers(), offset: offset,
+		styles: styles.NewService(runtime), outbox: outbox,
+		visitors: &visitors{Service: insights.NewService(runtime, clock, baseURL)},
+		d:        d, sys: rls.New(d.Owner), store: store, workers: river.NewWorkers(), offset: offset,
 	}
+	s.svc = intake.NewService(runtime, uploads{media}, s.visitors, outbox, intake.Config{PublicBaseURL: baseURL}, clock)
 	media.AddWorkers(s.workers)
 	s.svc.AddWorkers(s.workers)
 	s.server = httpx.NewServer(httpx.Deps{

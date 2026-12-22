@@ -99,7 +99,8 @@ func run() error {
 	campaignSvc := campaigns.NewService(runner, mail, campaignConfig(cfg, outbox != nil))
 	tenSvc := tenancy.NewService(runner)
 	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
-	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, time.Now)
+	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, insightsSvc, mail,
+		intake.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()

@@ -36,6 +36,7 @@ var (
 
 	errSessionInvalid  = api.Error{Code: "intake_session_invalid", Message: "the form has expired, start again"}
 	errTooManySessions = api.Error{Code: "too_many_sessions", Message: "too many attempts, try again later"}
+	errTooManyIntakes  = api.Error{Code: "too_many_intakes", Message: "too many attempts, try again later"}
 	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
 	errBadKind         = api.Error{Code: "invalid_request", Message: "kind is reference or croqui"}
 	errBadType         = api.Error{Code: "invalid_media_type", Message: "send a JPEG, PNG or WebP image, a PNG for a croqui"}
@@ -163,11 +164,7 @@ func (h *Handler) StartIntakeSession(ctx context.Context, req api.StartIntakeSes
 	if err != nil {
 		return nil, err
 	}
-	bucket := clientip.Bucket(clientip.From(ctx))
-	if bucket == "" {
-		bucket = clientip.From(ctx)
-	}
-	raw, expiresAt, err := h.svc.StartSession(ctx, st.ID, bucket)
+	raw, expiresAt, err := h.svc.StartSession(ctx, st.ID, callerBucket(ctx))
 	if errors.Is(err, ErrTooManySessions) {
 		return api.StartIntakeSession429JSONResponse(errTooManySessions), nil
 	}
@@ -241,4 +238,46 @@ func (h *Handler) CompleteIntakeUpload(ctx context.Context, req api.CompleteInta
 		return api.CompleteIntakeUpload422JSONResponse(errNotSent), nil
 	}
 	return nil, err
+}
+
+// SubmitIntake turns a visitor's draft into a lead. The answer says nothing about who the
+// visitor is.
+func (h *Handler) SubmitIntake(ctx context.Context, req api.SubmitIntakeRequestObject) (api.SubmitIntakeResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if errors.Is(err, tenancy.ErrStudioNotFound) {
+		return api.SubmitIntake404JSONResponse(errStudioNotFound), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return api.SubmitIntake400JSONResponse(errNoBody), nil
+	}
+	var cookie string
+	if req.Params.TpC != nil {
+		cookie = *req.Params.TpC
+	}
+	replyDays, err := h.svc.submit(ctx, st.ID, sessionToken(req.Params.XTpIntake), callerBucket(ctx), cookie, *req.Body)
+	var no *refusal
+	switch {
+	case err == nil:
+		return api.SubmitIntake201JSONResponse{ReplyDays: replyDays}, nil
+	case errors.As(err, &no) && no.Code == "invalid_request":
+		return api.SubmitIntake400JSONResponse(*no), nil
+	case errors.As(err, &no):
+		return api.SubmitIntake422JSONResponse(*no), nil
+	case errors.Is(err, ErrSessionInvalid):
+		return api.SubmitIntake401JSONResponse(errSessionInvalid), nil
+	case errors.Is(err, ErrTooManyIntakes):
+		return api.SubmitIntake429JSONResponse(errTooManyIntakes), nil
+	}
+	return nil, err
+}
+
+// callerBucket is the caller's rate-limit key; callers whose address is unknown share one.
+func callerBucket(ctx context.Context) string {
+	if bucket := clientip.Bucket(clientip.From(ctx)); bucket != "" {
+		return bucket
+	}
+	return clientip.From(ctx)
 }

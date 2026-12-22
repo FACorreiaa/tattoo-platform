@@ -628,6 +628,13 @@ is configuration plus a `main`.
 - **Intake sessions** (`intake/jobs.go`, queue `default`). The daily
   `sweep_intake_sessions_all_tenants` (03:30 UTC) fans out one `sweep_intake_sessions` per
   studio, which deletes its expired sessions. Their uploads are media, swept as above.
+- **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
+  enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
+  the session. It mails each owner of the studio, in `default_locale`, a first name, the style,
+  zone, size and a link to `/app/intakes/{id}`, never contact details or the idea. A rate
+  limit snoozes it; any other failure is retried; either mails again the owners already
+  reached. A lead that is gone sends nothing. The queue runs one job at a time, so the mail
+  waits behind a campaign that is being sent.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

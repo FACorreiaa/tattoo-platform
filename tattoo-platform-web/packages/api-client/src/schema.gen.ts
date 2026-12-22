@@ -1513,6 +1513,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/studios/{slug}/intakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit an intake as a lead
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limit (at most 5 submits an hour) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing and leaves the session usable. A stored one ends the session, and mails the studio's owners. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client.
+         */
+        post: operations["submitIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2642,6 +2662,105 @@ export interface components {
             replyDays?: number;
             /** @description Whether step 1 can be a chat. */
             chat: boolean;
+        };
+        SubmitIntake: {
+            /**
+             * Format: uuid
+             * @description A style the public intake offers; left out for none.
+             */
+            styleId?: string;
+            source: components["schemas"]["ClientSource"];
+            /** @description At most 80 characters. */
+            referrerName?: string;
+            firstTattoo?: boolean;
+            coverUp: boolean;
+            /** @description 1 to 1000 characters, no control characters. */
+            idea: string;
+            placement: components["schemas"]["IntakePlacement"];
+            croqui?: components["schemas"]["IntakeCroqui"];
+            /**
+             * Format: uuid
+             * @description The exported drawing, a completed croqui upload of this session.
+             */
+            croquiMediaId?: string;
+            /**
+             * Format: double
+             * @description 1.0 to 200.0, one decimal.
+             */
+            widthCm: number;
+            /**
+             * Format: double
+             * @description As widthCm.
+             */
+            heightCm?: number;
+            /** @description Up to 3 completed reference uploads of this session, each once. */
+            referenceMediaIds: string[];
+            /**
+             * Format: int32
+             * @description In EUR cents, not negative; left out for "not sure yet".
+             */
+            budgetMaxCents?: number;
+            /** @description The visitor saw the studio's minimum; needed when there is one. */
+            budgetAcknowledged: boolean;
+            /** @description Submit as the client of the visitor's personal link. */
+            asKnownClient: boolean;
+            /** @description 1 to 80 characters. */
+            name?: string;
+            phone?: string;
+            instagram?: string;
+            email?: string;
+            preferredDays: ("mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun")[];
+            /** @description At most 200 characters. */
+            availabilityNote?: string;
+            locale: components["schemas"]["ClientLocale"];
+            /** @enum {string} */
+            mode: "form" | "chat";
+        };
+        IntakePlacement: {
+            view: components["schemas"]["BodyView"];
+            zone: components["schemas"]["Zone"];
+            side: components["schemas"]["BodySide"];
+        };
+        /** @description Where one of the references sits on the body drawing. */
+        IntakeCroqui: {
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            y: number;
+            /**
+             * Format: double
+             * @description Over 0.
+             */
+            scale: number;
+            /**
+             * Format: double
+             * @description Degrees, from -180 up to but not 180.
+             */
+            rotation: number;
+            /**
+             * Format: double
+             * @description 0.1 to 1.
+             */
+            opacity: number;
+            flipped: boolean;
+            /**
+             * Format: uuid
+             * @description One of referenceMediaIds.
+             */
+            artworkMediaId: string;
+        };
+        IntakeSubmitted: {
+            /**
+             * Format: int16
+             * @description Days within which the studio replies; absent when it promises none.
+             */
+            replyDays?: number;
         };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
@@ -8091,6 +8210,83 @@ export interface operations {
             };
             /** @description The file has not been fully uploaded (code upload_incomplete). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitIntake: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIntake"];
+            };
+        };
+        responses: {
+            /** @description The studio has the lead. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSubmitted"];
+                };
+            };
+            /** @description A body that does not bind, a source, locale, mode or preferred day that does not exist, or a referrerName over 80 or availabilityNote over 200 characters (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live session of this studio, or one already submitted (code intake_session_invalid). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field the studio cannot take (invalid_style, invalid_idea, invalid_placement, invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, reference_not_found), a request it will not take (declined_style, declined_placement, declined_cover_up, declined_below_minimum), or a minimum not acknowledged (minimum_not_acknowledged). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 5 submits an hour from this caller (code too_many_intakes). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

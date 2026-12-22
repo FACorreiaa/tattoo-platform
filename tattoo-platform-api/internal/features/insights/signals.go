@@ -17,6 +17,7 @@ const (
 	kindLinkOpen  = "link_open"
 	kindStyleView = "style_view"
 	kindPostView  = "post_view"
+	kindIntake    = "intake"
 )
 
 // signalsPerMinute is how many signals one caller bucket may send a minute. Over it, a
@@ -54,6 +55,28 @@ func (s *Service) RecordLinkOpen(ctx context.Context, v Visitor) error {
 		return recordLinkOpen(ctx, q, st, v.ClientID, s.now())
 	})
 	return wrap("link open", err)
+}
+
+// RecordIntake records today's intake signal of a client of the studio: one a day. The
+// caller has checked the client's consent.
+func (s *Service) RecordIntake(ctx context.Context, studioID, clientID uuid.UUID) error {
+	var zone string
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		zone, err = q.GetTenantTimeZone(ctx, studioID)
+		return err
+	})
+	if err != nil {
+		return wrap("intake signal", err)
+	}
+	st := studio{ID: studioID, Loc: loadZone(zone)}
+	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
+		_, err := q.InsertSignal(ctx, sqlc.InsertSignalParams{
+			TenantID: st.ID, ClientID: clientID, Kind: kindIntake, Day: st.today(s.now()),
+		})
+		return err
+	})
+	return wrap("intake signal", err)
 }
 
 // RecordStyleView records that someone viewed a style of the studio named by slug. It
