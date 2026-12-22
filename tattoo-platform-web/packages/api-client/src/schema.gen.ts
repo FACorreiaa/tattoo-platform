@@ -1418,12 +1418,12 @@ export interface paths {
         };
         /**
          * What the studio's intake refuses (staff)
-         * @description A studio that never saved rules has the defaults: nothing excluded, cover-ups accepted, no minimum, no reply time. excludedStyleIds holds active styles only, so an excluded style that was archived since is left out.
+         * @description A studio that never saved rules has the defaults: nothing excluded, cover-ups accepted, no minimum, no reply time, no budget amounts and no privacy text. excludedStyleIds holds active styles only, so an excluded style that was archived since is left out.
          */
         get: operations["getIntakeRules"];
         /**
          * Replace the intake rules (owner only)
-         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated list entries are saved once. Send X-Tp-Tenant.
+         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2 to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to 10000000. privacyText is at most 5000 characters; left out, empty or blank for none. Send X-Tp-Tenant.
          */
         put: operations["updateIntakeRules"];
         post?: never;
@@ -2709,6 +2709,8 @@ export interface components {
              * @description Days within which the studio replies; absent when it promises none.
              */
             replyDays?: number;
+            budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
+            privacyText?: components["schemas"]["IntakePrivacyText"];
         };
         /** @description IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are nullable only so that the server can tell a missing one from false or 0. */
         IntakeRulesInput: {
@@ -2725,7 +2727,15 @@ export interface components {
              * @description 1 to 30; left out for none.
              */
             replyDays?: number;
+            /** @description Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from minSessionCents (at least 1) to 10000000. */
+            budgetOptionsCents: number[];
+            /** @description 1 to 5000 characters of plain text; left out, empty or blank for none. Line breaks are kept, stored as "\n"; other control characters, tab included, are refused. */
+            privacyText?: string;
         };
+        /** @description The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own. */
+        IntakeBudgetOptions: number[];
+        /** @description The studio's own words on what it does with the visitor's data. Plain text with "\n" line breaks, in whatever language the studio wrote it: never render it as HTML. Absent when it wrote none. */
+        IntakePrivacyText: string;
         IntakeStyle: {
             /** Format: uuid */
             id: string;
@@ -2746,6 +2756,8 @@ export interface components {
             currency: "EUR";
             /** Format: int16 */
             replyDays?: number;
+            budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
+            privacyText?: components["schemas"]["IntakePrivacyText"];
             /** @description Whether step 1 can be a chat. */
             chat: boolean;
         };
@@ -8145,7 +8157,7 @@ export interface operations {
                     "application/json": components["schemas"]["IntakeRules"];
                 };
             };
-            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones or acceptsCoverUps, or names a zone outside the enum (invalid_request). */
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones, acceptsCoverUps or budgetOptionsCents, or names a zone outside the enum (invalid_request). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8181,7 +8193,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description invalid_style, invalid_zone, invalid_minimum or invalid_reply_days. */
+            /** @description invalid_style, invalid_zone, invalid_minimum, invalid_reply_days, invalid_budget_options or invalid_privacy_text. */
             422: {
                 headers: {
                     [name: string]: unknown;

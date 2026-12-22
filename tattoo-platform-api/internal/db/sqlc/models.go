@@ -144,13 +144,15 @@ type Intake struct {
 }
 
 type IntakeRule struct {
-	TenantID         uuid.UUID
-	ExcludedStyleIds []uuid.UUID
-	ExcludedZones    []string
-	AcceptsCoverUps  bool
-	MinSessionCents  int32
-	ReplyDays        *int16
-	UpdatedAt        time.Time
+	TenantID           uuid.UUID
+	ExcludedStyleIds   []uuid.UUID
+	ExcludedZones      []string
+	AcceptsCoverUps    bool
+	MinSessionCents    int32
+	ReplyDays          *int16
+	BudgetOptionsCents []int32
+	PrivacyText        *string
+	UpdatedAt          time.Time
 }
 
 type IntakeSession struct {

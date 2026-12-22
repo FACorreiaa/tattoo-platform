@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
-import { budgetSteps, formatCents } from "@/features/intake/amounts.ts";
+import { budgetSteps, chosenCents, formatCents } from "@/features/intake/amounts.ts";
 import { BUDGET_MORE, BUDGET_UNSURE } from "@/features/intake/answers.ts";
 import type { StepProps } from "@/features/intake/stepProps.ts";
 import { m } from "@/paraglide/messages.js";
@@ -41,8 +41,17 @@ function MinimumNotice({ minimumCents, seenCents, error, onSeen }: MinimumNotice
 }
 
 interface BudgetChipsProps extends Pick<StepProps, "answers" | "errors" | "onChange"> {
-  /** What the chips offer, in cents: two to four amounts, smallest first. */
+  /** What the chips offer, in cents, smallest first. */
   amounts: readonly number[];
+}
+
+/** `offered` with the amount the visitor chose in its place, which the studio may have stopped offering since. */
+function withChosen(offered: readonly number[], budget: string): readonly number[] {
+  const chosen = chosenCents(budget);
+  if (chosen === undefined || offered.includes(chosen)) {
+    return offered;
+  }
+  return [...offered, chosen].toSorted((one, other) => one - other);
 }
 
 /** How much the visitor would spend at most: one of `amounts`, another one they type, or not sure yet. */
@@ -96,8 +105,11 @@ function BudgetChips({ amounts, answers, errors, onChange }: BudgetChipsProps): 
 
 /** How big, and how much the visitor would spend at most. */
 function SizeBudgetStep({ intake, answers, errors, onChange }: StepProps): ReactElement {
-  const { minSessionCents } = intake;
-  const amounts = useMemo(() => budgetSteps(minSessionCents), [minSessionCents]);
+  const { minSessionCents, budgetOptionsCents } = intake;
+  const amounts = useMemo(
+    () => withChosen(budgetSteps(minSessionCents, budgetOptionsCents), answers.budget),
+    [answers.budget, budgetOptionsCents, minSessionCents],
+  );
   const changeWidth = useCallback(
     (widthCm: string) => {
       onChange({ widthCm });

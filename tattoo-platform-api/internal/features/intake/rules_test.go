@@ -175,6 +175,8 @@ type rulesBody struct {
 	AcceptsCoverUps  bool        `json:"acceptsCoverUps"`
 	MinSessionCents  int         `json:"minSessionCents"`
 	ReplyDays        *int        `json:"replyDays"`
+	BudgetOptions    []int       `json:"budgetOptionsCents"`
+	PrivacyText      *string     `json:"privacyText"`
 }
 
 type publicBody struct {
@@ -190,6 +192,8 @@ type publicBody struct {
 	Currency        string   `json:"currency"`
 	ReplyDays       *int     `json:"replyDays"`
 	Chat            bool     `json:"chat"`
+	BudgetOptions   []int    `json:"budgetOptionsCents"`
+	PrivacyText     *string  `json:"privacyText"`
 }
 
 func offered(p publicBody) []uuid.UUID {
@@ -205,6 +209,7 @@ func offered(p publicBody) []uuid.UUID {
 func valid(fields map[string]any) map[string]any {
 	body := map[string]any{
 		"excludedStyleIds": []uuid.UUID{}, "excludedZones": []string{}, "acceptsCoverUps": true, "minSessionCents": 0,
+		"budgetOptionsCents": []int{},
 	}
 	for k, v := range fields {
 		if v == nil {
@@ -219,12 +224,16 @@ func valid(fields map[string]any) map[string]any {
 func TestRulesDefaultsWithoutRow(t *testing.T) {
 	s := newSite(t)
 	rec := s.call(t, http.MethodGet, "/intake/rules", s.artist, nil)
-	want := `{"acceptsCoverUps":true,"excludedStyleIds":[],"excludedZones":[],"minSessionCents":0}`
+	want := `{"acceptsCoverUps":true,"budgetOptionsCents":[],"excludedStyleIds":[],"excludedZones":[],"minSessionCents":0}`
 	if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusOK || got != want {
 		t.Fatalf("got %d %s; want %s", rec.Code, got, want)
 	}
 
-	p := decode[publicBody](t, s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil))
+	rec = s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil)
+	if body := rec.Body.String(); !strings.Contains(body, `"budgetOptionsCents":[]`) || strings.Contains(body, "privacyText") {
+		t.Errorf("public intake = %s; want no amounts, as a list, and no privacy text", body)
+	}
+	p := decode[publicBody](t, rec)
 	if p.StudioName != "Alpha Ink" || p.Locale != "en" || p.Currency != "EUR" || p.Chat || !p.AcceptsCoverUps ||
 		p.MinSessionCents != 0 || p.ReplyDays != nil || p.ExcludedZones == nil || len(p.ExcludedZones) != 0 || len(p.Styles) != 10 {
 		t.Fatalf("public intake = %+v", p)
@@ -259,6 +268,7 @@ func TestUpdateRules(t *testing.T) {
 		"no style list":          {map[string]any{"excludedStyleIds": nil}, 400, "invalid_request"},
 		"no zone list":           {map[string]any{"excludedZones": nil}, 400, "invalid_request"},
 		"no cover-up answer":     {map[string]any{"acceptsCoverUps": nil}, 400, "invalid_request"},
+		"no amounts list":        {map[string]any{"budgetOptionsCents": nil}, 400, "invalid_request"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantError(t, put(s.owner, valid(c.fields)), c.status, c.code)
@@ -395,5 +405,133 @@ func TestPublicIntakeNamesGroups(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("offered %q, want %q", got, want)
+	}
+}
+
+func TestUpdateBudgetOptions(t *testing.T) {
+	s := newSite(t)
+	put := func(minimum int, options ...int) *httptest.ResponseRecorder {
+		return s.call(t, http.MethodPut, "/intake/rules", s.owner,
+			valid(map[string]any{"minSessionCents": minimum, "budgetOptionsCents": append([]int{}, options...)}))
+	}
+	read := func() rulesBody {
+		return decode[rulesBody](t, s.call(t, http.MethodGet, "/intake/rules", s.owner, nil))
+	}
+
+	for name, options := range map[string][]int{
+		"two, the first at the minimum": {60_00, 60_01},
+		"four, up to the most":          {80_00, 150_00, 300_00, 10_000_000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if saved := decode[rulesBody](t, put(60_00, options...)); !slices.Equal(saved.BudgetOptions, options) {
+				t.Errorf("saved %v, want %v", saved.BudgetOptions, options)
+			}
+			if got := read().BudgetOptions; !slices.Equal(got, options) {
+				t.Errorf("read %v, want %v", got, options)
+			}
+		})
+	}
+
+	kept := []int{80_00, 150_00}
+	decode[rulesBody](t, put(60_00, kept...))
+	for name, c := range map[string]struct {
+		minimum int
+		options []int
+	}{
+		"one":                       {0, []int{80_00}},
+		"five":                      {0, []int{1, 2, 3, 4, 5}},
+		"not ascending":             {0, []int{80_00, 300_00, 150_00}},
+		"the same twice":            {0, []int{80_00, 80_00}},
+		"zero":                      {0, []int{0, 80_00}},
+		"negative":                  {0, []int{-1, 80_00}},
+		"over the most":             {0, []int{80_00, 10_000_001}},
+		"under the minimum":         {60_00, []int{59_99, 80_00}},
+		"the minimum raised past 1": {100_00, kept},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantError(t, put(c.minimum, c.options...), http.StatusUnprocessableEntity, "invalid_budget_options")
+		})
+	}
+	// Nothing refused was saved, and a save with no amounts takes them away.
+	if r := read(); !slices.Equal(r.BudgetOptions, kept) || r.MinSessionCents != 60_00 {
+		t.Fatalf("rules after refusals = %+v, want the amounts %v and the minimum 6000", r, kept)
+	}
+	if r := decode[rulesBody](t, put(100_00)); r.BudgetOptions == nil || len(r.BudgetOptions) != 0 || r.MinSessionCents != 100_00 {
+		t.Fatalf("rules after a save without amounts = %+v", r)
+	}
+}
+
+func TestUpdatePrivacyText(t *testing.T) {
+	s := newSite(t)
+	put := func(text any) *httptest.ResponseRecorder {
+		return s.call(t, http.MethodPut, "/intake/rules", s.owner, valid(map[string]any{"privacyText": text}))
+	}
+	read := func() *string {
+		return decode[rulesBody](t, s.call(t, http.MethodGet, "/intake/rules", s.artist, nil)).PrivacyText
+	}
+	longest := strings.Repeat("ã", 5000) // 10 000 bytes: the limit counts characters
+
+	for name, c := range map[string]struct{ sent, want string }{
+		"every line break as LF":  {"Um.\r\nDois.\rTrês.\n\nQuatro.", "Um.\nDois.\nTrês.\n\nQuatro."},
+		"no space around it":      {" \r\n Um. \n", "Um."},
+		"markup, as it was typed": {"<b>Um</b> & dois", "<b>Um</b> & dois"},
+		"5000 characters":         {longest, longest},
+		"5000 with CRLF as one":   {longest[2:4998] + "\r\n" + longest[4998:], longest[2:4998] + "\n" + longest[4998:]},
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved := decode[rulesBody](t, put(c.sent)).PrivacyText
+			for _, got := range []*string{saved, read()} {
+				if got == nil || *got != c.want {
+					t.Fatalf("privacy text = %.40q, want %.40q", deref(got), c.want)
+				}
+			}
+		})
+	}
+
+	decode[rulesBody](t, put("Fica."))
+	for name, text := range map[string]string{
+		"5001 characters": longest + "a", "a tab": "Um\tdois", "a null": "Um\x00dois", "an escape": "Um\x1b[1mdois",
+	} {
+		t.Run(name, func(t *testing.T) {
+			wantError(t, put(text), http.StatusUnprocessableEntity, "invalid_privacy_text")
+		})
+	}
+	if got := read(); got == nil || *got != "Fica." {
+		t.Fatalf("privacy text after refusals = %q, want the one before", deref(got))
+	}
+
+	// Left out, empty and blank all mean none.
+	for name, text := range map[string]any{"left out": nil, "empty": "", "blank": " \r\n\t "} {
+		t.Run(name, func(t *testing.T) {
+			decode[rulesBody](t, put("Fica."))
+			if saved := decode[rulesBody](t, put(text)).PrivacyText; saved != nil || read() != nil {
+				t.Errorf("privacy text = %q, want none", deref(saved))
+			}
+		})
+	}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return "<nil>"
+	}
+	return *s
+}
+
+// What a studio wrote and the amounts it set are on its own form, and on no other's.
+func TestPublicIntakeOwnBudgetAndPrivacy(t *testing.T) {
+	s := newSite(t)
+	options := []int{80_00, 150_00, 300_00}
+	decode[rulesBody](t, s.call(t, http.MethodPut, "/intake/rules", s.owner,
+		valid(map[string]any{"budgetOptionsCents": options, "privacyText": "Só da Alpha."})))
+
+	p := decode[publicBody](t, s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil))
+	if !slices.Equal(p.BudgetOptions, options) || deref(p.PrivacyText) != "Só da Alpha." {
+		t.Errorf("alpha's intake = %+v (%q)", p, deref(p.PrivacyText))
+	}
+	other := s.call(t, http.MethodGet, "/public/studios/bravo/intake", "", nil)
+	if body := other.Body.String(); other.Code != http.StatusOK || !strings.Contains(body, `"budgetOptionsCents":[]`) ||
+		strings.Contains(body, "privacyText") || strings.Contains(body, "Alpha") {
+		t.Errorf("bravo's intake = %d %s; want neither amounts nor a text", other.Code, body)
 	}
 }

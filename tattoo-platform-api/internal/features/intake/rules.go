@@ -31,15 +31,23 @@ var (
 	ErrInvalidMinimum = errors.New("intake: invalid minimum")
 	// ErrInvalidReplyDays means a reply time outside 1 to 30 days.
 	ErrInvalidReplyDays = errors.New("intake: invalid reply days")
+	// ErrInvalidBudgetOptions means amounts that are not 2 to 4, not ascending, out of
+	// range or under the minimum.
+	ErrInvalidBudgetOptions = errors.New("intake: invalid budget options")
+	// ErrInvalidPrivacyText means a text over 5000 characters or with a control character.
+	ErrInvalidPrivacyText = errors.New("intake: invalid privacy text")
 )
 
-// Rules is what a studio will not take.
+// Rules is what a studio will not take, and what its form says in its own way: the budgets
+// to choose from, none for the form's own, and its privacy text, nil for none.
 type Rules struct {
-	ExcludedStyleIDs []uuid.UUID
-	ExcludedZones    []string
-	AcceptsCoverUps  bool
-	MinSessionCents  int32
-	ReplyDays        *int16
+	ExcludedStyleIDs   []uuid.UUID
+	ExcludedZones      []string
+	AcceptsCoverUps    bool
+	MinSessionCents    int32
+	ReplyDays          *int16
+	BudgetOptionsCents []int32
+	PrivacyText        *string
 }
 
 // Style is a style the intake offers, with the name of its group, nil when it has none.
@@ -81,6 +89,10 @@ func NewService(r *rls.Runner, uploads Uploads, visitors Visitors, m mailer.Mail
 const (
 	maxMinSessionCents = 1_000_000
 	maxReplyDays       = 30
+	minBudgetOptions   = 2
+	maxBudgetOptions   = 4
+	maxBudgetCents     = 10_000_000
+	maxPrivacyText     = 5000 // runes
 )
 
 // Rules is the studio's rules. Excluded styles that are no longer active are left out, so
@@ -110,6 +122,13 @@ func (s *Service) UpdateRules(ctx context.Context, p tenancy.Principal, in Rules
 	if in.ReplyDays != nil && (*in.ReplyDays < 1 || *in.ReplyDays > maxReplyDays) {
 		return Rules{}, ErrInvalidReplyDays
 	}
+	if !validBudgetOptions(in.BudgetOptionsCents, in.MinSessionCents) {
+		return Rules{}, ErrInvalidBudgetOptions
+	}
+	privacy := lineBreaks.Replace(trimmed(in.PrivacyText))
+	if privacy != "" && !fitsLines(privacy, maxPrivacyText) {
+		return Rules{}, ErrInvalidPrivacyText
+	}
 	excluded := unique(in.ExcludedStyleIDs)
 	var out Rules
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
@@ -125,6 +144,7 @@ func (s *Service) UpdateRules(ctx context.Context, p tenancy.Principal, in Rules
 		row, err := q.UpsertIntakeRules(ctx, sqlc.UpsertIntakeRulesParams{
 			TenantID: p.TenantID, ExcludedStyleIds: excluded, ExcludedZones: zones,
 			AcceptsCoverUps: in.AcceptsCoverUps, MinSessionCents: in.MinSessionCents, ReplyDays: in.ReplyDays,
+			BudgetOptionsCents: in.BudgetOptionsCents, PrivacyText: optional(privacy),
 		})
 		out = toRules(row)
 		return err
@@ -207,7 +227,27 @@ func toRules(row sqlc.IntakeRule) Rules {
 	return Rules{
 		ExcludedStyleIDs: row.ExcludedStyleIds, ExcludedZones: row.ExcludedZones,
 		AcceptsCoverUps: row.AcceptsCoverUps, MinSessionCents: row.MinSessionCents, ReplyDays: row.ReplyDays,
+		BudgetOptionsCents: row.BudgetOptionsCents, PrivacyText: row.PrivacyText,
 	}
+}
+
+// validBudgetOptions says options are none, or 2 to 4 amounts, each larger than the one
+// before and none under the studio's minimum.
+func validBudgetOptions(options []int32, minimum int32) bool {
+	if len(options) == 0 {
+		return true
+	}
+	if len(options) < minBudgetOptions || len(options) > maxBudgetOptions {
+		return false
+	}
+	least := max(minimum, 1)
+	for _, cents := range options {
+		if cents < least || cents > maxBudgetCents {
+			return false
+		}
+		least = cents + 1
+	}
+	return true
 }
 
 func isActive(active []sqlc.Style, id uuid.UUID) bool {

@@ -241,7 +241,7 @@ func (s site) rules(t *testing.T, excluded []uuid.UUID, zones []string, coverUps
 	t.Helper()
 	rec := s.call(t, http.MethodPut, "/intake/rules", s.owner, body{
 		"excludedStyleIds": excluded, "excludedZones": zones, "acceptsCoverUps": coverUps,
-		"minSessionCents": minimum, "replyDays": 3,
+		"minSessionCents": minimum, "replyDays": 3, "budgetOptionsCents": []int{},
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("rules: %d %s", rec.Code, rec.Body)

@@ -6,8 +6,9 @@
 --
 -- Guest stance: denied on all four (planning ruling 4; guest routing comes later).
 --
---   * intake_rules: what a studio will not take, one row per studio. A studio without a row
---     has the column defaults. Never deleted.
+--   * intake_rules: what a studio will not take, the budgets its form offers and its own
+--     privacy text, one row per studio. A studio without a row has the column defaults.
+--     Never deleted.
 --   * intake_sessions: a visitor's draft, found by the SHA-256 of its token. The two
 --     counters are upload slots, taken before the presign. Deleted on submit, and by the
 --     sweep once expired.
@@ -31,13 +32,28 @@
 
 -- +goose Up
 CREATE TABLE intake_rules (
-    tenant_id          uuid PRIMARY KEY REFERENCES tenants (id),
-    excluded_style_ids uuid[] NOT NULL DEFAULT '{}',
-    excluded_zones     text[] NOT NULL DEFAULT '{}',
-    accepts_cover_ups  bool NOT NULL DEFAULT true,
-    min_session_cents  int NOT NULL DEFAULT 0 CHECK (min_session_cents BETWEEN 0 AND 1000000),
-    reply_days         smallint CHECK (reply_days BETWEEN 1 AND 30),
-    updated_at         timestamptz NOT NULL DEFAULT now()
+    tenant_id            uuid PRIMARY KEY REFERENCES tenants (id),
+    excluded_style_ids   uuid[] NOT NULL DEFAULT '{}',
+    excluded_zones       text[] NOT NULL DEFAULT '{}',
+    accepts_cover_ups    bool NOT NULL DEFAULT true,
+    min_session_cents    int NOT NULL DEFAULT 0 CHECK (min_session_cents BETWEEN 0 AND 1000000),
+    reply_days           smallint CHECK (reply_days BETWEEN 1 AND 30),
+    -- Empty: the form offers its own amounts.
+    budget_options_cents int[] NOT NULL DEFAULT '{}',
+    -- NULL: none. Plain text with "\n" line breaks.
+    privacy_text         text CHECK (char_length(privacy_text) BETWEEN 1 AND 5000),
+    updated_at           timestamptz NOT NULL DEFAULT now(),
+    -- None, or 2 to 4 amounts, each larger than the one before, none under the minimum. An
+    -- amount that is not there reads as NULL.
+    CONSTRAINT intake_rules_budget_options CHECK (
+        cardinality(budget_options_cents) = 0
+        OR (cardinality(budget_options_cents) BETWEEN 2 AND 4
+            AND array_position(budget_options_cents, NULL) IS NULL
+            AND budget_options_cents[1] >= greatest(min_session_cents, 1)
+            AND budget_options_cents[1] < budget_options_cents[2]
+            AND coalesce(budget_options_cents[2] < budget_options_cents[3], true)
+            AND coalesce(budget_options_cents[3] < budget_options_cents[4], true)
+            AND 10000000 >= ALL (budget_options_cents)))
 );
 
 ALTER TABLE intake_rules ENABLE ROW LEVEL SECURITY;

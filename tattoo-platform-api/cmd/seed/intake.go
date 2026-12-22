@@ -9,11 +9,22 @@ import (
 	"tt-platform-api/internal/platform/rls"
 )
 
-// demoIntakeRules are the demo studio's hard no's: no fingers, and nothing under 60 €.
+// demoPrivacyText says it is a sample: a real studio writes its own.
+const demoPrivacyText = `Texto de exemplo de um estúdio de demonstração. Um estúdio real escreve aqui o seu.
+
+Usamos os dados deste pedido só para te responder e combinar a tatuagem.
+
+Queres que os apaguemos? Basta dizeres.`
+
+// demoIntakeRules are the demo studio's hard no's (no fingers, and nothing under 60 €), its
+// own budgets to choose from and its privacy text.
 var demoIntakeRules = intake.Rules{
 	ExcludedZones:   []string{"fingers"},
 	AcceptsCoverUps: true,
 	MinSessionCents: 60_00,
+
+	BudgetOptionsCents: []int32{80_00, 150_00, 300_00, 600_00},
+	PrivacyText:        new(demoPrivacyText),
 }
 
 // seedDemoIntake deletes the demo studio's leads and open intake sessions and puts its

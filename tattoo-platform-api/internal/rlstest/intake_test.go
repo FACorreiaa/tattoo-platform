@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,62 @@ func TestIntakeMediaChecks(t *testing.T) {
 				_, err := tx.Exec(ctx, `
 					INSERT INTO media (tenant_id, kind, content_type, bytes, created_by, intake_session_id)
 					VALUES ($1, $2, 'image/png', $3, $4, $5)`, tenant, c.kind, c.bytes, c.createdBy, c.session)
+				return err
+			})
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want the row accepted", err)
+				}
+				return
+			}
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23514" || pgErr.ConstraintName != c.want {
+				t.Fatalf("err = %v, want a check violation of %s", err, c.want)
+			}
+		})
+	}
+}
+
+// TestIntakeRulesChecks pins the CHECKs on a studio's budget amounts and privacy text, which
+// hold for a write that is not the service's too.
+func TestIntakeRulesChecks(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	tenant := seedTenant(t, d, "studio-a")
+	const options, text = "intake_rules_budget_options", "intake_rules_privacy_text_check"
+
+	cases := []struct {
+		name    string
+		minimum int
+		options string // as an array literal
+		text    *string
+		want    string // the constraint that refuses the row; "" means it is accepted
+	}{
+		{"neither", 6000, "{}", nil, ""},
+		{"two amounts from the minimum", 6000, "{6000,6001}", nil, ""},
+		{"four amounts, up to the most", 0, "{1,2,3,10000000}", nil, ""},
+		{"one amount", 0, "{8000}", nil, options},
+		{"five amounts", 0, "{1,2,3,4,5}", nil, options},
+		{"the first two not ascending", 0, "{2,1}", nil, options},
+		{"the third as the second", 0, "{1,2,2}", nil, options},
+		{"the fourth under the third", 0, "{1,2,4,3}", nil, options},
+		{"zero", 0, "{0,1}", nil, options},
+		{"under the minimum", 6000, "{5999,8000}", nil, options},
+		{"over the most", 0, "{1,10000001}", nil, options},
+		{"no amount among them", 0, "{1,NULL,3}", nil, options},
+		{"5000 characters", 0, "{}", ptr(strings.Repeat("ã", 5000)), ""},
+		{"5001 characters", 0, "{}", ptr(strings.Repeat("ã", 5001)), text},
+		{"an empty text", 0, "{}", ptr(""), text},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := inScopeTx(t, d.Owner, rls.System(tenant), func(tx pgx.Tx) error {
+				_, err := tx.Exec(ctx, `
+					INSERT INTO intake_rules (tenant_id, min_session_cents, budget_options_cents, privacy_text)
+					VALUES ($1, $2, $3::text::int[], $4)
+					ON CONFLICT (tenant_id) DO UPDATE SET min_session_cents = EXCLUDED.min_session_cents,
+					    budget_options_cents = EXCLUDED.budget_options_cents, privacy_text = EXCLUDED.privacy_text`,
+					tenant, c.minimum, c.options, c.text)
 				return err
 			})
 			if c.want == "" {
@@ -177,7 +234,7 @@ func TestIntakeNilSlices(t *testing.T) {
 		if err != nil {
 			return fmt.Errorf("rules: %w", err)
 		}
-		if len(rules.ExcludedStyleIds) != 0 || len(rules.ExcludedZones) != 0 {
+		if len(rules.ExcludedStyleIds) != 0 || len(rules.ExcludedZones) != 0 || len(rules.BudgetOptionsCents) != 0 {
 			t.Errorf("rules = %+v, want empty lists", rules)
 		}
 		lead, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{

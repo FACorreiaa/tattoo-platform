@@ -9,12 +9,14 @@ import { gated, json } from "@/testing/stubApi.ts";
 import type { PublicIntake } from "./decline.ts";
 import {
   bodies,
+  INTAKE,
   keepDraft,
   on,
   openAt,
   PATH,
   press,
   refuse,
+  rules,
   SESSIONS,
   settle,
   speak,
@@ -68,7 +70,8 @@ async function sendFromStart(
   styles: PublicIntake["styles"] = STYLES,
 ): Promise<{ seen: SeenRequest[]; history: ReturnType<typeof openAt>["history"] }> {
   keepDraft(EVERY_FIELD);
-  const opened = openAt(PATH, offering(styles, routes));
+  const intake = rules({ styles, privacyText: "Só para te responder." });
+  const opened = openAt(PATH, { ...offering(styles), [INTAKE]: intake, ...routes });
   await on(m.intake_step_style());
   press(m.intake_style_unsure());
   await goToSummary();
@@ -102,6 +105,22 @@ describe("the fields while the request is on its way", () => {
     await on(m.intake_step_summary());
 
     expect(controls().free).toHaveLength(controls().all.length);
+  });
+
+  it("include the button of the studio's privacy text", async () => {
+    expect.assertions(2);
+
+    const { handler, open } = gated(refuse(429, "too_many_intakes"));
+    const { history } = await sendFromStart({ [SUBMIT]: handler });
+    await travel(history, -1);
+    await on(m.intake_step_contact());
+    const button = screen.getByRole("button", { name: m.intake_privacy() });
+
+    expect(controls().all).toContain(button);
+    expect(controls().free).not.toContain(button);
+
+    open();
+    await settle();
   });
 
   it("are held on every step after a change of language", async () => {

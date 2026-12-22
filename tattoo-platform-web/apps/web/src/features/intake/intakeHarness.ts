@@ -35,6 +35,7 @@ const RULES: PublicIntake = {
   excludedZones: ["fingers"],
   acceptsCoverUps: false,
   minSessionCents: MINIMUM,
+  budgetOptionsCents: [],
   currency: "EUR",
   replyDays: 2,
   chat: false,

@@ -639,7 +639,13 @@ func TestSeedResetsDemoIntake(t *testing.T) {
 		rules := intakeRules(t, d, demo)
 		if !slices.Equal(rules.ExcludedZones, []string{"fingers"}) || rules.MinSessionCents != 60_00 ||
 			!rules.AcceptsCoverUps || len(rules.ExcludedStyleIDs) != 0 || rules.ReplyDays != nil {
-			t.Errorf("demo intake rules = %+v, want fingers excluded, a 6000 minimum and nothing else", rules)
+			t.Errorf("demo intake rules = %+v, want fingers excluded and a 6000 minimum", rules)
+		}
+		if want := []int32{80_00, 150_00, 300_00, 600_00}; !slices.Equal(rules.BudgetOptionsCents, want) {
+			t.Errorf("demo budget amounts = %v, want %v", rules.BudgetOptionsCents, want)
+		}
+		if rules.PrivacyText == nil || !strings.Contains(*rules.PrivacyText, "demonstração") {
+			t.Errorf("demo privacy text = %v, want one that says it is a demo", rules.PrivacyText)
 		}
 		for _, table := range []string{"intakes", "intake_sessions"} {
 			if n := tenantCount(t, d, "demo", table); n != 0 {

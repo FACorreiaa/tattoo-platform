@@ -3947,7 +3947,7 @@ paths:
       summary: What the studio's intake refuses (staff)
       description: >-
         A studio that never saved rules has the defaults: nothing excluded, cover-ups
-        accepted, no minimum, no reply time. excludedStyleIds holds active styles only, so
+        accepted, no minimum, no reply time, no budget amounts and no privacy text. excludedStyleIds holds active styles only, so
         an excluded style that was archived since is left out.
       responses:
         "200":
@@ -3980,7 +3980,10 @@ paths:
       description: >-
         Replaces every rule. excludedStyleIds are active styles of the studio,
         minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none.
-        Repeated list entries are saved once. Send X-Tp-Tenant.
+        Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2
+        to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to
+        10000000. privacyText is at most 5000 characters; left out, empty or blank for none.
+        Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -3995,7 +3998,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/IntakeRules"
         "400":
-          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones or acceptsCoverUps, or names a zone outside the enum (invalid_request).
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones, acceptsCoverUps or budgetOptionsCents, or names a zone outside the enum (invalid_request).
           content:
             application/json:
               schema:
@@ -4019,7 +4022,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "422":
-          description: invalid_style, invalid_zone, invalid_minimum or invalid_reply_days.
+          description: invalid_style, invalid_zone, invalid_minimum, invalid_reply_days, invalid_budget_options or invalid_privacy_text.
           content:
             application/json:
               schema:
@@ -6463,7 +6466,7 @@ components:
       enum: [left, right, center]
     IntakeRules:
       type: object
-      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents]
+      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents]
       properties:
         excludedStyleIds:
           type: array
@@ -6484,12 +6487,16 @@ components:
           type: integer
           format: int16
           description: Days within which the studio replies; absent when it promises none.
+        budgetOptionsCents:
+          $ref: "#/components/schemas/IntakeBudgetOptions"
+        privacyText:
+          $ref: "#/components/schemas/IntakePrivacyText"
     IntakeRulesInput:
       type: object
       description: >-
         IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are
         nullable only so that the server can tell a missing one from false or 0.
-      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents]
+      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents]
       properties:
         excludedStyleIds:
           type: array
@@ -6512,6 +6519,34 @@ components:
           type: integer
           format: int16
           description: 1 to 30; left out for none.
+        budgetOptionsCents:
+          type: array
+          description: >-
+            Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from
+            minSessionCents (at least 1) to 10000000.
+          items:
+            type: integer
+            format: int32
+        privacyText:
+          type: string
+          description: >-
+            1 to 5000 characters of plain text; left out, empty or blank for none. Line
+            breaks are kept, stored as "\n"; other control characters, tab included, are
+            refused.
+    IntakeBudgetOptions:
+      type: array
+      description: >-
+        The budgets the studio offers to choose from, in EUR cents, smallest first; empty when
+        it set none, and the form then offers its own.
+      items:
+        type: integer
+        format: int32
+    IntakePrivacyText:
+      type: string
+      description: >-
+        The studio's own words on what it does with the visitor's data. Plain text with "\n"
+        line breaks, in whatever language the studio wrote it: never render it as HTML. Absent
+        when it wrote none.
     IntakeStyle:
       type: object
       required: [id, name]
@@ -6526,7 +6561,7 @@ components:
           description: The tag group the style is in; left out for an ungrouped one.
     PublicIntake:
       type: object
-      required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, currency, chat]
+      required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
       properties:
         studioName:
           type: string
@@ -6552,6 +6587,10 @@ components:
         replyDays:
           type: integer
           format: int16
+        budgetOptionsCents:
+          $ref: "#/components/schemas/IntakeBudgetOptions"
+        privacyText:
+          $ref: "#/components/schemas/IntakePrivacyText"
         chat:
           type: boolean
           description: Whether step 1 can be a chat.

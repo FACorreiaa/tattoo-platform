@@ -30,7 +30,7 @@ describe(problemsOf, () => {
     ["a width of 0", "size", { widthCm: "0" }, ["widthCm"]],
     ["a height of 201", "size", { heightCm: "201" }, ["heightCm"]],
     ["no budget", "size", { budget: "" }, ["budget"]],
-    ["a chip the studio no longer offers", "size", { budget: "8000" }, ["budget"]],
+    ["a chip under the minimum of now", "size", { budget: "5000" }, ["budget"]],
     ["no amount after “Mais”", "size", { budget: "more", budgetEuros: "" }, ["budgetEuros"]],
     ["an amount under the minimum", "size", { budget: "more", budgetEuros: "59" }, ["budgetEuros"]],
     ["a minimum not confirmed", "size", { minimumSeen: 0 }, ["minimumSeen"]],
@@ -55,6 +55,7 @@ describe(problemsOf, () => {
     ["no height", "size", { heightCm: "" }],
     ["a decimal comma", "size", { widthCm: "12,5", heightCm: "6.0" }],
     ["a budget not known yet", "size", { budget: "unsure" }],
+    ["a chip the studio no longer offers", "size", { budget: "8000" }],
     ["an amount at the minimum", "size", { budget: "more", budgetEuros: "60" }],
     ["Instagram only", "contact", { phone: "", instagram: "@ana.tattoo" }],
     ["no email, days or note", "contact", { email: "", preferredDays: [], availabilityNote: "" }],
@@ -81,6 +82,8 @@ describe(problemsOf, () => {
 describe(budgetOf, () => {
   it.each([
     [{ budget: "12000", budgetEuros: "999" }, 12_000],
+    [{ budget: "8050", budgetEuros: "" }, 8050],
+    [{ budget: "5999", budgetEuros: "999" }, undefined],
     [{ budget: "unsure", budgetEuros: "999" }, "unsure"],
     [{ budget: "more", budgetEuros: "1.500" }, 150_000],
     [{ budget: "more", budgetEuros: "10" }, undefined],

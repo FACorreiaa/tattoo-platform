@@ -856,6 +856,7 @@
   "intake_minimum_ack": "Sé que el mínimo es {amount}",
   "intake_minimum_error": "Confirma que has visto el mínimo del estudio.",
   "intake_contact_notice": "{studio} recibe estos datos para responder a tu solicitud.",
+  "intake_privacy": "Privacidad",
   "intake_name_label": "Nombre",
   "intake_name_error": "Escribe tu nombre, de hasta 80 caracteres.",
   "intake_phone_label": "WhatsApp",

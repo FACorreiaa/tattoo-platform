@@ -1,6 +1,6 @@
 import { m } from "@/paraglide/messages.js";
 
-import { budgetSteps, formatCents, parseCm, parseEuros } from "./amounts.ts";
+import { chosenCents, formatCents, parseCm, parseEuros } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_MORE, BUDGET_UNSURE } from "./answers.ts";
 import { isEmail, isInstagram, isPhone } from "./contact.ts";
@@ -41,22 +41,23 @@ function fits(text: string, max: number): boolean {
   return line !== "" && lengthOf(line) <= max && !CONTROL.test(line);
 }
 
+type BudgetAnswer = Pick<IntakeAnswers, "budget" | "budgetEuros">;
+
+/** The amount the visitor chose or typed, in cents; undefined when there is none. */
+function amountOf({ budget, budgetEuros }: BudgetAnswer): number | undefined {
+  return budget === BUDGET_MORE ? parseEuros(budgetEuros) : chosenCents(budget);
+}
+
 /**
- * The most the visitor would spend: cents, `BUDGET_UNSURE`, or undefined while there is no usable answer.
- * A chip only counts while the studio offers it, so a draft from before a change of minimum is asked again.
+ * The most the visitor would spend: cents, `BUDGET_UNSURE`, or undefined while there is no usable answer. The
+ * amount of a chip the studio no longer offers still counts: the API takes any from the minimum up.
  */
-function budgetOf(
-  { budget, budgetEuros }: Pick<IntakeAnswers, "budget" | "budgetEuros">,
-  minSessionCents: number,
-): number | typeof BUDGET_UNSURE | undefined {
-  if (budget === BUDGET_UNSURE) {
+function budgetOf(answer: BudgetAnswer, minSessionCents: number): number | typeof BUDGET_UNSURE | undefined {
+  if (answer.budget === BUDGET_UNSURE) {
     return BUDGET_UNSURE;
   }
-  if (budget === BUDGET_MORE) {
-    const cents = parseEuros(budgetEuros);
-    return cents !== undefined && cents >= minSessionCents ? cents : undefined;
-  }
-  return budgetSteps(minSessionCents).find((cents) => String(cents) === budget);
+  const cents = amountOf(answer);
+  return cents !== undefined && cents >= minSessionCents ? cents : undefined;
 }
 
 function ideaProblem(text: string): string | undefined {
@@ -71,10 +72,9 @@ function ideaProblem(text: string): string | undefined {
   return CONTROL.test(idea.replaceAll("\n", "")) ? m.intake_idea_error_characters() : undefined;
 }
 
-function eurosProblem({ budgetEuros }: IntakeAnswers, minSessionCents: number): string {
-  return parseEuros(budgetEuros) === undefined
-    ? m.intake_euros_error()
-    : m.intake_euros_below({ amount: formatCents(minSessionCents) });
+/** What is wrong with a budget that does not count: no amount, which `missing` says, or one under the minimum. */
+function budgetProblem(answer: BudgetAnswer, minSessionCents: number, missing: () => string): string {
+  return amountOf(answer) === undefined ? missing() : m.intake_euros_below({ amount: formatCents(minSessionCents) });
 }
 
 type Check = (answers: IntakeAnswers, context: CheckContext) => FieldErrors;
@@ -108,8 +108,8 @@ const CHECKS: Readonly<Record<StepId, Check>> = {
       widthCm: when(parseCm(answers.widthCm) === undefined, m.intake_size_error),
       heightCm: when(answers.heightCm.trim() !== "" && parseCm(answers.heightCm) === undefined, m.intake_size_error),
       minimumSeen: when(minSessionCents > 0 && answers.minimumSeen !== minSessionCents, m.intake_minimum_error),
-      budget: when(unanswered && !typed, m.intake_budget_error),
-      budgetEuros: when(unanswered && typed, () => eurosProblem(answers, minSessionCents)),
+      budget: when(unanswered && !typed, () => budgetProblem(answers, minSessionCents, m.intake_budget_error)),
+      budgetEuros: when(unanswered && typed, () => budgetProblem(answers, minSessionCents, m.intake_euros_error)),
     };
   },
   contact: (answers, { known }) => {

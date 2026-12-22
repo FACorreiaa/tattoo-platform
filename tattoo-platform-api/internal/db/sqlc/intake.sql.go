@@ -404,7 +404,7 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 
 const getIntakeRules = `-- name: GetIntakeRules :one
 
-SELECT tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days, updated_at FROM intake_rules WHERE tenant_id = $1
+SELECT tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days, budget_options_cents, privacy_text, updated_at FROM intake_rules WHERE tenant_id = $1
 `
 
 // Queries for the public intake (00020_intake.sql). Tenant tables: call these inside
@@ -412,7 +412,8 @@ SELECT tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_ses
 // studio the slug names; guests see none of these tables. clients and styles are joined
 // or written under their own policies.
 // No row (pgx.ErrNoRows): the studio never saved rules, so it has the defaults of the
-// columns: nothing excluded, cover-ups accepted, no minimum, no reply time.
+// columns: nothing excluded, cover-ups accepted, no minimum, no reply time, no budget
+// amounts, no privacy text.
 func (q *Queries) GetIntakeRules(ctx context.Context, tenantID uuid.UUID) (IntakeRule, error) {
 	row := q.db.QueryRow(ctx, getIntakeRules, tenantID)
 	var i IntakeRule
@@ -423,6 +424,8 @@ func (q *Queries) GetIntakeRules(ctx context.Context, tenantID uuid.UUID) (Intak
 		&i.AcceptsCoverUps,
 		&i.MinSessionCents,
 		&i.ReplyDays,
+		&i.BudgetOptionsCents,
+		&i.PrivacyText,
 		&i.UpdatedAt,
 	)
 	return i, err
@@ -839,10 +842,14 @@ func (q *Queries) TakeReferenceSlot(ctx context.Context, id uuid.UUID) (int16, e
 }
 
 const upsertIntakeRules = `-- name: UpsertIntakeRules :one
-INSERT INTO intake_rules (tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days)
+INSERT INTO intake_rules (
+    tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days,
+    budget_options_cents, privacy_text
+)
 VALUES (
     $1, coalesce($2::uuid[], '{}'::uuid[]),
-    coalesce($3::text[], '{}'::text[]), $4, $5, $6
+    coalesce($3::text[], '{}'::text[]), $4, $5, $6,
+    coalesce($7::int[], '{}'::int[]), $8
 )
 ON CONFLICT (tenant_id) DO UPDATE
 SET excluded_style_ids = EXCLUDED.excluded_style_ids,
@@ -850,17 +857,21 @@ SET excluded_style_ids = EXCLUDED.excluded_style_ids,
     accepts_cover_ups = EXCLUDED.accepts_cover_ups,
     min_session_cents = EXCLUDED.min_session_cents,
     reply_days = EXCLUDED.reply_days,
+    budget_options_cents = EXCLUDED.budget_options_cents,
+    privacy_text = EXCLUDED.privacy_text,
     updated_at = now()
-RETURNING tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days, updated_at
+RETURNING tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days, budget_options_cents, privacy_text, updated_at
 `
 
 type UpsertIntakeRulesParams struct {
-	TenantID         uuid.UUID
-	ExcludedStyleIds []uuid.UUID
-	ExcludedZones    []string
-	AcceptsCoverUps  bool
-	MinSessionCents  int32
-	ReplyDays        *int16
+	TenantID           uuid.UUID
+	ExcludedStyleIds   []uuid.UUID
+	ExcludedZones      []string
+	AcceptsCoverUps    bool
+	MinSessionCents    int32
+	ReplyDays          *int16
+	BudgetOptionsCents []int32
+	PrivacyText        *string
 }
 
 // Saves all the rules; the first save inserts the row. A nil list is saved as empty.
@@ -872,6 +883,8 @@ func (q *Queries) UpsertIntakeRules(ctx context.Context, arg UpsertIntakeRulesPa
 		arg.AcceptsCoverUps,
 		arg.MinSessionCents,
 		arg.ReplyDays,
+		arg.BudgetOptionsCents,
+		arg.PrivacyText,
 	)
 	var i IntakeRule
 	err := row.Scan(
@@ -881,6 +894,8 @@ func (q *Queries) UpsertIntakeRules(ctx context.Context, arg UpsertIntakeRulesPa
 		&i.AcceptsCoverUps,
 		&i.MinSessionCents,
 		&i.ReplyDays,
+		&i.BudgetOptionsCents,
+		&i.PrivacyText,
 		&i.UpdatedAt,
 	)
 	return i, err

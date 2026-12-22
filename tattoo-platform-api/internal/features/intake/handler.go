@@ -27,12 +27,14 @@ var (
 	errNoActiveStudio   = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
 	errOwnerOnly        = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
 	errStudioNotFound   = api.Error{Code: "studio_not_found", Message: "studio not found"}
-	errIncomplete       = api.Error{Code: "invalid_request", Message: "send excludedStyleIds, excludedZones and acceptsCoverUps"}
+	errIncomplete       = api.Error{Code: "invalid_request", Message: "send excludedStyleIds, excludedZones, acceptsCoverUps and budgetOptionsCents"}
 	errUnknownZone      = api.Error{Code: "invalid_request", Message: "excludedZones names a zone that does not exist"}
 	errInvalidStyle     = api.Error{Code: "invalid_style", Message: "excluded styles must be active styles of the studio"}
 	errInvalidZone      = api.Error{Code: "invalid_zone", Message: "no such zone"}
 	errInvalidMinimum   = api.Error{Code: "invalid_minimum", Message: "the minimum is 0 to 1000000 cents"}
 	errInvalidReplyDays = api.Error{Code: "invalid_reply_days", Message: "the reply time is 1 to 30 days"}
+	errInvalidOptions   = api.Error{Code: "invalid_budget_options", Message: "send no amounts, or 2 to 4 ascending ones from the minimum to 10000000 cents"}
+	errInvalidPrivacy   = api.Error{Code: "invalid_privacy_text", Message: "the privacy text is at most 5000 characters, with no control characters but line breaks"}
 
 	errSessionInvalid  = api.Error{Code: "intake_session_invalid", Message: "the form has expired, start again"}
 	errTooManySessions = api.Error{Code: "too_many_sessions", Message: "too many attempts, try again later"}
@@ -69,6 +71,7 @@ func rulesToAPI(r Rules) api.IntakeRules {
 	return api.IntakeRules{
 		ExcludedStyleIds: append([]uuid.UUID{}, r.ExcludedStyleIDs...), ExcludedZones: zonesToAPI(r.ExcludedZones),
 		AcceptsCoverUps: r.AcceptsCoverUps, MinSessionCents: r.MinSessionCents, ReplyDays: r.ReplyDays,
+		BudgetOptionsCents: append([]int32{}, r.BudgetOptionsCents...), PrivacyText: r.PrivacyText,
 	}
 }
 
@@ -98,12 +101,15 @@ func (h *Handler) UpdateIntakeRules(ctx context.Context, req api.UpdateIntakeRul
 		return api.UpdateIntakeRules403JSONResponse(errNoActiveStudio), nil
 	}
 	// A missing field binds as nil; saved as the zero value it would silently refuse every
-	// cover-up or lift every exclusion.
+	// cover-up, lift every exclusion or take the amounts away.
 	b := req.Body
-	if b == nil || b.ExcludedStyleIds == nil || b.ExcludedZones == nil || b.AcceptsCoverUps == nil {
+	if b == nil || b.ExcludedStyleIds == nil || b.ExcludedZones == nil || b.AcceptsCoverUps == nil || b.BudgetOptionsCents == nil {
 		return api.UpdateIntakeRules400JSONResponse(errIncomplete), nil
 	}
-	in := Rules{ExcludedStyleIDs: b.ExcludedStyleIds, AcceptsCoverUps: *b.AcceptsCoverUps, ReplyDays: b.ReplyDays}
+	in := Rules{
+		ExcludedStyleIDs: b.ExcludedStyleIds, AcceptsCoverUps: *b.AcceptsCoverUps, ReplyDays: b.ReplyDays,
+		BudgetOptionsCents: b.BudgetOptionsCents, PrivacyText: b.PrivacyText,
+	}
 	// No request validator runs before the handler, so the enum is checked here.
 	for _, z := range b.ExcludedZones {
 		if !z.Valid() {
@@ -129,6 +135,10 @@ func (h *Handler) UpdateIntakeRules(ctx context.Context, req api.UpdateIntakeRul
 		return api.UpdateIntakeRules422JSONResponse(errInvalidMinimum), nil
 	case errors.Is(err, ErrInvalidReplyDays):
 		return api.UpdateIntakeRules422JSONResponse(errInvalidReplyDays), nil
+	case errors.Is(err, ErrInvalidBudgetOptions):
+		return api.UpdateIntakeRules422JSONResponse(errInvalidOptions), nil
+	case errors.Is(err, ErrInvalidPrivacyText):
+		return api.UpdateIntakeRules422JSONResponse(errInvalidPrivacy), nil
 	default:
 		return nil, err
 	}
@@ -151,6 +161,7 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 		StudioName: st.Name, Locale: st.DefaultLocale, Styles: make([]api.IntakeStyle, 0, len(styles)),
 		ExcludedZones: zonesToAPI(rules.ExcludedZones), AcceptsCoverUps: rules.AcceptsCoverUps,
 		MinSessionCents: rules.MinSessionCents, ReplyDays: rules.ReplyDays,
+		BudgetOptionsCents: append([]int32{}, rules.BudgetOptionsCents...), PrivacyText: rules.PrivacyText,
 		Currency: api.PublicIntakeCurrencyEUR,
 		Chat:     false, // no chat yet
 	}

@@ -87,7 +87,7 @@ async function fillSize(page: Page): Promise<void> {
   await page.getByRole("checkbox").click();
   await page
     .getByRole("radiogroup", { name: say("intake_budget_label") })
-    .getByRole("radio", { name: /120/u })
+    .getByRole("radio", { name: /150/u })
     .click();
 }
 
@@ -152,7 +152,7 @@ test("a visitor fills every step with two images, sends it, and the owner has th
     placement: { view: "front", zone: "forearm", side: "left" },
     widthCm: 12.5,
     heightCm: 6,
-    budgetMaxCents: 12_000,
+    budgetMaxCents: 15_000,
     references: [{}, {}],
   });
 });

@@ -5,15 +5,20 @@
 
 -- name: GetIntakeRules :one
 -- No row (pgx.ErrNoRows): the studio never saved rules, so it has the defaults of the
--- columns: nothing excluded, cover-ups accepted, no minimum, no reply time.
+-- columns: nothing excluded, cover-ups accepted, no minimum, no reply time, no budget
+-- amounts, no privacy text.
 SELECT * FROM intake_rules WHERE tenant_id = @tenant_id;
 
 -- name: UpsertIntakeRules :one
 -- Saves all the rules; the first save inserts the row. A nil list is saved as empty.
-INSERT INTO intake_rules (tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days)
+INSERT INTO intake_rules (
+    tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days,
+    budget_options_cents, privacy_text
+)
 VALUES (
     @tenant_id, coalesce(@excluded_style_ids::uuid[], '{}'::uuid[]),
-    coalesce(@excluded_zones::text[], '{}'::text[]), @accepts_cover_ups, @min_session_cents, @reply_days
+    coalesce(@excluded_zones::text[], '{}'::text[]), @accepts_cover_ups, @min_session_cents, @reply_days,
+    coalesce(@budget_options_cents::int[], '{}'::int[]), @privacy_text
 )
 ON CONFLICT (tenant_id) DO UPDATE
 SET excluded_style_ids = EXCLUDED.excluded_style_ids,
@@ -21,6 +26,8 @@ SET excluded_style_ids = EXCLUDED.excluded_style_ids,
     accepts_cover_ups = EXCLUDED.accepts_cover_ups,
     min_session_cents = EXCLUDED.min_session_cents,
     reply_days = EXCLUDED.reply_days,
+    budget_options_cents = EXCLUDED.budget_options_cents,
+    privacy_text = EXCLUDED.privacy_text,
     updated_at = now()
 RETURNING *;
 
