@@ -93,15 +93,15 @@ var studios = []studio{
 }
 
 // Run upserts both studios, their owners and their clients, the guest, every studio's
-// default tiers, the demo studio's VIP and campaign state (seedDemoActivity), its
-// bio and links (seedDemoProfile) and its intake rules, with no leads (seedDemoIntake), then
-// deletes the seeded users' magic links. It is safe to run any number of times: tenants
-// upsert on slug, users on email, memberships do nothing on conflict, clients upsert on
-// (tenant_id, email), tiers are added only to a studio with none, and seed events are
-// keyed on their note. Each run also resets the demo studio's activity, so the web
-// end-to-end journeys start from the same place. Deleting the links resets the users'
-// five-an-hour sign-in limit, so the suite can sign in repeatedly; their sessions are
-// kept. ownerPool must be the app_owner pool.
+// default tiers, the demo studio's VIP and campaign state (seedDemoActivity), its bio and
+// links (seedDemoProfile), its intake rules, with no leads (seedDemoIntake), and its
+// agenda (seedDemoAgenda), then deletes the seeded users' magic links. It is safe to run
+// any number of times: tenants upsert on slug, users on email, memberships do nothing on
+// conflict, clients upsert on (tenant_id, email), tiers are added only to a studio with
+// none, and seed events are keyed on their note. Each run also resets the demo studio's
+// activity, so the web end-to-end journeys start from the same place. Deleting the links
+// resets the users' five-an-hour sign-in limit, so the suite can sign in repeatedly; their
+// sessions are kept. ownerPool must be the app_owner pool.
 func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
 	if err := seedStudios(ctx, runner); err != nil {
@@ -136,6 +136,9 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return err
 	}
 	if err := seedDemoIntake(ctx, runner); err != nil {
+		return err
+	}
+	if err := seedDemoAgenda(ctx, ownerPool); err != nil {
 		return err
 	}
 	owners := make([]string, 0, len(studios)+1)

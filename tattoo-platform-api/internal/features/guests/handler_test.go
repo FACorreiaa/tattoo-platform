@@ -20,6 +20,7 @@ import (
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
 
@@ -302,5 +303,26 @@ func TestStudioSettingsAPI(t *testing.T) {
 	rec = f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body)
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"guestAccessDaysAfter":10,"guestAccessDaysBefore":30,"timeZone":"Europe/Madrid"}`+"\n" {
 		t.Fatalf("patch %d: %q", rec.Code, rec.Body)
+	}
+
+	// A session to come holds the zone, and says so; the other settings can still change.
+	err := rls.New(f.d.Owner).WithTenant(context.Background(), rls.System(s.tn.ID), func(q *sqlc.Queries) error {
+		name, email := "Ana", "ana@x.test"
+		start := time.Date(2100, 1, 4, 10, 0, 0, 0, time.UTC)
+		expires := start.Add(-2 * time.Hour)
+		_, err := q.CreateAppointment(context.Background(), sqlc.CreateAppointmentParams{
+			TenantID: s.tn.ID, ArtistUserID: s.artist.UserID, ServiceName: "Flash", StartsAt: start, EndsAt: start.Add(time.Hour),
+			Status: "requested", ExpiresAt: &expires, TimeSetAt: start, Name: &name, Email: &email,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+	body["timeZone"] = "Europe/Lisbon"
+	assertError(t, f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body), http.StatusUnprocessableEntity, "time_zone_in_use")
+	body = map[string]any{"guestAccessDaysBefore": 1, "guestAccessDaysAfter": 2, "timeZone": "Europe/Madrid"}
+	if rec := f.call(t, http.MethodPatch, "/studio/settings", s.ownerSess, s.id, body); rec.Code != http.StatusOK {
+		t.Fatalf("the same zone with a session to come: %d %s", rec.Code, rec.Body)
 	}
 }

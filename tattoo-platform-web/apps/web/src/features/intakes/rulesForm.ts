@@ -1,8 +1,8 @@
 import { characterCount } from "@/features/portfolio/portfolioQueries.ts";
-import { CENTS_PER_EURO, formatCents } from "@/lib/euros.ts";
+import { formatCents } from "@/lib/euros.ts";
 import type { Zone } from "@/lib/intakeTerms.ts";
+import { parseCents, typedEuros } from "@/lib/typedEuros.ts";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 
 import type { IntakeRules, IntakeRulesInput } from "./rulesQueries.ts";
 
@@ -38,30 +38,9 @@ interface RulesErrors {
   privacyText?: string;
 }
 
-const AMOUNT = /^(?<euros>0|[1-9]\d{0,6})(?:[.,](?<cents>\d{2}))?$/u;
 const DAYS = /^[1-9]\d?$/u;
 /** Anything that shows: not a space, nor a zero-width character or a mark on nothing. */
 const VISIBLE = /[^\s\p{Cf}\p{M}]/u;
-
-/**
- * Euros as typed, in cents: "80", "80,50" or "80.50". Anything else is undefined rather than a guess ("1.250" is a
- * thousand to some and one euro to others). Read as two whole numbers, so nothing is rounded.
- */
-function parseCents(text: string): number | undefined {
-  const groups = AMOUNT.exec(text.trim())?.groups;
-  if (groups === undefined) {
-    return undefined;
-  }
-  return Number(groups["euros"]) * CENTS_PER_EURO + Number(groups["cents"] ?? "0");
-}
-
-/** `cents` as the owner would type them. */
-function typedEuros(cents: number): string {
-  const rest = cents % CENTS_PER_EURO;
-  const euros = String((cents - rest) / CENTS_PER_EURO);
-  const mark = getLocale() === "en" ? "." : ",";
-  return rest === 0 ? euros : `${euros}${mark}${String(rest).padStart(2, "0")}`;
-}
 
 /** The form for the rules the API has. */
 function draftOf(rules: IntakeRules): RulesDraft {
@@ -191,4 +170,4 @@ function errorsOfCode(code: string | undefined): RulesErrors | undefined {
 }
 
 export type { RulesDraft, RulesErrors };
-export { checkRules, draftOf, errorsOfCode, MAX_PRIVACY_TEXT, minimumOf, parseCents };
+export { checkRules, draftOf, errorsOfCode, MAX_PRIVACY_TEXT, minimumOf };

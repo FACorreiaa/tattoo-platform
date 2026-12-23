@@ -132,6 +132,7 @@ const REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_email: () => m.login_email_invalid(),
   invalid_guest_name: () => m.invite_invalid_name(),
   already_member: () => m.invite_already_member(),
+  time_zone_in_use: () => m.window_error_time_zone_in_use(),
 };
 
 /** What to say for a refusal a guest-spot operation can get; `fallback` for the rest. */

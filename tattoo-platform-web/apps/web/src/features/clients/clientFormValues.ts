@@ -54,13 +54,18 @@ function filled(value: string): boolean {
   return value.trim() !== "";
 }
 
+/** The phone as typed, or "" while it is only the country code it starts with. */
+function givenPhone(phone: string): string {
+  return phone.trim() === PHONE_PREFIX.trim() ? "" : phone.trim();
+}
+
 /**
  * The request body: every field as typed, untouched (the server trims and normalises), and blank ones
  * left out. A phone that is still only the prefilled country code counts as blank. On an edit this is
  * a full replace, so the referrer is sent again too.
  */
 function toInput(values: Values): ClientInput {
-  const phone = values.phone.trim() === PHONE_PREFIX.trim() ? "" : values.phone;
+  const phone = givenPhone(values.phone);
   return {
     name: values.name,
     ...(filled(values.email) ? { email: values.email } : {}),
@@ -103,4 +108,4 @@ function fieldOptions(): { locales: Option[]; sources: Option[] } {
 }
 
 export type { Errors, Field, TextFieldName, ValueName, Values };
-export { fieldOptions, filled, placeFailure, startingValues, toInput };
+export { fieldOptions, filled, givenPhone, PHONE_PREFIX, placeFailure, startingValues, toInput };

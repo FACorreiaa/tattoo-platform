@@ -2,7 +2,10 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { todayQuery, weekQuery } from "@/features/agenda/agendaDays.ts";
+import { AGENDA } from "@/features/agenda/agendaFixtures.ts";
 import { m } from "@/paraglide/messages.js";
+import type { RenderedRoutes } from "@/testing/renderRoutes.tsx";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { Handler } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
@@ -15,10 +18,13 @@ function Page(): ReactElement {
   return <GuestWindowSettings studioSlug="demo" />;
 }
 
-function show(save: Handler = json(200, SETTINGS)): ReturnType<typeof stubApi> {
+function open(save: Handler = json(200, SETTINGS)): RenderedRoutes & { seen: ReturnType<typeof stubApi> } {
   const seen = stubApi({ "GET /studio/settings": json(200, SETTINGS), "PATCH /studio/settings": save });
-  renderRoutes({ "/app/guests": Page }, "/app/guests");
-  return seen;
+  return { ...renderRoutes({ "/app/guests": Page }, "/app/guests"), seen };
+}
+
+function show(save?: Handler): ReturnType<typeof stubApi> {
+  return open(save).seen;
 }
 
 describe(GuestWindowSettings, () => {
@@ -75,6 +81,38 @@ describe(GuestWindowSettings, () => {
       guestAccessDaysAfter: 3,
       timeZone: "Atlantic/Azores",
     });
+  });
+
+  it("has the studio's agenda read again, for its days are those of the time zone, and no other studio's", async () => {
+    expect.assertions(2);
+
+    const { queryClient } = open(json(200, { ...SETTINGS, timeZone: "Atlantic/Azores" }));
+    const days = { ...AGENDA, today: "2027-01-04", days: [] };
+    const mine = [weekQuery("demo", undefined, undefined).queryKey, todayQuery("demo").queryKey];
+    const other = todayQuery("other").queryKey;
+    for (const key of [...mine, other]) {
+      queryClient.setQueryData(key, days);
+    }
+    fireEvent.change(await screen.findByLabelText(m.window_time_zone_label()), {
+      target: { value: "Atlantic/Azores" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: m.window_save() }));
+    await screen.findByText(m.window_saved());
+
+    expect(mine.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toStrictEqual([true, true]);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  });
+
+  it("says why the time zone cannot change now, and keeps what was chosen", async () => {
+    expect.assertions(2);
+
+    show(json(422, { code: "time_zone_in_use", message: "x" }));
+    const zone = await screen.findByLabelText(m.window_time_zone_label());
+    fireEvent.change(zone, { target: { value: "Atlantic/Azores" } });
+    fireEvent.click(screen.getByRole("button", { name: m.window_save() }));
+
+    await expect(screen.findByText(m.window_error_time_zone_in_use())).resolves.toBeDefined();
+    expect(zone).toHaveProperty("value", "Atlantic/Azores");
   });
 
   it("keeps days between 0 and 60, without asking the API", async () => {

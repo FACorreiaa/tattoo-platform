@@ -192,42 +192,15 @@ func (s *Service) setStatus(ctx context.Context, p tenancy.Principal, id uuid.UU
 func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID) (api.IntakeConversion, error) {
 	var out api.IntakeConversion
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		lead, err := q.LockIntake(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrIntakeNotFound
-		}
+		lead, err := lockLead(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		if lead.ClientID != nil {
-			out.ClientId = *lead.ClientID
-			return nil
+		var assignee *uuid.UUID
+		if p.Role != string(rls.RoleAssistant) {
+			assignee = &p.UserID
 		}
-		contacts := sqlc.FindClientByContactParams{
-			Email: lead.Email, PhoneE164: lead.PhoneE164, InstagramHandle: lead.InstagramHandle,
-		}
-		client, err := q.FindClientByContact(ctx, contacts)
-		if errors.Is(err, pgx.ErrNoRows) {
-			client, err = q.CreateClientFromIntake(ctx, sqlc.CreateClientFromIntakeParams{
-				TenantID: p.TenantID, Name: firstSet(lead.Name, nil), Email: lead.Email, PhoneE164: lead.PhoneE164,
-				InstagramHandle: lead.InstagramHandle, Locale: &lead.Locale, Source: lead.Source,
-			})
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				// The email was taken since we looked: that client is the match.
-				client, err = q.FindClientByContact(ctx, contacts)
-			case err == nil:
-				out.Created = true
-				if p.Role != string(rls.RoleAssistant) {
-					err = q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: p.TenantID, ClientID: client.ID, UserID: p.UserID})
-				}
-			}
-		}
-		if err != nil {
-			return err
-		}
-		out.ClientId = client.ID
-		_, err = q.SetIntakeClient(ctx, sqlc.SetIntakeClientParams{ClientID: client.ID, ID: id})
+		out.ClientId, out.Created, err = leadClient(ctx, q, p.TenantID, &lead, assignee)
 		return err
 	})
 	if err != nil {
@@ -238,15 +211,15 @@ func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID
 
 // erase deletes a lead that has no client, whatever its status, with every image its sender
 // uploaded, in one transaction that holds the lead: a conversion at once either finds it
-// gone or makes the client that refuses the erasure. The images' files go in a job. Nothing
-// tells who the lead was, the log included.
+// gone or makes the client that refuses the erasure. The lock order (the artist's agenda,
+// then the lead) holds here only because a lead with a client is refused, and booking always
+// gives the lead one: deleting a lead that a session names would write that session without
+// its artist's agenda. The images' files go in a job. Nothing tells who the lead was, the log
+// included.
 func (s *Service) erase(ctx context.Context, p tenancy.Principal, id uuid.UUID) error {
 	images := 0
 	err := s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
-		lead, err := q.LockIntake(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrIntakeNotFound
-		}
+		lead, err := lockLead(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -318,6 +291,10 @@ func detail(ctx context.Context, q *sqlc.Queries, studioID, id uuid.UUID) (api.I
 	}
 	if in.ClientID != nil && row.ClientName != nil {
 		out.Client = &api.ClientRef{Id: *in.ClientID, Name: *row.ClientName}
+	}
+
+	if out.Appointment, err = lastSession(ctx, q, id); err != nil {
+		return api.Intake{}, err
 	}
 
 	assets, err := q.ListIntakeAssets(ctx, id)

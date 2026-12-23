@@ -15,9 +15,9 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`: Features → Agenda, Portfolio (Instagram), Guest artists; Data model → Agenda; "Pilot feedback", ruling 8 and the concept page (services, policies); Risks (GDPR); open questions 4, 6, 8, 16.
 
-**Depends on:** gallery tags (`00019`) and Phase 2b slices 1 and 2 (`00020`, `00021`) on `main`. 2b's lead inbox was checked in code on 2026-12-22, on its unmerged branch at `dd8cd57` (migration `00020`, `internal/features/intake`, `contact.WhatsAppLink`); its chat (`00021`) and its web pages were not there yet. Check again on `main` before Task 5.
+**Depends on:** gallery tags (`00019`) and Phase 2b slice 1 (`00020`) on `main`, and nothing else. 2b's chat slice is built after 2c and takes the next free number then: nothing here uses it. This plan was checked against 2b's final code at `ae34bfe` (PR #29) on 2026-12-23.
 
-**Migrations:** `00022` to `00028`, one per slice. Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
+**Migrations:** `00022` to `00028`, one per slice. `00021` went to erasing a lead (PR #33). Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
 
 ## Slices
 
@@ -119,7 +119,7 @@ Sources: https://support.google.com/cloud/answer/15549945, https://support.googl
 - Statuses: `requested`, `confirmed`, `declined`, `expired`, `cancelled`, `completed`, `no_show`.
 - **Health data** never goes in a job argument, log, error text, email, Google event, `note` or LLM call. OAuth tokens never go in a job argument or log.
 - Public operations are `accessOpen`, not in `staleTabOps`, and take the studio from the slug. Private tokens use the path parameter `{token}`, which the request log redacts.
-- New public routes import no console code and each get a gate in `tools/check-bundle.ts`: measured, rounded up to the next 5 KiB. `/$slug` stays within 120: if the new route stubs push it over, first move code out of the first load, and raise the gate only on the owner's yes, in its own commit.
+- New public routes import no console code and each get a gate in `tools/check-bundle.ts`: measured, rounded up to the next 5 KiB. **Every new route, console ones included, adds its stub to the shared entry of every public page, and 2b left little room** (KiB): `/$slug/intake` 0.2, `/u/$token` 0.4, `/$slug/p` 0.5, poll 0.5. So a breach is expected from Task 6 on: first move code out of the first load, and raise a gate only on the owner's yes, in its own commit.
 - Days and times use native inputs and `ToggleGroup`; no calendar component (DESIGN.md §8). Every new screen: 390 px first, light and dark, axe clean, screenshots for the owner's verdict.
 
 ## Review Focus
@@ -331,17 +331,27 @@ export function toInstant(day: string, time: string, zone: string): string;
 - `/app/agenda/new`: client `Combobox` or new contact, service (fills duration and price), native date and time. `?lead=` fills it from the lead. Warnings appear in place and do not block; `slot_taken` shows on the time field.
 - `/app/agenda/$appointmentId`: details, WhatsApp button (`contact.WhatsAppLink` text from the API), "Mudar hora" in place, "Sinal pago", outcome buttons. Cancelling asks in a `ModalDialog`.
 - `/app/agenda/settings`: weekly hours per artist, public name, time off. `/app/services`: the list and its form.
-- Nav: "Agenda" after "Início" for staff; services and settings are linked from it. Home shows today's sessions. The lead card gets "Marcar sessão".
+- Nav: "Agenda" after "Início" for staff, before 2b's requests item (`INTAKES`); services and settings are linked from it. Home shows today's sessions. The lead card gets "Marcar sessão".
 - Seed: three services, the demo artist's hours, six sessions around today. Each run resets them.
 
 - [ ] **Step 1: Write the failing tests.** `studioTime.test.ts`: with the browser in `America/New_York`, 2027-03-29 10:00 Lisbon round-trips and shows "10:00"; both clock-change days; a gap time. `ConsoleNav.test.tsx`: the new order. `agenda.spec.ts` at 390×844: create a service and hours; book from a lead; the same slot again shows the error on the field; move; complete with 120 €, and the client's page shows the session; axe in both modes.
 - [ ] **Step 2: Run** `vp test` and `vp run web#e2e -- agenda`. Expected: FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS, `/app` ≤ 200 KiB. Save screenshots for the owner.
+- [ ] **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS, `/app` ≤ 200 KiB and every public gate met; its five new routes are the first to spend the room left (Global Constraints). Save screenshots for the owner.
 - [ ] **Step 5: Commit** `feat(web): the agenda`.
 
 ---
 
 # Slice 2: Public booking and policies
+
+Carried from slice 1:
+
+- **Expiry before the read.** `expireDueIn` runs before `agenda.Service.change` reads the session, or the change works on a row that has just expired.
+- **Leads and the erase.** Erasing a lead keeps to the lock order only because every session with an `intake_id` has a lead with a client. A public request that names a lead with no client breaks that: `DeleteIntake` would then null the session's `intake_id` without the artist's lock, and could deadlock with a booking.
+- **Purge.** A request with no client keeps its contact on the row, out of reach of a client's erase: `declined` and `expired` ones need a purge rule.
+- **"Marcar sessão" again.** A booked lead whose session was declined or expired must get it too, as a cancelled one does (`canBook` in `IntakeActions.tsx`). `GetIntakeAppointment` puts only cancelled sessions last: decide there about these two as well.
+- **Moving without touching the time.** The move form must send `startsAt` unchanged when the day and the hour were not touched (`useMoveForm.ts`). Today it works it out again from the wall time, which would shift a start in the second reading of a repeated hour.
+- **Indexes.** `busy_blocks (tenant_id, artist_user_id, starts_at)` before the Google blocks arrive, and a partial one for `ListAppointmentsWithoutOutcome`.
+- **Tests for the clocks,** when `agenda.Slots` gets its first caller: `WallTime` rows for Sydney 2027-04-04 02:30 and New York 2027-11-07 01:30, and a 60-minute slot across the March jump.
 
 ### Task 7: Policies, private links and the public offer
 
@@ -467,6 +477,14 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 # Slice 4: Guests
 
+Carried from slice 1:
+
+- **Leads of a session.** The trigger `appointments_guest_guard` does not check `intake_id`. Scope `intakes` by their own `artist_user_id`, as planned, never through `appointments.intake_id`.
+- **Emails.** `agenda.Service.Artists` returns the artists' emails and only the HTTP access level keeps guests out: check the role in the service before an operation opens to them. `listAgenda` sends them too, in `artists`.
+- **A hidden client must not show.** As a guest, `clients.MatchOrCreateIn` fails with a 500 when a client they cannot see has the email, and 201 otherwise, which tells them that the client exists. So does an answer with a contact and no client.
+- **What an answer carries.** `client.name` and `whatsappUrl` come from the stored client, and every session has `internalNote` and `intakeId`: decide what a guest gets.
+- **Outcome.** The ledger's `clientReferrer` answers `ErrNotFound` for a client the guest cannot see, and the agenda's handler does not map it.
+
 ### Task 13: Guest agenda, guest booking and routed intakes
 
 **Files:** Create `db/migrations/00025_agenda_guests.sql`, `internal/features/agenda/{guests.go,guests_test.go}`. Modify `internal/features/intake/{inbox.go,submit.go}`, `internal/rlstest/isolation_test.go`, `internal/platform/httpx/access.go`.
@@ -488,7 +506,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
   - `TestGuestConfirmNewClient`: created and assigned. `TestGuestMovesMatchedClient`: move and cancel work after a matched confirm.
   - `TestGuestOutcome`: the ledger is written although the guest cannot see the client.
   - `TestGuestKnownClientLead`: a lead sent through a personal link to this guest shows the client's name; a lead with a typed contact gives no client.
-  - `TestGuestIntakeMedia`: reads a routed lead's reference; not another's; cannot delete it.
+  - `TestGuestIntakeMedia`: reads a routed lead's reference; not another's; cannot delete it. 2b's `TestGuestSeesNoIntakeMedia` stays green: its lead is routed to nobody.
   - `TestGuestSlotsOnlyInSpot`; `TestCancelledSpotStopsSlots`.
 - [ ] **Step 2: Run** `go test ./internal/features/{agenda,intake}/ ./internal/rlstest/`. Expected: FAIL.
 - [ ] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
@@ -762,7 +780,6 @@ After each slice, on `task dev` with a fresh seed, at 390 px in light and dark:
 
 ## Could not verify
 
-- **2b's chat and web pages.** Only its API without the chat was read, on a branch that can still change before it merges.
 - **The migration on Postgres.** `btree_gist` is marked trusted in the local 18.7 catalogue and `app_owner` owns every database, but nothing was run.
 - **Google's scope labels:** only the Cloud Console shows them. The longest `freebusy` range is not checked either, so reads go in 30-day pieces.
 - **Instagram's daily limit:** Meta's docs say 50 and 100.

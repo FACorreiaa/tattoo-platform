@@ -12,6 +12,15 @@ INSERT INTO client_events (tenant_id, client_id, kind, value_cents, occurred_at,
 VALUES (@tenant_id, @client_id, @kind, @value_cents, @occurred_at, @voids_event_id, @note, @created_by)
 RETURNING *;
 
+-- name: VoidClientEvents :execrows
+-- Voids those of @event_ids that are this client's events and not voided yet, by hand or
+-- otherwise: a second void must not fail, or it would abort the caller's transaction.
+INSERT INTO client_events (tenant_id, client_id, kind, occurred_at, voids_event_id, created_by)
+SELECT e.tenant_id, e.client_id, 'void', @occurred_at, e.id, sqlc.narg(created_by)::uuid
+FROM client_events e
+WHERE e.client_id = @client_id AND e.id = ANY(@event_ids::uuid[]) AND e.kind <> 'void'
+ON CONFLICT (tenant_id, voids_event_id) WHERE voids_event_id IS NOT NULL DO NOTHING;
+
 -- name: DeleteUnseededClientEvents :execrows
 -- For the demo seed only: deletes every event the seed did not write, that is every row
 -- with an author or without a note of the form seed:<n>. Void rows have no note, so they
