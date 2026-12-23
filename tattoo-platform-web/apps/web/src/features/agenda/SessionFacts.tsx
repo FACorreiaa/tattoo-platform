@@ -8,7 +8,7 @@ import type { Appointment } from "./agendaQueries.ts";
 import { artistLabel } from "./artistForm.ts";
 import { isClosed } from "./sessionActions.ts";
 import { SessionClient, SessionLead } from "./SessionLinks.tsx";
-import { priceText, whenText } from "./sessionText.ts";
+import { dayText, hoursText, priceText } from "./sessionText.ts";
 
 /** The deposit; where there is no box to say that it is paid, with that. */
 function depositText(session: Appointment): string | undefined {
@@ -35,7 +35,10 @@ function SessionFacts({ session, agenda }: { session: Appointment; agenda: Agend
   const artist = artists.find(({ userId }) => userId === artistId);
   return (
     <dl className="divide-y divide-border border-y border-border">
-      <Fact label={m.session_when()}>{whenText(session, timeZone, today)}</Fact>
+      <Fact label={m.session_when()}>
+        {`${dayText(session, timeZone, today)}, `}
+        <span className="whitespace-nowrap">{hoursText(session, timeZone)}</span>
+      </Fact>
       <Fact label={m.session_service_label()}>{serviceName}</Fact>
       <Fact label={m.agenda_artist()}>{artist === undefined ? undefined : artistLabel(artist)}</Fact>
       <Fact label={m.session_price()}>{priceText(session)}</Fact>

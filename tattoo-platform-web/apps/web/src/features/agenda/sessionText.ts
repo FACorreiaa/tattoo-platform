@@ -10,9 +10,19 @@ function startText(startsAt: string, timeZone: string, today: string): string {
   return `${dayTitle(dayInStudio(startsAt, timeZone), today)}, ${clockTime(startsAt, timeZone)}`;
 }
 
-/** "segunda-feira, 4 de janeiro, 11:00 – 12:00", in the studio's zone. The hours stay on one line. */
-function whenText({ startsAt, endsAt }: Appointment, timeZone: string, today: string): string {
-  return `${startText(startsAt, timeZone, today)}\u00A0–\u00A0${clockTime(endsAt, timeZone)}`;
+/** "11:00 – 12:00", in the studio's zone. */
+function hoursText({ startsAt, endsAt }: Appointment, timeZone: string): string {
+  return `${clockTime(startsAt, timeZone)} – ${clockTime(endsAt, timeZone)}`;
+}
+
+/** "segunda-feira, 4 de janeiro", in the studio's zone. */
+function dayText({ startsAt }: Appointment, timeZone: string, today: string): string {
+  return dayTitle(dayInStudio(startsAt, timeZone), today);
+}
+
+/** "segunda-feira, 4 de janeiro, 11:00 – 12:00", in the studio's zone. */
+function whenText(session: Appointment, timeZone: string, today: string): string {
+  return `${dayText(session, timeZone, today)}, ${hoursText(session, timeZone)}`;
 }
 
 /** "80 €", "desde 450 €" for a starting price, or that there is none yet. */
@@ -24,4 +34,4 @@ function priceText({ priceCents, priceFrom }: Appointment): string {
   return priceFrom ? m.services_price_from({ amount }) : amount;
 }
 
-export { priceText, startText, whenText };
+export { dayText, hoursText, priceText, startText, whenText };
