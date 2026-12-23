@@ -1,9 +1,9 @@
 import { formatCents } from "@/lib/euros.ts";
+import { clockTime, dayTitle } from "@/lib/studioText.ts";
 import { dayInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { clockTime, dayTitle } from "./agendaText.ts";
 import { isClosed } from "./sessionActions.ts";
 
 /** "segunda-feira, 4 de janeiro, 11:00", in the studio's zone. */

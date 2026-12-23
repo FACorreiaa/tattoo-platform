@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 
+import { addDays } from "@/lib/studioTime.ts";
+
 import type { AgendaDays } from "./agendaDays.ts";
-import { addDays, browserToday, DAYS_IN_WEEK, mondayOf } from "./agendaDays.ts";
+import { browserToday, DAYS_IN_WEEK, mondayOf } from "./agendaDays.ts";
 import { weekTitle } from "./agendaText.ts";
 import { WeekNav } from "./WeekNav.tsx";
 

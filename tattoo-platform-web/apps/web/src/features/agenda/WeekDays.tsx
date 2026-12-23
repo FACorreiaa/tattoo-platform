@@ -1,11 +1,11 @@
 import type { ReactElement } from "react";
 
+import { dayTitle } from "@/lib/studioText.ts";
 import { m } from "@/paraglide/messages.js";
 import { Badge } from "@/ui/Badge.tsx";
 
 import type { AgendaDays } from "./agendaDays.ts";
 import { BlockRow, SessionRow } from "./AgendaRow.tsx";
-import { dayTitle } from "./agendaText.ts";
 import type { DayRows } from "./weekRows.ts";
 import { weekRows } from "./weekRows.ts";
 

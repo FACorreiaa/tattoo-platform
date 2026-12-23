@@ -1,8 +1,8 @@
 import { atHandle } from "@/features/clients/clientQueries.ts";
+import { formatDuration } from "@/lib/studioText.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { formatDuration } from "./serviceForm.ts";
 
 /** The time left to answer, in words: "5 h 20 min". Undefined at 0: this device's clock may be wrong about that. */
 function timeLeftText(minutes: number | undefined): string | undefined {

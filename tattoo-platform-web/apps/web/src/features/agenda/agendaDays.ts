@@ -1,21 +1,14 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
-import { dayInStudio, toInstant } from "@/lib/studioTime.ts";
+import { addDays, dayInStudio, toInstant } from "@/lib/studioTime.ts";
 
 import type { Agenda } from "./agendaQueries.ts";
 import { agendaKey, fetchAgenda } from "./agendaQueries.ts";
 
 const DAYS_IN_WEEK = 7;
-const DAY_MS = 86_400_000;
 /** `Date` counts the days of the week from Sunday; this many more, and the count starts on Monday. */
 const FROM_MONDAY = 6;
-
-/** The day `count` days after `day`, or before it; both are `2027-03-28`. */
-function addDays(day: string, count: number): string {
-  // In UTC every day is as long as the next.
-  return dayInStudio(new Date(Date.parse(day) + count * DAY_MS).toISOString(), "UTC");
-}
 
 /** The Monday of the week `day` is in. */
 function mondayOf(day: string): string {
@@ -116,4 +109,4 @@ function todayQuery(studioSlug: string) {
 }
 
 export type { AgendaDays };
-export { addDays, browserToday, DAYS_IN_WEEK, fetchDays, mondayOf, oneDay, todayQuery, weekFrom, weekQuery };
+export { browserToday, DAYS_IN_WEEK, fetchDays, mondayOf, oneDay, todayQuery, weekFrom, weekQuery };

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { plain } from "@/features/agenda/agendaHarness.ts";
 import { setLocale } from "@/features/i18n/locale.ts";
 
-import { plain } from "./agendaHarness.ts";
-import { clockTime } from "./agendaText.ts";
+import { clockTime } from "./studioText.ts";
 
 describe(clockTime, () => {
   afterEach(() => {

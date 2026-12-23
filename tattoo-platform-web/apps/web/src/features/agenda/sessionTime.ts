@@ -1,9 +1,8 @@
 import type { CalendarDate } from "@internationalized/date";
 
+import { clockTime } from "@/lib/studioText.ts";
 import { formatInStudio, toInstant } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
-
-import { clockTime } from "./agendaText.ts";
 
 /** With whom and when a session is, as it is typed in the studio's zone. */
 interface TimeDraft {
