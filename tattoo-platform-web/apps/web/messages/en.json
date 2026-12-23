@@ -1262,7 +1262,7 @@
   "request_confirm_named": "Confirm {name}’s request",
   "request_decline_named": "Decline {name}’s request",
   "request_lapsed": "The time to answer has run out.",
-  "agenda_bookable_hint": "Shown to clients only with a public name and hours, and while the studio’s online booking is open.",
+  "agenda_bookable_hint": "Clients see the artist only with a public name and hours, and while the studio’s online booking is open.",
   "services_online_hint": "Clients can choose it while the studio’s online booking is open.",
   "agenda_booking_open_label": "Open online booking",
   "agenda_booking_open_hint": "While it is closed, nobody can make new requests. The ones already made stay in the agenda.",

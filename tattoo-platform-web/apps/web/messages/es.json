@@ -1262,7 +1262,7 @@
   "request_confirm_named": "Confirmar la solicitud de {name}",
   "request_decline_named": "Rechazar la solicitud de {name}",
   "request_lapsed": "Se ha acabado el tiempo para responder.",
-  "agenda_bookable_hint": "Solo aparece a los clientes con nombre público y horario, y cuando la reserva online del estudio está abierta.",
+  "agenda_bookable_hint": "Los clientes solo ven al artista si tiene nombre público y horario, y mientras la reserva online del estudio esté abierta.",
   "services_online_hint": "Los clientes pueden elegirlo cuando la reserva online del estudio está abierta.",
   "agenda_booking_open_label": "Abrir la reserva online",
   "agenda_booking_open_hint": "Cerrada, nadie puede hacer nuevas solicitudes. Las que ya existen siguen en la agenda.",
