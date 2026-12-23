@@ -32,6 +32,7 @@ import (
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/storage"
+	"tt-platform-api/internal/platform/token"
 )
 
 // Deps are the server's dependencies. It grows per task.
@@ -700,8 +701,18 @@ const redacted = "[redacted]"
 // redactPath returns path with every segment that route binds to a secret parameter
 // replaced by [redacted]. If route has a secret parameter but the two do not line up
 // segment for segment (a wildcard, an encoded slash), the whole path is redacted rather
-// than risk logging the secret.
+// than risk logging the secret. A path that no route has says nothing about its segments, so
+// the ones that could be a token are replaced: a link typed with a slash too many has one.
 func redactPath(route, path string) string {
+	if route == "" {
+		segs := strings.Split(path, "/")
+		for i, seg := range segs {
+			if token.WellFormed(seg) {
+				segs[i] = redacted
+			}
+		}
+		return strings.Join(segs, "/")
+	}
 	if !strings.Contains(route, ":") {
 		return path
 	}
@@ -948,4 +959,16 @@ func (h *handlers) GetPublicBooking(ctx context.Context, req api.GetPublicBookin
 
 func (h *handlers) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRequestObject) (api.ListPublicSlotsResponseObject, error) {
 	return h.agenda.ListPublicSlots(ctx, req)
+}
+
+func (h *handlers) RequestBooking(ctx context.Context, req api.RequestBookingRequestObject) (api.RequestBookingResponseObject, error) {
+	return h.agenda.RequestBooking(ctx, req)
+}
+
+func (h *handlers) GetPublicAppointment(ctx context.Context, req api.GetPublicAppointmentRequestObject) (api.GetPublicAppointmentResponseObject, error) {
+	return h.agenda.GetPublicAppointment(ctx, req)
+}
+
+func (h *handlers) CancelPublicAppointment(ctx context.Context, req api.CancelPublicAppointmentRequestObject) (api.CancelPublicAppointmentResponseObject, error) {
+	return h.agenda.CancelPublicAppointment(ctx, req)
 }

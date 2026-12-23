@@ -196,6 +196,11 @@ var operationAccess = map[string]access{
 	"PutPolicies":      accessOwner,
 	"GetPublicBooking": accessOpen,
 	"ListPublicSlots":  accessOpen,
+	// A visitor's request and its private link: the slug names the studio and the token the
+	// session, so they are not in staleTabOps either.
+	"RequestBooking":          accessOpen,
+	"GetPublicAppointment":    accessOpen,
+	"CancelPublicAppointment": accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

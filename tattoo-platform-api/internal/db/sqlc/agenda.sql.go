@@ -363,6 +363,24 @@ func (q *Queries) FutureAppointmentsExist(ctx context.Context, now time.Time) (b
 	return exists, err
 }
 
+const getAgendaArtist = `-- name: GetAgendaArtist :one
+SELECT tenant_id, user_id, display_name, bookable_online, created_at, updated_at FROM agenda_artists WHERE user_id = $1
+`
+
+func (q *Queries) GetAgendaArtist(ctx context.Context, userID uuid.UUID) (AgendaArtist, error) {
+	row := q.db.QueryRow(ctx, getAgendaArtist, userID)
+	var i AgendaArtist
+	err := row.Scan(
+		&i.TenantID,
+		&i.UserID,
+		&i.DisplayName,
+		&i.BookableOnline,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getAgendaSettings = `-- name: GetAgendaSettings :one
 SELECT tenant_id, booking_enabled, min_notice_hours, horizon_days, health_form_enabled, health_retention_months, updated_at FROM agenda_settings WHERE tenant_id = $1
 `

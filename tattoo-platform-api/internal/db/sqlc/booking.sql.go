@@ -12,6 +12,43 @@ import (
 	"github.com/google/uuid"
 )
 
+const countOpenRequests = `-- name: CountOpenRequests :one
+SELECT count(*) AS studio,
+       count(*) FILTER (WHERE phone_e164 = $1::text OR email = $2::text
+           OR instagram_handle = $3::text OR client_id = $4::uuid) AS contact
+FROM appointments
+WHERE status = 'requested' AND expires_at > $5::timestamptz
+`
+
+type CountOpenRequestsParams struct {
+	PhoneE164       *string
+	Email           *string
+	InstagramHandle *string
+	ClientID        *uuid.UUID
+	Now             time.Time
+}
+
+type CountOpenRequestsRow struct {
+	Studio  int64
+	Contact int64
+}
+
+// The studio's requests still open at now, and how many of them have one of the contacts
+// given or are of the client given; NULL matches none. It reads what the requests say and
+// never clients, so the answer cannot tell whether a contact is a client's.
+func (q *Queries) CountOpenRequests(ctx context.Context, arg CountOpenRequestsParams) (CountOpenRequestsRow, error) {
+	row := q.db.QueryRow(ctx, countOpenRequests,
+		arg.PhoneE164,
+		arg.Email,
+		arg.InstagramHandle,
+		arg.ClientID,
+		arg.Now,
+	)
+	var i CountOpenRequestsRow
+	err := row.Scan(&i.Studio, &i.Contact)
+	return i, err
+}
+
 const createAppointmentLink = `-- name: CreateAppointmentLink :exec
 INSERT INTO appointment_links (tenant_id, token_hash, appointment_id)
 VALUES ($1, $2, $3)
@@ -72,6 +109,25 @@ func (q *Queries) CreateStudioPolicies(ctx context.Context, arg CreateStudioPoli
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const expireRequests = `-- name: ExpireRequests :exec
+UPDATE appointments
+SET status = 'expired', expires_at = NULL, revision = revision + 1, updated_at = now()
+WHERE status = 'requested' AND expires_at <= $1::timestamptz
+  AND artist_user_id = ANY($2::uuid[])
+`
+
+type ExpireRequestsParams struct {
+	Now           time.Time
+	ArtistUserIds []uuid.UUID
+}
+
+// Marks those requests of the given artists expired. Take LockArtistAgenda first, for all of
+// them.
+func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) error {
+	_, err := q.db.Exec(ctx, expireRequests, arg.Now, arg.ArtistUserIds)
+	return err
 }
 
 const getAppointmentByLink = `-- name: GetAppointmentByLink :one
@@ -145,6 +201,33 @@ func (q *Queries) GetStudioPolicies(ctx context.Context) (StudioPolicy, error) {
 	return i, err
 }
 
+const listArtistsWithExpiredRequests = `-- name: ListArtistsWithExpiredRequests :many
+SELECT DISTINCT artist_user_id FROM appointments
+WHERE status = 'requested' AND expires_at <= $1::timestamptz
+`
+
+// The artists who have a request past its expiry at now that is not marked expired yet. One
+// held until exactly now is past it, as in ListTakenTimes.
+func (q *Queries) ListArtistsWithExpiredRequests(ctx context.Context, now time.Time) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listArtistsWithExpiredRequests, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var artist_user_id uuid.UUID
+		if err := rows.Scan(&artist_user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, artist_user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTakenTimes = `-- name: ListTakenTimes :many
 SELECT b.starts_at, b.ends_at FROM busy_blocks b
 WHERE b.artist_user_id = $1
@@ -201,6 +284,18 @@ func (q *Queries) ListTakenTimes(ctx context.Context, arg ListTakenTimesParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockBookingRequests = `-- name: LockBookingRequests :exec
+SELECT pg_advisory_xact_lock(hashtextextended('agenda.requests:' || CAST($1::uuid AS text), 0))
+`
+
+// Serialises the counting of a studio's open requests until the transaction ends: two
+// requests at once, for two artists, would each count without the other. Take it after
+// LockArtistAgenda; nothing that holds it waits for an agenda.
+func (q *Queries) LockBookingRequests(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockBookingRequests, tenantID)
+	return err
 }
 
 const lockStudioPolicies = `-- name: LockStudioPolicies :exec

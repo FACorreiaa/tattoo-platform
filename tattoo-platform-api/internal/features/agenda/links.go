@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/token"
 )
 
@@ -42,4 +43,98 @@ func (s *Service) resolveLinkIn(ctx context.Context, q *sqlc.Queries, raw string
 		return sqlc.Appointment{}, ErrAppointmentNotFound
 	}
 	return row, err
+}
+
+// PublicAppointment is a session as its private link shows it. It never says whose it is.
+type PublicAppointment struct {
+	Status       string
+	ServiceName  string
+	ArtistName   *string // nil when the artist has no public name
+	StartsAt     time.Time
+	EndsAt       time.Time
+	TimeZone     string
+	DepositCents int
+	DepositPaid  bool
+	Policies     *Policies // nil when there is nothing to show
+	CanCancel    bool
+}
+
+// PublicAppointment returns the session the private link raw opens. It writes nothing: a
+// request past its expiry is shown expired whether or not its row says so yet.
+func (s *Service) PublicAppointment(ctx context.Context, studioID uuid.UUID, raw string) (PublicAppointment, error) {
+	var out PublicAppointment
+	err := s.db.WithTenant(ctx, rls.System(studioID), func(q *sqlc.Queries) error {
+		row, err := s.resolveLinkIn(ctx, q, raw)
+		if err != nil {
+			return err
+		}
+		out, err = publicView(ctx, q, s.now(), &row)
+		return err
+	})
+	return out, wrap("public appointment", err)
+}
+
+// CancelByLink calls off a requested or confirmed session for its client, before it starts,
+// through the private link raw. One that is cancelled already stays as it is, whoever did it.
+func (s *Service) CancelByLink(ctx context.Context, studioID uuid.UUID, raw string) (PublicAppointment, error) {
+	system := rls.System(studioID)
+	var id uuid.UUID
+	err := s.db.WithTenant(ctx, system, func(q *sqlc.Queries) error {
+		row, err := s.resolveLinkIn(ctx, q, raw)
+		id = row.ID
+		return err
+	})
+	if err != nil {
+		return PublicAppointment{}, wrap("cancel by link", err)
+	}
+	var out PublicAppointment
+	err = s.change(ctx, system, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
+		now, current := s.now(), *row
+		if row.Status != statusCancelled {
+			if !now.Before(row.StartsAt) {
+				return ErrInvalidTransition
+			}
+			var err error
+			if current, err = cancelIn(ctx, q, id, cancelledClient); err != nil {
+				return err
+			}
+		}
+		var err error
+		out, err = publicView(ctx, q, now, &current)
+		return err
+	})
+	return out, wrap("cancel by link", err)
+}
+
+// publicView is the session row as its link shows it at now.
+func publicView(ctx context.Context, q *sqlc.Queries, now time.Time, row *sqlc.Appointment) (PublicAppointment, error) {
+	out := PublicAppointment{
+		Status: row.Status, ServiceName: row.ServiceName, StartsAt: row.StartsAt, EndsAt: row.EndsAt,
+		DepositCents: int(row.DepositCents), DepositPaid: row.DepositPaidAt != nil,
+	}
+	if row.Status == statusRequested && !row.ExpiresAt.After(now) {
+		out.Status = statusExpired
+	}
+	out.CanCancel = (out.Status == statusRequested || out.Status == statusConfirmed) && now.Before(row.StartsAt)
+	var err error
+	if out.TimeZone, err = q.GetTenantTimeZone(ctx, row.TenantID); err != nil {
+		return PublicAppointment{}, err
+	}
+	// Staff can book with an artist who has no public name. The answer then has none: their
+	// email is never public, and any other name would be untrue.
+	artist, err := q.GetAgendaArtist(ctx, row.ArtistUserID)
+	switch {
+	case err == nil:
+		out.ArtistName = &artist.DisplayName
+	case !errors.Is(err, pgx.ErrNoRows):
+		return PublicAppointment{}, err
+	}
+	policies, err := policiesIn(ctx, q)
+	if err != nil {
+		return PublicAppointment{}, err
+	}
+	if !policies.empty() {
+		out.Policies = &policies
+	}
+	return out, nil
 }

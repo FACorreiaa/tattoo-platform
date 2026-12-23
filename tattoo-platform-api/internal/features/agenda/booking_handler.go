@@ -120,6 +120,102 @@ func (h *Handler) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRe
 	return nil, err
 }
 
+// RequestBooking stores a visitor's request. The answer says nothing about who they are.
+func (h *Handler) RequestBooking(ctx context.Context, req api.RequestBookingRequestObject) (api.RequestBookingResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if answer, ok := refusal(notFound, err); ok {
+		return api.RequestBooking404JSONResponse(answer), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b == nil {
+		return api.RequestBooking400JSONResponse(errNoBody), nil
+	}
+	if !b.Locale.Valid() {
+		return api.RequestBooking400JSONResponse(errBadLocale), nil
+	}
+	out, err := h.svc.RequestBooking(ctx, st.ID, callerBucket(ctx), orEmpty(req.Params.TpC), BookingRequest{
+		ServiceID: b.ServiceId, ArtistID: b.ArtistId, StartsAt: b.StartsAt, AsKnownClient: b.AsKnownClient,
+		Contact: Contact{Name: orEmpty(b.Name), Phone: b.Phone, Email: b.Email, Instagram: b.Instagram},
+		Note:    b.Note, Locale: string(b.Locale), Website: orEmpty(b.Website),
+	})
+	if err == nil {
+		return api.RequestBooking201JSONResponse{Token: out.Token, ExpiresAt: out.ExpiresAt.UTC()}, nil
+	}
+	if errors.Is(err, ErrTooManyBookings) {
+		return api.RequestBooking429JSONResponse(errTooManyBookings), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.RequestBooking404JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(conflict, err); ok {
+		return api.RequestBooking409JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(visitorContact, err); ok {
+		return api.RequestBooking422JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.RequestBooking422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// GetPublicAppointment returns the session a private link opens.
+func (h *Handler) GetPublicAppointment(ctx context.Context, req api.GetPublicAppointmentRequestObject) (api.GetPublicAppointmentResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if answer, ok := refusal(notFound, err); ok {
+		return api.GetPublicAppointment404JSONResponse(answer), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.PublicAppointment(ctx, st.ID, req.Token)
+	if answer, ok := refusal(notFound, err); ok {
+		return api.GetPublicAppointment404JSONResponse(answer), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return api.GetPublicAppointment200JSONResponse(publicAppointmentToAPI(out)), nil
+}
+
+// CancelPublicAppointment calls off the session a private link opens.
+func (h *Handler) CancelPublicAppointment(ctx context.Context, req api.CancelPublicAppointmentRequestObject) (api.CancelPublicAppointmentResponseObject, error) {
+	st, err := h.ten.PublicStudio(ctx, req.Slug)
+	if answer, ok := refusal(notFound, err); ok {
+		return api.CancelPublicAppointment404JSONResponse(answer), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.svc.CancelByLink(ctx, st.ID, req.Token)
+	if err == nil {
+		return api.CancelPublicAppointment200JSONResponse(publicAppointmentToAPI(out)), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.CancelPublicAppointment404JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(conflict, err); ok {
+		return api.CancelPublicAppointment409JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+func publicAppointmentToAPI(a PublicAppointment) api.PublicAppointment {
+	out := api.PublicAppointment{
+		Status: api.AppointmentStatus(a.Status), ServiceName: a.ServiceName, ArtistName: a.ArtistName,
+		StartsAt: a.StartsAt.UTC(), EndsAt: a.EndsAt.UTC(), TimeZone: a.TimeZone,
+		DepositCents: a.DepositCents, DepositPaid: a.DepositPaid, CanCancel: a.CanCancel,
+	}
+	if a.Policies != nil {
+		policies := policiesToAPI(*a.Policies)
+		out.Policies = &policies
+	}
+	return out
+}
+
 func policiesToAPI(p Policies) api.StudioPolicies {
 	return api.StudioPolicies{
 		Version: p.Version, Deposit: p.Deposit, Cancellation: p.Cancellation, MinAge: p.MinAge, PreCare: p.PreCare, Aftercare: p.Aftercare,

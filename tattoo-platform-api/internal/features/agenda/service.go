@@ -78,21 +78,24 @@ var defaultSettings = Settings{MinNoticeHours: 24, HorizonDays: 60}
 
 // Service holds a studio's agenda.
 type Service struct {
-	db     *rls.Runner
-	now    func() time.Time
-	ledger Ledger
-	leads  Leads
+	db       *rls.Runner
+	now      func() time.Time
+	ledger   Ledger
+	leads    Leads
+	visitors Visitors
 	// The limits of the public routes, by clientip.Bucket.
-	slotReads *ratelimit.Limiter
+	slotReads, bookings, attempts *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
 // now is the clock; production passes time.Now. ledger takes what a finished session earns,
-// and leads are what a session can be booked from.
-func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads) *Service {
+// leads are what a session can be booked from, and visitors say who asks for one.
+func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads, visitors Visitors) *Service {
 	return &Service{
-		db: r, now: now, ledger: ledger, leads: leads,
+		db: r, now: now, ledger: ledger, leads: leads, visitors: visitors,
 		slotReads: ratelimit.New(slotReadsPerMinute, time.Minute, now),
+		bookings:  ratelimit.New(bookingsPerHour, time.Hour, now),
+		attempts:  ratelimit.New(attemptsPerHour, time.Hour, now),
 	}
 }
 

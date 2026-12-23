@@ -21,6 +21,8 @@ import (
 const (
 	statusRequested = "requested"
 	statusConfirmed = "confirmed"
+	statusExpired   = "expired"
+	statusCancelled = "cancelled"
 	statusCompleted = "completed"
 	statusNoShow    = "no_show"
 )
@@ -40,8 +42,10 @@ const (
 	requestLife   = 48 * time.Hour
 	requestNotice = 2 * time.Hour
 	// maxRangeDays is the longest agenda asked for at once: a month of six whole weeks.
-	maxRangeDays    = 42
+	maxRangeDays = 42
+	// Who called a session off.
 	cancelledStudio = "studio"
+	cancelledClient = "client"
 	// noOverlap is the exclusion constraint that stops double bookings (planning ruling 2).
 	noOverlap = "appointments_no_overlap"
 )
@@ -306,6 +310,9 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		return Saved{}, err
 	}
 
+	if err := s.expireDue(ctx, p.TenantID); err != nil {
+		return Saved{}, wrap("create appointment", err)
+	}
 	var out Saved
 	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		if err := lockArtists(ctx, q, p.TenantID, in.ArtistID); err != nil {
@@ -392,7 +399,7 @@ func (s *Service) UpdateAppointment(ctx context.Context, p tenancy.Principal, id
 		return Appointment{}, err
 	}
 	var out Appointment
-	err = s.change(ctx, p, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
+	err = s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
 		next := sqlc.UpdateAppointmentDetailsParams{ID: id, InternalNote: row.InternalNote, DepositPaidAt: row.DepositPaidAt, PriceFrom: row.PriceFrom && in.PriceCents == nil}
 		if in.InternalNote != nil {
 			next.InternalNote = note
@@ -430,7 +437,7 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 		return Saved{}, err
 	}
 	var out Saved
-	err = s.change(ctx, p, id, in.ArtistID, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
+	err = s.change(ctx, p.Scope(), id, in.ArtistID, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
 		if row.Status != statusRequested && row.Status != statusConfirmed {
 			return ErrInvalidTransition
 		}
@@ -473,18 +480,25 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 // CancelAppointment calls off a requested or confirmed session for the studio.
 func (s *Service) CancelAppointment(ctx context.Context, p tenancy.Principal, id uuid.UUID) (Appointment, error) {
 	var out Appointment
-	err := s.change(ctx, p, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, _ *sqlc.Appointment) error {
-		_, err := q.CancelAppointment(ctx, sqlc.CancelAppointmentParams{ID: id, CancelledBy: cancelledStudio})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrInvalidTransition // change found and locked it, so it is not open
-		}
-		if err != nil {
+	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, _ *sqlc.Appointment) error {
+		if _, err := cancelIn(ctx, q, id, cancelledStudio); err != nil {
 			return err
 		}
+		var err error
 		out, err = view(ctx, q, id)
 		return err
 	})
 	return out, wrap("cancel appointment", err)
+}
+
+// cancelIn calls off a session that change has found and locked, for cancelledStudio or
+// cancelledClient, and returns its new row. ErrInvalidTransition when it is not open.
+func cancelIn(ctx context.Context, q *sqlc.Queries, id uuid.UUID, by string) (sqlc.Appointment, error) {
+	row, err := q.CancelAppointment(ctx, sqlc.CancelAppointmentParams{ID: id, CancelledBy: by})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return sqlc.Appointment{}, ErrInvalidTransition
+	}
+	return row, err
 }
 
 // SetOutcome closes a session as completed or no_show, or corrects one into the other.
@@ -496,7 +510,7 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 		return Appointment{}, ErrInvalidOutcome
 	}
 	var out Appointment
-	err := s.change(ctx, p, id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
+	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
 		switch row.Status {
 		case outcome:
 			var err error
@@ -542,7 +556,8 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 }
 
 // change runs fn on one session in a transaction that holds, in this order, the agendas of
-// its artist and of the artist to, if any, and then the session's row.
+// its artist and of the artist to, if any, and then the session's row. The studio's old
+// requests are marked expired first, so fn never sees one of them as open.
 //
 // The order is the same for every write, so no two of them can wait for each other: a write
 // that sets a slot meets the others at the agenda, before it holds a row. It is taken even
@@ -553,9 +568,12 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 // given to another artist before the row was locked, the agenda held is the wrong one.
 // Taking the right one now would break the order, so the transaction is given up and a new
 // one starts over. Each try again means that another move was committed, so this ends.
-func (s *Service) change(ctx context.Context, p tenancy.Principal, id uuid.UUID, to *uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error) error {
+func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to *uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error) error {
+	if err := s.expireDue(ctx, scope.TenantID); err != nil {
+		return err
+	}
 	for {
-		err := s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		err := s.db.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error {
 			seen, err := q.GetAppointment(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrAppointmentNotFound
@@ -567,7 +585,7 @@ func (s *Service) change(ctx context.Context, p tenancy.Principal, id uuid.UUID,
 			if to != nil {
 				artists = append(artists, *to)
 			}
-			if err := lockArtists(ctx, q, p.TenantID, artists...); err != nil {
+			if err := lockArtists(ctx, q, scope.TenantID, artists...); err != nil {
 				return err
 			}
 			row, err := q.LockAppointment(ctx, id)

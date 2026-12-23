@@ -1,0 +1,184 @@
+package agenda_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/agenda"
+	"tt-platform-api/internal/platform/jobs/jobstest"
+)
+
+// stale stores a request for an hour with artist that expires at expires, straight to the
+// database.
+func (s site) stale(t *testing.T, artist member, start, expires time.Time) uuid.UUID {
+	t.Helper()
+	name, phone := "Old", "+351911111111"
+	var id uuid.UUID
+	s.system(t, s.a.ID, func(ctx context.Context, q *sqlc.Queries) error {
+		row, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
+			TenantID: s.a.ID, ArtistUserID: artist.id, ServiceName: "Flash", StartsAt: start, EndsAt: start.Add(time.Hour),
+			Status: "requested", ExpiresAt: &expires, TimeSetAt: testNow, Name: &name, PhoneE164: &phone,
+		})
+		id = row.ID
+		return err
+	})
+	return id
+}
+
+func (s site) isExpired(t *testing.T, id uuid.UUID) {
+	t.Helper()
+	if row := s.row(t, id); row.Status != "expired" || row.ExpiresAt != nil || row.Revision != 2 {
+		t.Errorf("the old request is %s until %v at revision %d, want expired at 2", row.Status, row.ExpiresAt, row.Revision)
+	}
+}
+
+// Every write of a session marks the studio's old requests expired first, so none of them
+// keeps a time from it or is changed as if it were open.
+func TestSlotWritesExpireOldRequests(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	who := map[string]any{"clientId": client}
+	elsewhere := s.stale(t, s.other, on(25, 10), testNow) // another artist's
+	waiting := s.stale(t, s.other, on(26, 10), testNow.Add(time.Second))
+
+	old := s.stale(t, s.artist, on(14, 10), testNow)
+	s.booked(t, "", s.asked(flash, on(14, 10), nil))
+	s.isExpired(t, old)
+	s.isExpired(t, elsewhere)
+
+	old = s.stale(t, s.artist, on(15, 10), testNow)
+	id := want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(15, 10), who)), http.StatusCreated).Appointment.Id
+	s.isExpired(t, old)
+
+	old = s.stale(t, s.other, on(16, 10), testNow)
+	want[api.AppointmentSaved](t, s.post(t, "/"+id.String()+"/move", moveTo(on(16, 10), map[string]any{"artistId": s.other.id})), http.StatusOK)
+	s.isExpired(t, old)
+
+	// The old request itself is over for staff too.
+	for path, body := range map[string]any{"/cancel": nil, "/move": moveTo(on(20, 10), nil)} {
+		old = s.stale(t, s.artist, on(18, 10), testNow)
+		wantError(t, s.post(t, "/"+old.String()+path, body), http.StatusConflict, "invalid_transition")
+		s.isExpired(t, old)
+	}
+	if row := s.row(t, waiting); row.Status != "requested" || row.Revision != 1 {
+		t.Errorf("a request with a second to go is %s at revision %d", row.Status, row.Revision)
+	}
+
+	// Another studio's are its own.
+	theirs := s.seed(t, s.bArtist, s.client(t, s.b.ID, sqlc.CreateClientWithIDParams{}), "requested", on(14, 10))
+	s.offset.Store(int64(time.Hour))
+	s.booked(t, "", s.asked(flash, on(18, 14), nil))
+	s.system(t, s.b.ID, func(ctx context.Context, q *sqlc.Queries) error {
+		row, err := q.GetAppointment(ctx, theirs)
+		if row.Status != "requested" {
+			t.Errorf("beta's request is %s", row.Status)
+		}
+		return err
+	})
+}
+
+// Marking old requests expired takes their artists' agendas before their rows, as every other
+// write does, and is done with them before the write that caused it takes its own.
+func TestExpireTakesTheAgendaFirst(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	old := s.stale(t, s.other, on(14, 10), testNow)
+	agendaOf := func(m member) func() {
+		return s.hold(t, `SELECT pg_advisory_xact_lock(hashtextextended('agenda.artist:' || $1::text || ':' || $2::text, 0))`,
+			s.a.ID.String(), m.id.String())
+	}
+	releaseOther, releaseOwn := agendaOf(s.other), agendaOf(s.artist)
+	body := s.asked(flash, on(14, 10), nil)
+	rec := later(func() *httptest.ResponseRecorder { return s.ask(t, "", body) })
+	s.blocked(t, 1)
+	if row := s.row(t, old); row.Status != "requested" {
+		t.Fatalf("the old request is %s with its artist's agenda taken", row.Status)
+	}
+	// Its row is free while the write waits for that agenda.
+	s.hold(t, `SELECT 1 FROM appointments WHERE id = $1 FOR UPDATE NOWAIT`, old)()
+	releaseOther()
+	// While it waits for its own artist's, the other is changed by whoever likes.
+	deadline := time.Now().Add(20 * time.Second)
+	for s.row(t, old).Status != "expired" {
+		if time.Now().After(deadline) {
+			t.Fatal("the old request is not expired while the write waits")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	s.blocked(t, 1)
+	agendaOf(s.other)()
+	releaseOwn()
+	want[api.BookingRequested](t, answer(t, rec), http.StatusCreated)
+}
+
+// Writes for two artists at once, while old requests of one of them expire under them. Two of
+// the writes have a clock a minute behind, as one that began just before the expiry has: they
+// take agendas while another write is expiring the requests on them. None may end in a
+// deadlock, which Postgres would break by failing one of the two.
+func TestExpireRace(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	want[artistBody](t, s.call(t, s.other, http.MethodPut, artistPath(s.other), artistInput("Ana", everyDay()...)), http.StatusOK)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	behind := agenda.NewService(jobstest.Runner(t, s.d.Runtime), func() time.Time { return testNow.Add(-time.Minute) }, nil, nil, nil)
+	s.align(t)
+	ctx, service := context.Background(), "Tattoo"
+	for round := range 20 {
+		at := func(hour int) time.Time { return on(14, hour).AddDate(0, 0, round) }
+		request := func(m member, hour int) func() error {
+			phone, bucket := fmt.Sprintf("+35193%07d", callers.Add(1)), address()
+			return func() error {
+				_, err := s.svc.RequestBooking(ctx, s.a.ID, bucket, "", agenda.BookingRequest{
+					ServiceID: flash, ArtistID: m.id, StartsAt: at(hour), Contact: agenda.Contact{Name: "Eva", Phone: &phone}, Locale: "en",
+				})
+				return err
+			}
+		}
+		create := func(svc *agenda.Service, m member, hour int) func() error {
+			return func() error {
+				_, err := svc.CreateAppointment(ctx, s.owner.as("owner"), agenda.AppointmentInput{
+					ArtistID: m.id, ServiceName: &service, StartsAt: at(hour), DurationMinutes: 60, ClientID: &client,
+				})
+				return err
+			}
+		}
+		// Each has the old requests in turn: a move takes the two agendas in id order.
+		free, busy := s.artist, s.other
+		if round%2 == 1 {
+			free, busy = busy, free
+		}
+		moved := s.seed(t, free, client, "confirmed", at(16))
+		var old []uuid.UUID
+		for _, hour := range []int{10, 12, 14} {
+			old = append(old, s.stale(t, busy, at(hour), testNow.Add(-30*time.Second)))
+		}
+		errs, _ := together(
+			request(free, 10), request(busy, 10), create(s.svc, free, 12),
+			create(behind, busy, 12),
+			func() error {
+				_, err := behind.MoveAppointment(ctx, s.owner.as("owner"), moved, agenda.MoveInput{StartsAt: at(14), DurationMinutes: 60, ArtistID: &busy.id})
+				return err
+			},
+		)
+		for i, err := range errs {
+			// To the clock that is behind, the old request may still hold its time.
+			if err != nil && (i < 3 || !errors.Is(err, agenda.ErrSlotTaken)) {
+				t.Fatalf("round %d, write %d: %v", round, i, err)
+			}
+		}
+		for _, id := range old {
+			s.isExpired(t, id)
+		}
+		s.clear(t)
+	}
+}

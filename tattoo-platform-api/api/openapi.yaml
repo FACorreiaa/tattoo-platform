@@ -5613,6 +5613,119 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/bookings:
+    post:
+      operationId: requestBooking
+      summary: Ask for a session at a free start
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. The request holds the time for 48 hours, or until 2 hours before the start if that is sooner. The answer has the token of the private link to the session, which nothing returns again. It is the same for every stored request, and no answer says whether the studio knows a contact. Checked in this order: the caller's rate limits (at most 5 stored requests an hour, and 30 attempts, refused ones included); the fields; the offer; the time; the studio's open requests and the contact's. asKnownClient is for a visitor with a live personal link of this studio: the session is that client's, and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingRequest"
+      responses:
+        "201":
+          description: >-
+            The studio has the request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingRequested"
+        "400":
+          description: >-
+            A body that does not bind, or a locale that does not exist (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field the studio cannot take (invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, invalid_note).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            This caller has stored 5 requests this hour, or sent 30 (code too_many_bookings, the same for both).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/bookings/{token}:
+    get:
+      operationId: getPublicAppointment
+      summary: The session a private link opens
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. It changes nothing. The link opens until 30 days after the session's end. The answer never names the client.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/BookingToken"
+      responses:
+        "200":
+          description: >-
+            The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointment"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found). appointment_not_found: an unknown or malformed token, another studio's, or one that no longer opens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/bookings/{token}/cancel:
+    post:
+      operationId: cancelPublicAppointment
+      summary: Cancel a session through its private link
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/BookingToken"
+      responses:
+        "200":
+          description: >-
+            The session, cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicAppointment"
+        "404":
+          description: >-
+            As for getPublicAppointment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The session has started, or was declined, expired, completed or a no-show (code invalid_transition).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     PostId:
@@ -5741,6 +5854,13 @@ components:
       schema:
         type: string
         format: uuid
+    BookingToken:
+      name: token
+      in: path
+      required: true
+      description: The raw token of a session's private link.
+      schema:
+        type: string
     UnsubscribeToken:
       name: token
       in: path
@@ -8592,6 +8712,90 @@ components:
           items:
             type: string
             format: date-time
+    BookingRequest:
+      type: object
+      required: [serviceId, artistId, startsAt, asKnownClient, locale]
+      properties:
+        serviceId:
+          type: string
+          format: uuid
+        artistId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+          description: >-
+            One of the starts listPublicSlots gives.
+        asKnownClient:
+          type: boolean
+          description: >-
+            Ask as the client of the visitor's personal link.
+        name:
+          type: string
+          description: >-
+            1 to 80 characters. Needed, with one of phone, email and instagram, unless asKnownClient holds.
+        phone:
+          type: string
+        email:
+          type: string
+        instagram:
+          type: string
+        note:
+          type: string
+          description: >-
+            For the artist, at most 500 characters.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        website:
+          type: string
+          description: >-
+            Not for people: the form hides it, and a request that fills it is answered 201 and thrown away.
+    BookingRequested:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: >-
+            Of the private link. Whoever has it can see and cancel the session.
+        expiresAt:
+          type: string
+          format: date-time
+          description: >-
+            When the request ends if the studio does not answer.
+    PublicAppointment:
+      type: object
+      required: [status, serviceName, startsAt, endsAt, timeZone, depositCents, depositPaid, canCancel]
+      properties:
+        status:
+          $ref: "#/components/schemas/AppointmentStatus"
+        serviceName:
+          type: string
+        artistName:
+          type: string
+          description: >-
+            The artist's public name; absent when they have none.
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          description: >-
+            The studio's IANA time zone, which every time is shown in.
+        depositCents:
+          type: integer
+        depositPaid:
+          type: boolean
+        policies:
+          $ref: "#/components/schemas/StudioPolicies"
+        canCancel:
+          type: boolean
+          description: >-
+            Whether cancelPublicAppointment would call it off now.
     Error:
       type: object
       required: [code, message]

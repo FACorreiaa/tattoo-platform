@@ -1955,6 +1955,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/public/studios/{slug}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a session at a free start
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The request holds the time for 48 hours, or until 2 hours before the start if that is sooner. The answer has the token of the private link to the session, which nothing returns again. It is the same for every stored request, and no answer says whether the studio knows a contact. Checked in this order: the caller's rate limits (at most 5 stored requests an hour, and 30 attempts, refused ones included); the fields; the offer; the time; the studio's open requests and the contact's. asKnownClient is for a visitor with a live personal link of this studio: the session is that client's, and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required.
+         */
+        post: operations["requestBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The session a private link opens
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. It changes nothing. The link opens until 30 days after the session's end. The answer never names the client.
+         */
+        get: operations["getPublicAppointment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings/{token}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a session through its private link
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is.
+         */
+        post: operations["cancelPublicAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3568,6 +3628,55 @@ export interface components {
         PublicSlots: {
             slots: string[];
         };
+        BookingRequest: {
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: uuid */
+            artistId: string;
+            /**
+             * Format: date-time
+             * @description One of the starts listPublicSlots gives.
+             */
+            startsAt: string;
+            /** @description Ask as the client of the visitor's personal link. */
+            asKnownClient: boolean;
+            /** @description 1 to 80 characters. Needed, with one of phone, email and instagram, unless asKnownClient holds. */
+            name?: string;
+            phone?: string;
+            email?: string;
+            instagram?: string;
+            /** @description For the artist, at most 500 characters. */
+            note?: string;
+            locale: components["schemas"]["ClientLocale"];
+            /** @description Not for people: the form hides it, and a request that fills it is answered 201 and thrown away. */
+            website?: string;
+        };
+        BookingRequested: {
+            /** @description Of the private link. Whoever has it can see and cancel the session. */
+            token: string;
+            /**
+             * Format: date-time
+             * @description When the request ends if the studio does not answer.
+             */
+            expiresAt: string;
+        };
+        PublicAppointment: {
+            status: components["schemas"]["AppointmentStatus"];
+            serviceName: string;
+            /** @description The artist's public name; absent when they have none. */
+            artistName?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @description The studio's IANA time zone, which every time is shown in. */
+            timeZone: string;
+            depositCents: number;
+            depositPaid: boolean;
+            policies?: components["schemas"]["StudioPolicies"];
+            /** @description Whether cancelPublicAppointment would call it off now. */
+            canCancel: boolean;
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -3596,6 +3705,8 @@ export interface components {
         SpotId: string;
         EventId: string;
         CampaignId: string;
+        /** @description The raw token of a session's private link. */
+        BookingToken: string;
         /** @description The raw token from the unsubscribe link. */
         UnsubscribeToken: string;
     };
@@ -10815,6 +10926,155 @@ export interface operations {
             };
             /** @description More than 60 reads a minute from this caller (code too_many_requests). */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingRequest"];
+            };
+        };
+        responses: {
+            /** @description The studio has the request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingRequested"];
+                };
+            };
+            /** @description A body that does not bind, or a locale that does not exist (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field the studio cannot take (invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, invalid_note). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This caller has stored 5 requests this hour, or sent 30 (code too_many_bookings, the same for both). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointment"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). appointment_not_found: an unknown or malformed token, another studio's, or one that no longer opens. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session, cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointment"];
+                };
+            };
+            /** @description As for getPublicAppointment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session has started, or was declined, expired, completed or a no-show (code invalid_transition). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

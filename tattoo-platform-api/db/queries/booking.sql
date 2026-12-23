@@ -49,3 +49,33 @@ WHERE a.artist_user_id = @artist_user_id
   AND (a.status = 'confirmed' OR a.expires_at > sqlc.arg(now)::timestamptz)
   AND a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_at)::timestamptz
   AND a.starts_at > sqlc.arg(from_at)::timestamptz - interval '720 minutes';
+
+-- name: ListArtistsWithExpiredRequests :many
+-- The artists who have a request past its expiry at now that is not marked expired yet. One
+-- held until exactly now is past it, as in ListTakenTimes.
+SELECT DISTINCT artist_user_id FROM appointments
+WHERE status = 'requested' AND expires_at <= sqlc.arg(now)::timestamptz;
+
+-- name: ExpireRequests :exec
+-- Marks those requests of the given artists expired. Take LockArtistAgenda first, for all of
+-- them.
+UPDATE appointments
+SET status = 'expired', expires_at = NULL, revision = revision + 1, updated_at = now()
+WHERE status = 'requested' AND expires_at <= sqlc.arg(now)::timestamptz
+  AND artist_user_id = ANY(@artist_user_ids::uuid[]);
+
+-- name: LockBookingRequests :exec
+-- Serialises the counting of a studio's open requests until the transaction ends: two
+-- requests at once, for two artists, would each count without the other. Take it after
+-- LockArtistAgenda; nothing that holds it waits for an agenda.
+SELECT pg_advisory_xact_lock(hashtextextended('agenda.requests:' || CAST(@tenant_id::uuid AS text), 0));
+
+-- name: CountOpenRequests :one
+-- The studio's requests still open at now, and how many of them have one of the contacts
+-- given or are of the client given; NULL matches none. It reads what the requests say and
+-- never clients, so the answer cannot tell whether a contact is a client's.
+SELECT count(*) AS studio,
+       count(*) FILTER (WHERE phone_e164 = sqlc.narg(phone_e164)::text OR email = sqlc.narg(email)::text
+           OR instagram_handle = sqlc.narg(instagram_handle)::text OR client_id = sqlc.narg(client_id)::uuid) AS contact
+FROM appointments
+WHERE status = 'requested' AND expires_at > sqlc.arg(now)::timestamptz;

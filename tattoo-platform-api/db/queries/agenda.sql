@@ -49,6 +49,9 @@ RETURNING *;
 -- name: ListAgendaArtists :many
 SELECT * FROM agenda_artists ORDER BY lower(display_name), user_id;
 
+-- name: GetAgendaArtist :one
+SELECT * FROM agenda_artists WHERE user_id = @user_id;
+
 -- name: UpsertAgendaArtist :one
 INSERT INTO agenda_artists (tenant_id, user_id, display_name, bookable_online)
 VALUES (@tenant_id, @user_id, @display_name, @bookable_online)

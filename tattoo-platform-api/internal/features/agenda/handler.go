@@ -31,6 +31,8 @@ var (
 	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
 	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
 	errTooManyRequests = api.Error{Code: "too_many_requests", Message: "too many requests, try again in a minute"}
+	errTooManyBookings = api.Error{Code: "too_many_bookings", Message: "too many attempts, try again later"}
+	errBadLocale       = api.Error{Code: "invalid_request", Message: "locale is pt-PT, en or es"}
 	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
@@ -52,6 +54,9 @@ var (
 	conflict = map[error]api.Error{
 		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
+		// Of a visitor's request.
+		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio has too many requests to answer, try again later"},
+		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer already"},
 
 		intake.ErrLeadArchived: {Code: "invalid_transition", Message: "the request is archived"},
 	}
@@ -82,6 +87,12 @@ var (
 		ErrInvalidValue:       {Code: "invalid_value", Message: "only a completed session has a value"},
 		// The ledger's own limit, which it keeps (Ledger).
 		vip.ErrBadValue: {Code: "invalid_value", Message: "a value is 0 to 1000000000 cents"},
+	}
+	// visitorContact are the refusals of what a visitor types about themselves, in the codes
+	// the intake form has for the same fields.
+	visitorContact = map[error]api.Error{
+		ErrInvalidContactName: {Code: "invalid_name", Message: "give a name of 1 to 80 characters"},
+		ErrContactRequired:    {Code: "contact_required", Message: "give a name and a phone number, an email or an Instagram handle"},
 	}
 	errFromCalendar = api.Error{Code: "block_from_calendar", Message: "this time comes from a calendar; remove it there"}
 )

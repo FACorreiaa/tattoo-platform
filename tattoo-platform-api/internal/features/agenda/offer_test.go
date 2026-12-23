@@ -300,7 +300,7 @@ func TestSlotsOffTheHalfHour(t *testing.T) {
 	s := newSite(t)
 	flash := s.openBooking(t)
 	now := time.Date(2027, 1, 12, 12, 7, 31, 5, time.UTC)
-	svc := agenda.NewService(rls.New(s.d.Runtime), func() time.Time { return now }, nil, nil)
+	svc := agenda.NewService(rls.New(s.d.Runtime), func() time.Time { return now }, nil, nil, nil)
 	got, err := svc.PublicSlots(context.Background(), s.a.ID, flash, s.artist.id, time.Date(2027, 1, 12, 0, 0, 0, 0, time.UTC), 2)
 	if err != nil {
 		t.Fatal(err)
@@ -443,7 +443,7 @@ func TestSlotsClockChangeDays(t *testing.T) {
 		{"a horizon that ends with 25 hours", time.Date(2027, time.October, 23, 23, 30, 0, 0, time.UTC), date(time.October, 31), 31, autumn},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			svc := agenda.NewService(rls.New(s.d.Runtime), func() time.Time { return c.now }, nil, nil)
+			svc := agenda.NewService(rls.New(s.d.Runtime), func() time.Time { return c.now }, nil, nil, nil)
 			got, err := svc.PublicSlots(context.Background(), s.a.ID, flash, s.artist.id, c.from, c.days)
 			if err != nil {
 				t.Fatal(err)

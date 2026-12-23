@@ -13,6 +13,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
 )
 
 const (
@@ -27,13 +28,42 @@ const (
 	slotReadsPerMinute = 60
 )
 
+// The limits of an address (clientip.Bucket), as the intake's: visitors on a phone share
+// addresses, so a refused request counts only as an attempt.
+const (
+	// bookingsPerHour is how many requests it may store.
+	bookingsPerHour = 5
+	// attemptsPerHour is how many it may send, refused ones included.
+	attemptsPerHour = 30
+)
+
+// How many requests may wait for an answer at once (planning ruling 10): each holds a time.
+const (
+	maxOpenPerContact = 2
+	maxOpenPerStudio  = 20
+)
+
 var (
 	// ErrBookingClosed means the studio takes no bookings online, or not for this service, or
 	// not with this artist. An id it does not have is the same.
 	ErrBookingClosed = errors.New("agenda: booking closed")
 	// ErrInvalidDays means free slots asked for no day, or for over 31.
 	ErrInvalidDays = errors.New("agenda: invalid days")
+	// ErrBookingPaused means the studio has 20 requests to answer.
+	ErrBookingPaused = errors.New("agenda: booking paused")
+	// ErrTooManyOpenRequests means the visitor has 2 requests waiting for an answer.
+	ErrTooManyOpenRequests = errors.New("agenda: too many open requests")
+	// ErrTooManyBookings means an address that stored too many requests this hour, or tried
+	// too often.
+	ErrTooManyBookings = errors.New("agenda: too many bookings")
 )
+
+// Visitors says whom a personal link stands for. insights.Service implements it.
+type Visitors interface {
+	// Known is known only for a live link of this studio; consented is the client's current
+	// insights consent.
+	Known(ctx context.Context, studioID uuid.UUID, cookie string) (clientID uuid.UUID, firstName string, known, consented bool, err error)
+}
 
 // PublicArtist is an artist as visitors see them. It has no email: that is never public.
 type PublicArtist struct {
@@ -211,4 +241,165 @@ func studioZone(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (*time
 		return nil, err
 	}
 	return time.LoadLocation(zone)
+}
+
+// BookingRequest is a session as a visitor asks for it. AsKnownClient asks for it as the
+// client of their personal link, and Contact is then not used. Website is a field no person
+// sees, so only a program fills it.
+type BookingRequest struct {
+	ServiceID, ArtistID uuid.UUID
+	StartsAt            time.Time
+	AsKnownClient       bool
+	Contact             Contact
+	Note                *string
+	Locale              string
+	Website             string
+}
+
+// Requested is what a visitor gets for a request: the token of its private link, which is
+// nowhere else, and when the request ends if the studio does not answer.
+type Requested struct {
+	Token     string
+	ExpiresAt time.Time
+}
+
+// RequestBooking stores a visitor's request for a free start, for the address bucket and the
+// visitor's link cookie. In order: the rate limits, the fields, the offer, the time, the open
+// requests; no refusal says whether the studio knows a contact. What the visitor typed is
+// matched with no client here, and too_many_open_requests looks at requests alone, so the
+// answers are the same for a client's email as for any other (planning ruling 9).
+func (s *Service) RequestBooking(ctx context.Context, studioID uuid.UUID, bucket, cookie string, in BookingRequest) (Requested, error) {
+	if !s.attempts.Allow(bucket) {
+		return Requested{}, ErrTooManyBookings
+	}
+	if in.Website != "" {
+		return decoy(s.now(), in.StartsAt), nil
+	}
+	giveBack, ok := s.bookings.Take(bucket)
+	if !ok {
+		return Requested{}, ErrTooManyBookings
+	}
+	stored := false
+	defer func() {
+		if !stored {
+			giveBack()
+		}
+	}()
+
+	row := sqlc.CreateAppointmentParams{TenantID: studioID, ArtistUserID: in.ArtistID, ServiceID: &in.ServiceID, Status: statusRequested, Locale: &in.Locale}
+	if err := s.setVisitor(ctx, studioID, cookie, in, &row); err != nil {
+		return Requested{}, wrap("request booking", err)
+	}
+	var err error
+	if row.ClientNote, err = cleanNote(in.Note); err != nil {
+		return Requested{}, err
+	}
+
+	if err := s.expireDue(ctx, studioID); err != nil {
+		return Requested{}, wrap("request booking", err)
+	}
+	var out Requested
+	err = s.db.WithTenant(ctx, rls.System(studioID), func(q *sqlc.Queries) error {
+		if err := lockArtists(ctx, q, studioID, in.ArtistID); err != nil {
+			return err
+		}
+		// Read under the lock: the times that are free now stay free until this ends.
+		b, err := bookableIn(ctx, q, studioID, in.ServiceID, in.ArtistID)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		free, err := b.slotsOnDayOf(ctx, q, now, in.StartsAt)
+		if err != nil {
+			return err
+		}
+		if !slices.ContainsFunc(free, in.StartsAt.Equal) {
+			return ErrSlotTaken
+		}
+		if err := roomForRequest(ctx, q, now, &row); err != nil {
+			return err
+		}
+
+		row.ServiceName, row.PriceFrom = b.service.Name, b.service.PriceFrom
+		if row.PriceCents, row.DepositCents, err = money(&b.service.PriceCents, &b.service.DepositCents); err != nil {
+			return err
+		}
+		row.StartsAt, row.EndsAt = in.StartsAt, in.StartsAt.Add(time.Duration(b.service.DurationMinutes)*time.Minute)
+		row.TimeSetAt = now
+		expires, err := requestExpiry(now, row.StartsAt)
+		if err != nil {
+			return err
+		}
+		row.ExpiresAt = &expires
+		created, err := q.CreateAppointment(ctx, row)
+		if err != nil {
+			return slotError(err)
+		}
+		out.ExpiresAt = *created.ExpiresAt // in the database's microseconds
+		out.Token, _, err = s.MintLinkIn(ctx, q, studioID, created.ID)
+		return err
+	})
+	if err != nil {
+		return Requested{}, wrap("request booking", err)
+	}
+	stored = true
+	return out, nil
+}
+
+// decoy is the answer to a request that only a program would send: what a stored one gets,
+// with a token that opens nothing.
+func decoy(now, start time.Time) Requested {
+	raw, _ := token.New()
+	expires, err := requestExpiry(now, start)
+	if err != nil {
+		expires = now.Add(requestLife)
+	}
+	return Requested{Token: raw, ExpiresAt: expires.Truncate(time.Microsecond)}
+}
+
+// setVisitor puts in row who asks: the client of the visitor's live personal link when they
+// ask as them, and then what they typed is not used, else what they typed. Someone who asks
+// as a client and is none never saw the contact step, so what is missing there is
+// ErrContactRequired.
+func (s *Service) setVisitor(ctx context.Context, studioID uuid.UUID, cookie string, in BookingRequest, row *sqlc.CreateAppointmentParams) error {
+	if in.AsKnownClient {
+		id, _, known, _, err := s.visitors.Known(ctx, studioID, cookie)
+		if err != nil {
+			return err
+		}
+		if known {
+			row.ClientID = &id
+			return nil
+		}
+	}
+	if in.AsKnownClient && strings.TrimSpace(in.Contact.Name) == "" {
+		return ErrContactRequired
+	}
+	who, err := cleanContact(in.Contact)
+	if err != nil {
+		return err
+	}
+	row.Name, row.PhoneE164, row.Email, row.InstagramHandle = &who.Name, who.Phone, who.Email, who.Instagram
+	return nil
+}
+
+// roomForRequest refuses a request, of the client or contact in row, over the limits on the
+// ones still open. It holds the studio's count until the transaction ends, so requests for two
+// artists at once count each other.
+func roomForRequest(ctx context.Context, q *sqlc.Queries, now time.Time, row *sqlc.CreateAppointmentParams) error {
+	if err := q.LockBookingRequests(ctx, row.TenantID); err != nil {
+		return err
+	}
+	open, err := q.CountOpenRequests(ctx, sqlc.CountOpenRequestsParams{
+		PhoneE164: row.PhoneE164, Email: row.Email, InstagramHandle: row.InstagramHandle, ClientID: row.ClientID, Now: now,
+	})
+	switch {
+	case err != nil:
+		return err
+	case open.Studio >= maxOpenPerStudio:
+		return ErrBookingPaused
+	case open.Contact >= maxOpenPerContact:
+		return ErrTooManyOpenRequests
+	}
+	return nil
 }

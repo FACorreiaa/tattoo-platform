@@ -69,7 +69,7 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return fmt.Errorf("reset the demo agenda: %w", err)
 	}
 	// No ledger and no leads: a missed session earns nothing and none here comes from a lead.
-	svc := agenda.NewService(runner, now, nil, nil)
+	svc := agenda.NewService(runner, now, nil, nil, nil)
 	services := make([]uuid.UUID, len(demoServices))
 	for i, s := range demoServices {
 		stored, err := svc.CreateService(ctx, owner, s)
