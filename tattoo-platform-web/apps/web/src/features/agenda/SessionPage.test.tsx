@@ -40,6 +40,19 @@ describe(SessionPage, () => {
     });
   });
 
+  it.each([SESSION_PATH, "/app/agenda/new"])(
+    "does not mark the way back to the agenda as current at %s",
+    async (path) => {
+      expect.assertions(2);
+
+      openAgenda(path);
+      const back = await screen.findByRole("link", { name: m.session_back() });
+
+      expect(back.getAttribute("href")).toBe("/app/agenda");
+      expect(back.getAttribute("aria-current")).toBeNull();
+    },
+  );
+
   it("says that a price is a starting one, or still to be agreed", async () => {
     expect.assertions(2);
 

@@ -38,9 +38,9 @@ interface Item {
   current: (pathname: string) => boolean;
 }
 
-/** The path itself, with or without a trailing slash, or any page under it. */
-function under(path: string): (pathname: string) => boolean {
-  return (pathname) => pathname === path || pathname.startsWith(`${path}/`);
+/** One of the paths itself, with or without a trailing slash, or any page under it. */
+function under(...paths: readonly string[]): (pathname: string) => boolean {
+  return (pathname) => paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 }
 
 /** The home is `/app` itself (any search), and nothing under it. */
@@ -49,7 +49,12 @@ function atHome(pathname: string): boolean {
 }
 
 const HOME: Item = { to: "/app", label: () => m.nav_home(), current: atHome };
-const AGENDA: Item = { to: "/app/agenda", label: () => m.nav_agenda(), current: under("/app/agenda") };
+// The services have no item of their own: the agenda leads to them.
+const AGENDA: Item = {
+  to: "/app/agenda",
+  label: () => m.nav_agenda(),
+  current: under("/app/agenda", "/app/services"),
+};
 const INTAKES: Item = { to: "/app/intakes", label: () => m.nav_intakes(), current: under("/app/intakes") };
 const PORTFOLIO: Item = { to: "/app/portfolio", label: () => m.nav_portfolio(), current: under("/app/portfolio") };
 const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), current: under("/app/clients") };

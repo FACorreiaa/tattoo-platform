@@ -25,6 +25,7 @@ function navAt(
       "/app": Nav,
       "/app/agenda": Nav,
       "/app/agenda/settings": Nav,
+      "/app/services": Nav,
       "/app/clients": Nav,
       "/app/clients/new": Nav,
       "/app/clients/$clientId": Nav,
@@ -199,7 +200,7 @@ describe(ConsoleNav, () => {
     },
   );
 
-  it.each(["/app/agenda", "/app/agenda?week=2027-01-04", "/app/agenda/settings"])(
+  it.each(["/app/agenda", "/app/agenda?week=2027-01-04", "/app/agenda/settings", "/app/services"])(
     "marks Agenda, and only Agenda, as the current page at %s",
     async (path) => {
       expect.assertions(3);

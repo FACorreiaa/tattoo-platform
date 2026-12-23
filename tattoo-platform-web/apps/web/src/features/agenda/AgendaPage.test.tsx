@@ -1,3 +1,5 @@
+// `getAttribute` answers `null`.
+/* oxlint-disable unicorn/no-null */
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -109,6 +111,22 @@ describe(AgendaPage, () => {
     await waitFor(() => {
       expect(history.location.search).toBe("");
     });
+  });
+
+  it.each([
+    { search: "", name: THIS_WEEK, current: "page" },
+    { search: "?week=2027-01-06", name: THIS_WEEK, current: "page" },
+    { search: "?week=2027-01-14", name: NEXT_WEEK, current: null },
+  ])("marks Hoje as current only when this week is shown: '$search', $name", async ({ search, name, current }) => {
+    expect.assertions(3);
+
+    openAgenda(`/app/agenda${search}`, { routes: answering({ appointments: [session()] }) });
+    await week(name);
+    await screen.findAllByRole("listitem");
+
+    expect(screen.getByRole("link", { name: m.agenda_this_week() }).getAttribute("aria-current")).toBe(current);
+    expect(screen.getByRole("link", { name: m.agenda_previous_week() }).getAttribute("aria-current")).toBeNull();
+    expect(screen.getByRole("link", { name: m.agenda_next_week() }).getAttribute("aria-current")).toBeNull();
   });
 
   it.each([

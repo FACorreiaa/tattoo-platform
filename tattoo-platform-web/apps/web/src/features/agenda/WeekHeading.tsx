@@ -21,7 +21,7 @@ function WeekHeading({ agenda, week, artist }: WeekHeadingProps): ReactElement {
       <h2 aria-live="polite" className="text-xl font-semibold">
         {weekTitle(monday, addDays(monday, DAYS_IN_WEEK - 1), today)}
       </h2>
-      <WeekNav monday={monday} artist={artist} />
+      <WeekNav monday={monday} isPresent={monday === mondayOf(today)} artist={artist} />
     </div>
   );
 }

@@ -6,10 +6,13 @@ import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { PAGE_LINK } from "./pageLink.ts";
 
+// The pages with this link are under the agenda's path: by itself the router would mark it current on them.
+const EXACT = { exact: true };
+
 /** Back to the present week. */
 function AgendaBackLink(): ReactElement {
   return (
-    <Link to="/app/agenda" className={PAGE_LINK}>
+    <Link to="/app/agenda" activeOptions={EXACT} className={PAGE_LINK}>
       {m.session_back()}
     </Link>
   );
