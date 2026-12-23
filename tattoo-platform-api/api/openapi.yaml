@@ -2054,10 +2054,10 @@ paths:
         The handle is normalised as a client's. It must have voted in this poll
         (voter_not_found otherwise). A vote already linked to a client answers with that
         client and 200, and changes nothing. If the studio already has a client with this
-        handle, no client is created: that client is returned with 200. Otherwise a client is created
-        with source instagram, named as the voter named themselves (the handle when they gave
-        no name), and answered with 201. In these two cases every unlinked vote with this
-        handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+        handle, no client is created: that client is returned with 200. Otherwise a client is
+        created with source instagram, named as the voter named themselves (the handle when
+        they gave no name), and answered with 201. In these two cases every unlinked vote with
+        this handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/PollId"
         - name: handle
