@@ -83,11 +83,44 @@ async function checkCard(page: Page, lead: Lead): Promise<void> {
   expect(await seriousViolations(page), "axe on the card").toStrictEqual([]);
 }
 
+async function becomeClient(page: Page, lead: Lead): Promise<void> {
+  await page.getByRole("button", { name: say("client_create") }).click();
+  await page.waitForURL(CLIENT_PAGE);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(lead.name);
+  await expect(page.getByText(say("inbox_client_matched"))).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("link", { name: say("inbox_view_client") })).toBeVisible();
+  await expect(page.getByRole("button", { name: say("client_create") })).toHaveCount(0);
+  // A client's request is part of their record.
+  await expect(page.getByRole("button", { name: say("inbox_delete") })).toHaveCount(0);
+}
+
+/** Erases the request whose card is open: it leaves the inbox it was opened from, and its image cannot be read. */
+async function erase(page: Page, lead: Lead): Promise<void> {
+  const card = page.url();
+  const reference = page.getByRole("link", { name: say("inbox_ref_name", { number: "1" }) });
+  const image = (await reference.getAttribute("href")) ?? "";
+  await page.getByRole("button", { name: say("inbox_delete") }).click();
+  const dialog = page.getByRole("dialog", { name: say("inbox_delete_title") });
+  await expect(dialog).toContainText(lead.name);
+  expect(await seriousViolations(page), "axe on the delete dialog").toStrictEqual([]);
+  await dialog.getByRole("button", { name: say("inbox_delete_confirm") }).click();
+  await page.waitForURL("**/app/intakes?status=replied");
+  await expect(filter(page, "inbox_filter_replied")).toBeChecked();
+  await expect(page.locator("main [aria-busy]")).toHaveCount(0);
+  await expect(row(page, lead)).toHaveCount(0);
+  const gone = await page.request.get(image);
+  expect(gone.status(), "the erased image").toBe(404);
+  await page.goto(card);
+  await expect(page.getByText(say("inbox_not_found"))).toBeVisible();
+}
+
 for (const [device, use] of Object.entries(DEVICES)) {
   test.describe(`on a ${device}`, () => {
     test.use(use);
+    const isPhone = device === "phone";
 
-    test("a request is read, answered, and becomes a client", async ({ page, request }) => {
+    test(`a request is read, answered, and ${isPhone ? "becomes a client" : "erased"}`, async ({ page, request }) => {
       await signIn(page, say);
       await page.waitForURL("**/app");
       const studio = await signedInStudio(page.request);
@@ -124,13 +157,7 @@ for (const [device, use] of Object.entries(DEVICES)) {
       await expect(filter(page, "inbox_filter_replied")).toBeChecked();
       await row(page, lead).click();
 
-      await page.getByRole("button", { name: say("client_create") }).click();
-      await page.waitForURL(CLIENT_PAGE);
-      await expect(page.getByRole("heading", { level: 1 })).toHaveText(lead.name);
-      await expect(page.getByText(say("inbox_client_matched"))).toHaveCount(0);
-      await page.goBack();
-      await expect(page.getByRole("link", { name: say("inbox_view_client") })).toBeVisible();
-      await expect(page.getByRole("button", { name: say("client_create") })).toHaveCount(0);
+      await (isPhone ? becomeClient(page, lead) : erase(page, lead));
     });
   });
 }

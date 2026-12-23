@@ -7,6 +7,7 @@ import { Button } from "@/ui/Button.tsx";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { DeleteIntakeDialog } from "./DeleteIntakeDialog.tsx";
 import type { Intake, IntakeStatus } from "./intakeQueries.ts";
 import { useIntakeWrites } from "./useIntakeWrites.ts";
 import type { Outcome } from "./writeOutcome.ts";
@@ -68,9 +69,12 @@ function OutcomeNote({ outcome }: { outcome: Outcome }): ReactElement {
   );
 }
 
-/** What the studio does with a request: the statuses it can go to, and its client, made or opened. */
+/**
+ * What the studio does with a request: the statuses it can go to, and its client, made or opened. Only a request
+ * without a client can be erased: with one, it is part of the client's record.
+ */
 function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Intake }): ReactElement {
-  const { move, moving, convert, isConverting, outcome } = useIntakeWrites(studioSlug, intake.id);
+  const { move, moving, convert, isConverting, erase, isErasing, outcome } = useIntakeWrites(studioSlug, intake.id);
   const { client, status } = intake;
   return (
     <div className="flex flex-col gap-3">
@@ -79,9 +83,12 @@ function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Int
           <MoveButton key={to} to={to} isPending={moving === to} onMove={move} />
         ))}
         {client === undefined ? (
-          <Button isPending={isConverting} onPress={convert}>
-            {m.client_create()}
-          </Button>
+          <>
+            <Button isPending={isConverting} onPress={convert}>
+              {m.client_create()}
+            </Button>
+            <DeleteIntakeDialog name={intake.name} isPending={isErasing} onConfirm={erase} />
+          </>
         ) : (
           <ClientLink clientId={client.id} />
         )}
