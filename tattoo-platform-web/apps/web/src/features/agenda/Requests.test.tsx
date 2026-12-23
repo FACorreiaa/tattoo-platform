@@ -77,7 +77,7 @@ describe("the requests in the agenda", () => {
     const [first] = within(section).getAllByRole("listitem");
 
     expect(askers(section)).toStrictEqual([INES, "Tomás Rego"]);
-    expect(plain(first?.textContent)).toContain("11:00 – 12:00 · Flash pequeno");
+    expect(plain(first?.textContent)).toContain("5 de janeiro, 11:00 – 12:00Flash pequeno");
     expect(plain(first?.textContent)).toContain("+351912345678 · ines@example.test");
     expect(plain(first?.textContent)).toMatch(/É no antebraço\..*Tempo para responder: 5 h 20 min/u);
   });

@@ -171,7 +171,7 @@ describe("telling the client", () => {
       fireEvent.click(prepare);
 
       await expect(screen.findByText(TEXT)).resolves.toBeDefined();
-      expect(screen.getByRole("link", { name: /WhatsApp/u }).getAttribute("href")).toBe(WHATSAPP);
+      expect(screen.getByRole("link", { name: /^Enviar por WhatsApp/u }).getAttribute("href")).toBe(WHATSAPP);
       expect(screen.getByRole("button", { name: m.inbox_copy() })).toBeDefined();
       expect(bodies(seen, MESSAGE)).toStrictEqual([{ kind: "cancelled_by_studio" }]);
     });

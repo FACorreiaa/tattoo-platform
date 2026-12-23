@@ -31,9 +31,8 @@ function RequestFacts({ request, when, artist, minutes = 0 }: RequestFactsProps)
         </Link>
         {conflict ? <Badge>{m.agenda_conflict()}</Badge> : undefined}
       </div>
-      <p className="text-base wrap-anywhere">
-        {[when, serviceName, artist].filter((fact) => fact !== undefined).join(" · ")}
-      </p>
+      <p className="text-base">{when}</p>
+      <p className="text-base wrap-anywhere">{artist === undefined ? serviceName : `${serviceName} · ${artist}`}</p>
       {contact === undefined ? undefined : <p className="text-sm wrap-anywhere text-muted-foreground">{contact}</p>}
       {clientNote === undefined ? undefined : (
         <p className="line-clamp-3 text-sm wrap-anywhere">

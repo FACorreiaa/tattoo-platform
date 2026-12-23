@@ -22,12 +22,14 @@ function PreparedMessage({ message: { text, whatsappUrl } }: { message: Appointm
       <p>{whatsappUrl === undefined ? m.session_message_no_phone() : m.session_message_link()}</p>
       <p className="border-y border-border py-3 wrap-anywhere whitespace-pre-line select-all">{text}</p>
       <div className="flex flex-wrap gap-3">
-        {whatsappUrl === undefined ? undefined : <WhatsAppLink url={whatsappUrl} variant="ghost" />}
+        {whatsappUrl === undefined ? undefined : (
+          <WhatsAppLink url={whatsappUrl} variant="ghost" label={m.session_message_whatsapp()} />
+        )}
         <Button onPress={copy}>{m.inbox_copy()}</Button>
       </div>
       <output className="text-sm text-muted-foreground empty:hidden">
         {copied === true ? m.inbox_copied() : undefined}
-        {copied === false ? m.inbox_copy_manual() : undefined}
+        {copied === false ? m.session_message_copy_failed() : undefined}
       </output>
     </div>
   );
