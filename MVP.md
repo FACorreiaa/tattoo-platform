@@ -106,7 +106,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] Load test and accessibility pass
 - [ ] One real artist live in production
 - [x] Second beta studio, `hugorochabeta`, created on 2026-12-23
-- [ ] Its own address, `https://www.hugorochaart.facorreia.com`: DNS record, R2 CORS origin and infra ingress host
+- [x] Its own address, `https://www.hugorochaart.facorreia.com`: DNS record, R2 CORS origin and ingress host, live on 2026-12-23 (infra #871)
 
 ## Before the pilot (found during the build, not in the phase table)
 
