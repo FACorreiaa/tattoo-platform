@@ -7,9 +7,11 @@ import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts"
 import { dayInStudio, toInstant } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
+type Agenda = components["schemas"]["Agenda"];
 type AgendaArtist = components["schemas"]["AgendaArtist"];
 type AgendaArtistInput = components["schemas"]["AgendaArtistInput"];
 type AgendaSettings = components["schemas"]["AgendaSettings"];
+type Appointment = components["schemas"]["Appointment"];
 type BusyBlock = components["schemas"]["BusyBlock"];
 type BusyBlockInput = components["schemas"]["BusyBlockInput"];
 
@@ -73,6 +75,15 @@ async function saveArtist(userId: string, input: AgendaArtistInput): Promise<Age
   return data;
 }
 
+/** The agenda between two instants, at most 42 days apart; of one artist when `artistId` is given. */
+async function fetchAgenda(query: { from: string; to: string; artistId?: string }): Promise<Agenda> {
+  const { data, error, response } = await apiClient.GET("/agenda", { params: { query } });
+  if (data === undefined) {
+    throw new ApiFailureError("GET /agenda", response, error);
+  }
+  return data;
+}
+
 /** The time off entered by hand, of every artist, in a window of whole days in the studio. */
 interface TimeOffPage {
   timeZone: string;
@@ -85,12 +96,7 @@ interface TimeOffPage {
 async function fetchTimeOff(from: number): Promise<TimeOffPage> {
   const start = from === FROM_NOW ? Date.now() : from;
   const end = new Date(start + SIX_WEEKS_MS).toISOString();
-  const query = { from: new Date(start).toISOString(), to: end };
-  const { data, error, response } = await apiClient.GET("/agenda", { params: { query } });
-  if (data === undefined) {
-    throw new ApiFailureError("GET /agenda", response, error);
-  }
-  const { timeZone, busy } = data;
+  const { timeZone, busy } = await fetchAgenda({ from: new Date(start).toISOString(), to: end });
   // The day `end` falls on is only partly there, so it waits, whole, for the next window.
   const until = Date.parse(toInstant(dayInStudio(end, timeZone), "00:00", timeZone));
   const blocks = busy.filter(({ source, startsAt }) => source === "manual" && Date.parse(startsAt) < until);
@@ -154,13 +160,23 @@ async function saveAgendaSettings(input: AgendaSettings): Promise<AgendaSettings
   return data;
 }
 
-export type { AgendaArtist, AgendaArtistInput, AgendaSettings, BusyBlock, BusyBlockInput, TimeOffPage };
+export type {
+  Agenda,
+  AgendaArtist,
+  AgendaArtistInput,
+  AgendaSettings,
+  Appointment,
+  BusyBlock,
+  BusyBlockInput,
+  TimeOffPage,
+};
 export {
   addTimeOff,
   agendaFailureMessage,
   agendaKey,
   agendaSettingsQuery,
   artistsQuery,
+  fetchAgenda,
   removeTimeOff,
   saveAgendaSettings,
   saveArtist,

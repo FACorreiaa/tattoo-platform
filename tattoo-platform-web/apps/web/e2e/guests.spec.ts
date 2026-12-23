@@ -23,6 +23,7 @@ test("the owner sees the demo studio's guest spots grouped by where they stand",
   await page.waitForURL("**/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
+    say("nav_agenda"),
     say("nav_intakes"),
     say("nav_portfolio"),
     say("nav_clients"),
@@ -78,6 +79,7 @@ test("the guest sees only their own clients, and switches to their studio and ba
   await expect(page.getByText(say("studio_changed"))).toHaveCount(0);
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
+    say("nav_agenda"),
     say("nav_intakes"),
     say("nav_portfolio"),
     say("nav_clients"),

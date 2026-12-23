@@ -1,6 +1,6 @@
 // `displayName` and `note` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import type { AgendaArtist, AgendaSettings, BusyBlock } from "./agendaQueries.ts";
+import type { AgendaArtist, AgendaSettings, Appointment, BusyBlock } from "./agendaQueries.ts";
 import type { Service } from "./serviceQueries.ts";
 
 const FLASH: Service = {
@@ -75,6 +75,27 @@ const FROM_CALENDAR: BusyBlock = {
 
 const SETTINGS: AgendaSettings = { bookingEnabled: true, minNoticeHours: 24, horizonDays: 60 };
 
+/** Monday 4 January 2027 from 11:00 to 12:00 in the studio, an hour after `pinClock`'s now. */
+function session(patch: Partial<Appointment> = {}): Appointment {
+  return {
+    id: "60000000-0000-4000-8000-000000000001",
+    artistId: OWN.userId,
+    client: { id: "00000000-0000-4000-8000-000000000009", name: "Rita Visitante" },
+    serviceId: FLASH.id,
+    serviceName: FLASH.name,
+    priceCents: 8000,
+    priceFrom: false,
+    depositCents: 2000,
+    depositPaid: false,
+    startsAt: "2027-01-04T10:00:00Z",
+    endsAt: "2027-01-04T11:00:00Z",
+    status: "confirmed",
+    conflict: false,
+    revision: 1,
+    ...patch,
+  };
+}
+
 /** The studio is an hour ahead of UTC in January. */
 const AGENDA = {
   timeZone: "Europe/Madrid",
@@ -84,4 +105,4 @@ const AGENDA = {
   needsOutcome: [],
 };
 
-export { AGENDA, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, SETTINGS };
+export { AGENDA, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };

@@ -1,10 +1,10 @@
-import { parseAbsolute, toCalendarDate } from "@internationalized/date";
-
 const MINUTE = 60_000;
 const TWO_MINUTES = 120_000;
 const HOUR = 3_600_000;
 /** Zone changes are months apart, so the offsets a day and a half either side are those before and after any near one. */
 const EITHER_SIDE = 129_600_000;
+/** `2027-03-28`, the start of an ISO instant. */
+const DAY_LENGTH = 10;
 const OFFSET = /GMT(?<sign>[+-])(?<hours>\d{2}):(?<minutes>\d{2})/u;
 
 /** How far `zone` is ahead of UTC at `instant`, in milliseconds. */
@@ -43,7 +43,8 @@ function formatInStudio(iso: string, zone: string, locale: string, options: Intl
 
 /** The day `iso` falls on in the studio, as the native date input writes it: `2027-03-28`. */
 function dayInStudio(iso: string, zone: string): string {
-  return toCalendarDate(parseAbsolute(iso, zone)).toString();
+  const instant = Date.parse(iso);
+  return new Date(instant + offsetAt(instant, zone)).toISOString().slice(0, DAY_LENGTH);
 }
 
 /**

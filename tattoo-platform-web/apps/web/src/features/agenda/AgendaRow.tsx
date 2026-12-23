@@ -1,0 +1,114 @@
+import type { ReactElement } from "react";
+
+import { dayInStudio } from "@/lib/studioTime.ts";
+import { m } from "@/paraglide/messages.js";
+import { Badge } from "@/ui/Badge.tsx";
+
+import type { Appointment } from "./agendaQueries.ts";
+import { clockTime, dayTitle, personOf, STATUS_LABELS } from "./agendaText.ts";
+import type { BlockOfDay } from "./weekRows.ts";
+
+/** Read between the two hours; the eye has the column. */
+const UNTIL = " – ";
+const ROW = "flex min-h-14 items-start gap-4 py-3";
+
+interface TimesProps {
+  startsAt: string;
+  endsAt: string;
+  timeZone: string;
+}
+
+/** From when, over until when: a column of its own, so the hours of a day line up. */
+function Times({ startsAt, endsAt, timeZone }: TimesProps): ReactElement {
+  return (
+    <span className="flex w-16 shrink-0 flex-col gap-1 tabular-nums">
+      <span className="text-base font-medium">{clockTime(startsAt, timeZone)}</span>
+      <span className="sr-only">{UNTIL}</span>
+      <span className="text-sm text-muted-foreground">{clockTime(endsAt, timeZone)}</span>
+    </span>
+  );
+}
+
+interface SessionRowProps {
+  session: Appointment;
+  timeZone: string;
+  /** Whose session it is, by the artist's id; left out where that is plain. */
+  names?: ReadonlyMap<string, string> | undefined;
+  /** The day it is in the studio: the row then says its own day, as no heading does. */
+  today?: string | undefined;
+}
+
+/** One session: its hours, the client, the service, and how it stands. */
+function SessionRow({ session, timeZone, names, today }: SessionRowProps): ReactElement {
+  const { artistId, conflict, endsAt, serviceName, startsAt, status } = session;
+  const facts = [
+    today === undefined ? undefined : dayTitle(dayInStudio(startsAt, timeZone), today, true),
+    serviceName,
+    names?.get(artistId),
+  ];
+  const label = STATUS_LABELS[status];
+  return (
+    <li className={ROW}>
+      <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-base font-semibold wrap-anywhere text-foreground">{personOf(session)}</span>
+        <span className="text-sm wrap-anywhere text-muted-foreground">
+          {facts.filter((fact) => fact !== undefined).join(" · ")}
+        </span>
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-1">
+        {label === undefined ? undefined : <Badge>{label()}</Badge>}
+        {conflict ? <Badge>{m.agenda_conflict()}</Badge> : undefined}
+      </span>
+    </li>
+  );
+}
+
+interface BlockRowProps {
+  row: BlockOfDay;
+  timeZone: string;
+  names?: ReadonlyMap<string, string> | undefined;
+}
+
+/** Time off on one day, muted: nothing to do there. */
+function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
+  const { block, endsAt, isWholeDay, startsAt } = row;
+  const facts = [block.note ?? undefined, names?.get(block.artistId)].filter((fact) => fact !== undefined);
+  return (
+    <li className={`${ROW} text-muted-foreground`}>
+      {isWholeDay ? (
+        <span className="w-16 shrink-0 text-sm">{m.agenda_all_day()}</span>
+      ) : (
+        <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-base">{m.agenda_block()}</span>
+        {facts.length === 0 ? undefined : <span className="text-sm wrap-anywhere">{facts.join(" · ")}</span>}
+      </span>
+    </li>
+  );
+}
+
+const SKELETON_WIDTHS = ["w-40", "w-52", "w-36"] as const;
+
+/** Rows on their way, shaped as the real ones. */
+function SkeletonRows(): ReactElement {
+  return (
+    <div aria-busy="true">
+      <output className="sr-only">{m.common_loading()}</output>
+      <ul aria-hidden="true" className="divide-y divide-border border-y border-border">
+        {SKELETON_WIDTHS.map((width) => (
+          <li key={width} className={ROW}>
+            <span className="h-4 w-16 shrink-0 rounded-sm bg-muted motion-safe:animate-pulse" />
+            <span className="flex min-w-0 flex-col gap-2">
+              <span className={`h-4 max-w-full rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
+              <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export { BlockRow, SessionRow, SkeletonRows };

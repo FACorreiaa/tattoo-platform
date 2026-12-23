@@ -25,6 +25,7 @@ import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as UTokenRouteImport } from './routes/u.$token'
 import { Route as SlugPPostIdRouteImport } from './routes/$slug.p.$postId'
 import { Route as SlugPollPollIdRouteImport } from './routes/$slug.poll.$pollId'
+import { Route as AppAgendaIndexRouteImport } from './routes/app.agenda.index'
 import { Route as AppAgendaSettingsRouteImport } from './routes/app.agenda.settings'
 import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
@@ -120,6 +121,11 @@ const SlugPollPollIdRoute = SlugPollPollIdRouteImport.update({
   id: '/$slug/poll/$pollId',
   path: '/$slug/poll/$pollId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAgendaIndexRoute = AppAgendaIndexRouteImport.update({
+  id: '/agenda/',
+  path: '/agenda/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppAgendaSettingsRoute = AppAgendaSettingsRouteImport.update({
   id: '/agenda/settings',
@@ -224,6 +230,7 @@ export interface FileRoutesByFullPath {
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
+  '/app/agenda/': typeof AppAgendaIndexRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
   '/app/intakes/': typeof AppIntakesIndexRoute
@@ -256,6 +263,7 @@ export interface FileRoutesByTo {
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
+  '/app/agenda': typeof AppAgendaIndexRoute
   '/app/campaigns': typeof AppCampaignsIndexRoute
   '/app/clients': typeof AppClientsIndexRoute
   '/app/intakes': typeof AppIntakesIndexRoute
@@ -290,6 +298,7 @@ export interface FileRoutesById {
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
+  '/app/agenda/': typeof AppAgendaIndexRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
   '/app/intakes/': typeof AppIntakesIndexRoute
@@ -325,6 +334,7 @@ export interface FileRouteTypes {
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
+    | '/app/agenda/'
     | '/app/campaigns/'
     | '/app/clients/'
     | '/app/intakes/'
@@ -357,6 +367,7 @@ export interface FileRouteTypes {
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
+    | '/app/agenda'
     | '/app/campaigns'
     | '/app/clients'
     | '/app/intakes'
@@ -390,6 +401,7 @@ export interface FileRouteTypes {
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
+    | '/app/agenda/'
     | '/app/campaigns/'
     | '/app/clients/'
     | '/app/intakes/'
@@ -525,6 +537,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SlugPollPollIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/agenda/': {
+      id: '/app/agenda/'
+      path: '/agenda'
+      fullPath: '/app/agenda/'
+      preLoaderRoute: typeof AppAgendaIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/agenda/settings': {
       id: '/app/agenda/settings'
       path: '/agenda/settings'
@@ -649,6 +668,7 @@ interface AppRouteChildren {
   AppPollsPollIdRoute: typeof AppPollsPollIdRoute
   AppPortfolioPostIdRoute: typeof AppPortfolioPostIdRoute
   AppPortfolioNewRoute: typeof AppPortfolioNewRoute
+  AppAgendaIndexRoute: typeof AppAgendaIndexRoute
   AppCampaignsIndexRoute: typeof AppCampaignsIndexRoute
   AppClientsIndexRoute: typeof AppClientsIndexRoute
   AppIntakesIndexRoute: typeof AppIntakesIndexRoute
@@ -674,6 +694,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppPollsPollIdRoute: AppPollsPollIdRoute,
   AppPortfolioPostIdRoute: AppPortfolioPostIdRoute,
   AppPortfolioNewRoute: AppPortfolioNewRoute,
+  AppAgendaIndexRoute: AppAgendaIndexRoute,
   AppCampaignsIndexRoute: AppCampaignsIndexRoute,
   AppClientsIndexRoute: AppClientsIndexRoute,
   AppIntakesIndexRoute: AppIntakesIndexRoute,

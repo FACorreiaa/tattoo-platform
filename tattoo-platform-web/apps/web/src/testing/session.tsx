@@ -27,18 +27,22 @@ function sessionAs(role: MemberRole): ActiveSession {
   };
 }
 
-/** Mounts `page` at `path` inside the console's session context, signed in as `role`. Stub fetch first. */
-function renderAsMember(role: MemberRole, page: RouteComponent, path: string): void {
+/** `page` inside the console's session context, signed in as `role`. */
+function asMember(role: MemberRole, page: RouteComponent): RouteComponent {
   const Page = page;
-  function WithSession(): ReactElement {
+  return function WithSession(): ReactElement {
     const session = useMemo(() => sessionAs(role), []);
     return (
       <ActiveSessionContext value={session}>
         <Page />
       </ActiveSessionContext>
     );
-  }
-  renderRoutes({ [path]: WithSession }, path);
+  };
 }
 
-export { renderAsMember, sessionAs };
+/** Mounts `page` at `path` inside the console's session context, signed in as `role`. Stub fetch first. */
+function renderAsMember(role: MemberRole, page: RouteComponent, path: string): void {
+  renderRoutes({ [path]: asMember(role, page) }, path);
+}
+
+export { asMember, renderAsMember, sessionAs };

@@ -19,6 +19,7 @@ const NO_ROUTER_STYLES = {};
 
 type Destination =
   | "/app"
+  | "/app/agenda"
   | "/app/intakes"
   | "/app/portfolio"
   | "/app/clients"
@@ -48,6 +49,7 @@ function atHome(pathname: string): boolean {
 }
 
 const HOME: Item = { to: "/app", label: () => m.nav_home(), current: atHome };
+const AGENDA: Item = { to: "/app/agenda", label: () => m.nav_agenda(), current: under("/app/agenda") };
 const INTAKES: Item = { to: "/app/intakes", label: () => m.nav_intakes(), current: under("/app/intakes") };
 const PORTFOLIO: Item = { to: "/app/portfolio", label: () => m.nav_portfolio(), current: under("/app/portfolio") };
 const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), current: under("/app/clients") };
@@ -61,19 +63,19 @@ const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: 
 const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: under("/app/studio") };
 
 /**
- * The home, the tattoo requests and the portfolio lead (Task 10, a draft for the owner's verdict). All
+ * The home, the agenda, the tattoo requests and the portfolio lead (Task 10, a draft for the owner's verdict). All
  * staff then see the clients, the VIP ranking, the campaigns, the insights, the polls and the styles (the
  * owner's to change, the others' to read, as the screen itself); owners also run the guest spots and the
- * studio's page. A guest posts during their spot and sees their own clients, and nothing of the requests,
+ * studio's page. A guest posts during their spot and sees their own clients, and nothing of the agenda, the requests,
  * the ranking, the campaigns, the insights, the polls or the styles.
  */
 function roleItems(role: MemberRole): readonly Item[] {
   if (role === "owner") {
-    return [HOME, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES, GUESTS, STUDIO];
+    return [HOME, AGENDA, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES, GUESTS, STUDIO];
   }
   return role === "guest"
     ? [HOME, PORTFOLIO, MY_CLIENTS]
-    : [HOME, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES];
+    : [HOME, AGENDA, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES];
 }
 
 /** The role's items; without uploads there is no portfolio to lead with, so it is left out (ruling T26). */
