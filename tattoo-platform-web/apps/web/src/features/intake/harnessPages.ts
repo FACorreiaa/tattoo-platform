@@ -20,4 +20,5 @@ const PAGES: Pages = {
   },
 };
 
+export { loadSendIntake } from "./loadSendIntake.ts";
 export { PAGES, PATH, STUDIO, STUDIO_TEXT };

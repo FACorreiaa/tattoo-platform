@@ -62,10 +62,18 @@ function withPatch(
   return item === undefined ? items : items.with(at, { ...item, ...patch });
 }
 
+/** Why the images hold the submit back, while they do. */
+function heldBackBy(items: readonly ReferenceItem[]): string | undefined {
+  if (items.some(({ state }) => state === "uploading")) {
+    return m.intake_refs_wait();
+  }
+  return items.some(({ state }) => state === "failed") ? m.intake_refs_failed() : undefined;
+}
+
 /** The media ids a lead can carry: only the images that are in. */
 function sentIds(items: readonly ReferenceItem[]): readonly string[] {
   return items.flatMap(({ mediaId, state }) => (state === "sent" && mediaId !== undefined ? [mediaId] : []));
 }
 
 export type { ReferenceItem };
-export { ACCEPTED_TYPES, cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, withPatch };
+export { ACCEPTED_TYPES, cutText, heldBackBy, keptItems, MAX_REFERENCES, planAdd, sentIds, withPatch };

@@ -12,7 +12,7 @@ import { answered } from "./answersFixture.ts";
 import type { PublicIntake } from "./decline.ts";
 import type { IntakeDraft } from "./draftStorage.ts";
 import { EMPTY_DRAFT, writeDraft } from "./draftStorage.ts";
-import { PAGES, PATH, STUDIO, STUDIO_TEXT } from "./harnessPages.ts";
+import { loadSendIntake, PAGES, PATH, STUDIO, STUDIO_TEXT } from "./harnessPages.ts";
 
 // The whole page, on a real router and draft, against a stubbed API.
 
@@ -131,7 +131,9 @@ function next(): void {
 }
 
 /** Waits for the screen called `title`: its heading, whatever the step says before it. */
-function on(title: string): Promise<HTMLElement> {
+async function on(title: string): Promise<HTMLElement> {
+  // The page asks for it as the form opens. Here it is also waited for, so that "Enviar" sends at once.
+  await loadSendIntake();
   return screen.findByRole("heading", { level: 1, name: new RegExp(`${title}$`, "u") });
 }
 

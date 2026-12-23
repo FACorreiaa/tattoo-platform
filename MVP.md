@@ -184,12 +184,14 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 
 ## Intake follow-ups (Phase 2b slice 1 final review, not blocking)
 
-- [ ] The confirmation survives a reload
-- [ ] A second tab cannot send the request twice
+- [x] The confirmation survives a reload
+- [x] A second tab cannot send the request twice
 - [ ] One store per visit in `features/intake`, before the chat slice
-- [ ] A phone number without a prefix takes the studio's country
+- [x] A phone number without a prefix takes the studio's country (by its time zone: Portugal and Spain; elsewhere the prefix is still asked for)
 - [ ] The stuck-media sweep skips media whose job is still queued
 - [ ] Undo a wrong client link on a lead
+- [ ] An image added in a second tab does not go with a request sent from the first, and the page does not say so
+- [ ] Two tabs that send one draft at almost the same moment, each before the other's session is known, still store two leads
 
 ## Agenda follow-ups (Phase 2c slice 1 final review, not blocking)
 

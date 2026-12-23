@@ -3061,8 +3061,16 @@ export interface components {
             replyDays?: number;
             budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
             privacyText?: components["schemas"]["IntakePrivacyText"];
+            phoneCountry?: components["schemas"]["IntakePhoneCountry"];
             /** @description Whether step 1 can be a chat. */
             chat: boolean;
+        };
+        /** @description The country whose phone numbers the studio takes without a country code, by the studio's time zone. Left out when that names none: every number then needs its code. */
+        IntakePhoneCountry: {
+            /** @description The country code, such as "+351". */
+            prefix: string;
+            /** @description A regular expression for a number without its code, once spaces, "-", ".", "(" and ")" are taken out. */
+            national: string;
         };
         SubmitIntake: {
             /**
@@ -3107,6 +3115,7 @@ export interface components {
             asKnownClient: boolean;
             /** @description 1 to 80 characters. */
             name?: string;
+            /** @description With its country code, unless it is a number of the studio's phoneCountry (PublicIntake). */
             phone?: string;
             instagram?: string;
             email?: string;

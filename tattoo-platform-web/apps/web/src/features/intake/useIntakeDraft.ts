@@ -2,15 +2,31 @@ import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { PublicIntake } from "./decline.ts";
 import type { IntakeDraft } from "./draftStorage.ts";
-import { EMPTY_DRAFT, forgetDraft, readDraft, writeDraft } from "./draftStorage.ts";
+import {
+  EMPTY_DRAFT,
+  forgetOwnDraft,
+  markSent,
+  readDraft,
+  wasSent,
+  withSharedSession,
+  writeDraft,
+} from "./draftStorage.ts";
 
 interface IntakeDraftStore {
   draft: IntakeDraft;
   /** The latest draft, for work that finishes between renders (an upload, a new session). */
   current: () => IntakeDraft;
+  /** Changes the draft, here and in the browser, and takes up the session another tab started for it. */
   update: (patch: Partial<IntakeDraft>) => void;
   /** Forgets the draft, here and in the browser: the intake was sent. */
   clear: () => void;
+  /** Whether another tab has sent this draft. */
+  isSentElsewhere: () => boolean;
+}
+
+/** A name no other draft in this browser has. */
+function newId(): string {
+  return `${Date.now()}-${Math.random()}`;
 }
 
 /** The styles a studio offers. */
@@ -36,18 +52,29 @@ function useIntakeDraft(slug: string, styles: Styles): IntakeDraftStore {
   const current = useCallback(() => latest.current, []);
   const update = useCallback(
     (patch: Partial<IntakeDraft>) => {
-      latest.current = { ...latest.current, ...patch };
+      const id = latest.current.id ?? newId();
+      latest.current = { ...withSharedSession(slug, { ...latest.current, id }), ...patch };
       setDraft(latest.current);
-      writeDraft(slug, latest.current);
+      if (!wasSent(slug, id)) {
+        writeDraft(slug, latest.current);
+      }
     },
     [slug],
   );
   const clear = useCallback(() => {
+    const { id } = latest.current;
+    if (id !== undefined) {
+      markSent(slug, id);
+    }
     latest.current = EMPTY_DRAFT;
     setDraft(EMPTY_DRAFT);
-    forgetDraft(slug);
+    forgetOwnDraft(slug, id);
   }, [slug]);
-  return useMemo(() => ({ draft, current, update, clear }), [draft, current, update, clear]);
+  const isSentElsewhere = useCallback(() => wasSent(slug, latest.current.id), [slug]);
+  return useMemo(
+    () => ({ draft, current, update, clear, isSentElsewhere }),
+    [draft, current, update, clear, isSentElsewhere],
+  );
 }
 
 export type { IntakeDraftStore };
