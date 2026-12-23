@@ -126,9 +126,9 @@ func (a session) insert(t *testing.T, d testdb.DB, s rls.Scope) (uuid.UUID, erro
 		name, phone = &n, &p
 	}
 	_, err := exec(t, d, s, `
-		INSERT INTO appointments (tenant_id, id, artist_user_id, client_id, intake_id, status, expires_at,
+		INSERT INTO appointments (tenant_id, id, artist_user_id, client_id, intake_id, service_name, status, expires_at,
 		                          starts_at, ends_at, name, phone_e164)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		VALUES ($1, $2, $3, $4, $5, 'Tattoo', $6, $7, $8, $9, $10, $11)`,
 		a.tenant, id, a.artist, a.client, a.intake, a.status, expires, a.from, a.to, name, phone)
 	return id, err
 }
@@ -218,7 +218,7 @@ func TestConfirmedNeedsClient(t *testing.T) {
 	}
 }
 
-// TestAppointmentChecks pins the other CHECKs on who a session is for and when it is.
+// TestAppointmentChecks pins the other rules on who a session is for, what it is and when.
 func TestAppointmentChecks(t *testing.T) {
 	d := testdb.New(t)
 	tenant, artist := newTenant(t, d, "studio-a"), newUser(t, d, "artist")
@@ -242,6 +242,20 @@ func TestAppointmentChecks(t *testing.T) {
 	wantViolation(t, err, "23514", "appointments_expiry")
 	_, err = exec(t, d, staff, `UPDATE appointments SET expires_at = NULL WHERE id = $1`, id)
 	wantViolation(t, err, "23514", "appointments_expiry")
+
+	// Every session names its service, in 1 to 80 characters.
+	_, err = exec(t, d, staff, `UPDATE appointments SET service_name = NULL WHERE id = $1`, id)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "23502" || pgErr.ColumnName != "service_name" {
+		t.Errorf("err = %v, want SQLSTATE 23502 of service_name", err)
+	}
+	for _, name := range []string{"", strings.Repeat("ã", 81)} {
+		_, err = exec(t, d, staff, `UPDATE appointments SET service_name = $2 WHERE id = $1`, id, name)
+		wantViolation(t, err, "23514", "appointments_service_name_check")
+	}
+	if _, err = exec(t, d, staff, `UPDATE appointments SET service_name = $2 WHERE id = $1`, id, strings.Repeat("ã", 80)); err != nil {
+		t.Errorf("a name of 80 characters: %v", err)
+	}
 }
 
 // TestGuestAppointmentGuard: a guest sees and writes only their own sessions, and cannot
@@ -302,8 +316,8 @@ func TestGuestAppointmentGuard(t *testing.T) {
 			return err
 		}
 		_, err := tx.Exec(ctx, `
-			INSERT INTO appointments (tenant_id, artist_user_id, client_id, status, starts_at, ends_at)
-			VALUES ($1, $2, $3, 'confirmed', $4, $5)`, tenant, g, created, at(18), at(19))
+			INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, status, starts_at, ends_at)
+			VALUES ($1, $2, $3, 'Tattoo', 'confirmed', $4, $5)`, tenant, g, created, at(18), at(19))
 		return err
 	})
 	if err != nil {

@@ -206,7 +206,7 @@ CREATE TABLE appointments (
     artist_user_id   uuid NOT NULL REFERENCES users (id),
     client_id        uuid,
     service_id       uuid,
-    service_name     text CHECK (char_length(service_name) BETWEEN 1 AND 80),
+    service_name     text NOT NULL CHECK (char_length(service_name) BETWEEN 1 AND 80),
     -- NULL: not agreed yet.
     price_cents      int CHECK (price_cents BETWEEN 0 AND 1000000),
     price_from       bool NOT NULL DEFAULT false,

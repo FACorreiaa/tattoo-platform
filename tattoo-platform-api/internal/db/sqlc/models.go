@@ -37,7 +37,7 @@ type Appointment struct {
 	ArtistUserID    uuid.UUID
 	ClientID        *uuid.UUID
 	ServiceID       *uuid.UUID
-	ServiceName     *string
+	ServiceName     string
 	PriceCents      *int32
 	PriceFrom       bool
 	DepositCents    int32

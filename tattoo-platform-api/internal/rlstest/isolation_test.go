@@ -566,7 +566,7 @@ var fixtures = []fixture{
 			start := time.Now().Add(72 * time.Hour)
 			expires := start.Add(-2 * time.Hour)
 			a, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
-				TenantID: tenantID, ArtistUserID: user, Status: "requested", ExpiresAt: &expires,
+				TenantID: tenantID, ArtistUserID: user, ServiceName: "Fixture", Status: "requested", ExpiresAt: &expires,
 				StartsAt: start, EndsAt: start.Add(time.Hour), TimeSetAt: time.Now(),
 				Name: ptr("Fixture"), PhoneE164: ptr("+351912345678"),
 			})
