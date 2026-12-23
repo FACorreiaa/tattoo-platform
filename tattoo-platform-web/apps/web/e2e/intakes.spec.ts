@@ -6,12 +6,14 @@ import { landscapeJpeg, signedInStudio } from "./fixtures/images.ts";
 import type { Lead } from "./fixtures/intakes.ts";
 import { newLeads, submitLead, unusedPhone } from "./fixtures/intakes.ts";
 import { reseed } from "./global-setup.ts";
-import { copy, navLinks, signIn } from "./support.ts";
+import { copy, navLinks, signIn, switcher, switchStudio } from "./support.ts";
 
 // The studio's side of the intake (Phase 2b): the inbox, a request's card and the owner's rules, on a phone and on
 // a desktop. Each journey sends one request, so the file spends two of the five an hour that are stored; intake.spec.ts spends two.
 const say = copy("pt-PT");
 const RUN = Date.now().toString(36);
+const DEMO_STUDIO = "Estúdio Tinta Demo";
+const GUEST_STUDIO = "Estúdio Convidado";
 const DEVICES = {
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
   desktop: { viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false, deviceScaleFactor: 1 },
@@ -170,6 +172,12 @@ test("the owner's rules are the form's at once", async ({ page, request }) => {
 test("a guest artist gets no requests and no rules", async ({ page }) => {
   await signIn(page, say, "guest@estudio.test");
   await page.waitForURL("**/app");
+  // The session opens on either of the guest's two studios; they own the other one, which has requests and rules.
+  await expect(switcher(page, say, DEMO_STUDIO).or(switcher(page, say, GUEST_STUDIO))).toBeVisible();
+  if (await switcher(page, say, GUEST_STUDIO).isVisible()) {
+    await switchStudio(page, say, { from: GUEST_STUDIO, to: DEMO_STUDIO });
+  }
+
   const asked: string[] = [];
   page.on("request", (sent) => {
     if (/\/api\/intakes?(?:\/|\?|$)/u.test(sent.url())) {
