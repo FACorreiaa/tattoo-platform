@@ -84,6 +84,22 @@ describe("a session's price, deposit and note", () => {
     expect(bodies(seen, UPDATE)).toStrictEqual([{ internalNote: "Traz referência" }]);
   });
 
+  it("does not send back a price that changed elsewhere while the form was open", async () => {
+    expect.hasAssertions();
+
+    const elsewhere = { depositPaid: true, priceCents: 10_000 };
+    const { seen } = await openSession(changing({}, elsewhere, { [UPDATE]: session(elsewhere) }));
+    press(m.session_edit());
+    fireEvent.click(paidBox());
+    await screen.findByText(/^100\s€$/u);
+    typeField(m.session_note_label(), "Alergia");
+    press(m.agenda_artist_save());
+
+    await waitFor(() => {
+      expect(bodies(seen, UPDATE)).toStrictEqual([{ depositPaid: true }, { internalNote: "Alergia" }]);
+    });
+  });
+
   it("removes a note that was emptied, and sends a new price and deposit", async () => {
     expect.hasAssertions();
 
