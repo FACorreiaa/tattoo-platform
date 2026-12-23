@@ -3941,6 +3941,519 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /intake/rules:
+    get:
+      operationId: getIntakeRules
+      summary: What the studio's intake refuses (staff)
+      description: >-
+        A studio that never saved rules has the defaults: nothing excluded, cover-ups
+        accepted, no minimum, no reply time, no budget amounts and no privacy text.
+        excludedStyleIds holds active styles only, so an excluded style that was archived
+        since is left out.
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeRules"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateIntakeRules
+      summary: Replace the intake rules (owner only)
+      description: >-
+        Replaces every rule. excludedStyleIds are active styles of the studio,
+        minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none.
+        Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2
+        to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to
+        10000000. privacyText is at most 5000 characters; left out, or with nothing visible
+        in it, for none. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntakeRulesInput"
+      responses:
+        "200":
+          description: The saved rules.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeRules"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones, acceptsCoverUps or budgetOptionsCents, or names a zone outside the enum (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: invalid_style, invalid_zone, invalid_minimum, invalid_reply_days, invalid_budget_options or invalid_privacy_text.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /intakes:
+    get:
+      operationId: listIntakes
+      summary: The lead inbox, newest first (staff)
+      description: >-
+        Newest createdAt first, ties by id. Pass nextCursor back as cursor, with the same
+        status, for the next page; there is none after the last. counts are of all the
+        studio's leads, whatever the status and page.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Only the leads in this status. Every status when left out.
+          schema:
+            $ref: "#/components/schemas/IntakeStatus"
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          description: Leads per page, 1 to 50 (more is taken as 50); 20 when left out.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: A page of leads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeList"
+        "400":
+          description: A status outside the enum or a limit that does not bind (code invalid_request), or a cursor that is not one of these (invalid_cursor).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /intakes/{intakeId}:
+    get:
+      operationId: getIntake
+      summary: One lead, with the quote to answer it (staff)
+      parameters:
+        - $ref: "#/components/parameters/IntakeId"
+      responses:
+        "200":
+          description: The lead.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Intake"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no such lead (code intake_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /intakes/{intakeId}/status:
+    post:
+      operationId: setIntakeStatus
+      summary: Move a lead to another status (staff)
+      description: >-
+        new to replied, new or replied to booked, any but archived to archived, and archived
+        back to new. The status the lead already has changes nothing and answers 200. Send
+        X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/IntakeId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IntakeStatusChange"
+      responses:
+        "200":
+          description: The lead in its new status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Intake"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required), or a status outside the enum (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no such lead (code intake_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The lead cannot move to this status from the one it has (code invalid_transition), or the active studio changed (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /intakes/{intakeId}/client:
+    post:
+      operationId: convertIntake
+      summary: Make the lead's sender a client (staff)
+      description: >-
+        A lead that has a client answers it with created false. Otherwise it is linked to
+        the client with its email, else its phone, else its Instagram handle, whose fields
+        stay as they are; failing that a client is created from the lead, assigned to the
+        caller unless they are an assistant. The lead's status does not change. Send
+        X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/IntakeId"
+      responses:
+        "200":
+          description: The lead's client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeConversion"
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no such lead (code intake_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake:
+    get:
+      operationId: getPublicIntake
+      summary: What the public intake form of a studio offers and refuses
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. styles are the active
+        styles the studio does not exclude, in catalogue order.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+      responses:
+        "200":
+          description: The intake of the studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicIntake"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/sessions:
+    post:
+      operationId: startIntakeSession
+      summary: Start a visitor's intake draft
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. The token lives for 7
+        days and is sent back as X-Tp-Intake, never in a URL. Only its hash is stored. At
+        most 10 sessions an hour per caller.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+      responses:
+        "201":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeSession"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: More than 10 sessions an hour from this caller (code too_many_sessions).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/uploads:
+    post:
+      operationId: createIntakeUpload
+      summary: Start a visitor's upload of a reference image or a croqui
+      description: >-
+        Public. Creates a pending media of the session and presigns a PUT of the original,
+        valid for 15 minutes, that takes only the declared type and size. The browser PUTs
+        the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG
+        or WebP and a croqui a PNG, both of 1 byte to 10 MiB. A session may start 9 uploads
+        of each kind, of which a submit takes at most 3 references and 1 croqui: the rest are
+        for swaps and retries. A refused kind, type or size costs no upload; a presign that
+        fails does.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/IntakeToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateIntakeUploadRequest"
+      responses:
+        "201":
+          description: The media id and where to send the file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaUpload"
+        "400":
+          description: A body that does not bind, or a kind other than reference or croqui (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            No live session of this studio (code intake_session_invalid). A missing or
+            malformed header and an unknown, expired or foreign token all get one body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The type is not one the kind takes (invalid_media_type), or the size is not 1 byte to 10 MiB (invalid_media_size).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: The session has used its 9 uploads of this kind (code too_many_uploads).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The deployment has no blob store configured (code uploads_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intake/uploads/{mediaId}/complete:
+    post:
+      operationId: completeIntakeUpload
+      summary: Say a visitor's file has been sent
+      description: >-
+        Public. As completeMediaUpload, for an upload of this session: checks the original
+        is stored at its declared size and queues the variants. Completing a media that is
+        no longer pending changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/MediaId"
+        - $ref: "#/components/parameters/IntakeToken"
+      responses:
+        "202":
+          description: The media's state, processing (or already further along).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeUploadState"
+        "401":
+          description: >-
+            No live session of this studio (code intake_session_invalid). A missing or
+            malformed header and an unknown, expired or foreign token all get one body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has this slug (code studio_not_found), or the media is not an upload of this session (media_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: The file has not been fully uploaded (code upload_incomplete).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/intakes:
+    post:
+      operationId: submitIntake
+      summary: Submit an intake as a lead
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order:
+        the caller's rate limits (at most 5 stored submits an hour, and 30 attempts, refused
+        ones included) and the session; the fields; the studio's hard no's; the
+        acknowledgement of the minimum. A refused submit writes nothing, leaves the session
+        usable and does not count against the 5. A stored one ends the session, and mails the
+        studio's owners unless the studio had 5 other leads in the last hour or 20 in the last
+        24 hours. asKnownClient is for a visitor with a live personal link of this
+        studio: the lead is linked to that client and contact fields sent anyway are
+        ignored. Without such a link the contact fields are used, and without those it is
+        contact_required. The answer never says anything about a client.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/IntakeToken"
+        - $ref: "#/components/parameters/VisitorCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitIntake"
+      responses:
+        "201":
+          description: The studio has the lead.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IntakeSubmitted"
+        "400":
+          description: >-
+            A body that does not bind, a source, locale, mode or preferred day that does not
+            exist, or a referrerName over 80 or availabilityNote over 200 characters (code
+            invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            No live session of this studio, or one already submitted (code
+            intake_session_invalid).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            A field the studio cannot take (invalid_style, invalid_idea, invalid_placement,
+            invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram,
+            invalid_email, contact_required, reference_not_found), a request it will not take
+            (declined_style, declined_placement, declined_cover_up, declined_below_minimum),
+            or a minimum not acknowledged (minimum_not_acknowledged).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            This caller has stored 5 submits this hour, or sent 30 (code too_many_intakes, the
+            same for both).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     PostId:
@@ -3954,6 +4467,21 @@ components:
       name: slug
       in: path
       required: true
+      schema:
+        type: string
+    IntakeId:
+      name: intakeId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IntakeToken:
+      name: X-Tp-Intake
+      in: header
+      # Optional to the binder, so that a missing one is the same 401 as a wrong one.
+      required: false
+      description: The token startIntakeSession returned.
       schema:
         type: string
     VisitorCookie:
@@ -4247,6 +4775,37 @@ components:
         sort:
           type: string
           description: The order the list is in.
+    IntakeSession:
+      type: object
+      required: [token, expiresAt]
+      properties:
+        token:
+          type: string
+          description: Sent back as X-Tp-Intake.
+        expiresAt:
+          type: string
+          format: date-time
+    CreateIntakeUploadRequest:
+      type: object
+      required: [kind, contentType, bytes]
+      properties:
+        kind:
+          type: string
+          enum: [reference, croqui]
+        contentType:
+          type: string
+          description: image/jpeg, image/png or image/webp; a croqui is image/png.
+        bytes:
+          type: integer
+          format: int64
+          description: The file's exact size, 1 byte to 10 MiB.
+    IntakeUploadState:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [pending, processing, ready, failed]
     CreateMediaUploadRequest:
       type: object
       required: [kind, contentType, bytes]
@@ -4306,7 +4865,8 @@ components:
           format: uuid
         kind:
           type: string
-          enum: [post, logo, cover]
+          enum: [post, logo, cover, reference, croqui]
+          description: reference and croqui are a visitor's uploads, read by staff.
         state:
           type: string
           enum: [pending, processing, ready, failed]
@@ -4754,7 +5314,7 @@ components:
           $ref: "#/components/schemas/MediaRef"
     MediaRef:
       type: object
-      description: A ready image the profile uses, with its console URLs.
+      description: A ready image, with its console URLs.
       required: [mediaId, width, height, sources]
       properties:
         mediaId:
@@ -5901,6 +6461,444 @@ components:
         status:
           type: string
           description: sent or skipped. A plain string, so that a bad one is a 422.
+    Zone:
+      type: string
+      description: A place on the body.
+      enum: [head_neck, chest, stomach, ribs, upper_back, lower_back, shoulder, upper_arm, forearm, hand, fingers, hip, thigh, calf, ankle_foot, other]
+    BodyView:
+      type: string
+      enum: [front, back, left, right]
+    BodySide:
+      type: string
+      enum: [left, right, center]
+    IntakeRules:
+      type: object
+      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents]
+      properties:
+        excludedStyleIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excludedZones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Zone"
+        acceptsCoverUps:
+          type: boolean
+        minSessionCents:
+          type: integer
+          format: int32
+          description: The smallest budget the studio takes, in EUR cents; 0 is no minimum.
+        replyDays:
+          type: integer
+          format: int16
+          description: Days within which the studio replies; absent when it promises none.
+        budgetOptionsCents:
+          $ref: "#/components/schemas/IntakeBudgetOptions"
+        privacyText:
+          $ref: "#/components/schemas/IntakePrivacyText"
+    IntakeRulesInput:
+      type: object
+      description: >-
+        IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are
+        nullable only so that the server can tell a missing one from false or 0.
+      required: [excludedStyleIds, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents]
+      properties:
+        excludedStyleIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        excludedZones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Zone"
+        acceptsCoverUps:
+          type: boolean
+          nullable: true
+        minSessionCents:
+          type: integer
+          format: int32
+          nullable: true
+          description: 0 to 1000000.
+        replyDays:
+          type: integer
+          format: int16
+          description: 1 to 30; left out for none.
+        budgetOptionsCents:
+          type: array
+          description: >-
+            Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from
+            minSessionCents (at least 1) to 10000000.
+          items:
+            type: integer
+            format: int32
+        privacyText:
+          type: string
+          description: >-
+            1 to 5000 characters of plain text; left out, or with nothing visible in it, for
+            none. Line breaks are kept, stored as "\n", and a tab becomes a space; other
+            control characters are refused.
+    IntakeBudgetOptions:
+      type: array
+      description: >-
+        The budgets the studio offers to choose from, in EUR cents, smallest first; empty when
+        it set none, and the form then offers its own.
+      items:
+        type: integer
+        format: int32
+    IntakePrivacyText:
+      type: string
+      description: >-
+        The studio's own words on what it does with the visitor's data. Plain text with "\n"
+        line breaks, in whatever language the studio wrote it: never render it as HTML. Absent
+        when it wrote none.
+    IntakeStyle:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        groupName:
+          type: string
+          description: The tag group the style is in; left out for an ungrouped one.
+    PublicIntake:
+      type: object
+      required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
+      properties:
+        studioName:
+          type: string
+        locale:
+          type: string
+          description: The studio's default locale.
+        styles:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeStyle"
+        excludedZones:
+          type: array
+          items:
+            $ref: "#/components/schemas/Zone"
+        acceptsCoverUps:
+          type: boolean
+        minSessionCents:
+          type: integer
+          format: int32
+        currency:
+          type: string
+          enum: [EUR]
+        replyDays:
+          type: integer
+          format: int16
+        budgetOptionsCents:
+          $ref: "#/components/schemas/IntakeBudgetOptions"
+        privacyText:
+          $ref: "#/components/schemas/IntakePrivacyText"
+        chat:
+          type: boolean
+          description: Whether step 1 can be a chat.
+    SubmitIntake:
+      type: object
+      required:
+        [source, coverUp, idea, placement, widthCm, referenceMediaIds, budgetAcknowledged, asKnownClient, preferredDays, locale, mode]
+      properties:
+        styleId:
+          type: string
+          format: uuid
+          description: A style the public intake offers; left out for none.
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        referrerName:
+          type: string
+          description: At most 80 characters.
+        firstTattoo:
+          type: boolean
+        coverUp:
+          type: boolean
+        idea:
+          type: string
+          description: >-
+            1 to 1000 characters. Line breaks are kept, stored as "\n" (CRLF counts as one
+            character); other control characters, tab included, are refused.
+        placement:
+          $ref: "#/components/schemas/IntakePlacement"
+        croqui:
+          $ref: "#/components/schemas/IntakeCroqui"
+        croquiMediaId:
+          type: string
+          format: uuid
+          description: The exported drawing, a completed croqui upload of this session.
+        widthCm:
+          type: number
+          format: double
+          description: 1.0 to 200.0, one decimal.
+        heightCm:
+          type: number
+          format: double
+          description: As widthCm.
+        referenceMediaIds:
+          type: array
+          description: Up to 3 completed reference uploads of this session, each once.
+          items:
+            type: string
+            format: uuid
+        budgetMaxCents:
+          type: integer
+          format: int32
+          description: In EUR cents, not negative; left out for "not sure yet".
+        budgetAcknowledged:
+          type: boolean
+          description: The visitor saw the studio's minimum; needed when there is one.
+        asKnownClient:
+          type: boolean
+          description: Submit as the client of the visitor's personal link.
+        name:
+          type: string
+          description: 1 to 80 characters.
+        phone:
+          type: string
+        instagram:
+          type: string
+        email:
+          type: string
+        preferredDays:
+          type: array
+          items:
+            $ref: "#/components/schemas/Weekday"
+        availabilityNote:
+          type: string
+          description: At most 200 characters.
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        mode:
+          type: string
+          enum: [form, chat]
+    IntakePlacement:
+      type: object
+      required: [view, zone, side]
+      properties:
+        view:
+          $ref: "#/components/schemas/BodyView"
+        zone:
+          $ref: "#/components/schemas/Zone"
+        side:
+          $ref: "#/components/schemas/BodySide"
+    IntakeCroqui:
+      type: object
+      description: Where one of the references sits on the body drawing.
+      required: [x, y, scale, rotation, opacity, flipped, artworkMediaId]
+      properties:
+        x:
+          type: number
+          format: double
+          description: 0 to 1.
+        y:
+          type: number
+          format: double
+          description: 0 to 1.
+        scale:
+          type: number
+          format: double
+          description: Over 0.
+        rotation:
+          type: number
+          format: double
+          description: Degrees, from -180 up to but not 180.
+        opacity:
+          type: number
+          format: double
+          description: 0.1 to 1.
+        flipped:
+          type: boolean
+        artworkMediaId:
+          type: string
+          format: uuid
+          description: One of referenceMediaIds.
+    IntakeSubmitted:
+      type: object
+      properties:
+        replyDays:
+          type: integer
+          format: int16
+          description: Days within which the studio replies; absent when it promises none.
+    Weekday:
+      type: string
+      enum: [mon, tue, wed, thu, fri, sat, sun]
+    IntakeStatus:
+      type: string
+      enum: [new, replied, booked, archived]
+    IntakeSummary:
+      type: object
+      required: [id, status, name, zone, widthCm, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/IntakeStatus"
+        name:
+          type: string
+          description: The name the visitor gave, or the client's for a lead sent as a known client.
+        styleName:
+          type: string
+        zone:
+          $ref: "#/components/schemas/Zone"
+        widthCm:
+          type: number
+          format: double
+        createdAt:
+          type: string
+          format: date-time
+        thumbnail:
+          # The croqui, else the first reference; absent while neither is ready.
+          $ref: "#/components/schemas/MediaRef"
+    IntakeCounts:
+      type: object
+      required: [new, replied, booked, archived]
+      properties:
+        new:
+          type: integer
+        replied:
+          type: integer
+        booked:
+          type: integer
+        archived:
+          type: integer
+    IntakeList:
+      type: object
+      required: [items, counts]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/IntakeSummary"
+        counts:
+          $ref: "#/components/schemas/IntakeCounts"
+        nextCursor:
+          type: string
+          description: Absent after the last page.
+    IntakeQuote:
+      type: object
+      description: The first answer to a lead, ready to send from the studio's own phone or account.
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: In the studio's default locale.
+        whatsappUrl:
+          type: string
+          description: A wa.me link with the text typed in, when the lead or its client has a phone.
+        instagramUrl:
+          type: string
+          description: The Instagram profile, when there is a handle and no phone; the text is copied by hand.
+    Intake:
+      type: object
+      required:
+        [id, status, name, locale, coverUp, idea, placement, widthCm, budgetAcknowledged, preferredDays,
+          mode, createdAt, statusChangedAt, references, referencesProcessing, referencesFailed, quote]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/IntakeStatus"
+        name:
+          type: string
+          description: The name the visitor gave, or the client's for a lead sent as a known client.
+        phone:
+          type: string
+          description: What the visitor gave; a lead sent as a known client has no contacts of its own.
+        instagram:
+          type: string
+        email:
+          type: string
+        locale:
+          $ref: "#/components/schemas/ClientLocale"
+        source:
+          $ref: "#/components/schemas/ClientSource"
+        referrerName:
+          type: string
+        firstTattoo:
+          type: boolean
+        coverUp:
+          type: boolean
+        styleId:
+          type: string
+          format: uuid
+        styleName:
+          type: string
+        idea:
+          type: string
+        placement:
+          $ref: "#/components/schemas/IntakePlacement"
+        croquiPlacement:
+          # Where the artwork sits in the croqui.
+          $ref: "#/components/schemas/IntakeCroqui"
+        widthCm:
+          type: number
+          format: double
+        heightCm:
+          type: number
+          format: double
+        budgetMaxCents:
+          type: integer
+          format: int32
+          description: In EUR cents; absent when the visitor was not sure.
+        budgetAcknowledged:
+          type: boolean
+        preferredDays:
+          type: array
+          items:
+            $ref: "#/components/schemas/Weekday"
+        availabilityNote:
+          type: string
+        mode:
+          type: string
+          enum: [form, chat]
+        createdAt:
+          type: string
+          format: date-time
+        statusChangedAt:
+          type: string
+          format: date-time
+        client:
+          $ref: "#/components/schemas/ClientRef"
+        references:
+          type: array
+          description: The ready reference images, in the visitor's order.
+          items:
+            $ref: "#/components/schemas/MediaRef"
+        referencesProcessing:
+          type: integer
+          description: How many more reference images are still being prepared.
+        referencesFailed:
+          type: integer
+          description: How many reference images could not be read; they never become ready.
+        croqui:
+          # The exported drawing, once ready.
+          $ref: "#/components/schemas/MediaRef"
+        quote:
+          $ref: "#/components/schemas/IntakeQuote"
+    IntakeStatusChange:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/IntakeStatus"
+    IntakeConversion:
+      type: object
+      required: [clientId, created]
+      properties:
+        clientId:
+          type: string
+          format: uuid
+        created:
+          type: boolean
+          description: False when the lead had a client or one with its contacts was found.
     Error:
       type: object
       required: [code, message]

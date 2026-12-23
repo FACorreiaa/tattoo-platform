@@ -42,7 +42,7 @@ The artist then gets a lead card in the console with the references and the croq
 - `ratelimit.New` and `clientip.Bucket`;
 - `tenancy.Service.PublicStudio`, `identitytest.SignIn` and `jobstest`.
 
-**Migrations:** `00018` is reserved by 2d Task 9 (session A, in parallel). Slice 1 takes `00019_intake.sql` and slice 2 `00020_llm_usage.sql`. Slice 3 adds no migration. If 2d Task 9 renumbers, keep 2b's numbers above whatever is on `main`.
+**Migrations:** `00018` (post styles) and `00019` (gallery tags) come first. Slice 1 takes `00020_intake.sql` and slice 2 the next free number when it is built (Phase 2c is built first and takes `00021` to `00027`). Slice 3 adds no migration. Goose runs without allow-missing, so slice 1 merges only after `00019_gallery_tags.sql` is on `main`. *(Renumbered 2026-12-22; the branch is stacked on `feat/gallery-tags`.)*
 
 **Parallel work:** session A edits `api/openapi.yaml`, `messages/*.json` and the posts and styles code on `feat/phase-2d-screens`. Rebase onto `main` before each PR. A conflict in a generated file is resolved by running `task gen` again, never by hand.
 
@@ -129,6 +129,7 @@ Each has a default that this plan builds unless you say otherwise.
    - Per address (`clientip.Bucket`): 10 sessions an hour, 5 submits an hour, 30 chat turns an hour.
    - An unknown and an expired token get the same answer, 401 `intake_session_invalid`.
    - Upload counts are a conditional `UPDATE … SET reference_uploads = reference_uploads + 1 WHERE reference_uploads < 3 RETURNING` (the same for `croqui_uploads`), taken before the presign. A failed presign spends its slot; the web then starts a new session.
+   - *2026-12-23, after the final review:* a session may start 9 uploads of each kind (the `CHECK`s and the conditional `UPDATE`s say 9 too), of which a submit still takes at most 3 references and 1 croqui, so that a swapped or failed image no longer ends the session. The 5 submits an hour per address count stored leads only; attempts, refused ones included, have their own limit of 30. The new-lead mail (ruling 11) is not sent for a lead when the studio had 5 others in the last hour or 20 in the last 24 hours.
 8. **Hard no's.**
    - `intake.Decline(rules, req)` returns the first matching code, in this order: `declined_style`, `declined_placement`, `declined_cover_up`, `declined_below_minimum`.
    - Submit answers it as a 422 with that code and writes nothing; the session survives, so the visitor can change the answer.
@@ -255,7 +256,7 @@ Each has a default that this plan builds unless you say otherwise.
 
 ```
 tattoo-platform-api/
-  db/migrations/00019_intake.sql  00020_llm_usage.sql
+  db/migrations/00020_intake.sql  000NN_llm_usage.sql
   db/queries/{intake.sql,llm.sql}  db/queries/media.sql (sweep)
   internal/features/intake/
     rules.go decline.go sessions.go uploads.go submit.go inbox.go quote.go
@@ -295,11 +296,11 @@ platform/infra (separate repo, Task 12):
 ### Task 1: Migration, queries and the isolation suite
 
 **Files:**
-- Create: `db/migrations/00019_intake.sql`, `db/queries/intake.sql`
+- Create: `db/migrations/00020_intake.sql`, `db/queries/intake.sql`
 - Modify: `db/queries/media.sql`, `internal/rlstest/isolation_test.go`, generated sqlc code, `internal/features/portfolio/*.go` (the `created_by` type change only), `ARCHITECTURE.md` (Data model)
 
 **Interfaces:**
-- Produces, in `00019_intake.sql`. Copy the shape of `00017_portfolio.sql`: `ENABLE` + `FORCE`, a `_tenant` policy and a RESTRICTIVE `_guest` policy `USING (app_is_staff()) WITH CHECK (app_is_staff())`.
+- Produces, in `00020_intake.sql`. Copy the shape of `00017_portfolio.sql`: `ENABLE` + `FORCE`, a `_tenant` policy and a RESTRICTIVE `_guest` policy `USING (app_is_staff()) WITH CHECK (app_is_staff())`.
   - `intake_rules(tenant_id PRIMARY KEY REFERENCES tenants, excluded_style_ids uuid[] NOT NULL DEFAULT '{}', excluded_zones text[] NOT NULL DEFAULT '{}', accepts_cover_ups bool NOT NULL DEFAULT true, min_session_cents int NOT NULL DEFAULT 0 CHECK (… BETWEEN 0 AND 1000000), reply_days smallint CHECK (… BETWEEN 1 AND 30), updated_at)`. A studio without a row has the defaults (2a ruling 2). Grants: `SELECT, INSERT, UPDATE`.
   - `intake_sessions(tenant_id, id, token_hash bytea NOT NULL, reference_uploads smallint NOT NULL DEFAULT 0 CHECK (≤ 3), croqui_uploads smallint NOT NULL DEFAULT 0 CHECK (≤ 3), created_at, expires_at)`, with PK `(tenant_id, id)` and `UNIQUE (tenant_id, token_hash)`. Grants: `SELECT, INSERT, UPDATE, DELETE`.
   - `intakes`:
@@ -349,7 +350,7 @@ platform/infra (separate repo, Task 12):
     - a `reference` of 10 MiB + 1 → violation.
 - [ ] **Step 2: Run** `go test ./internal/rlstest/`. Expected: FAIL; the meta-test names the four tables.
 - [ ] **Step 3: Write the migration and queries; run** `task gen`. Fix the `portfolio` compile errors from `created_by`'s new type, with no change in behaviour.
-- [ ] **Step 4: Run** `task migrate && task test && task lint`. Expected: PASS. Also run `task migrate` on a copy of a `00017` database that holds media and posts, to prove the migration is additive.
+- [ ] **Step 4: Run** `task migrate && task test && task lint`. Expected: PASS. Also run `task migrate` on a `00019` database that holds media and posts, to prove the migration is additive.
 - [ ] **Step 5: Commit** `feat(api): intake tables under RLS and intake kinds on media`.
 
 ### Task 2: Intake rules, the public intake config and `intake.Decline`
@@ -636,7 +637,7 @@ platform/infra (separate repo, Task 12):
     - `declineFor`: the same table as `TestDecline`.
     - `useReferenceUploads`: a fourth file is refused; an 11 MiB file is refused before any request.
   - Playwright `intake.spec.ts`, at 390×844 against the seeded demo studio:
-    - fill every step, upload two generated images, submit → the confirmation, and the lead is in `/app/intakes`;
+    - fill every step, upload two generated images, submit → the confirmation, and the lead is in `listIntakes` for the signed-in owner (the `/app/intakes` screen is Task 8);
     - reload at step 3 → the answers are kept;
     - pick a zone the seed excludes (`fingers`) → the decline screen at step 2;
     - open the demo client's personal link, then the intake → "Olá …", no contact fields, submit → the lead links to that client;
@@ -686,6 +687,34 @@ platform/infra (separate repo, Task 12):
 - [ ] **Step 4: Run** `vp run ready` and `vp run web#e2e -- intake`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): intake style step behind fetchStyleWork`.
 
+### Task 7b: Each studio's own budget buttons and privacy text
+
+Owner, 2026-12-22, on the budget buttons and the contact step's privacy line: "this should be individual per client". Read as: per studio (the platform's client). Not in the original plan; runs after Task 7 and before Task 8, whose IntakeRulesForm edits both.
+
+**Data** (`00020_intake.sql`, unreleased; apply the same change by hand to the local tattoo_intake database), on `intake_rules`:
+- `budget_options_cents int[] NOT NULL DEFAULT '{}'`: empty, or 2 to 4 amounts.
+- `privacy_text text`: NULL, or 1 to 5000 runes; line breaks allowed (normalised to LF), other control characters refused.
+
+**API**
+- `IntakeRules`, `IntakeRulesInput` and `PublicIntake` gain `budgetOptionsCents: int[]` and `privacyText?`.
+- `updateIntakeRules` stays owner only. New 422 codes:
+  - `invalid_budget_options`: not empty and not 2 to 4 values, not strictly ascending, a value <= 0 or over 10 000 000, or one below `minSessionCents`;
+  - `invalid_privacy_text`.
+- Submitting is unchanged: `budgetMaxCents` is any amount, and `declined_below_minimum` still guards the minimum.
+
+**Public form**
+- Budget chips: the studio's own amounts when set; otherwise today's defaults (minimum x1, x2, x4; or 100, 200 and 400 EUR with no minimum). "Mais" and "Ainda nao sei" always follow.
+- Contact step: the line already names the studio ("{studio} recebe estes dados para responder ao teu pedido.", fixed in 87a209e; do not add "O estúdio" back). When `privacyText` is set, a "Privacidade" button beside it opens the studio's text in the existing dialog primitive: plain text, line breaks kept, never HTML. When it is not set, there is no button. No new route.
+- A known visitor, who has no contact fields, sees the line and the button too.
+
+**Seed:** the demo studio gets its own amounts (80, 150, 300 and 600 EUR) and a short demo privacy text, through the service.
+
+**Tests**
+- Go: defaults without a row; each invalid case; raising the minimum above an option is `invalid_budget_options`; studio A's text and amounts never appear on studio B's `getPublicIntake`; CRLF normalised; NULL slices as in TestIntakeNilSlices.
+- Web: chips from the studio's amounts and from both defaults; the dialog shows text holding `<b>` literally; no button without a text; e2e with axe in both modes.
+
+Commit: `feat: each studio's own budget amounts and privacy text in the intake`.
+
 ### Task 8: The console inbox, the lead card and the intake rules
 
 **Files:**
@@ -728,12 +757,12 @@ platform/infra (separate repo, Task 12):
 ### Task 9: `llm_usage`, budgets and the Messages API adapter
 
 **Files:**
-- Create: `db/migrations/00020_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
+- Create: `db/migrations/000NN_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
 - Modify: `internal/config/config.go`, `README.md` (env table), `go.mod`, `internal/rlstest/isolation_test.go` (privileges test), `AGENTS.md` (§3 global-table list gains `llm_usage`; §4 gains `llm` and `adapters/messagesapi`)
 
 **Interfaces:**
 - Produces:
-  - `00020_llm_usage.sql`:
+  - `000NN_llm_usage.sql`:
     - `llm_usage(id uuid PK, studio_id uuid NOT NULL REFERENCES tenants, day date NOT NULL, model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL, cost_micros bigint NOT NULL, outcome text NOT NULL CHECK (IN ('ok','refusal','empty','error','out_of_credits','timeout')), created_at)`, with an index `(day, studio_id)`, `REVOKE ALL`, then `GRANT SELECT, INSERT` to `app_runtime`;
     - `ALTER TABLE intake_sessions ADD COLUMN messages jsonb, ADD COLUMN turns smallint NOT NULL DEFAULT 0 CHECK (turns <= 12), ADD COLUMN last_turn_at timestamptz`.
   - Queries: `InsertLLMUsage`, `SumLLMCostForStudioDay`, `SumLLMCostForDay` (both through `Global`), `TakeChatTurn` (conditional `UPDATE … turns = turns + 1 WHERE turns < 12 RETURNING messages`), `SaveChatMessages`, `ClearChatMessages`, `ClearStaleChatMessages` (`last_turn_at` older than 24 h).

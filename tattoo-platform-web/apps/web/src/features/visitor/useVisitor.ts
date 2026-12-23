@@ -1,27 +1,14 @@
-import type { components } from "@tp/api-client";
 import { useCallback, useEffect, useState } from "react";
 
 import { apiClient } from "@/lib/api.ts";
 
-type Visitor = components["schemas"]["Visitor"];
+import type { Visitor } from "./getVisitor.ts";
+import { getVisitor, UNKNOWN } from "./getVisitor.ts";
+
 /** How a consent change went: stored, refused because the link names no one any more, or not sent. */
 type ConsentAnswer = "ok" | "unknown" | "failed";
 
-const UNKNOWN: Visitor = { known: false, consent: "unasked" };
 const NOT_FOUND = 404;
-
-/**
- * `GET /public/studios/{slug}/visitor`: whom the `tp_c` cookie stands for at this studio. Anything that
- * goes wrong is an unknown visitor: the page works the same without it.
- */
-async function getVisitor(slug: string): Promise<Visitor> {
-  try {
-    const { data } = await apiClient.GET("/public/studios/{slug}/visitor", { params: { path: { slug } } });
-    return data ?? UNKNOWN;
-  } catch {
-    return UNKNOWN;
-  }
-}
 
 /** `POST /public/studios/{slug}/visitor/consent`: grants or withdraws the visitor's insights consent. */
 async function setInsightsConsent(slug: string, granted: boolean): Promise<ConsentAnswer> {
@@ -98,5 +85,5 @@ function useVisitor(slug: string): VisitorState {
   return { visitor, pending, failed, decide };
 }
 
-export type { ConsentAnswer, Visitor, VisitorState };
-export { getVisitor, setInsightsConsent, useVisitor };
+export type { ConsentAnswer, VisitorState };
+export { setInsightsConsent, useVisitor };

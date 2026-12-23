@@ -317,7 +317,8 @@ their arguments.
 cert-manager on the cluster issues certificates by HTTP-01, which cannot issue wildcards,
 so there are no studio subdomains. Everything is one origin:
 
-- Public: `/{slug}`, and later `/{slug}/intake`, `/{slug}/shop`, `/{slug}/book`, `/{slug}/p/{post}`.
+- Public: `/{slug}`, `/{slug}/p/{post}`, `/{slug}/poll/{poll}` and `/{slug}/intake`, and later
+  `/{slug}/shop` and `/{slug}/book`.
 - Console: `/app/...`: `/app` is the home, the client list is `/app/clients`. Auth: `/login`, `/auth/verify`.
 - Slugs match `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, are stored lowercase, and cannot be
   one of `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
@@ -409,7 +410,7 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`; `photo_style_id`, a post photo's one Tipo (a value of the photo group, which the service checks). Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, or `reference`/`croqui` (a visitor's intake upload: no `created_by`, so no guest sees it, an `intake_session_id` with no foreign key, and at most 10 MiB; all three by `CHECK`), `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`; `photo_style_id`, a post photo's one Tipo (a value of the photo group, which the service checks). Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's tags, post-group values only, at most 10 (the API's rule). A new tag must be an active value; one archived since the post got it is kept while it is sent back, and the public page hides it. Deleting a post removes these rows |
@@ -419,9 +420,18 @@ so there are no studio subdomains. Everything is one origin:
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
 
+**Phase 2b (migration 00020, intake):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable), `budget_options_cents` (empty, or 2 to 4 ascending amounts from the minimum to 10000000), `privacy_text` (1 to 5000 characters, nullable). No row means the column defaults. Never deleted |
+| `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (uploads started, at most 9 each and never given back; a lead takes at most 3 references and 1 croqui), `expires_at`. Deleted on submit and once expired |
+| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Archived, never deleted by the app; erasing a client removes their leads |
+| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead |
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
-- Intake: `intakes`, `intake_assets`, `llm_usage`
+- Intake: `llm_usage`
 - Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
 - Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
@@ -456,6 +466,20 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
 - **Sign-in retention.** `purge_expired_auth`, daily at 04:00 UTC, deletes unused magic
   links a day after they expire, used ones after a year (the cap exemption above reads
   them), and expired sessions. `requested_from` is personal data and goes with its row.
+- **Intake sessions.** A visitor's draft has a token of 32 random bytes. Only its SHA-256 is
+  stored. It lives 7 days, travels in the `X-Tp-Intake` header, never in a URL, and ends with
+  the submit. A missing, malformed, unknown, expired or foreign token all get the same 401
+  `intake_session_invalid`.
+- **Intake limits.** Per address (an IPv4 address or an IPv6 /64), in memory, per pod, in a
+  fixed window of an hour: 10 sessions started (429 `too_many_sessions`), 5 leads stored and
+  30 submits sent, refused ones included (429 `too_many_intakes` for both). A refused submit
+  does not count against the 5: visitors on a phone share addresses. Callers whose address is
+  unknown share one allowance. Per session: 9 uploads started of each kind, `reference` and
+  `croqui` (429 `too_many_uploads`), each at most 10 MiB; a submit takes at most 3 references
+  and 1 croqui, so the rest are swaps and retries. Per studio: the owners get no new-lead
+  mail for a lead when the studio had 5 others in the last hour or 20 in the last 24 hours,
+  because that mail shares one sending quota with sign-in links. The lead is always stored and
+  in the inbox.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside
@@ -506,7 +530,7 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `Payments` | Instant success | Stripe Connect Express | 3 |
 
 Phase 1 has no `Messenger` interface yet: a WhatsApp send stores each message's `wa.me` link
-(`campaigns.whatsAppLink`) and the artist works the queue by hand, marking each card sent or
+(`contact.WhatsAppLink`) and the artist works the queue by hand, marking each card sent or
 skipped. The port is drawn when the Cloud API adapter arrives, so there is no fake to keep in
 step with nothing.
 
@@ -557,9 +581,9 @@ is configuration plus a `main`.
   2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It is
   kept per process: Resend's 429 stays the backstop. The adapter turns that into
   `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a
-  minute), and both mail jobs snooze for it, which spends no attempt. A 429 for a spent
-  daily or monthly quota is an
-  ordinary failure instead.
+  minute), and all three mail jobs (sign-in links, campaign mail, new-lead mail) snooze for
+  it, which spends no attempt. A 429 for a spent daily or monthly quota is an ordinary
+  failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 14, so 6 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
@@ -576,7 +600,8 @@ is configuration plus a `main`.
   volume that bloat is negligible; if it ever matters, reindex as `app_owner`, for
   example from the migration job.
 - **Schedules.** Periodic jobs are enqueued by the elected leader only.
-  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock.
+  `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock, and `jobs.DailyAtTime`
+  at an hour and minute.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
@@ -627,12 +652,26 @@ is configuration plus a `main`.
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
   attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
-  24 h, failed over 7 days, ready over 7 days and not the logo or cover) and enqueues
+  24 h, failed over 7 days, ready over 7 days and not the logo or cover; a visitor's
+  `reference` or `croqui` instead goes 8 days after it was created, whatever its state,
+  and never while it is in a lead) and enqueues
   `delete_media_objects` with their keys, so objects go only with their rows. Media in a
   post, a draft included, is never swept, whatever its state: it goes when its post is
   deleted, so an abandoned draft keeps its files. `delete_media_objects` and the sweeps
   run on `default`, not `media`: they decode nothing, so they never wait behind image
   work. A stuck media therefore shows `processing` until the next sweep, at most a day.
+- **Intake sessions** (`intake/jobs.go`, queue `default`). The daily
+  `sweep_intake_sessions_all_tenants` (03:30 UTC) fans out one `sweep_intake_sessions` per
+  studio, which deletes its expired sessions. Their uploads are media, swept as above.
+- **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
+  enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
+  the session, unless the studio is over its mail cap (Intake limits, above). It mails each
+  owner of the studio, in `default_locale`, a first name, the style, zone, size and a link to `/app/intakes/{id}`, never contact details or the idea. The first
+  name is the name's first word only when it looks like one (letters, apostrophes, hyphens),
+  else "Someone" in the studio's language. A rate
+  limit snoozes it; any other failure is retried; either mails again the owners already
+  reached. A lead that is gone sends nothing. The queue runs one job at a time, so the mail
+  waits behind a campaign that is being sent.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

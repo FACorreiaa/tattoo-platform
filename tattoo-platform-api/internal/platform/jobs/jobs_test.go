@@ -161,6 +161,8 @@ func TestDailyAt(t *testing.T) {
 		{"across the October change", jobs.DailyAt(3, lisbon), time.Date(2026, 10, 24, 2, 0, 0, 0, time.UTC), time.Date(2026, 10, 25, 3, 0, 0, 0, time.UTC)},
 		// A time given in another zone is read in the schedule's zone.
 		{"input in another zone", jobs.DailyAt(3, lisbon), time.Date(2026, 7, 1, 23, 30, 0, 0, time.UTC), time.Date(2026, 7, 2, 2, 0, 0, 0, time.UTC)},
+		{"before the minute", jobs.DailyAtTime(3, 30, time.UTC), time.Date(2026, 12, 12, 3, 29, 0, 0, time.UTC), time.Date(2026, 12, 12, 3, 30, 0, 0, time.UTC)},
+		{"at the minute", jobs.DailyAtTime(3, 30, time.UTC), time.Date(2026, 12, 12, 3, 30, 0, 0, time.UTC), time.Date(2026, 12, 13, 3, 30, 0, 0, time.UTC)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := tc.s.Next(tc.from); !got.Equal(tc.wantNext) {

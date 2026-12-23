@@ -2,17 +2,23 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"maps"
+	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/intake"
+	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/testdb"
 )
@@ -198,7 +204,7 @@ func snapshot(t *testing.T, d testdb.DB) map[string]int {
 	// The rest are tenant tables: counted per studio, as system.
 	for _, table := range []string{
 		"guest_spots", "client_artists", "vip_tiers", "client_events", "client_scores",
-		"consents", "campaigns", "campaign_messages",
+		"consents", "campaigns", "campaign_messages", "intake_rules", "intakes", "intake_sessions",
 	} {
 		for _, s := range []string{"demo", "outro", "guest-studio"} {
 			out[table+":"+s] = tenantCount(t, d, s, table)
@@ -577,6 +583,93 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 	}
 	if n := tenantCountWhere(t, d, "demo", "campaigns", "name = 'Campanha de um teste'"); n != 0 {
 		t.Error("the test's campaign survived the reseed")
+	}
+}
+
+// addIntake stores a lead with an image, an open session and rules nobody seeded, as a
+// visitor and a studio owner would leave them.
+func addIntake(t *testing.T, d testdb.DB, tenant uuid.UUID) {
+	t.Helper()
+	ctx := context.Background()
+	name, phone, source := "Visitante", "+447700900399", "instagram"
+	err := rls.New(d.Owner).WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
+		hash := sha256.Sum256([]byte(tenant.String()))
+		if _, err := q.CreateIntakeSession(ctx, sqlc.CreateIntakeSessionParams{
+			TenantID: tenant, TokenHash: hash[:], ExpiresAt: time.Now().Add(time.Hour),
+		}); err != nil {
+			return err
+		}
+		if _, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{
+			TenantID: tenant, Name: &name, PhoneE164: &phone, Locale: "pt-PT", Source: &source, Idea: "Uma rosa",
+			View: "front", Zone: "forearm", Side: "left", WidthCm: pgtype.Numeric{Int: big.NewInt(10), Valid: true}, Mode: "form",
+		}); err != nil {
+			return err
+		}
+		_, err := q.UpsertIntakeRules(ctx, sqlc.UpsertIntakeRulesParams{
+			TenantID: tenant, ExcludedZones: []string{"hand"}, AcceptsCoverUps: false, MinSessionCents: 1_00,
+		})
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func intakeRules(t *testing.T, d testdb.DB, tenant uuid.UUID) intake.Rules {
+	t.Helper()
+	svc := intake.NewService(rls.New(d.Owner), nil, nil, nil, intake.Config{}, time.Now)
+	rules, err := svc.Rules(context.Background(), tenancy.Principal{TenantID: tenant, Role: string(rls.RoleOwner), UserID: uuid.New()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rules
+}
+
+// The demo studio's leads and sessions go and its rules come back on every run, so an e2e
+// journey can count on them; another studio's stay as they are.
+func TestSeedResetsDemoIntake(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	demo, outro := tenantID(t, d, "demo"), tenantID(t, d, "outro")
+	checkDemo := func() {
+		t.Helper()
+		rules := intakeRules(t, d, demo)
+		if !slices.Equal(rules.ExcludedZones, []string{"fingers"}) || rules.MinSessionCents != 60_00 ||
+			!rules.AcceptsCoverUps || len(rules.ExcludedStyleIDs) != 0 || rules.ReplyDays != nil {
+			t.Errorf("demo intake rules = %+v, want fingers excluded and a 6000 minimum", rules)
+		}
+		if want := []int32{80_00, 150_00, 300_00, 600_00}; !slices.Equal(rules.BudgetOptionsCents, want) {
+			t.Errorf("demo budget amounts = %v, want %v", rules.BudgetOptionsCents, want)
+		}
+		if rules.PrivacyText == nil || !strings.Contains(*rules.PrivacyText, "demonstração") {
+			t.Errorf("demo privacy text = %v, want one that says it is a demo", rules.PrivacyText)
+		}
+		for _, table := range []string{"intakes", "intake_sessions"} {
+			if n := tenantCount(t, d, "demo", table); n != 0 {
+				t.Errorf("demo %s = %d, want 0", table, n)
+			}
+		}
+	}
+	checkDemo()
+	addIntake(t, d, demo)
+	addIntake(t, d, outro)
+	if n := tenantCount(t, d, "demo", "intakes"); n != 1 {
+		t.Fatalf("demo intakes before the reset = %d, want 1", n)
+	}
+	if err := Run(ctx, d.Owner); err != nil {
+		t.Fatal(err)
+	}
+	checkDemo()
+	for _, table := range []string{"intakes", "intake_sessions"} {
+		if n := tenantCount(t, d, "outro", table); n != 1 {
+			t.Errorf("outro %s = %d, want 1", table, n)
+		}
+	}
+	if rules := intakeRules(t, d, outro); !slices.Equal(rules.ExcludedZones, []string{"hand"}) {
+		t.Errorf("outro excluded zones = %v, want its own", rules.ExcludedZones)
 	}
 }
 

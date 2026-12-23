@@ -299,7 +299,8 @@ func (s *Service) fail(ctx context.Context, scope rls.Scope, mediaID uuid.UUID, 
 }
 
 // SweepMedia fails the studio's stuck media (FailStuckMedia), deletes its abandoned media
-// (ListSweepableMedia), both as of the service's clock, and queues the deletion of their
+// (ListSweepableMedia, which keeps a visitor's uploads for the 8 days of a draft and a
+// lead's for good), both as of the service's clock, and queues the deletion of their
 // objects, in one transaction: the objects go only if the rows did. Media in a post is
 // never listed (ListSweepableMedia); one put in a post between the list and the delete
 // makes the delete fail on the foreign key, and River retries the sweep.

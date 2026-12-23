@@ -2,6 +2,7 @@ import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { LocaleSwitcher } from "@/features/i18n/LocaleSwitcher.tsx";
+import { NewIntakesBadge } from "@/features/intakes/NewIntakesBadge.tsx";
 import { ModeSwitcher } from "@/features/theme/ModeSwitcher.tsx";
 import { cn } from "@/lib/cn.ts";
 import type { MemberRole } from "@/lib/members.ts";
@@ -18,6 +19,7 @@ const NO_ROUTER_STYLES = {};
 
 type Destination =
   | "/app"
+  | "/app/intakes"
   | "/app/portfolio"
   | "/app/clients"
   | "/app/guests"
@@ -46,6 +48,7 @@ function atHome(pathname: string): boolean {
 }
 
 const HOME: Item = { to: "/app", label: () => m.nav_home(), current: atHome };
+const INTAKES: Item = { to: "/app/intakes", label: () => m.nav_intakes(), current: under("/app/intakes") };
 const PORTFOLIO: Item = { to: "/app/portfolio", label: () => m.nav_portfolio(), current: under("/app/portfolio") };
 const CLIENTS: Item = { to: "/app/clients", label: () => m.nav_clients(), current: under("/app/clients") };
 const MY_CLIENTS: Item = { to: "/app/clients", label: () => m.nav_my_clients(), current: under("/app/clients") };
@@ -58,19 +61,19 @@ const GUESTS: Item = { to: "/app/guests", label: () => m.nav_guests(), current: 
 const STUDIO: Item = { to: "/app/studio", label: () => m.nav_studio(), current: under("/app/studio") };
 
 /**
- * The home and the portfolio lead (Task 10, a draft for the owner's verdict). All staff then see the
- * clients, the VIP ranking, the campaigns, the insights, the polls and the styles (the owner's to change, the
- * others' to read, as the screen itself); owners also run the guest spots and the studio's page. A guest posts
- * during their spot and sees their own clients, and nothing of the ranking, the campaigns, the insights, the
- * polls or the styles.
+ * The home, the tattoo requests and the portfolio lead (Task 10, a draft for the owner's verdict). All
+ * staff then see the clients, the VIP ranking, the campaigns, the insights, the polls and the styles (the
+ * owner's to change, the others' to read, as the screen itself); owners also run the guest spots and the
+ * studio's page. A guest posts during their spot and sees their own clients, and nothing of the requests,
+ * the ranking, the campaigns, the insights, the polls or the styles.
  */
 function roleItems(role: MemberRole): readonly Item[] {
   if (role === "owner") {
-    return [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES, GUESTS, STUDIO];
+    return [HOME, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES, GUESTS, STUDIO];
   }
   return role === "guest"
     ? [HOME, PORTFOLIO, MY_CLIENTS]
-    : [HOME, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES];
+    : [HOME, INTAKES, PORTFOLIO, CLIENTS, VIP, CAMPAIGNS, INSIGHTS, POLLS, STYLES];
 }
 
 /** The role's items; without uploads there is no portfolio to lead with, so it is left out (ruling T26). */
@@ -83,6 +86,8 @@ function itemsFor(role: MemberRole | undefined, gated: boolean, uploads: boolean
 }
 
 interface ConsoleNavProps {
+  /** The active studio, whose new requests the badge counts. */
+  studioSlug: string;
   /** The signed-in user's role at the active studio. */
   role: MemberRole | undefined;
   /** A guest outside their access window: the console shows their spot instead, and there is nowhere to go. */
@@ -95,7 +100,7 @@ interface ConsoleNavProps {
  * The items the role may open. The current one has an `primary-text` label at weight 600 on
  * `muted`, and `aria-current="page"`, on its own path and on the pages under it.
  */
-function ConsoleNav({ role, gated, uploads }: ConsoleNavProps): ReactElement {
+function ConsoleNav({ studioSlug, role, gated, uploads }: ConsoleNavProps): ReactElement {
   const pathname = useLocation({ select: (location) => location.pathname });
   return (
     <ul className="flex flex-col gap-1">
@@ -111,6 +116,7 @@ function ConsoleNav({ role, gated, uploads }: ConsoleNavProps): ReactElement {
               className={cn(ITEM, current ? ACTIVE : INACTIVE)}
             >
               {item.label()}
+              {item === INTAKES ? <NewIntakesBadge studioSlug={studioSlug} /> : undefined}
             </Link>
           </li>
         );

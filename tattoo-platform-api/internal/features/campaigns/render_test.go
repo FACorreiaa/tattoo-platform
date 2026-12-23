@@ -118,17 +118,6 @@ func TestFormatDates(t *testing.T) {
 	}
 }
 
-func TestWhatsAppLink(t *testing.T) {
-	got := whatsAppLink("+447700900111", "Olá Ana & co")
-	if want := "https://wa.me/447700900111?text=Ol%C3%A1%20Ana%20%26%20co"; got != want {
-		t.Fatalf("whatsAppLink = %q, want %q", got, want)
-	}
-	// A plus in the text is not a space.
-	if got := whatsAppLink("+351912345678", "1+1"); got != "https://wa.me/351912345678?text=1%2B1" {
-		t.Fatalf("whatsAppLink plus = %q", got)
-	}
-}
-
 // TestDefaultsRender: every default template, in every locale, for every kind and channel,
 // renders and passes Validate for its kind with a tiered audience and a link (and an
 // announceable spot for guest_spot). Email has a subject; WhatsApp none.

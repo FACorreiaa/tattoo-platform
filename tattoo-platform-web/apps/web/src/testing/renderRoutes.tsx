@@ -14,8 +14,14 @@ import { StrictMode } from "react";
 
 import { stringifySearch } from "@/searchParams.ts";
 
+/** A page that waits for `loader` before it shows, as the ones that load their data do. */
+interface LoadedPage {
+  component: RouteComponent;
+  loader: () => Promise<unknown>;
+}
+
 /** Path to the component shown there. */
-type Pages = Readonly<Record<string, RouteComponent>>;
+type Pages = Readonly<Record<string, LoadedPage | RouteComponent>>;
 
 interface RenderedRoutes {
   /** The current path, read from the router. */
@@ -31,8 +37,8 @@ interface RenderedRoutes {
  */
 function renderRoutes(pages: Pages, initial: string, mode: "browser" | "memory" = "memory"): RenderedRoutes {
   const root = createRootRoute({ component: Outlet });
-  const children = Object.entries(pages).map(([path, component]) =>
-    createRoute({ getParentRoute: () => root, path, component }),
+  const children = Object.entries(pages).map(([path, page]) =>
+    createRoute({ getParentRoute: () => root, path, ...("loader" in page ? page : { component: page }) }),
   );
   if (mode === "browser") {
     globalThis.history.replaceState(undefined, "", initial);
@@ -52,7 +58,7 @@ function renderRoutes(pages: Pages, initial: string, mode: "browser" | "memory" 
 
 /** More pages under `/app` (`{ "/guests": Page }`), and the path to open at (`/app` by default). */
 interface NestedOptions {
-  more?: Pages;
+  more?: Readonly<Record<string, RouteComponent>>;
   initial?: string;
 }
 

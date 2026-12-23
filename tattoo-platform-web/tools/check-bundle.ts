@@ -42,6 +42,12 @@ const POST_BUDGET_KIB = 120;
  * (ruling R5), gated at 135 KiB (measured 132.1). Owner decision 2026-12-20.
  */
 const POLL_BUDGET_KIB = 135;
+/**
+ * The intake form, `/$slug/intake`: public, opened from the studio page and from Instagram. Gated at its
+ * measured first load, rounded up to the next 5 KiB (Phase 2b ruling 18): 158.5 with the style step, whose
+ * pictures come in a chunk of their own.
+ */
+const INTAKE_BUDGET_KIB = 160;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
@@ -74,6 +80,7 @@ const ROUTES: Route[] = [
   { name: "/login", sources: ["src/routes/login.tsx"], budgetKiB: undefined },
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
   { name: "/$slug/poll/$pollId (public)", sources: ["src/routes/$slug.poll.$pollId.tsx"], budgetKiB: POLL_BUDGET_KIB },
+  { name: "/$slug/intake (public)", sources: ["src/routes/$slug.intake.tsx"], budgetKiB: INTAKE_BUDGET_KIB },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);

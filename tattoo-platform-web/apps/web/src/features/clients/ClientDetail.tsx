@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -11,6 +11,7 @@ import { ClientForm } from "./ClientForm.tsx";
 import type { MemberRole } from "./clientQueries.ts";
 import { clientQuery, failureMessage, isRefusal, isSessionLost, isStudioSwitch } from "./clientQueries.ts";
 import { ClientView } from "./ClientView.tsx";
+import { forgetMatched, matchedNoteFor } from "./matchedNote.ts";
 
 interface ClientDetailProps {
   studioSlug: string;
@@ -58,6 +59,13 @@ function useEditing(): { editing: boolean; returned: boolean; edit: () => void; 
   return { editing: mode === "edit", returned: mode === "returned", edit, stop };
 }
 
+/** Whether a request was just linked to this client, whom the studio had already. True for this visit alone. */
+function useMatchedNote(clientId: string): boolean {
+  const wasMatched = useMemo(() => matchedNoteFor(clientId), [clientId]);
+  useEffect(forgetMatched, []);
+  return wasMatched;
+}
+
 /**
  * One client: contact, source, referrer and assigned artists, with "edit" switching the page to the
  * same form that creates clients. A refusal is said in words; only a lost session rechecks `/me`.
@@ -70,6 +78,7 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
     void refetch();
   }, [refetch]);
   const { editing, returned, edit, stop } = useEditing();
+  const wasMatched = useMatchedNote(clientId);
   const lost = isSessionLost(client.error);
   useEffect(() => {
     if (lost) {
@@ -79,6 +88,7 @@ function ClientDetail(props: ClientDetailProps): ReactElement {
   return (
     <article className="flex flex-col gap-8">
       <BackLink />
+      {wasMatched ? <output className="text-base text-foreground">{m.inbox_client_matched()}</output> : undefined}
       {client.isPending ? <Loading /> : undefined}
       {/* A studio switched in another tab is said once, by the console's notice; /me is rechecked. */}
       {client.isError && !isStudioSwitch(client.error) ? <Failed error={client.error} onRetry={retry} /> : undefined}

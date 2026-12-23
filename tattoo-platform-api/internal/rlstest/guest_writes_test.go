@@ -922,7 +922,7 @@ func TestPhotoStyleOnlyOnPostMedia(t *testing.T) {
 		if style, err = fixtureStyle(ctx, q, w.tenant); err != nil {
 			return err
 		}
-		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{TenantID: w.tenant, Kind: "logo", ContentType: "image/png", Bytes: 1, CreatedBy: user})
+		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{TenantID: w.tenant, Kind: "logo", ContentType: "image/png", Bytes: 1, CreatedBy: &user})
 		if err != nil {
 			return err
 		}
