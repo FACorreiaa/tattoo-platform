@@ -64,3 +64,14 @@ func (s *Service) PublicStudio(ctx context.Context, slug string) (Studio, error)
 	}
 	return st, err
 }
+
+// CountUsers is how many people have an account, in every studio or in none.
+func (s *Service) CountUsers(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		n, err = q.CountUsers(ctx)
+		return err
+	})
+	return n, err
+}

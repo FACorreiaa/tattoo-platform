@@ -55,6 +55,9 @@ type Config struct {
 	// checked 2026-12-13), shared by every API key of the team, so sign-in links and
 	// whatever else sends through that account need the rest. 0 does not pace.
 	CampaignEmailInterval time.Duration `env:"CAMPAIGN_EMAIL_INTERVAL" envDefault:"500ms"`
+	// MetricsSecret is the bearer token of GET /internal/metrics, which counts the accounts for
+	// the owner's board of apps. Empty, as in development, turns the route off.
+	MetricsSecret string `env:"METRICS_SECRET"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
 	// Storage reads R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and
