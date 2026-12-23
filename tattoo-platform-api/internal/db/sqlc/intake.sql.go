@@ -279,6 +279,20 @@ func (q *Queries) DeleteExpiredIntakeSessions(ctx context.Context, now time.Time
 	return result.RowsAffected(), nil
 }
 
+const deleteIntake = `-- name: DeleteIntake :execrows
+DELETE FROM intakes WHERE id = $1 AND client_id IS NULL
+`
+
+// Erases a lead that has no client, with its intake_assets rows. Its media are not deleted
+// with it: list them first (ListIntakeUploads). Zero rows: it has a client, or is not visible.
+func (q *Queries) DeleteIntake(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteIntake, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteIntakeSession = `-- name: DeleteIntakeSession :execrows
 DELETE FROM intake_sessions WHERE id = $1
 `
@@ -309,8 +323,8 @@ const deleteIntakesOfTenant = `-- name: DeleteIntakesOfTenant :execrows
 DELETE FROM intakes WHERE tenant_id = $1
 `
 
-// For the seed, which resets the demo studio, on the owner pool: app_runtime cannot
-// delete a lead. Its assets go with it, and the media sweep takes their images.
+// For the seed, which resets the demo studio, on the owner pool, leads with a client
+// included. Their assets go with them, and the media sweep takes their images.
 func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteIntakesOfTenant, tenantID)
 	if err != nil {
@@ -577,6 +591,39 @@ func (q *Queries) ListIntakeThumbnails(ctx context.Context, intakeIds []uuid.UUI
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listIntakeUploads = `-- name: ListIntakeUploads :many
+SELECT m.id FROM media m
+WHERE m.intake_session_id IN (
+    SELECT u.intake_session_id
+    FROM intake_assets a
+    JOIN media u ON u.tenant_id = a.tenant_id AND u.id = a.media_id
+    WHERE a.intake_id = $1)
+ORDER BY m.id
+`
+
+// Every upload of the visitor who sent the lead: its images, and those its session
+// uploaded and swapped out, which the media sweep would take only days later. A lead with
+// no image does not know its session, so it has no row.
+func (q *Queries) ListIntakeUploads(ctx context.Context, intakeID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listIntakeUploads, intakeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

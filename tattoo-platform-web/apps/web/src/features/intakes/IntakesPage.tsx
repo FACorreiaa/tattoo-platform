@@ -5,6 +5,7 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
+import { ErasedNote } from "./ErasedNote.tsx";
 import { IntakeGate } from "./IntakeGate.tsx";
 import { IntakeList } from "./IntakeList.tsx";
 
@@ -15,6 +16,7 @@ function Inbox({ studio }: { studio: ActiveSession["studio"] }): ReactElement {
       <h1 id="intakes-title" className={CONSOLE_TITLE}>
         {m.nav_intakes()}
       </h1>
+      <ErasedNote />
       <IntakeList studioSlug={studio.slug} />
     </section>
   );

@@ -9,10 +9,12 @@ import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 
 import type { IntakeStatus } from "./intakeQueries.ts";
 import { convertIntake, intakeQuery, refreshLists, setIntakeStatus } from "./intakeQueries.ts";
+import type { IntakeErase } from "./useIntakeErase.ts";
+import { useIntakeErase } from "./useIntakeErase.ts";
 import type { Outcome } from "./writeOutcome.ts";
 import { changedElsewhere, convertFailed, isOutdated, movedTo, moveFailed } from "./writeOutcome.ts";
 
-interface IntakeWrites {
+interface IntakeWrites extends IntakeErase {
   move: (status: IntakeStatus) => void;
   /** The status on its way, while it is. */
   moving: IntakeStatus | undefined;
@@ -21,7 +23,7 @@ interface IntakeWrites {
   outcome: Outcome | undefined;
 }
 
-/** Moves the request to another status, or makes its client: one at a time, so a double tap sends once. */
+/** Moves the request to another status, makes its client, or erases it: one at a time, so a double tap sends once. */
 function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -38,6 +40,7 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
     }
     setOutcome(why(error));
   };
+  const erasure = useIntakeErase(studioSlug, intakeId, { flight, setOutcome, refused });
   // A read that was asked for before the change would put the old status back if it answered after it.
   const dropReads = (): Promise<void> => queryClient.cancelQueries({ queryKey });
   const status = useMutation({
@@ -55,18 +58,21 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
       void refreshLists(queryClient, studioSlug);
     },
   });
-  const client = useMutation({
+  const {
+    mutate: sendConvert,
+    isPending: isConverting,
+    error,
+  } = useMutation({
     mutationFn: () => convertIntake(intakeId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: clientsKey(studioSlug) });
       void queryClient.invalidateQueries({ queryKey });
     },
-    onError: (error) => refused(error, convertFailed),
+    onError: (why) => refused(why, convertFailed),
     onSettled: flight.end,
   });
-  useRecheckWhenLost(status.error ?? client.error);
+  useRecheckWhenLost(status.error ?? error);
   const { mutate: sendStatus } = status;
-  const { mutate: sendConvert } = client;
   const move = useCallback(
     (next: IntakeStatus) => {
       if (flight.begin()) {
@@ -94,7 +100,8 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
     move,
     moving: status.isPending ? status.variables : undefined,
     convert,
-    isConverting: client.isPending,
+    isConverting,
+    ...erasure,
     outcome,
   };
 }

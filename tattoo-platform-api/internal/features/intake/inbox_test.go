@@ -656,6 +656,7 @@ func TestGuestSeesNoIntakes(t *testing.T) {
 		{http.MethodGet, path, nil},
 		{http.MethodPost, path + "/status", body{"status": "archived"}},
 		{http.MethodPost, path + "/client", nil},
+		{http.MethodDelete, path, nil},
 	} {
 		wantError(t, s.call(t, c.method, c.path, guest, c.body), http.StatusForbidden, "forbidden_for_guest")
 		wantError(t, s.call(t, c.method, c.path, "", c.body), http.StatusUnauthorized, "unauthenticated")

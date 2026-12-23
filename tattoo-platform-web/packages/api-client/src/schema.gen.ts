@@ -1464,7 +1464,11 @@ export interface paths {
         get: operations["getIntake"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Erase a lead that has no client, with its images (staff)
+         * @description For good, whatever the lead's status: its answers, its images and the ones its sender uploaded and swapped out for them. The images' files are deleted in the background. A lead that has a client is part of that client's record and is refused. Send X-Tp-Tenant.
+         */
+        delete: operations["deleteIntake"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8318,6 +8322,71 @@ export interface operations {
                 };
             };
             /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    deleteIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intakeId: components["parameters"]["IntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no such lead, or has it no more (code intake_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The lead has a client (code intake_has_client), or the active studio changed in another tab (studio_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;

@@ -27,7 +27,8 @@ function outcomeOf(error: Error, fallback: () => string): Outcome | undefined {
 
 /** Whether someone else changed the request first. */
 function isOutdated(error: Error): boolean {
-  return codeOf(error) === "invalid_transition";
+  const code = codeOf(error);
+  return code === "invalid_transition" || code === "intake_has_client";
 }
 
 /** What to say then: that the card shows how the request is now, only when `isShown`. */
@@ -49,5 +50,10 @@ function convertFailed(error: Error): Outcome | undefined {
   return outcomeOf(error, m.inbox_convert_failed);
 }
 
+/** A request that could not be erased. */
+function eraseFailed(error: Error): Outcome | undefined {
+  return outcomeOf(error, m.inbox_delete_failed);
+}
+
 export type { Outcome };
-export { changedElsewhere, convertFailed, isOutdated, movedTo, moveFailed };
+export { changedElsewhere, convertFailed, eraseFailed, isOutdated, movedTo, moveFailed };

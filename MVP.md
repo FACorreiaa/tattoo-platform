@@ -120,7 +120,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] Try the gallery filter on a real iPhone, opened from Instagram: it is tested in Chromium only, and that in-app browser is WebKit. The live studio needs a published, tagged post first
 - [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
 - [ ] Promoting the intake release, if it must be undone: once leads are a week old, the previous image cannot finish that studio's nightly media sweep, until rolling forward again. No image is lost (2b slice 1)
-- [ ] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images). The app cannot delete a lead today (2b slice 1)
+- [x] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
 
