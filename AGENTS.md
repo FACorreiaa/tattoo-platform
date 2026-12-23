@@ -139,8 +139,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail), `auth_email` (sign-in links alone) and
-  `media` (image variants, one at a time).
+  `purge_expired_auth`), `email` (campaign mail and new-lead mail), `auth_email` (sign-in
+  links alone) and `media` (image variants, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
   mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
 - Not all mail is a job yet: the guest invitation is still sent after the commit, in the
@@ -338,13 +338,19 @@ llm, imaging); do not create them before a task needs them.
   `login.spec.ts`, which spend the most, and before each test of `campaigns.spec.ts`; a spec user the seed does not know (a fresh
   `e2e-guest-…` address) is never reset. Sign each user in
   once per test and keep that page or context, rather than signing in per step.
+- **Running out of intake submits in e2e.** One address may store 5 leads an hour and send 30
+  submits, counted in the memory of the API process, and all e2e requests come from localhost.
+  The suite stores 4 leads and sends no other submit, so one is left. Do not turn on
+  Playwright `retries`, or add two more tests that store a lead, without raising the 5, and
+  give each run a fresh API process.
 - **A raw token in job arguments.** River keeps arguments in `river_job`, readable by
   anyone with the database, for up to a day after the job. Pass ids and let the job mint the
   token, storing only its hash.
 - **Counting on the demo studio's numbers outside the seed's own test.** `task seed` resets
   the demo studio's VIP and campaign state (events not keyed `seed:<n>`, campaigns it did not
-  create, withdrawn seeded consents), but never deletes clients, and `clients.spec.ts` adds
-  one each run. Assert the tier spread in `TestSeedTierSpread`, not in e2e.
+  create, withdrawn seeded consents), deletes its leads and visitors' drafts and resets its
+  intake rules, but never deletes clients, and `clients.spec.ts` adds one each run. Assert the
+  tier spread in `TestSeedTierSpread`, not in e2e.
 - **Linking to the client list at `/app`.** `/app` is the console home; the client list is
   `/app/clients`: `/app` became the console home, so the list moved.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and

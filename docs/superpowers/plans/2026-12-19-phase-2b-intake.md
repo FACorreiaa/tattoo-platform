@@ -129,6 +129,7 @@ Each has a default that this plan builds unless you say otherwise.
    - Per address (`clientip.Bucket`): 10 sessions an hour, 5 submits an hour, 30 chat turns an hour.
    - An unknown and an expired token get the same answer, 401 `intake_session_invalid`.
    - Upload counts are a conditional `UPDATE … SET reference_uploads = reference_uploads + 1 WHERE reference_uploads < 3 RETURNING` (the same for `croqui_uploads`), taken before the presign. A failed presign spends its slot; the web then starts a new session.
+   - *2026-12-23, after the final review:* a session may start 9 uploads of each kind (the `CHECK`s and the conditional `UPDATE`s say 9 too), of which a submit still takes at most 3 references and 1 croqui, so that a swapped or failed image no longer ends the session. The 5 submits an hour per address count stored leads only; attempts, refused ones included, have their own limit of 30. The new-lead mail (ruling 11) is not sent for a lead when the studio had 5 others in the last hour or 20 in the last 24 hours.
 8. **Hard no's.**
    - `intake.Decline(rules, req)` returns the first matching code, in this order: `declined_style`, `declined_placement`, `declined_cover_up`, `declined_below_minimum`.
    - Submit answers it as a 422 with that code and writes nothing; the session survives, so the visitor can change the answer.
