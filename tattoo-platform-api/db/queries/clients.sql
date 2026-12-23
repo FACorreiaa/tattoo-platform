@@ -95,6 +95,27 @@ SET name                  = @name,
 WHERE id = @id
 RETURNING *;
 
+-- name: FindClientByContact :one
+-- The client that contacts, a lead's or a session's, belong to: by email, else by phone, else by Instagram
+-- handle, each exact on the normalised value, the oldest client of the best match. A NULL
+-- argument matches nobody.
+SELECT * FROM clients
+WHERE email = sqlc.narg(email)::text
+   OR phone_e164 = sqlc.narg(phone_e164)::text
+   OR instagram_handle = sqlc.narg(instagram_handle)::text
+ORDER BY coalesce(email = sqlc.narg(email)::text, false) DESC,
+         coalesce(phone_e164 = sqlc.narg(phone_e164)::text, false) DESC,
+         created_at, id
+LIMIT 1;
+
+-- name: CreateClientFromIntake :one
+-- No row: the studio has a client with this email, stored since FindClientByContact
+-- looked; find it again.
+INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
+VALUES (@tenant_id, @name, @email, @phone_e164, @instagram_handle, @locale, @source)
+ON CONFLICT (tenant_id, email) DO NOTHING
+RETURNING *;
+
 -- name: AddClientArtist :exec
 -- Assigning someone already assigned changes nothing.
 INSERT INTO client_artists (tenant_id, client_id, user_id)

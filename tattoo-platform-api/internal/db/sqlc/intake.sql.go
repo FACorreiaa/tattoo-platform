@@ -88,52 +88,6 @@ func (q *Queries) CountRecentIntakes(ctx context.Context) (CountRecentIntakesRow
 	return i, err
 }
 
-const createClientFromIntake = `-- name: CreateClientFromIntake :one
-INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (tenant_id, email) DO NOTHING
-RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
-`
-
-type CreateClientFromIntakeParams struct {
-	TenantID        uuid.UUID
-	Name            string
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-	Locale          *string
-	Source          *string
-}
-
-// No row: the studio has a client with this email, stored since FindClientByContact
-// looked; find it again.
-func (q *Queries) CreateClientFromIntake(ctx context.Context, arg CreateClientFromIntakeParams) (Client, error) {
-	row := q.db.QueryRow(ctx, createClientFromIntake,
-		arg.TenantID,
-		arg.Name,
-		arg.Email,
-		arg.PhoneE164,
-		arg.InstagramHandle,
-		arg.Locale,
-		arg.Source,
-	)
-	var i Client
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Name,
-		&i.Email,
-		&i.PhoneE164,
-		&i.InstagramHandle,
-		&i.CreatedAt,
-		&i.Locale,
-		&i.Source,
-		&i.ReferredByClientID,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const createIntake = `-- name: CreateIntake :one
 INSERT INTO intakes (
     tenant_id, client_id, name, phone_e164, instagram_handle, email, locale, source,
@@ -333,45 +287,6 @@ func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID)
 	return result.RowsAffected(), nil
 }
 
-const findClientByContact = `-- name: FindClientByContact :one
-SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at FROM clients
-WHERE email = $1::text
-   OR phone_e164 = $2::text
-   OR instagram_handle = $3::text
-ORDER BY coalesce(email = $1::text, false) DESC,
-         coalesce(phone_e164 = $2::text, false) DESC,
-         created_at, id
-LIMIT 1
-`
-
-type FindClientByContactParams struct {
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-}
-
-// The client a lead's contacts belong to: by email, else by phone, else by Instagram
-// handle, each exact on the normalised value, the oldest client of the best match. A NULL
-// argument matches nobody.
-func (q *Queries) FindClientByContact(ctx context.Context, arg FindClientByContactParams) (Client, error) {
-	row := q.db.QueryRow(ctx, findClientByContact, arg.Email, arg.PhoneE164, arg.InstagramHandle)
-	var i Client
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Name,
-		&i.Email,
-		&i.PhoneE164,
-		&i.InstagramHandle,
-		&i.CreatedAt,
-		&i.Locale,
-		&i.Source,
-		&i.ReferredByClientID,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getIntake = `-- name: GetIntake :one
 SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at,
        c.name AS client_name, c.email AS client_email, c.phone_e164 AS client_phone_e164,
@@ -433,6 +348,28 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 		&i.ClientInstagramHandle,
 		&i.StyleName,
 	)
+	return i, err
+}
+
+const getIntakeAppointment = `-- name: GetIntakeAppointment :one
+SELECT id, starts_at, status FROM appointments
+WHERE intake_id = $1::uuid
+ORDER BY (status = 'cancelled'), starts_at DESC, id DESC
+LIMIT 1
+`
+
+type GetIntakeAppointmentRow struct {
+	ID       uuid.UUID
+	StartsAt time.Time
+	Status   string
+}
+
+// A lead's session: the one with the latest start among those not cancelled, for a lead can be
+// booked again for an earlier day; with none, the latest cancelled one. No row: it has none.
+func (q *Queries) GetIntakeAppointment(ctx context.Context, intakeID uuid.UUID) (GetIntakeAppointmentRow, error) {
+	row := q.db.QueryRow(ctx, getIntakeAppointment, intakeID)
+	var i GetIntakeAppointmentRow
+	err := row.Scan(&i.ID, &i.StartsAt, &i.Status)
 	return i, err
 }
 

@@ -1,17 +1,11 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useCallback, useMemo, useState } from "react";
 
-import { useDebouncedValue } from "@/lib/useDebouncedValue.ts";
 import { m } from "@/paraglide/messages.js";
 import { Combobox } from "@/ui/Combobox.tsx";
 
 import type { ClientRef } from "./clientQueries.ts";
-import { clientsQuery } from "./clientQueries.ts";
-
-const SEARCH_DELAY_MS = 250;
-/** Enough to find someone by a few letters of their name, few enough to read on a phone. */
-const MAX_OPTIONS = 8;
+import { MAX_OPTIONS, useClientSearch } from "./useClientSearch.ts";
 
 interface ReferrerFieldProps {
   studioSlug: string;
@@ -22,7 +16,6 @@ interface ReferrerFieldProps {
   error?: string | undefined;
 }
 
-/** The clients matching what is typed, from the same query as the list; the current choice stays findable. */
 interface OptionsQuery {
   studioSlug: string;
   text: string;
@@ -30,20 +23,16 @@ interface OptionsQuery {
   excludeId: string | undefined;
 }
 
+/** The clients matching what is typed; the current choice stays findable. */
 function useOptions({ studioSlug, text, value, excludeId }: OptionsQuery): ClientRef[] {
-  const search = useDebouncedValue(text.trim(), SEARCH_DELAY_MS);
-  const clients = useQuery({
-    ...clientsQuery(studioSlug, search),
-    enabled: search !== "" && search !== value?.name,
-    placeholderData: keepPreviousData,
-  });
+  const clients = useClientSearch(studioSlug, text, value?.name);
   return useMemo(() => {
-    const found = (clients.data?.items ?? [])
+    const found = clients
       .filter((client) => client.id !== excludeId)
       .slice(0, MAX_OPTIONS)
       .map(({ id, name }) => ({ id, name }));
     return value === undefined || found.some(({ id }) => id === value.id) ? found : [value, ...found];
-  }, [clients.data, excludeId, value]);
+  }, [clients, excludeId, value]);
 }
 
 /**

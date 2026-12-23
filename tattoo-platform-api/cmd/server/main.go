@@ -22,6 +22,7 @@ import (
 
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
@@ -151,6 +152,7 @@ func run() error {
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Intake:         intake.NewHandler(intakeSvc, tenSvc),
+		Agenda:         agenda.NewHandler(agenda.NewService(runner, time.Now, vipSvc, intakeSvc)),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),

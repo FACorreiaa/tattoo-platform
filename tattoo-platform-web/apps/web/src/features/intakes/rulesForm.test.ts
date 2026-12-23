@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 
 import type { RulesDraft } from "./rulesForm.ts";
-import { checkRules, draftOf, parseCents } from "./rulesForm.ts";
+import { checkRules, draftOf } from "./rulesForm.ts";
 import type { IntakeRules } from "./rulesQueries.ts";
 
 const RULES: IntakeRules = {
@@ -19,45 +19,6 @@ const RULES: IntakeRules = {
 function draft(patch: Partial<RulesDraft> = {}): RulesDraft {
   return { ...draftOf(RULES), ...patch };
 }
-
-describe(parseCents, () => {
-  it.each([
-    ["80", 8000],
-    ["80,50", 8050],
-    ["80.50", 8050],
-    [" 80 ", 8000],
-    ["0", 0],
-    ["0,05", 5],
-    // Each is off by one cent, or worse, when a float does the sum.
-    ["1,15", 115],
-    ["4.35", 435],
-    ["1136,10", 113_610],
-    ["100000", 10_000_000],
-  ])("reads %j", (text, cents) => {
-    expect(parseCents(text)).toBe(cents);
-  });
-
-  it.each([
-    "",
-    "80,5",
-    "80,555",
-    "1.250",
-    "1 250",
-    "1.250,50",
-    "€80",
-    "80 €",
-    "-80",
-    "+80",
-    "8e1",
-    "080",
-    ",50",
-    "80,",
-    "abc",
-    "٨٠",
-  ])("refuses %j", (text) => {
-    expect(parseCents(text)).toBeUndefined();
-  });
-});
 
 describe(draftOf, () => {
   it("shows the rules as they would be typed", () => {

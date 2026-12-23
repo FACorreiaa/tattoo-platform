@@ -102,6 +102,8 @@
   "intake_quote.croqui": "¡Hola, {first}! He visto tu solicitud y el boceto {zone} ({size}). ¿Hablamos de los detalles?",
   "intake_quote.no_name": "¡Hola! He visto tu solicitud {zone} ({size}). ¿Hablamos de los detalles?",
   "intake_quote.croqui_no_name": "¡Hola! He visto tu solicitud y el boceto {zone} ({size}). ¿Hablamos de los detalles?",
+  "appointment_greeting": "¡Hola, {first}!",
+  "appointment_greeting.no_name": "¡Hola!",
   "zone_for.head_neck": "para la cabeza y el cuello",
   "zone_for.chest": "para el pecho",
   "zone_for.stomach": "para el abdomen",

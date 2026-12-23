@@ -102,6 +102,8 @@
   "intake_quote.croqui": "Olá {first}! Vi o teu pedido e o croqui {zone} ({size}). Vamos falar sobre os detalhes?",
   "intake_quote.no_name": "Olá! Vi o teu pedido {zone} ({size}). Vamos falar sobre os detalhes?",
   "intake_quote.croqui_no_name": "Olá! Vi o teu pedido e o croqui {zone} ({size}). Vamos falar sobre os detalhes?",
+  "appointment_greeting": "Olá {first}!",
+  "appointment_greeting.no_name": "Olá!",
   "zone_for.head_neck": "para a cabeça e o pescoço",
   "zone_for.chest": "para o peito",
   "zone_for.stomach": "para a barriga",

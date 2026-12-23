@@ -175,6 +175,14 @@ JOIN media m ON m.tenant_id = a.tenant_id AND m.id = a.media_id
 WHERE a.intake_id = @intake_id
 ORDER BY a.kind, a.position, a.media_id;
 
+-- name: GetIntakeAppointment :one
+-- A lead's session: the one with the latest start among those not cancelled, for a lead can be
+-- booked again for an earlier day; with none, the latest cancelled one. No row: it has none.
+SELECT id, starts_at, status FROM appointments
+WHERE intake_id = @intake_id::uuid
+ORDER BY (status = 'cancelled'), starts_at DESC, id DESC
+LIMIT 1;
+
 -- name: SetIntakeStatus :one
 -- No row: the lead is not in from_status (or not visible). The allowed moves are the
 -- service's.
@@ -188,27 +196,6 @@ RETURNING *;
 UPDATE intakes
 SET client_id = @client_id::uuid, updated_at = now()
 WHERE id = @id AND client_id IS NULL;
-
--- name: FindClientByContact :one
--- The client a lead's contacts belong to: by email, else by phone, else by Instagram
--- handle, each exact on the normalised value, the oldest client of the best match. A NULL
--- argument matches nobody.
-SELECT * FROM clients
-WHERE email = sqlc.narg(email)::text
-   OR phone_e164 = sqlc.narg(phone_e164)::text
-   OR instagram_handle = sqlc.narg(instagram_handle)::text
-ORDER BY coalesce(email = sqlc.narg(email)::text, false) DESC,
-         coalesce(phone_e164 = sqlc.narg(phone_e164)::text, false) DESC,
-         created_at, id
-LIMIT 1;
-
--- name: CreateClientFromIntake :one
--- No row: the studio has a client with this email, stored since FindClientByContact
--- looked; find it again.
-INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
-VALUES (@tenant_id, @name, @email, @phone_e164, @instagram_handle, @locale, @source)
-ON CONFLICT (tenant_id, email) DO NOTHING
-RETURNING *;
 
 -- name: DeleteIntakesOfTenant :execrows
 -- For the seed, which resets the demo studio, on the owner pool, leads with a client

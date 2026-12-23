@@ -1,13 +1,13 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 
+import { LeadSession } from "@/features/agenda/LeadSession.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
-import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { DeleteIntakeDialog } from "./DeleteIntakeDialog.tsx";
+import { BookLink, ClientLink } from "./IntakeLinks.tsx";
 import type { Intake, IntakeStatus } from "./intakeQueries.ts";
 import { useIntakeWrites } from "./useIntakeWrites.ts";
 import type { Outcome } from "./writeOutcome.ts";
@@ -27,6 +27,11 @@ const MOVE_LABELS: Readonly<Record<IntakeStatus, () => string>> = {
   archived: () => m.inbox_archive(),
 };
 
+/** Until it has a session, or again once that one is cancelled. */
+function canBook({ appointment, status }: Intake): boolean {
+  return status === "new" || status === "replied" || (status === "booked" && appointment?.status === "cancelled");
+}
+
 interface MoveButtonProps {
   to: IntakeStatus;
   isPending: boolean;
@@ -41,15 +46,6 @@ function MoveButton({ to, isPending, onMove }: MoveButtonProps): ReactElement {
     <Button isPending={isPending} onPress={press}>
       {MOVE_LABELS[to]()}
     </Button>
-  );
-}
-
-function ClientLink({ clientId }: { clientId: string }): ReactElement {
-  const params = useMemo(() => ({ clientId }), [clientId]);
-  return (
-    <Link to="/app/clients/$clientId" params={params} className={linkButtonStyles("ghost")}>
-      {m.inbox_view_client()}
-    </Link>
   );
 }
 
@@ -70,15 +66,18 @@ function OutcomeNote({ outcome }: { outcome: Outcome }): ReactElement {
 }
 
 /**
- * What the studio does with a request: the statuses it can go to, and its client, made or opened. Only a request
+ * What the studio does with a request: its session, booked or opened, the statuses it can go to, and its client,
+ * made or opened. Only a request
  * without a client can be erased: with one, it is part of the client's record.
  */
 function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Intake }): ReactElement {
   const { move, moving, convert, isConverting, erase, isErasing, outcome } = useIntakeWrites(studioSlug, intake.id);
-  const { client, status } = intake;
+  const { appointment, client, status } = intake;
   return (
     <div className="flex flex-col gap-3">
+      {appointment === undefined ? undefined : <LeadSession studioSlug={studioSlug} appointment={appointment} />}
       <div className="flex flex-wrap gap-3">
+        {canBook(intake) ? <BookLink intakeId={intake.id} /> : undefined}
         {MOVES[status].map((to) => (
           <MoveButton key={to} to={to} isPending={moving === to} onMove={move} />
         ))}

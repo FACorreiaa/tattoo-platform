@@ -1,0 +1,174 @@
+package agenda
+
+import (
+	"strings"
+	"time"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/contact"
+	"tt-platform-api/internal/platform/i18n"
+)
+
+// What a session is made of: the checks on what staff type, and how a row is shown.
+
+// sessionTime is the time of a session of minutes from startsAt, in the database's
+// microseconds, or why it cannot be one.
+func (s *Service) sessionTime(startsAt time.Time, minutes int) (Span, error) {
+	if !validDuration(minutes) {
+		return Span{}, ErrInvalidDuration
+	}
+	now := s.now()
+	if startsAt.Before(now.AddDate(-yearsAway, 0, 0)) || startsAt.After(now.AddDate(yearsAway, 0, 0)) {
+		return Span{}, ErrInvalidStart
+	}
+	start := startsAt.Truncate(time.Microsecond)
+	return Span{Start: start, End: start.Add(time.Duration(minutes) * time.Minute)}, nil
+}
+
+// requestExpiry is when a request for a session at start stops holding its slot, or
+// ErrInvalidStart when that is not after now.
+func requestExpiry(now, start time.Time) (time.Time, error) {
+	expires := now.Add(requestLife)
+	if latest := start.Add(-requestNotice); latest.Before(expires) {
+		expires = latest
+	}
+	if !expires.After(now) {
+		return time.Time{}, ErrInvalidStart
+	}
+	return expires, nil
+}
+
+// money checks a session's price, nil for none agreed yet, and deposit, nil for none, and
+// returns them as they are stored.
+func money(price, deposit *int) (priceCents *int32, depositCents int32, err error) {
+	limit := maxPriceCents
+	if price != nil {
+		if *price < 0 || *price > maxPriceCents {
+			return nil, 0, ErrInvalidPrice
+		}
+		cents := int32(*price)
+		priceCents, limit = &cents, *price
+	}
+	if deposit == nil {
+		return priceCents, 0, nil
+	}
+	if *deposit < 0 || *deposit > limit {
+		return nil, 0, ErrInvalidDeposit
+	}
+	return priceCents, int32(*deposit), nil //nolint:gosec // bounded just above
+}
+
+// orElse is v or, when it was left out, the stored cents.
+func orElse(v *int, cents int32) *int {
+	if v != nil {
+		return v
+	}
+	n := int(cents)
+	return &n
+}
+
+func orEmpty(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// cleanNote is a note as it is stored, nil when it was left out or is blank.
+func cleanNote(note *string) (*string, error) {
+	if note == nil {
+		return nil, nil
+	}
+	text, ok := lines(*note, maxNote)
+	if !ok {
+		return nil, ErrInvalidNote
+	}
+	if text == "" {
+		return nil, nil
+	}
+	return &text, nil
+}
+
+// cleanContact is in with its contacts in the form the database stores, blank ones left out.
+func cleanContact(in Contact) (Contact, error) {
+	var out Contact
+	var ok bool
+	if out.Name, ok = line(in.Name, maxContactName); !ok {
+		return Contact{}, ErrInvalidContactName
+	}
+	for _, c := range []struct {
+		in        *string
+		out       **string
+		normalize func(string) (string, bool)
+		refusal   error
+	}{
+		{in.Phone, &out.Phone, contact.NormalizePhone, ErrInvalidPhone},
+		{in.Email, &out.Email, contact.NormalizeEmail, ErrInvalidEmail},
+		{in.Instagram, &out.Instagram, contact.NormalizeInstagram, ErrInvalidInstagram},
+	} {
+		if c.in == nil || strings.TrimSpace(*c.in) == "" {
+			continue
+		}
+		v, ok := c.normalize(*c.in)
+		if !ok {
+			return Contact{}, c.refusal
+		}
+		*c.out = &v
+	}
+	if out.Phone == nil && out.Email == nil && out.Instagram == nil {
+		return Contact{}, ErrContactRequired
+	}
+	return out, nil
+}
+
+// whatsApp is the link that opens a chat with the session's client, else its contact, with
+// a greeting typed in, in their language, else the studio's. "" when neither has a phone.
+func whatsApp(row *sqlc.GetAppointmentViewRow, studioLocale string) (string, error) {
+	a := &row.Appointment
+	phone := firstSet(row.ClientPhoneE164, a.PhoneE164)
+	if phone == "" {
+		return "", nil
+	}
+	locale := firstSet(row.ClientLocale, a.Locale)
+	if locale == "" {
+		locale = studioLocale
+	}
+	key := "appointment_greeting"
+	first := contact.FirstName(firstSet(row.ClientName, a.Name))
+	if first == "" {
+		key += ".no_name"
+	}
+	text, err := i18n.Message(locale, key)
+	if err != nil {
+		return "", err
+	}
+	return contact.WhatsAppLink(phone, strings.ReplaceAll(text, "{first}", first)), nil
+}
+
+// firstSet is the first of the two that is set, else "".
+func firstSet(a, b *string) string {
+	if a != nil {
+		return *a
+	}
+	return orEmpty(b)
+}
+
+func toAppointment(r sqlc.GetAppointmentViewRow) Appointment {
+	a := &r.Appointment
+	out := Appointment{
+		ID: a.ID, ArtistID: a.ArtistUserID, ServiceID: a.ServiceID, ServiceName: a.ServiceName, PriceFrom: a.PriceFrom,
+		DepositCents: int(a.DepositCents), DepositPaid: a.DepositPaidAt != nil, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
+		Status: a.Status, Conflict: r.Conflict, ClientNote: a.ClientNote, InternalNote: a.InternalNote, IntakeID: a.IntakeID,
+		Revision: int(a.Revision),
+	}
+	if a.PriceCents != nil {
+		out.PriceCents = orElse(nil, *a.PriceCents)
+	}
+	if a.ClientID != nil && r.ClientName != nil {
+		out.Client = &ClientRef{ID: *a.ClientID, Name: *r.ClientName}
+	}
+	if a.Name != nil {
+		out.Contact = &Contact{Name: *a.Name, Phone: a.PhoneE164, Email: a.Email, Instagram: a.InstagramHandle}
+	}
+	return out
+}

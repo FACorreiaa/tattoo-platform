@@ -102,6 +102,8 @@
   "intake_quote.croqui": "Hi {first}! I saw your request and the sketch {zone} ({size}). Shall we talk about the details?",
   "intake_quote.no_name": "Hi! I saw your request {zone} ({size}). Shall we talk about the details?",
   "intake_quote.croqui_no_name": "Hi! I saw your request and the sketch {zone} ({size}). Shall we talk about the details?",
+  "appointment_greeting": "Hi {first}!",
+  "appointment_greeting.no_name": "Hi!",
   "zone_for.head_neck": "for your head and neck",
   "zone_for.chest": "for your chest",
   "zone_for.stomach": "for your stomach",
