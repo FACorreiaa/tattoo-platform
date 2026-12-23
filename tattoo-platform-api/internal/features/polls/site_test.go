@@ -177,6 +177,7 @@ type pollBody struct {
 	ID       uuid.UUID `json:"id"`
 	Question string    `json:"question"`
 	State    string    `json:"state"`
+	ClosesOn *string   `json:"closesOn"`
 	ClosesAt *string   `json:"closesAt"`
 	Options  []struct {
 		ID      uuid.UUID  `json:"id"`
@@ -218,6 +219,34 @@ func (s site) open(t *testing.T) pollBody {
 	t.Helper()
 	p := s.draft(t, "Flash day?", "Yes", "No")
 	return decode[pollBody](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/open", s.owner, nil), http.StatusOK)
+}
+
+// setClosesAt gives a poll of alpha a closing time the API would refuse, such as one that passed.
+func (s site) setClosesAt(t *testing.T, poll uuid.UUID, at time.Time) {
+	t.Helper()
+	s.change(t, `UPDATE polls SET closes_at = $1 WHERE id = $2`, at, poll)
+}
+
+// change runs a write on alpha's rows, as its system scope, and fails unless it changed one:
+// without the scope, row-level security hides every row from the owner too, and nothing happens.
+func (s site) change(t *testing.T, query string, args ...any) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, s.a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	tag, err := tx.Exec(ctx, query, args...)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("changed %d rows, want 1: %v", tag.RowsAffected(), err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (s site) vote(t *testing.T, slug string, poll uuid.UUID, cookie string, body any) *httptest.ResponseRecorder {

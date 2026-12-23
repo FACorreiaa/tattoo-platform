@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
@@ -29,6 +30,7 @@ var (
 	errBadState        = api.Error{Code: "invalid_poll_state", Message: "the poll is not in a state that allows this"}
 	errBadQuestion     = api.Error{Code: "invalid_poll_question", Message: "a question is 1 to 200 characters"}
 	errBadOptions      = api.Error{Code: "invalid_poll_options", Message: "a poll has 2 to 6 options of 1 to 80 characters"}
+	errBadClosingDay   = api.Error{Code: "invalid_poll_closes_on", Message: "the last day to vote is from today to a year from today"}
 	errStyleNotFound   = api.Error{Code: "invalid_style", Message: "no such style"}
 	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "studio not found"}
 	errClosed          = api.Error{Code: "poll_closed", Message: "this poll is closed"}
@@ -46,6 +48,9 @@ func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bo
 
 func toAPI(p Poll) api.Poll {
 	out := api.Poll{Id: p.ID, Question: p.Question, State: api.PollState(p.State), ClosesAt: p.ClosesAt, CreatedAt: p.CreatedAt, Options: make([]api.PollOption, 0, len(p.Options))}
+	if p.ClosesOn != nil {
+		out.ClosesOn = &openapi_types.Date{Time: *p.ClosesOn}
+	}
 	for _, o := range p.Options {
 		out.Options = append(out.Options, api.PollOption{Id: o.ID, Label: o.Label, StyleId: o.StyleID})
 	}
@@ -53,7 +58,10 @@ func toAPI(p Poll) api.Poll {
 }
 
 func inputOf(b *api.PollInput) Input {
-	in := Input{Question: b.Question, ClosesAt: b.ClosesAt, Options: make([]OptionInput, 0, len(b.Options))}
+	in := Input{Question: b.Question, KeepClosing: b.ClosesAt != nil, Options: make([]OptionInput, 0, len(b.Options))}
+	if b.ClosesOn != nil {
+		in.ClosesOn = &b.ClosesOn.Time
+	}
 	for _, o := range b.Options {
 		in.Options = append(in.Options, OptionInput{Label: o.Label, StyleID: o.StyleId})
 	}
@@ -107,6 +115,8 @@ func (h *Handler) CreatePoll(ctx context.Context, req api.CreatePollRequestObjec
 		return api.CreatePoll422JSONResponse(errBadQuestion), nil
 	case errors.Is(err, ErrBadOptions):
 		return api.CreatePoll422JSONResponse(errBadOptions), nil
+	case errors.Is(err, ErrBadClosingDay):
+		return api.CreatePoll422JSONResponse(errBadClosingDay), nil
 	case errors.Is(err, ErrStyleNotFound):
 		return api.CreatePoll422JSONResponse(errStyleNotFound), nil
 	default:
@@ -138,6 +148,8 @@ func (h *Handler) UpdatePoll(ctx context.Context, req api.UpdatePollRequestObjec
 		return api.UpdatePoll422JSONResponse(errBadQuestion), nil
 	case errors.Is(err, ErrBadOptions):
 		return api.UpdatePoll422JSONResponse(errBadOptions), nil
+	case errors.Is(err, ErrBadClosingDay):
+		return api.UpdatePoll422JSONResponse(errBadClosingDay), nil
 	case errors.Is(err, ErrStyleNotFound):
 		return api.UpdatePoll422JSONResponse(errStyleNotFound), nil
 	default:
@@ -162,6 +174,8 @@ func (h *Handler) OpenPoll(ctx context.Context, req api.OpenPollRequestObject) (
 		return api.OpenPoll404JSONResponse(errNotFound), nil
 	case errors.Is(err, ErrBadState):
 		return api.OpenPoll409JSONResponse(errBadState), nil
+	case errors.Is(err, ErrBadClosingDay):
+		return api.OpenPoll422JSONResponse(errBadClosingDay), nil
 	default:
 		return nil, err
 	}

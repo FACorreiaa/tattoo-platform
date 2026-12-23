@@ -699,7 +699,7 @@ export interface paths {
         put?: never;
         /**
          * Create a draft poll (staff only)
-         * @description A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the order given. An option may name one of the studio's styles. Send X-Tp-Tenant.
+         * @description A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the order given. An option may name one of the studio's styles. closesOn, if sent, is the last day the poll takes votes. Send X-Tp-Tenant.
          */
         post: operations["createPoll"];
         delete?: never;
@@ -717,8 +717,8 @@ export interface paths {
         };
         get?: never;
         /**
-         * Replace a draft poll's question, options and closing time (staff only)
-         * @description Replaces all three; an absent closesAt clears it. Only a draft can be edited. Send X-Tp-Tenant.
+         * Replace a draft poll's question, options and closing day (staff only)
+         * @description Replaces all three; an absent closesOn clears it. Only a draft can be edited. Send X-Tp-Tenant.
          */
         put: operations["updatePoll"];
         post?: never;
@@ -739,7 +739,7 @@ export interface paths {
         put?: never;
         /**
          * Open a draft poll for voting (staff only)
-         * @description Send X-Tp-Tenant.
+         * @description A draft whose last day to vote is over is refused, because it could take no vote and no longer be edited. Send X-Tp-Tenant.
          */
         post: operations["openPoll"];
         delete?: never;
@@ -796,7 +796,7 @@ export interface paths {
         put?: never;
         /**
          * Make a voter who gave only a handle a client (staff only)
-         * @description The handle is normalised as a client's. It must have voted in this poll (voter_not_found otherwise). If the studio already has a client with this handle, no client is created: that client is returned with 200. Otherwise a client is created with source instagram, named as the voter named themselves (the handle when they gave no name), and answered with 201. Either way every unlinked vote with this handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+         * @description The handle is normalised as a client's. It must have voted in this poll (voter_not_found otherwise). A vote already linked to a client answers with that client and 200, and changes nothing. If the studio already has a client with this handle, no client is created: that client is returned with 200. Otherwise a client is created with source instagram, named as the voter named themselves (the handle when they gave no name), and answered with 201. In these two cases every unlinked vote with this handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
          */
         post: operations["addVoterAsClient"];
         delete?: never;
@@ -1837,7 +1837,16 @@ export interface components {
             question: string;
             /** @description 2 to 6 options, in order. */
             options: components["schemas"]["PollOptionInput"][];
-            /** Format: date-time */
+            /**
+             * Format: date
+             * @description The last day the poll takes votes, in the studio's time zone: from today to a year from today. Without it, the poll stays open until it is closed.
+             */
+            closesOn?: string;
+            /**
+             * Format: date-time
+             * @deprecated
+             * @description Sent by web clients from before closesOn, which send back the closing time they read. An update with it and without closesOn keeps the closing time the poll has; its value is not used.
+             */
             closesAt?: string;
         };
         Poll: {
@@ -1845,7 +1854,15 @@ export interface components {
             id: string;
             question: string;
             state: components["schemas"]["PollState"];
-            /** Format: date-time */
+            /**
+             * Format: date
+             * @description The last day the poll takes votes, in the studio's time zone.
+             */
+            closesOn?: string;
+            /**
+             * Format: date-time
+             * @description When closesOn ends; the poll is closed from then on.
+             */
             closesAt?: string;
             options: components["schemas"]["PollOption"][];
             /** Format: date-time */
@@ -5370,7 +5387,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5450,7 +5467,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5519,6 +5536,15 @@ export interface operations {
             };
             /** @description The poll is not a draft (code invalid_poll_state), or the active studio changed in another tab (studio_changed). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The poll's last day to vote is over (code invalid_poll_closes_on). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

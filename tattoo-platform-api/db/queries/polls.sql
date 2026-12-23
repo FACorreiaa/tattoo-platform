@@ -98,6 +98,13 @@ SELECT coalesce(voter_name, '')::text AS name
 FROM poll_votes
 WHERE poll_id = @poll_id AND voter_handle = @handle;
 
+-- name: PollVoterClient :one
+-- The client a handle's vote in a poll is linked to; no row: the vote has none.
+SELECT c.*
+FROM poll_votes v
+JOIN clients c ON c.tenant_id = v.tenant_id AND c.id = v.client_id
+WHERE v.poll_id = @poll_id AND v.voter_handle = @handle;
+
 -- name: LinkVotesToClient :execrows
 -- Links every unlinked vote with this handle to the client, except in a poll the client
 -- already voted in (that vote would break one vote per client).

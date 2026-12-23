@@ -36,16 +36,24 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await page.getByLabel(say("poll_editor_question_label")).fill(question);
   await page.getByLabel(say("poll_editor_option_label", { number: "1" }), { exact: true }).fill("Rosas");
   await page.getByLabel(say("poll_editor_option_label", { number: "2" }), { exact: true }).fill("Cobras");
+  await page.getByLabel(say("poll_editor_closes_on_label")).fill("2020-01-03");
+  await page.getByRole("button", { name: say("poll_editor_create") }).click();
+  await expect(page.getByText(say("poll_error_closes_on_range"))).toBeVisible();
+  const lastDay = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+  await page.getByLabel(say("poll_editor_closes_on_label")).fill(lastDay);
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
   await page.waitForURL(PAGE_PATH);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(question);
   const pollId = PAGE_PATH.exec(page.url())?.groups?.["id"];
   expect(pollId).toBeDefined();
+  await expect(page.getByLabel(say("poll_editor_closes_on_label"))).toHaveValue(lastDay);
 
   // Open: the draft's editor goes, and the link for the story takes its place.
   await page.getByRole("button", { name: say("poll_open") }).click();
   await expect(page.getByRole("button", { name: say("poll_link_copy") })).toBeVisible();
   await expect(page.getByLabel(say("poll_editor_question_label"))).toHaveCount(0);
+  const day = new Intl.DateTimeFormat("pt-PT", { dateStyle: "long", timeZone: "UTC" }).format(new Date(lastDay));
+  await expect(page.getByText(say("poll_closes_on", { date: day }))).toBeVisible();
   const link = await page.getByRole("textbox", { name: say("poll_link_field") }).inputValue();
   expect(new URL(link).pathname).toBe(`/demo/poll/${pollId}`);
   expect(await seriousViolations(page), "axe on the open poll").toStrictEqual([]);

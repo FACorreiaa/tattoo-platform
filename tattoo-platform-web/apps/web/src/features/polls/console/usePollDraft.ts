@@ -1,9 +1,12 @@
+import type { CalendarDate } from "@internationalized/date";
 import { useCallback, useRef, useState } from "react";
 
 import type { Draft, DraftErrors, DraftOption, Poll } from "./pollQueries.ts";
 import { draftOf } from "./pollQueries.ts";
 
 const EMPTY: Draft = {
+  // oxlint-disable-next-line unicorn/no-null -- the date field's contract: null is "no day"
+  closesOn: null,
   question: "",
   options: [
     { key: 0, label: "", styleId: "" },
@@ -19,6 +22,7 @@ interface PollDraft {
   changeOption: (key: number, change: Partial<DraftOption>) => void;
   addOption: () => void;
   removeOption: (key: number) => void;
+  changeClosesOn: (closesOn: CalendarDate | null) => void;
 }
 
 /** What each editing step clears from the errors shown: the part of the form it touched. */
@@ -56,12 +60,25 @@ function usePollDraft(poll: Poll | undefined, onEdit: () => void): PollDraft {
     nextKey.current += 1;
     setDraft((before) => ({ ...before, options: [...before.options, { key, label: "", styleId: "" }] }));
     setErrors((before) => without(before, "options"));
-  }, []);
-  const removeOption = useCallback((key: number) => {
-    setDraft((before) => ({ ...before, options: before.options.filter((option) => option.key !== key) }));
-    setErrors((before) => without(before, "options"));
-  }, []);
-  return { draft, errors, setErrors, changeQuestion, changeOption, addOption, removeOption };
+    onEdit();
+  }, [onEdit]);
+  const removeOption = useCallback(
+    (key: number) => {
+      setDraft((before) => ({ ...before, options: before.options.filter((option) => option.key !== key) }));
+      setErrors((before) => without(before, "options"));
+      onEdit();
+    },
+    [onEdit],
+  );
+  const changeClosesOn = useCallback(
+    (closesOn: CalendarDate | null) => {
+      setDraft((before) => ({ ...before, closesOn }));
+      setErrors((before) => without(before, "closesOn"));
+      onEdit();
+    },
+    [onEdit],
+  );
+  return { draft, errors, setErrors, changeQuestion, changeOption, addOption, removeOption, changeClosesOn };
 }
 
 export type { PollDraft };

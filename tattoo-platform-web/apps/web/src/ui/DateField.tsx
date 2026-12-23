@@ -1,6 +1,6 @@
 import type { CalendarDate } from "@internationalized/date";
 import { parseDate } from "@internationalized/date";
-import type { ChangeEvent, ReactElement } from "react";
+import type { ChangeEvent, FocusEvent, ReactElement } from "react";
 import { useCallback } from "react";
 
 import { Input } from "@/components/ui/input.tsx";
@@ -16,6 +16,8 @@ interface DateFieldProps {
   /** The day, or null while the field is empty or only part-typed. */
   value: CalendarDate | null;
   onChange: (value: CalendarDate | null) => void;
+  /** The focus left a day that is only part-typed. The browser calls that no change, so `onChange` may not be called. */
+  onPartial?: (() => void) | undefined;
   /** Marks the field invalid and shows this message below it, linked with `aria-describedby`. */
   error?: string | undefined;
   description?: string | undefined;
@@ -47,6 +49,7 @@ function DateField({
   label,
   value,
   onChange,
+  onPartial,
   error,
   description,
   name,
@@ -61,6 +64,14 @@ function DateField({
     },
     [onChange],
   );
+  const leave = useCallback(
+    (event: FocusEvent<HTMLInputElement>) => {
+      if (event.target.validity.badInput) {
+        onPartial?.();
+      }
+    },
+    [onPartial],
+  );
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <Label htmlFor={ids.control}>{label}</Label>
@@ -70,6 +81,7 @@ function DateField({
         name={name}
         value={value === null ? "" : value.toString()}
         onChange={change}
+        onBlur={leave}
         required={isRequired}
         aria-invalid={message === undefined ? undefined : true}
         aria-describedby={ids.describedBy}

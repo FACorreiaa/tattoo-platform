@@ -1,8 +1,10 @@
+import { parseDate } from "@internationalized/date";
 import { describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 
-import { canAddAsClient, isEditable, pollUrl, toInput, validateDraft } from "./pollQueries.ts";
+import { DRAFT } from "./pollFixtures.ts";
+import { canAddAsClient, draftOf, formatClosesOn, isEditable, pollUrl, toInput, validateDraft } from "./pollQueries.ts";
 
 const OPTION = { key: 1, label: "Rosas", styleId: "" };
 
@@ -51,25 +53,38 @@ describe(validateDraft, () => {
 });
 
 describe(toInput, () => {
-  it("trims, leaves out an unset style, and keeps the closing time an update would otherwise clear", () => {
+  it("trims, leaves out an unset style, and sends the last day", () => {
     expect.assertions(1);
 
-    const input = toInput(
-      {
-        question: "  Qual?  ",
-        options: [
-          { key: 1, label: " Rosas ", styleId: "s1" },
-          { key: 2, label: "Cobras", styleId: "" },
-        ],
-      },
-      "2026-12-30T10:00:00Z",
-    );
+    const input = toInput({
+      question: "  Qual?  ",
+      options: [
+        { key: 1, label: " Rosas ", styleId: "s1" },
+        { key: 2, label: "Cobras", styleId: "" },
+      ],
+      closesOn: parseDate("2026-12-30"),
+    });
 
     expect(input).toStrictEqual({
       question: "Qual?",
       options: [{ label: "Rosas", styleId: "s1" }, { label: "Cobras" }],
-      closesAt: "2026-12-30T10:00:00Z",
+      closesOn: "2026-12-30",
     });
+  });
+
+  it("leaves the last day out when there is none, which clears it", () => {
+    expect.assertions(2);
+
+    expect(toInput(draftOf(DRAFT))).not.toHaveProperty("closesOn");
+    expect(toInput(draftOf({ ...DRAFT, closesOn: "2026-12-30" }))).toHaveProperty("closesOn", "2026-12-30");
+  });
+});
+
+describe(formatClosesOn, () => {
+  it("names the day itself, whatever the viewer's time zone", () => {
+    expect.assertions(1);
+
+    expect(formatClosesOn("2027-01-03")).toBe("3 de janeiro de 2027");
   });
 });
 

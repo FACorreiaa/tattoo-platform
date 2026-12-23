@@ -74,8 +74,15 @@ function ClosePoll({ pollId, refresh }: { pollId: string; refresh: () => Promise
   );
 }
 
+interface PollActionsProps {
+  studioSlug: string;
+  poll: Poll;
+  /** The draft has changes that are not saved: it can be opened once they are. */
+  isUnsaved: boolean;
+}
+
 /** "Abrir sondagem" for a draft; "Fechar sondagem", after asking, for an open poll; a note for a closed one. */
-function PollActions({ studioSlug, poll }: { studioSlug: string; poll: Poll }): ReactElement {
+function PollActions({ studioSlug, poll, isUnsaved }: PollActionsProps): ReactElement {
   const queryClient = useQueryClient();
   // The list holds every poll's state, and the results sit under the same key.
   const refresh = useCallback(
@@ -95,8 +102,10 @@ function PollActions({ studioSlug, poll }: { studioSlug: string; poll: Poll }): 
   }
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-(--container-prose) text-sm text-muted-foreground">{m.poll_open_hint()}</p>
-      <Button className="self-start" isPending={open.isPending} onPress={pressOpen}>
+      <p className="max-w-(--container-prose) text-sm text-muted-foreground">
+        {isUnsaved ? m.poll_open_unsaved() : m.poll_open_hint()}
+      </p>
+      <Button className="self-start" isPending={open.isPending} isDisabled={isUnsaved} onPress={pressOpen}>
         {m.poll_open()}
       </Button>
       {open.error === null || isStudioSwitch(open.error) ? undefined : (

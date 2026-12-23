@@ -83,7 +83,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Insights screen: who sees what, most and least engaged, fading list, monthly graph
 - [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
 - [x] Polls: public poll page and the console screens
-- [ ] Polls: show and edit a poll's closing date (`closesAt`) in the console editor (today it is kept on save but not shown)
+- [x] Polls: show and edit a poll's last day to vote (`closesOn`) in the console editor
 
 ## Phase 3: design shop
 
@@ -134,9 +134,9 @@ the pilot. Fix one with a test, then tick it here with its PR.
 
 **Polls** (`internal/features/polls`, `db/queries/polls.sql`)
 - [ ] One person counted twice: "add as client" (`LinkVotesToClient`) leaves a handle vote unlinked in a poll where the client already voted through their link, so the results show two voters for one client
-- [ ] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
+- [x] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
 - [ ] Rare 500: "add as client" locks `handle:<h>` and a vote locks `<poll>:handle:<h>` or `<poll>:client:<id>`, so the two can race into a unique violation (23505)
-- [ ] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open` (today only through the API, see the `closesAt` line in Phase 2d)
+- [x] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open`
 - [ ] The handles `.` and `..` pass `contact.NormalizeInstagram`, but as a path segment (`/polls/{pollId}/voters/{handle}/client`) the URL collapses, so the web cannot add them as clients
 - [ ] `studio`, `today` and `publicStudio` are written twice, in polls and in insights (`visitor.go`)
 
