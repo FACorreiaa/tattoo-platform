@@ -30,7 +30,7 @@ Fixed by the owner:
 | API | Go 1.27.5, Echo v5, oapi-codegen strict server, pgx/v5 + sqlc, goose, caarlos0/env |
 | Jobs | River v0.51, in the API process (Phase 1) |
 | Database | Postgres 18 |
-| Web | React 19 on Vite+, TanStack Router and Query, Tailwind v4, React Aria Components, Paraglide JS |
+| Web | React 19 on Vite+, TanStack Router and Query, Tailwind v4, shadcn/ui (Radix), Paraglide JS |
 | Client | openapi-typescript + openapi-fetch, generated from the contract |
 
 ## System diagram
@@ -490,7 +490,10 @@ the line in the database.
   key's cascade; a session that only points at a deleted lead loses `intake_id` and stays. The
   schema allows a request with no client: its contact is on the row, so erasing a client does not
   reach it, and it needs a purge rule when public booking starts writing them (slice 2).
-  `clients_referred_by_fkey` (00008) refuses to delete a client who referred someone.
+  `clients_referred_by_fkey` (00008) refuses to delete a client who referred someone. Before it
+  deletes the client, the erase must take the agendas of their sessions' artists and then their
+  leads, in the agenda's order. Otherwise it can deadlock with a booking from a lead: the erase
+  holds the client and waits for the lead's row, the booking holds the lead and waits for the client.
 
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 

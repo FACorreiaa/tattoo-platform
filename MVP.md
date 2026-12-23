@@ -190,6 +190,16 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] The stuck-media sweep skips media whose job is still queued
 - [ ] Undo a wrong client link on a lead
 
+## Agenda follow-ups (Phase 2c slice 1 final review, not blocking)
+
+- [ ] A completed session's page shows the amount paid: the API must return it first. Its price can still be edited there, too
+- [ ] No false hint about a clock change while a year is half typed (`sessionTime.ts:46`)
+- [ ] "Voltar à agenda" keeps the week and the artist
+- [ ] `invalid_request` on a write says something: today it shows nothing (`sessionQueries.ts:40`, `useSessionDesk.ts:114`)
+- [ ] Test rows for moving only the day and only the length of a session
+- [ ] An artist who leaves the studio while they have future sessions: the move form cannot keep them as the artist (`TimeFields.tsx:57`)
+- [ ] A change of time zone minds future time off: `FutureAppointmentsExist` ignores it, so an all-day block is no longer all day in the new zone
+
 ## Not in the MVP
 
 The spec's non-goals: native apps, live video, AI mockups, WhatsApp Cloud API, Instagram DM inbox, client

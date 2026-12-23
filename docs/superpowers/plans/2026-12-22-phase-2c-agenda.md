@@ -343,6 +343,16 @@ export function toInstant(day: string, time: string, zone: string): string;
 
 # Slice 2: Public booking and policies
 
+Carried from slice 1:
+
+- **Expiry before the read.** `expireDueIn` runs before `agenda.Service.change` reads the session, or the change works on a row that has just expired.
+- **Leads and the erase.** Erasing a lead keeps to the lock order only because every session with an `intake_id` has a lead with a client. A public request that names a lead with no client breaks that: `DeleteIntake` would then null the session's `intake_id` without the artist's lock, and could deadlock with a booking.
+- **Purge.** A request with no client keeps its contact on the row, out of reach of a client's erase: `declined` and `expired` ones need a purge rule.
+- **"Marcar sessão" again.** A booked lead whose session was declined or expired must get it too, as a cancelled one does (`canBook` in `IntakeActions.tsx`). `GetIntakeAppointment` puts only cancelled sessions last: decide there about these two as well.
+- **Moving without touching the time.** The move form must send `startsAt` unchanged when the day and the hour were not touched (`useMoveForm.ts`). Today it works it out again from the wall time, which would shift a start in the second reading of a repeated hour.
+- **Indexes.** `busy_blocks (tenant_id, artist_user_id, starts_at)` before the Google blocks arrive, and a partial one for `ListAppointmentsWithoutOutcome`.
+- **Tests for the clocks,** when `agenda.Slots` gets its first caller: `WallTime` rows for Sydney 2027-04-04 02:30 and New York 2027-11-07 01:30, and a 60-minute slot across the March jump.
+
 ### Task 7: Policies, private links and the public offer
 
 **Files:** Create `db/migrations/00023_booking.sql`, `db/queries/booking.sql`, `internal/features/agenda/{policies.go,links.go,booking.go}` and tests. Modify `internal/rlstest/isolation_test.go`.
@@ -466,6 +476,14 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 ---
 
 # Slice 4: Guests
+
+Carried from slice 1:
+
+- **Leads of a session.** The trigger `appointments_guest_guard` does not check `intake_id`. Scope `intakes` by their own `artist_user_id`, as planned, never through `appointments.intake_id`.
+- **Emails.** `agenda.Service.Artists` returns the artists' emails and only the HTTP access level keeps guests out: check the role in the service before an operation opens to them. `listAgenda` sends them too, in `artists`.
+- **A hidden client must not show.** As a guest, `clients.MatchOrCreateIn` fails with a 500 when a client they cannot see has the email, and 201 otherwise, which tells them that the client exists. So does an answer with a contact and no client.
+- **What an answer carries.** `client.name` and `whatsappUrl` come from the stored client, and every session has `internalNote` and `intakeId`: decide what a guest gets.
+- **Outcome.** The ledger's `clientReferrer` answers `ErrNotFound` for a client the guest cannot see, and the agenda's handler does not map it.
 
 ### Task 13: Guest agenda, guest booking and routed intakes
 

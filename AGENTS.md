@@ -385,10 +385,11 @@ llm, imaging); do not create them before a task needs them.
   show one with `formatInStudio`, take its day with `dayInStudio`, and turn a typed day and hour
   into an instant with `toInstant` (`apps/web/src/lib/studioTime.ts`). `toInstant` and Go's
   `agenda.WallTime` follow the same clock-change rules; change them together.
-- **Writing a session without its artist's agenda lock.** Every write of `appointments` takes it
-  before any row lock: `agenda.Service.change` for a session that exists, `lockArtists` for a new
-  one, with all the artists in one call, so they are sorted. Without it nothing fails until two
-  writes meet: Postgres can then end one as a deadlock (40P01), a 500 instead of `slot_taken`.
+- **Writing a session without its artist's agenda lock.** Every write `agenda.Service` makes to a
+  session takes it before any row lock: `agenda.Service.change` for a session that exists,
+  `lockArtists` for a new one, with all the artists in one call, so they are sorted. Without it
+  nothing fails until two writes meet: Postgres can then end one as a deadlock (40P01), a 500
+  instead of `slot_taken`.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.
