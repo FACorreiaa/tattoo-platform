@@ -441,6 +441,28 @@ func TestOutcomeLedger(t *testing.T) {
 	check("no_show after a void by hand", firstVoid+", booking_kept 0 t t, session 5000 t t", 1, 0)
 }
 
+// Two taps on completed at once: the session is worth its points once.
+func TestCompletedTwiceAtOnce(t *testing.T) {
+	s := newSite(t)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	value := int64(9000)
+	for round := range 10 {
+		id := s.seed(t, s.artist, client, "confirmed", on(11, 9).AddDate(0, 0, -round))
+		complete := func() error {
+			_, err := s.svc.SetOutcome(context.Background(), s.owner.as("owner"), id, "completed", &value)
+			return err
+		}
+		errs, _ := together(complete, complete)
+		if err := errors.Join(errs...); err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		events := s.text(t, `SELECT string_agg(kind, ' ' ORDER BY kind) FROM client_events WHERE occurred_at = $1`, on(11, 9).AddDate(0, 0, -round))
+		if row := s.row(t, id); events != "booking_kept session" || len(row.LedgerEventIds) != 2 || row.Revision != 2 {
+			t.Fatalf("round %d: events %q, %d of them named, revision %d", round, events, len(row.LedgerEventIds), row.Revision)
+		}
+	}
+}
+
 func TestOutcomeValues(t *testing.T) {
 	s := newSite(t)
 	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
@@ -506,11 +528,18 @@ func TestCreateAppointment(t *testing.T) {
 		t.Fatalf("confirmed_at %v and time_set_at %v, want now", row.ConfirmedAt, row.TimeSetAt)
 	}
 
-	// What the request says wins over the service.
+	// What the request says wins over the service, and a price it gives is an agreed one.
 	a = want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(4, 10), map[string]any{
-		"serviceName": " Big flash ", "serviceId": service, "clientId": client, "priceCents": 0, "priceFrom": false, "depositCents": 0,
+		"serviceName": " Big flash ", "serviceId": service, "clientId": client, "priceCents": 0, "depositCents": 0,
 	})), http.StatusCreated).Appointment
 	if a.ServiceName != "Big flash" || *a.PriceCents != 0 || a.PriceFrom || a.DepositCents != 0 {
+		t.Fatalf("booked %+v", a)
+	}
+	// The service's own price is agreed too, once staff type it.
+	a = want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(4, 12), map[string]any{
+		"serviceId": service, "clientId": client, "priceCents": 8000,
+	})), http.StatusCreated).Appointment
+	if *a.PriceCents != 8000 || a.PriceFrom || a.DepositCents != 2000 {
 		t.Fatalf("booked %+v", a)
 	}
 	// No service, no price.
@@ -588,8 +617,8 @@ func TestCreateAppointmentRefuses(t *testing.T) {
 		{"nobody", map[string]any{"clientId": nil}, unprocessable, "contact_required"},
 		{"client and contact", map[string]any{"contact": map[string]any{"name": "Rui", "phone": "+351912345678"}}, unprocessable, "contact_required"},
 		{"no way to reach them", who(map[string]any{"phone": " "}), unprocessable, "contact_required"},
-		{"blank contact name", who(map[string]any{"name": " "}), unprocessable, "invalid_name"},
-		{"81 runes of contact name", who(map[string]any{"name": strings.Repeat("ã", 81)}), unprocessable, "invalid_name"},
+		{"blank contact name", who(map[string]any{"name": " "}), unprocessable, "invalid_contact_name"},
+		{"81 runes of contact name", who(map[string]any{"name": strings.Repeat("ã", 81)}), unprocessable, "invalid_contact_name"},
 		{"a phone with no country", who(map[string]any{"phone": "912345678"}), unprocessable, "invalid_phone"},
 		{"bad email", who(map[string]any{"email": "rui"}), unprocessable, "invalid_email"},
 		{"bad handle", who(map[string]any{"instagram": "a b"}), unprocessable, "invalid_instagram"},
@@ -677,6 +706,46 @@ func TestMoveRequest(t *testing.T) {
 	}
 }
 
+// A move to where the session is changes nothing: a double tap must not mail twice.
+func TestMoveToTheSameTime(t *testing.T) {
+	s := newSite(t)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	want[blockBody](t, s.call(t, s.owner, http.MethodPost, "/agenda/busy-blocks", blockInput(s.artist, on(13, 9), on(13, 10), nil)), http.StatusCreated)
+	for _, c := range []struct {
+		status string
+		start  time.Time
+	}{
+		{"confirmed", on(13, 9)},
+		{"requested", testNow.Add(time.Hour)}, // too soon for a request that moves
+	} {
+		id := s.seed(t, s.artist, client, c.status, c.start)
+		s.hold(t, `UPDATE appointments SET time_set_at = $2 WHERE id = $1`, id, testNow.Add(-time.Hour))()
+		before, path := s.row(t, id), "/"+id.String()+"/move"
+		for _, change := range []map[string]any{nil, {"artistId": s.artist.id}, {"startsAt": c.start.Add(time.Nanosecond)}} {
+			got := want[api.AppointmentSaved](t, s.post(t, path, moveTo(c.start, change)), http.StatusOK)
+			if got.Appointment.Id != id || !got.Appointment.StartsAt.Equal(c.start) || got.Appointment.Revision != 1 {
+				t.Fatalf("%s: answered %+v", c.status, got.Appointment)
+			}
+			if over := slices.Equal(got.Warnings, []api.AppointmentWarning{"over_busy"}); over != (c.status == "confirmed") {
+				t.Fatalf("%s: warnings %v", c.status, got.Warnings)
+			}
+			if after := s.row(t, id); after.Revision != 1 || !after.TimeSetAt.Equal(before.TimeSetAt) ||
+				!after.UpdatedAt.Equal(before.UpdatedAt) || !same(after.ExpiresAt, before.ExpiresAt) {
+				t.Fatalf("%s: stored %+v, want %+v", c.status, after, before)
+			}
+		}
+	}
+
+	// Another length or another artist is a move.
+	id := s.seed(t, s.artist, client, "confirmed", on(14, 9))
+	path := "/" + id.String() + "/move"
+	longer := want[api.AppointmentSaved](t, s.post(t, path, moveTo(on(14, 9), map[string]any{"durationMinutes": 75})), http.StatusOK).Appointment
+	other := want[api.AppointmentSaved](t, s.post(t, path, moveTo(on(14, 9), map[string]any{"durationMinutes": 75, "artistId": s.other.id})), http.StatusOK).Appointment
+	if longer.Revision != 2 || other.Revision != 3 {
+		t.Fatalf("revisions %d and %d, want 2 and 3", longer.Revision, other.Revision)
+	}
+}
+
 func TestUpdateAppointment(t *testing.T) {
 	s := newSite(t)
 	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
@@ -699,6 +768,15 @@ func TestUpdateAppointment(t *testing.T) {
 	}
 	if a = change(map[string]any{"depositPaid": false, "internalNote": " "}); a.DepositPaid || a.InternalNote != nil {
 		t.Fatalf("changed %+v", a)
+	}
+
+	// A starting price stays one until a price is given.
+	s.hold(t, `UPDATE appointments SET price_from = true WHERE id = $1`, id)()
+	if a = change(map[string]any{"internalNote": "Ice", "depositCents": 2000}); !a.PriceFrom || *a.PriceCents != 9000 {
+		t.Fatalf("with no price given %+v", a)
+	}
+	if a = change(map[string]any{"priceCents": 9000, "depositCents": 3000}); a.PriceFrom || *a.PriceCents != 9000 {
+		t.Fatalf("with the price given %+v", a)
 	}
 
 	for code, body := range map[string]map[string]any{
@@ -1006,7 +1084,6 @@ func TestCreateAppointmentOddInput(t *testing.T) {
 		name   string
 		change map[string]any
 	}{
-		{"price from with no price", map[string]any{"clientId": client, "priceFrom": true}},
 		{"a very long email", who("email", strings.Repeat("a", 9000)+"@example.pt")},
 		{"an email that lowers oddly", who("email", "İ@example.pt")},
 		{"a very long handle", who("instagram", strings.Repeat("a", 31))},

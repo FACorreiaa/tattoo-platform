@@ -58,7 +58,7 @@ var (
 		ErrInvalidRange:       {Code: "invalid_range", Message: "to is after from and at most 42 days later"},
 		ErrServiceRequired:    {Code: "service_required", Message: "a session needs a serviceId or a serviceName"},
 		ErrContactRequired:    {Code: "contact_required", Message: "a session is for a clientId or a contact, not both, and a contact has a phone, an email or an Instagram handle"},
-		ErrInvalidContactName: {Code: "invalid_name", Message: "a contact's name is 1 to 80 characters"},
+		ErrInvalidContactName: {Code: "invalid_contact_name", Message: "a contact's name is 1 to 80 characters"},
 		ErrInvalidPhone:       {Code: "invalid_phone", Message: "phone is not a number with its country code"},
 		ErrInvalidEmail:       {Code: "invalid_email", Message: "email is not an address"},
 		ErrInvalidInstagram:   {Code: "invalid_instagram", Message: "instagram is not a handle"},

@@ -253,6 +253,8 @@ CREATE TABLE appointments (
     FOREIGN KEY (tenant_id, intake_id) REFERENCES intakes (tenant_id, id) ON DELETE SET NULL (intake_id)
 );
 
+-- The agenda of a range of days.
+CREATE INDEX appointments_time ON appointments (tenant_id, starts_at);
 -- A client's sessions, which erasing the client deletes, and a lead's, which it lets go of.
 CREATE INDEX appointments_client ON appointments (tenant_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX appointments_intake ON appointments (tenant_id, intake_id) WHERE intake_id IS NOT NULL;

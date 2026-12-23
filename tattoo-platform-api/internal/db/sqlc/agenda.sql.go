@@ -819,6 +819,12 @@ SELECT tenant_id, id, name, description, price_cents, price_from, duration_minut
 //
 // A query that changes a session's status, time, artist, service name or client raises its
 // revision in the same UPDATE (planning ruling 1).
+//
+// The three queries that return a session as the console shows it (GetAppointmentView,
+// ListAppointmentViews, ListAppointmentsWithoutOutcome) select the same columns, the
+// conflict expression included: sqlc shares no fragments. Change them together. The Go
+// conversion between their rows stops compiling when a column differs, but nothing notices
+// a different conflict expression.
 // Every service, the archived ones last.
 func (q *Queries) ListServices(ctx context.Context) ([]Service, error) {
 	rows, err := q.db.Query(ctx, listServices)
@@ -1035,15 +1041,16 @@ func (q *Queries) SetAppointmentOutcome(ctx context.Context, arg SetAppointmentO
 
 const updateAppointmentDetails = `-- name: UpdateAppointmentDetails :one
 UPDATE appointments
-SET internal_note = $1, price_cents = $2, deposit_cents = $3,
-    deposit_paid_at = $4, updated_at = now()
-WHERE id = $5
+SET internal_note = $1, price_cents = $2, price_from = $3,
+    deposit_cents = $4, deposit_paid_at = $5, updated_at = now()
+WHERE id = $6
 RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
 `
 
 type UpdateAppointmentDetailsParams struct {
 	InternalNote  *string
 	PriceCents    *int32
+	PriceFrom     bool
 	DepositCents  int32
 	DepositPaidAt *time.Time
 	ID            uuid.UUID
@@ -1055,6 +1062,7 @@ func (q *Queries) UpdateAppointmentDetails(ctx context.Context, arg UpdateAppoin
 	row := q.db.QueryRow(ctx, updateAppointmentDetails,
 		arg.InternalNote,
 		arg.PriceCents,
+		arg.PriceFrom,
 		arg.DepositCents,
 		arg.DepositPaidAt,
 		arg.ID,

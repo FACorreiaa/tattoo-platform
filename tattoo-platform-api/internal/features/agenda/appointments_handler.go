@@ -46,7 +46,7 @@ func (h *Handler) CreateAppointment(ctx context.Context, req api.CreateAppointme
 	b := req.Body
 	in := AppointmentInput{
 		ArtistID: b.ArtistId, ServiceID: b.ServiceId, ServiceName: b.ServiceName, StartsAt: b.StartsAt, DurationMinutes: b.DurationMinutes,
-		PriceCents: b.PriceCents, PriceFrom: b.PriceFrom, DepositCents: b.DepositCents, ClientID: b.ClientId, InternalNote: b.InternalNote,
+		PriceCents: b.PriceCents, DepositCents: b.DepositCents, ClientID: b.ClientId, InternalNote: b.InternalNote,
 	}
 	if c := b.Contact; c != nil {
 		in.Contact = &Contact{Name: c.Name, Phone: c.Phone, Email: c.Email, Instagram: c.Instagram}

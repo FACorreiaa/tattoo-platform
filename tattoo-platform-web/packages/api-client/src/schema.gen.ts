@@ -1783,7 +1783,7 @@ export interface paths {
         put?: never;
         /**
          * Book a session (staff only)
-         * @description The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price, priceFrom and deposit comes from the service. It is for exactly one of clientId and contact. A contact is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. Warnings do not stop the booking. Send X-Tp-Tenant.
+         * @description The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId and contact. A contact is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. Warnings do not stop the booking. Send X-Tp-Tenant.
          */
         post: operations["createAppointment"];
         delete?: never;
@@ -1808,7 +1808,7 @@ export interface paths {
         head?: never;
         /**
          * Change a session's note and money (staff only)
-         * @description A field that is left out stays as it is; an empty internalNote removes the note. Works in every status. Send X-Tp-Tenant.
+         * @description A field that is left out stays as it is; an empty internalNote removes the note, and a priceCents is an agreed price (priceFrom false). Works in every status. Send X-Tp-Tenant.
          */
         patch: operations["updateAppointment"];
         trace?: never;
@@ -1824,7 +1824,7 @@ export interface paths {
         put?: never;
         /**
          * Move a session (staff only)
-         * @description A new time, and with artistId another artist, for a requested or confirmed session. Warnings do not stop the move. Send X-Tp-Tenant.
+         * @description A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Warnings do not stop the move. Send X-Tp-Tenant.
          */
         post: operations["moveAppointment"];
         delete?: never;
@@ -3376,7 +3376,6 @@ export interface components {
             startsAt: string;
             durationMinutes: number;
             priceCents?: number;
-            priceFrom?: boolean;
             depositCents?: number;
             /** Format: uuid */
             clientId?: string;
@@ -9971,7 +9970,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description service_required, contact_required (neither or both of clientId and contact, or a contact with no phone, email or Instagram), invalid_name (the service's or the contact's, 1 to 80 characters), invalid_email, invalid_phone, invalid_instagram, invalid_time (over two years from now), invalid_duration (15 to 720 minutes, in steps of 15), invalid_price (0 to 1000000 cents), invalid_deposit (0 to the price) or invalid_note (at most 500 characters). */
+            /** @description service_required, contact_required (neither or both of clientId and contact, or a contact with no phone, email or Instagram), invalid_name (the service's, 1 to 80 characters), invalid_contact_name (1 to 80 characters), invalid_email, invalid_phone, invalid_instagram, invalid_time (over two years from now), invalid_duration (15 to 720 minutes, in steps of 15), invalid_price (0 to 1000000 cents), invalid_deposit (0 to the price) or invalid_note (at most 500 characters). */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -137,7 +137,8 @@ type Saved struct {
 	Warnings    []string
 }
 
-// AppointmentInput is a session as staff book it. A nil field was left out.
+// AppointmentInput is a session as staff book it. A nil field was left out. A price given
+// here is an agreed one; only a service's own can be a starting price.
 type AppointmentInput struct {
 	ArtistID        uuid.UUID
 	ServiceID       *uuid.UUID
@@ -145,14 +146,14 @@ type AppointmentInput struct {
 	StartsAt        time.Time
 	DurationMinutes int
 	PriceCents      *int
-	PriceFrom       *bool
 	DepositCents    *int
 	ClientID        *uuid.UUID
 	Contact         *Contact
 	InternalNote    *string
 }
 
-// AppointmentUpdate changes a session's note and money; a nil field stays as it is.
+// AppointmentUpdate changes a session's note and money; a nil field stays as it is. A price
+// given here is an agreed one.
 type AppointmentUpdate struct {
 	InternalNote *string // blank removes it
 	PriceCents   *int
@@ -311,11 +312,8 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 			if in.ServiceName == nil {
 				row.ServiceName = service.Name
 			}
-			row.PriceFrom = service.PriceFrom
+			row.PriceFrom = service.PriceFrom && in.PriceCents == nil
 			price, deposit = orElse(price, service.PriceCents), orElse(deposit, service.DepositCents)
-		}
-		if in.PriceFrom != nil {
-			row.PriceFrom = *in.PriceFrom
 		}
 		var err error
 		if row.PriceCents, row.DepositCents, err = money(price, deposit); err != nil {
@@ -360,7 +358,7 @@ func (s *Service) UpdateAppointment(ctx context.Context, p tenancy.Principal, id
 	}
 	var out Appointment
 	err = s.change(ctx, p, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
-		next := sqlc.UpdateAppointmentDetailsParams{ID: id, InternalNote: row.InternalNote, DepositPaidAt: row.DepositPaidAt}
+		next := sqlc.UpdateAppointmentDetailsParams{ID: id, InternalNote: row.InternalNote, DepositPaidAt: row.DepositPaidAt, PriceFrom: row.PriceFrom && in.PriceCents == nil}
 		if in.InternalNote != nil {
 			next.InternalNote = note
 		}
@@ -390,7 +388,7 @@ func (s *Service) UpdateAppointment(ctx context.Context, p tenancy.Principal, id
 }
 
 // MoveAppointment gives a requested or confirmed session a new time and maybe another
-// artist.
+// artist. A move to the time, length and artist it has changes nothing.
 func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id uuid.UUID, in MoveInput) (Saved, error) {
 	when, err := s.sessionTime(in.StartsAt, in.DurationMinutes)
 	if err != nil {
@@ -404,6 +402,11 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 		artist := row.ArtistUserID
 		if in.ArtistID != nil {
 			artist = *in.ArtistID
+		}
+		if artist == row.ArtistUserID && when.Start.Equal(row.StartsAt) && when.End.Equal(row.EndsAt) {
+			var err error
+			out, err = saved(ctx, q, p.TenantID, id)
+			return err
 		}
 		if _, err := artistMember(ctx, q, p.TenantID, artist); err != nil {
 			return err
@@ -619,11 +622,7 @@ func saved(ctx context.Context, q *sqlc.Queries, tenantID, id uuid.UUID) (Saved,
 	if len(week) > 0 && !when.inOpening(week, loc) {
 		out.Warnings = append(out.Warnings, warnOutsideHours)
 	}
-	blocks, err := q.ListBusyBlocks(ctx, sqlc.ListBusyBlocksParams{FromAt: when.Start, ToAt: when.End, ArtistUserID: &artist})
-	if err != nil {
-		return Saved{}, err
-	}
-	if slices.ContainsFunc(blocks, func(b sqlc.BusyBlock) bool { return when.overlaps(Span{b.StartsAt, b.EndsAt}) }) {
+	if out.Appointment.Conflict { // it is open, so Conflict says just this
 		out.Warnings = append(out.Warnings, warnOverBusy)
 	}
 	return out, nil

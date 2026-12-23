@@ -4,6 +4,12 @@
 --
 -- A query that changes a session's status, time, artist, service name or client raises its
 -- revision in the same UPDATE (planning ruling 1).
+--
+-- The three queries that return a session as the console shows it (GetAppointmentView,
+-- ListAppointmentViews, ListAppointmentsWithoutOutcome) select the same columns, the
+-- conflict expression included: sqlc shares no fragments. Change them together. The Go
+-- conversion between their rows stops compiling when a column differs, but nothing notices
+-- a different conflict expression.
 
 -- name: ListServices :many
 -- Every service, the archived ones last.
@@ -178,8 +184,8 @@ SELECT * FROM appointments WHERE id = @id FOR UPDATE;
 -- The studio's note and the money. None of it is something a mail or a calendar shows, so
 -- revision stays.
 UPDATE appointments
-SET internal_note = @internal_note, price_cents = @price_cents, deposit_cents = @deposit_cents,
-    deposit_paid_at = @deposit_paid_at, updated_at = now()
+SET internal_note = @internal_note, price_cents = @price_cents, price_from = @price_from,
+    deposit_cents = @deposit_cents, deposit_paid_at = @deposit_paid_at, updated_at = now()
 WHERE id = @id
 RETURNING *;
 
