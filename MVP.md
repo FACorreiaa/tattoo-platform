@@ -66,6 +66,7 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 
 **Feature 6: studio profile**
 - [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)
+- [x] The owner renames the studio on the same screen; its address stays
 
 ## Phase 2d: insights and polls (pilot feedback, 2026-12-17)
 

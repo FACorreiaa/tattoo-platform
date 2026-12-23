@@ -208,6 +208,22 @@ func (q *Queries) GetTenantTimeZone(ctx context.Context, id uuid.UUID) (string, 
 	return time_zone, err
 }
 
+const renameTenant = `-- name: RenameTenant :exec
+UPDATE tenants SET name = $1 WHERE id = $2
+`
+
+type RenameTenantParams struct {
+	Name string
+	ID   uuid.UUID
+}
+
+// A studio's new name; its slug never changes. tenants is global, so this names the studio
+// itself: only the owner's profile save calls it, with the caller's own tenant.
+func (q *Queries) RenameTenant(ctx context.Context, arg RenameTenantParams) error {
+	_, err := q.db.Exec(ctx, renameTenant, arg.Name, arg.ID)
+	return err
+}
+
 const upsertTenantBySlug = `-- name: UpsertTenantBySlug :one
 INSERT INTO tenants (slug, name, default_locale)
 VALUES ($1, $2, $3)
