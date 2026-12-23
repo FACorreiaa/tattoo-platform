@@ -17,6 +17,7 @@ import (
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/contact"
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
@@ -206,6 +207,17 @@ func (n names) of(st sqlc.Style) *string {
 	}
 	name := n[*st.GroupID] // always there: a foreign key holds it
 	return &name
+}
+
+// country is the studio's, by its time zone; the zero Country when that names none we know.
+func (s *Service) country(ctx context.Context, studioID uuid.UUID) (contact.Country, error) {
+	var zone string
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		zone, err = q.GetTenantTimeZone(ctx, studioID)
+		return err
+	})
+	return contact.CountryIn(zone), wrap("country", err)
 }
 
 // read returns a studio's rules, the defaults when it never saved any, and its active

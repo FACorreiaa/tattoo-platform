@@ -74,6 +74,40 @@ func TestNormalizePhone(t *testing.T) {
 	})
 }
 
+func TestCountryNormalizePhone(t *testing.T) {
+	both := []normCase{ // whatever the country: a number with its code is its own
+		{"+44 7700 900 398", "+447700900398", true},
+		{"0044 7700 900 398", "+447700900398", true},
+		{"351912345678", "", false}, // a code without its "+" is not added to
+		{"91234567", "", false},
+		{"9123456789", "", false},
+		{"912 abc 678", "", false},
+		{"", "", false},
+	}
+	for _, zone := range []string{"Europe/Lisbon", "Atlantic/Madeira", "Atlantic/Azores"} {
+		check(t, zone, contact.CountryIn(zone).NormalizePhone, append([]normCase{
+			{"912 345 678", "+351912345678", true},
+			{" (21) 234-56.78 ", "+351212345678", true},
+			{"+351 912 345 678", "+351912345678", true},
+			{"612 345 678", "", false}, // a Spanish mobile
+		}, both...))
+	}
+	for _, zone := range []string{"Europe/Madrid", "Atlantic/Canary", "Africa/Ceuta"} {
+		check(t, zone, contact.CountryIn(zone).NormalizePhone, append([]normCase{
+			{"600 000 117", "+34600000117", true},
+			{"912 345 678", "+34912345678", true},
+			{"212 345 678", "", false},
+		}, both...))
+	}
+	for _, zone := range []string{"Europe/London", "UTC", ""} {
+		c := contact.CountryIn(zone)
+		check(t, zone, c.NormalizePhone, append([]normCase{{"912 345 678", "", false}}, both...))
+		if c.Prefix() != "" || c.National() != "" {
+			t.Errorf("%q: %q %q; want no country", zone, c.Prefix(), c.National())
+		}
+	}
+}
+
 func TestNormalizeInstagram(t *testing.T) {
 	check(t, "NormalizeInstagram", contact.NormalizeInstagram, []normCase{
 		{"@Ana.Tattoo", "ana.tattoo", true},
