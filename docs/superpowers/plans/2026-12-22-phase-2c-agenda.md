@@ -15,7 +15,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-tattoo-platform-design.md`: Features → Agenda, Portfolio (Instagram), Guest artists; Data model → Agenda; "Pilot feedback", ruling 8 and the concept page (services, policies); Risks (GDPR); open questions 4, 6, 8, 16.
 
-**Depends on:** gallery tags (`00019`) and Phase 2b slice 1 (`00020`) on `main`, and nothing else. 2b's chat slice is built after 2c and takes the next free number then: nothing here uses it. 2b's lead inbox was checked in code on 2026-12-22, on its unmerged branch at `dd8cd57` (migration `00020`, `internal/features/intake`, `contact.WhatsAppLink`); its web pages were not there yet. Check again on `main` before Task 5.
+**Depends on:** gallery tags (`00019`) and Phase 2b slice 1 (`00020`) on `main`, and nothing else. 2b's chat slice is built after 2c and takes the next free number then: nothing here uses it. This plan was checked against 2b's final code at `ae34bfe` (PR #29) on 2026-12-23.
 
 **Migrations:** `00021` to `00027`, one per slice. Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
 
@@ -119,7 +119,7 @@ Sources: https://support.google.com/cloud/answer/15549945, https://support.googl
 - Statuses: `requested`, `confirmed`, `declined`, `expired`, `cancelled`, `completed`, `no_show`.
 - **Health data** never goes in a job argument, log, error text, email, Google event, `note` or LLM call. OAuth tokens never go in a job argument or log.
 - Public operations are `accessOpen`, not in `staleTabOps`, and take the studio from the slug. Private tokens use the path parameter `{token}`, which the request log redacts.
-- New public routes import no console code and each get a gate in `tools/check-bundle.ts`: measured, rounded up to the next 5 KiB. `/$slug` stays within 120: if the new route stubs push it over, first move code out of the first load, and raise the gate only on the owner's yes, in its own commit.
+- New public routes import no console code and each get a gate in `tools/check-bundle.ts`: measured, rounded up to the next 5 KiB. **Every new route, console ones included, adds its stub to the shared entry of every public page, and 2b left little room** (KiB): `/$slug/intake` 0.2, `/u/$token` 0.4, `/$slug/p` 0.5, poll 0.5. So a breach is expected from Task 6 on: first move code out of the first load, and raise a gate only on the owner's yes, in its own commit.
 - Days and times use native inputs and `ToggleGroup`; no calendar component (DESIGN.md §8). Every new screen: 390 px first, light and dark, axe clean, screenshots for the owner's verdict.
 
 ## Review Focus
@@ -331,12 +331,12 @@ export function toInstant(day: string, time: string, zone: string): string;
 - `/app/agenda/new`: client `Combobox` or new contact, service (fills duration and price), native date and time. `?lead=` fills it from the lead. Warnings appear in place and do not block; `slot_taken` shows on the time field.
 - `/app/agenda/$appointmentId`: details, WhatsApp button (`contact.WhatsAppLink` text from the API), "Mudar hora" in place, "Sinal pago", outcome buttons. Cancelling asks in a `ModalDialog`.
 - `/app/agenda/settings`: weekly hours per artist, public name, time off. `/app/services`: the list and its form.
-- Nav: "Agenda" after "Início" for staff; services and settings are linked from it. Home shows today's sessions. The lead card gets "Marcar sessão".
+- Nav: "Agenda" after "Início" for staff, before 2b's requests item (`INTAKES`); services and settings are linked from it. Home shows today's sessions. The lead card gets "Marcar sessão".
 - Seed: three services, the demo artist's hours, six sessions around today. Each run resets them.
 
 - [ ] **Step 1: Write the failing tests.** `studioTime.test.ts`: with the browser in `America/New_York`, 2027-03-29 10:00 Lisbon round-trips and shows "10:00"; both clock-change days; a gap time. `ConsoleNav.test.tsx`: the new order. `agenda.spec.ts` at 390×844: create a service and hours; book from a lead; the same slot again shows the error on the field; move; complete with 120 €, and the client's page shows the session; axe in both modes.
 - [ ] **Step 2: Run** `vp test` and `vp run web#e2e -- agenda`. Expected: FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS, `/app` ≤ 200 KiB. Save screenshots for the owner.
+- [ ] **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS, `/app` ≤ 200 KiB and every public gate met; its five new routes are the first to spend the room left (Global Constraints). Save screenshots for the owner.
 - [ ] **Step 5: Commit** `feat(web): the agenda`.
 
 ---
@@ -488,7 +488,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
   - `TestGuestConfirmNewClient`: created and assigned. `TestGuestMovesMatchedClient`: move and cancel work after a matched confirm.
   - `TestGuestOutcome`: the ledger is written although the guest cannot see the client.
   - `TestGuestKnownClientLead`: a lead sent through a personal link to this guest shows the client's name; a lead with a typed contact gives no client.
-  - `TestGuestIntakeMedia`: reads a routed lead's reference; not another's; cannot delete it.
+  - `TestGuestIntakeMedia`: reads a routed lead's reference; not another's; cannot delete it. 2b's `TestGuestSeesNoIntakeMedia` stays green: its lead is routed to nobody.
   - `TestGuestSlotsOnlyInSpot`; `TestCancelledSpotStopsSlots`.
 - [ ] **Step 2: Run** `go test ./internal/features/{agenda,intake}/ ./internal/rlstest/`. Expected: FAIL.
 - [ ] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
@@ -762,7 +762,6 @@ After each slice, on `task dev` with a fresh seed, at 390 px in light and dark:
 
 ## Could not verify
 
-- **2b's web pages.** Only its API was read, on a branch that can still change before it merges.
 - **The migration on Postgres.** `btree_gist` is marked trusted in the local 18.7 catalogue and `app_owner` owns every database, but nothing was run.
 - **Google's scope labels:** only the Cloud Console shows them. The longest `freebusy` range is not checked either, so reads go in 30-day pieces.
 - **Instagram's daily limit:** Meta's docs say 50 and 100.
