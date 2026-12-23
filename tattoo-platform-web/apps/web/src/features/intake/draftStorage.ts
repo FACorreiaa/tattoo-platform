@@ -20,8 +20,10 @@ interface IntakeDraft extends IntakeAnswers {
 
 const EMPTY_DRAFT: IntakeDraft = { ...NO_ANSWERS, references: [] };
 const DRAFT_KEY_PREFIX = "tp-intake:";
-/** The `id` of the draft last sent to a studio. */
+/** The `id`s of the drafts sent to a studio. */
 const SENT_KEY_PREFIX = "tp-intake-sent:";
+/** More than anyone sends while an older tab is still open. */
+const MAX_SENT = 10;
 /** A draft lives as long as its session: 7 days, counted from the last change. */
 const DRAFT_MS = 604_800_000;
 const YES_NO: readonly YesNo[] = ["yes", "no"];
@@ -93,7 +95,8 @@ function readDraft(slug: string): IntakeDraft {
     const stored: unknown = JSON.parse(localStorage.getItem(`${DRAFT_KEY_PREFIX}${slug}`) ?? "0");
     if (isRecord(stored) && typeof stored["savedAt"] === "number" && isRecord(stored["draft"])) {
       if (Date.now() - stored["savedAt"] <= DRAFT_MS) {
-        return draftOf(stored["draft"]);
+        // One from before drafts had names: every tab gives it the same.
+        return { id: `saved-${stored["savedAt"]}`, ...draftOf(stored["draft"]) };
       }
       forgetDraft(slug);
     }
@@ -111,23 +114,48 @@ function writeDraft(slug: string, draft: IntakeDraft): void {
   }
 }
 
-/** Leaves word for the browser's other tabs that the draft `id` was sent. */
-function markSent(slug: string, id: string): void {
-  try {
-    localStorage.setItem(`${SENT_KEY_PREFIX}${slug}`, id);
-  } catch {
-    // No storage: the tabs share no draft either.
+/** Forgets the draft `id`. Another one in its place is a later request's, and stays. */
+function forgetOwnDraft(slug: string, id: string | undefined): void {
+  if (readDraft(slug).id === id) {
+    forgetDraft(slug);
   }
 }
 
-/** Whether a tab of this browser sent the draft `id`, the last one that was sent. */
-function wasSent(slug: string, id: string | undefined): boolean {
+/**
+ * `draft` with the session another tab started for it, so that the API sees one request, and whether that tab's
+ * submit went unanswered. A session of its own stays.
+ */
+function withSharedSession(slug: string, draft: IntakeDraft): IntakeDraft {
+  const { id, token, expiresAt, unanswered } = readDraft(slug);
+  const isShared = id !== undefined && id === draft.id && token !== undefined && (draft.token ?? token) === token;
+  return isShared ? { ...draft, token, expiresAt, unanswered: draft.unanswered ?? unanswered } : draft;
+}
+
+/** The names of the drafts last sent to a studio, latest first. */
+function sentDrafts(slug: string): readonly unknown[] {
   try {
-    return id !== undefined && localStorage.getItem(`${SENT_KEY_PREFIX}${slug}`) === id;
+    const stored: unknown = JSON.parse(localStorage.getItem(`${SENT_KEY_PREFIX}${slug}`) ?? "[]");
+    return Array.isArray(stored) ? stored : [];
   } catch {
-    return false;
+    // Unreadable, or no storage: then the tabs share no draft either.
+    return [];
   }
+}
+
+/** Leaves word for the browser's other tabs that the draft `id` was sent. */
+function markSent(slug: string, id: string): void {
+  const names = [id, ...sentDrafts(slug).filter((name) => name !== id)].slice(0, MAX_SENT);
+  try {
+    localStorage.setItem(`${SENT_KEY_PREFIX}${slug}`, JSON.stringify(names));
+  } catch {
+    // No storage, or it is full.
+  }
+}
+
+/** Whether a tab of this browser sent the draft `id`. */
+function wasSent(slug: string, id: string | undefined): boolean {
+  return id !== undefined && sentDrafts(slug).includes(id);
 }
 
 export type { IntakeDraft };
-export { EMPTY_DRAFT, forgetDraft, markSent, readDraft, wasSent, writeDraft };
+export { EMPTY_DRAFT, forgetDraft, forgetOwnDraft, markSent, readDraft, wasSent, withSharedSession, writeDraft };

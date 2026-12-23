@@ -27,12 +27,14 @@ async function start(slug: string, visit: string, own: IntakeDraftStore): Promis
 function useIntakeSession(slug: string, visit: string, store: IntakeDraftStore): IntakeSession {
   const { draft, current, update } = store;
   const ensure = useCallback((): Promise<string> => {
+    // Another tab may have started one for this draft.
+    update({});
     const { token } = current();
     if (token !== undefined) {
       return Promise.resolve(token);
     }
     return sharedStart(visit, () => start(slug, visit, store));
-  }, [current, slug, store, visit]);
+  }, [current, slug, store, update, visit]);
   const renew = useCallback(
     (dead: string) => {
       if (current().token !== dead) {

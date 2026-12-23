@@ -44,7 +44,10 @@ function useIntakeWork(slug: string, visit: string, intake: PublicIntake): Intak
     // Once now, for one that sent it as this form opened; the browser then tells of other tabs' changes only.
     look();
     globalThis.addEventListener("storage", look);
+    // Nothing is told to a page the browser had put away.
+    globalThis.addEventListener("pageshow", look);
     return () => {
+      globalThis.removeEventListener("pageshow", look);
       globalThis.removeEventListener("storage", look);
     };
   }, [arrived, isSentElsewhere]);

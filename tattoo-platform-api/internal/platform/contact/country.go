@@ -9,12 +9,13 @@ type Country struct {
 	national *regexp.Regexp // a number of the country, without its code or separators
 }
 
-// The numbers a person can have there: a mobile or a landline. A number of another shape is
-// refused rather than guessed, because a wrong guess is a client the studio cannot reach: a
-// Spanish mobile typed in Lisbon starts with 6, which no Portuguese number does.
+// The numbers taken without a code. One of another shape is refused rather than guessed,
+// because a wrong guess is a client the studio cannot reach: a Spanish mobile typed in Lisbon
+// starts with 6, which no Portuguese number does. A Spanish landline can start with 9, as a
+// Portuguese mobile does, so in Spain only mobiles are taken.
 var (
 	portugal = Country{prefix: "+351", national: regexp.MustCompile(`^[29][0-9]{8}$`)}
-	spain    = Country{prefix: "+34", national: regexp.MustCompile(`^[6-9][0-9]{8}$`)}
+	spain    = Country{prefix: "+34", national: regexp.MustCompile(`^[67][0-9]{8}$`)}
 )
 
 // countries are the countries of the studios, by their time zone: a studio keeps no address,

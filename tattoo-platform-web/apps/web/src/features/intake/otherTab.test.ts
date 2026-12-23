@@ -24,6 +24,7 @@ import {
 // share: the other tab here is what it leaves there.
 
 const DRAFT = "draft-1";
+const DAY_MS = 86_400_000;
 
 /** What another tab does to the browser's storage as it sends the draft `id`. */
 function sentByAnotherTab(id = DRAFT): void {
@@ -133,24 +134,108 @@ describe("a request open in two tabs", () => {
     expect(wasSent("demo", DRAFT)).toBe(true);
   });
 
-  it("gives a draft its name with its first answer, and a new one to the next request", async () => {
+  it("knows the request of an older tab after another one was sent", async () => {
+    expect.assertions(2);
+
+    const seen = await openSummary();
+    sentByAnotherTab();
+    markSent("demo", "draft-2");
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(bodies(seen, SUBMIT)).toHaveLength(0);
+  });
+
+  it("looks again when the browser brings the page back", async () => {
+    expect.assertions(1);
+
+    await openSummary();
+    sentByAnotherTab();
+    act(() => {
+      globalThis.dispatchEvent(new Event("pageshow"));
+    });
+    await settle();
+
+    expect(alreadyThere()).not.toBeNull();
+  });
+
+  // The other tab's submit has had no answer yet, or never will: the studio may have it.
+  it("goes through the session another tab started, and is recognised when that one had arrived", async () => {
+    expect.assertions(4);
+
+    const tokens: (string | null)[] = [];
+    const seen = visit(
+      {
+        [SUBMIT]: (request) => {
+          tokens.push(request.headers.get("X-Tp-Intake"));
+          return Response.json({ code: "intake_session_invalid", message: "x" }, { status: 401 });
+        },
+      },
+      "#contact",
+    );
+    await on(m.intake_step_contact());
+    const expiresAt = new Date(Date.now() + 2 * DAY_MS).toISOString();
+    keepDraft({ id: DRAFT, token: "other", expiresAt, unanswered: true });
+    // A change here does not lose the other tab's session.
+    type(m.intake_name_label(), "Ana Maria");
+
+    expect(readDraft("demo")).toMatchObject({ name: "Ana Maria", token: "other", unanswered: true });
+
+    press(m.intake_next());
+    await on(m.intake_step_summary());
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(tokens).toStrictEqual(["other"]);
+    expect(bodies(seen, SESSIONS)).toHaveLength(0);
+  });
+
+  it("leaves the next request's draft alone in a tab that is still on the one before", async () => {
     expect.assertions(3);
-
-    localStorage.clear();
-    localStorage.setItem(LOCALE_STORAGE_KEY, "pt-PT");
-    keepDraft();
-
-    expect(readDraft("demo").id).toBeUndefined();
 
     visit({}, "#contact");
     await on(m.intake_step_contact());
+    sentByAnotherTab();
+    keepDraft({ id: "draft-2", idea: "Outra ideia." });
     type(m.intake_name_label(), "Ana Maria");
+
+    expect(readDraft("demo")).toMatchObject({ id: "draft-2", idea: "Outra ideia." });
+
+    await on(m.intake_sent_title());
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(readDraft("demo")).toMatchObject({ id: "draft-2", idea: "Outra ideia." });
+  });
+
+  it("is one request in a draft from before drafts had names", () => {
+    keepDraft();
+
+    expect(readDraft("demo").id).toBeDefined();
+    expect(readDraft("demo").id).toBe(readDraft("demo").id);
+  });
+
+  it("gives a draft its name with its first answer, and another to the next request", async () => {
+    expect.assertions(4);
+
+    forgetDraft("demo");
+    visit({}, "#contact");
+    await on(m.intake_step_idea());
+    type(m.intake_idea_label(), "Uma andorinha.");
     const { id } = readDraft("demo");
 
     expect(id).toBeDefined();
 
-    type(m.intake_name_label(), "Ana");
+    type(m.intake_idea_label(), "Uma andorinha em voo.");
 
     expect(readDraft("demo").id).toBe(id);
+
+    sentByAnotherTab(id);
+    cleanup();
+    visit({}, "#idea");
+    await on(m.intake_step_idea());
+    type(m.intake_idea_label(), "Um peixe.");
+
+    expect(readDraft("demo").id).not.toBe(id);
+    expect(screen.queryByRole("heading", { name: m.intake_sent_title() })).toBeNull();
   });
 });

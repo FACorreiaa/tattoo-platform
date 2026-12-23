@@ -95,7 +95,8 @@ func TestCountryNormalizePhone(t *testing.T) {
 	for _, zone := range []string{"Europe/Madrid", "Atlantic/Canary", "Africa/Ceuta"} {
 		check(t, zone, contact.CountryIn(zone).NormalizePhone, append([]normCase{
 			{"600 000 117", "+34600000117", true},
-			{"912 345 678", "+34912345678", true},
+			{"712 345 678", "+34712345678", true},
+			{"912 345 678", "", false}, // a landline there, a mobile in Portugal
 			{"212 345 678", "", false},
 		}, both...))
 	}
