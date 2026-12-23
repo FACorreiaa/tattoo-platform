@@ -7,9 +7,9 @@ import { SessionHeader } from "./SessionHeader.tsx";
 import { SessionNote } from "./SessionNote.tsx";
 import { SessionTerms } from "./SessionTerms.tsx";
 import { SessionWork } from "./SessionWork.tsx";
+import { useRereadAtZero } from "./useRereadAtZero.ts";
 import type { OneSession } from "./useSession.ts";
 import { useSessionDesk } from "./useSessionDesk.ts";
-import { useShown } from "./useShown.ts";
 
 const HEADING_ID = "session-title";
 
@@ -20,10 +20,10 @@ interface SessionViewProps extends OneSession {
 }
 
 /** One session: who it is for, how it stands, what can be done with it, and what was agreed. */
-function SessionView({ studio, session: read, agenda, booked }: SessionViewProps): ReactElement {
-  const desk = useSessionDesk(studio.slug, read, booked);
+function SessionView({ studio, session, agenda, booked }: SessionViewProps): ReactElement {
+  const desk = useSessionDesk(studio.slug, session, booked);
   const { said } = desk;
-  const { session, isLapsed } = useShown(read);
+  useRereadAtZero(studio.slug, session);
   return (
     <article aria-labelledby={HEADING_ID} className="flex flex-col gap-8">
       <SessionHeader id={HEADING_ID} studioName={studio.name} session={session} />
@@ -31,7 +31,7 @@ function SessionView({ studio, session: read, agenda, booked }: SessionViewProps
         // An open request is there to be answered first.
         <SessionNote key={said.turn} said={said} variant={session.status === "requested" ? "ghost" : "primary"} />
       )}
-      <SessionWork session={session} agenda={agenda} desk={desk} isLapsed={isLapsed} />
+      <SessionWork session={session} agenda={agenda} desk={desk} />
       <SessionTerms session={session} agenda={agenda} desk={desk} />
     </article>
   );

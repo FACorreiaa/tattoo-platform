@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { m } from "@/paraglide/messages.js";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
-import { json, pause } from "@/testing/stubApi.ts";
+import { held, json, pause } from "@/testing/stubApi.ts";
 
 import type { SessionPatch } from "./agendaFixtures.ts";
 import { agenda, OTHER, OWN, session } from "./agendaFixtures.ts";
@@ -121,6 +121,16 @@ describe("the requests in the agenda", () => {
     expect(askers(await screen.findByRole("region", { name: TITLE }))).toStrictEqual(["Tomás Rego"]);
   });
 
+  it("links to the record of a client the studio knows, who typed no contact", async () => {
+    expect.assertions(2);
+
+    const { section } = await open(requesting([{ ...ASKED, client: RECORD, contact: undefined }, TOMAS], new Set()));
+    const link = within(section).getByRole("link", { name: m.request_client_open({ name: INES }) });
+
+    expect(link.getAttribute("href")).toBe(`/app/clients/${RECORD.id}`);
+    expect(within(section).queryAllByRole("link", { name: /^Ver a ficha/u })).toHaveLength(1);
+  });
+
   describe("answered", () => {
     it.each([
       [true, m.request_client_created],
@@ -178,6 +188,63 @@ describe("the requests in the agenda", () => {
       await expect(screen.findByRole("button", { name: m.session_message_prepare() })).resolves.toBeDefined();
     });
 
+    it("says when the session is from the API's answer, as it may have been moved elsewhere", async () => {
+      expect.assertions(1);
+
+      const moved = { ...CONFIRMED, startsAt: "2027-01-06T15:00:00Z", endsAt: "2027-01-06T16:00:00Z" };
+      const answer = { appointment: session(moved), client: { ...RECORD, created: false } };
+      await open(answering(CONFIRM, answer));
+      press(CONFIRM_INES);
+
+      await expect(
+        screen.findByText("Pedido de Inês Prado confirmado: quarta-feira, 6 de janeiro, 16:00 – 17:00."),
+      ).resolves.toBeDefined();
+    });
+
+    it("does not say what the list is for once it has nothing more to answer", async () => {
+      expect.assertions(2);
+
+      const answered = new Set<string>();
+      const send: Handler = () => {
+        answered.add(session().id);
+        return Response.json(session(DECLINED));
+      };
+      await open({ ...requesting([ASKED], answered), [DECLINE]: send });
+
+      expect(screen.getByText(m.requests_lead())).toBeDefined();
+
+      await decline();
+      await screen.findByText(m.request_declined({ name: INES }));
+
+      expect(screen.queryByText(m.requests_lead())).toBeNull();
+    });
+
+    it("keeps the dialog open until the answer is in, whatever is pressed", async () => {
+      expect.hasAssertions();
+
+      const waiting = held();
+      await open({ ...requesting([ASKED, TOMAS], new Set()), ...reading(ASKED), [DECLINE]: waiting.handler });
+      await decline();
+      const dialog = screen.getByRole("dialog");
+      const close = within(dialog).getByRole("button", { name: m.common_close() });
+      await waitFor(() => {
+        expect(close).toHaveProperty("disabled", true);
+      });
+      fireEvent.click(close);
+      fireEvent.keyDown(dialog, { key: "Escape" });
+      await pause(50);
+
+      expect(screen.queryByRole("dialog")).toBe(dialog);
+
+      waiting.release(Response.json({}, { status: 500 }));
+
+      await expect(within(dialog).findByText(m.request_answer_failed())).resolves.toBeDefined();
+
+      await waitFor(() => {
+        expect(close).toHaveProperty("disabled", false);
+      });
+    });
+
     it("gives focus back to the button when the dialog is left", async () => {
       expect.assertions(1);
 
@@ -195,7 +262,11 @@ describe("the requests in the agenda", () => {
     it("keeps the request when the API fails", async () => {
       expect.assertions(2);
 
-      const { section } = await open({ ...requesting([ASKED], new Set()), [CONFIRM]: json(500, {}) });
+      const { section } = await open({
+        ...requesting([ASKED], new Set()),
+        ...reading(ASKED),
+        [CONFIRM]: json(500, {}),
+      });
       press(CONFIRM_INES);
 
       await expect(screen.findByText(`${INES}: ${m.request_answer_failed()}`)).resolves.toBeDefined();
@@ -224,15 +295,6 @@ describe("the requests in the agenda", () => {
 
       await expect(screen.findByText(`${INES}: ${m.session_not_found()}`)).resolves.toBeDefined();
       expect(screen.queryByRole("dialog")).toBeNull();
-    });
-
-    it("has no buttons once its time is up, on a page that stayed open", async () => {
-      expect.assertions(2);
-
-      const { section } = await open(requesting([{ ...ASKED, expiresAt: "2027-01-04T08:59:00Z" }], new Set()));
-
-      expect(within(section).getByText(m.request_lapsed())).toBeDefined();
-      expect(within(section).queryAllByRole("button")).toStrictEqual([]);
     });
   });
 });

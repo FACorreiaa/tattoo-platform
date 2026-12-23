@@ -79,6 +79,16 @@ describe("a booking request on its own page", () => {
     expect(buttons()).toStrictEqual([m.request_confirm(), m.request_decline(), m.session_move(), m.session_edit()]);
   });
 
+  it("links once to the record of a client the studio knows, who typed no contact", async () => {
+    expect.assertions(2);
+
+    await openSession(reading({ ...ASKED, client: RECORD, contact: undefined }));
+    const links = screen.getAllByRole("link").map((link) => link.getAttribute("href"));
+
+    expect(links.filter((href) => href === `/app/clients/${RECORD.id}`)).toHaveLength(1);
+    expect(screen.queryByText(m.session_contact())).toBeNull();
+  });
+
   describe("confirmed", () => {
     it.each([
       [true, m.request_client_created],
@@ -232,15 +242,6 @@ describe("a booking request on its own page", () => {
       await waitFor(() => {
         expect(bodies(seen, MESSAGE)).toStrictEqual([{ kind: "expired" }]);
       });
-    });
-
-    it("expires by itself on a page that stayed open", async () => {
-      expect.assertions(2);
-
-      await openSession(reading({ ...ASKED, expiresAt: "2027-01-04T08:59:59Z" }));
-
-      expect(screen.getByText(m.request_end_expired())).toBeDefined();
-      expect(buttons()).toStrictEqual([]);
     });
   });
 

@@ -23,8 +23,10 @@ interface DraftFormOptions<Draft, Errors, Input, Saved> {
   refused: (code: string | undefined) => Errors | undefined;
   /** Keeps what the API stored, and gives the draft to go on from; `sent` leaves the form as it was sent. */
   onSaved: (saved: Saved, sent: Draft) => Draft;
-  /** Called with every refusal and failure, whoever says it. */
-  onFailed?: (error: Error) => void;
+  /** Called with every refusal and failure, whoever says it. The form waits for what it gives back. */
+  onFailed?: (error: Error) => Promise<void> | void;
+  /** `always` to fail without a connection, and not wait for one. */
+  networkMode?: "always" | "online";
   /** What to say for a failure that `refused` and the agenda's own refusals do not explain. */
   failed: (error: unknown) => string;
 }
@@ -94,7 +96,7 @@ function withTyped<Draft extends object>(next: Draft, sent: Draft, current: Draf
 function useDraftForm<Draft extends object, Errors extends object, Input, Saved>(
   options: DraftFormOptions<Draft, Errors, Input, Saved>,
 ): DraftForm<Draft, Errors, Saved> {
-  const { start, check, send, refused, onSaved, onFailed, failed } = options;
+  const { start, check, send, refused, onSaved, onFailed, networkMode = "online", failed } = options;
   const flight = useSingleFlight();
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<Partial<Errors>>({});
@@ -106,10 +108,11 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
       setDraft((current) => withTyped(next, sent, current));
       setSavedDraft(next);
     },
-    onError: (failure) => {
+    onError: async (failure) => {
       setErrors(refused(codeOf(failure)) ?? {});
-      onFailed?.(failure);
+      await onFailed?.(failure);
     },
+    networkMode,
     onSettled: flight.end,
   });
   useRecheckWhenLost(error);

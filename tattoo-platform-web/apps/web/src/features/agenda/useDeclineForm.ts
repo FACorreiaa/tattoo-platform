@@ -1,15 +1,14 @@
 import { characterCount } from "@/features/portfolio/portfolioQueries.ts";
-import { codeOf } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
 import { declinedNote } from "./answerNotes.ts";
 import type { BookingDecline } from "./requestQueries.ts";
 import { declineRequest } from "./requestQueries.ts";
-import { isSessionGone } from "./sessionQueries.ts";
 import type { Checked, DraftForm } from "./useDraftForm.ts";
 import { useDraftForm } from "./useDraftForm.ts";
-import type { Note } from "./useSaid.ts";
+import type { FateOf } from "./useRequestFate.ts";
+import type { Fate, Note } from "./useSaid.ts";
 
 /** The API's limit (`internal/features/agenda/requests.go`). */
 const MAX_MESSAGE = 500;
@@ -18,9 +17,10 @@ interface Declining {
   request: Appointment;
   /** The request as it is now, and what to say of it. */
   onDeclined: (declined: Appointment, note: Note) => void;
-  /** It no longer waits for an answer, or is not there. */
-  onOvertaken: (error: Error) => void;
-  /** Closes the dialog, declined or too late. */
+  fateOf: FateOf;
+  /** It no longer waits for an answer, though this one failed. */
+  onOver: (fate: Fate) => void;
+  /** Closes the dialog, once the request waits no more. */
   close: () => void;
 }
 
@@ -46,7 +46,8 @@ function checkDecline({ message }: DeclineDraft): Checked<DeclineErrors, Booking
 function useDeclineForm({
   request,
   onDeclined,
-  onOvertaken,
+  fateOf,
+  onOver,
   close,
 }: Declining): DraftForm<DeclineDraft, DeclineErrors, Appointment> {
   return useDraftForm<DeclineDraft, DeclineErrors, BookingDecline, Appointment>({
@@ -59,12 +60,15 @@ function useDeclineForm({
       onDeclined(declined, declinedNote(declined));
       return sent;
     },
-    onFailed: (error) => {
-      if (codeOf(error) === "invalid_transition" || isSessionGone(error)) {
+    onFailed: async (error) => {
+      const fate = await fateOf(request.id, error);
+      if (fate !== undefined) {
         close();
-        onOvertaken(error);
+        onOver(fate);
       }
     },
+    // The dialog stays open until there is an answer, so it does not wait for a connection.
+    networkMode: "always",
     failed: () => m.request_answer_failed(),
   });
 }

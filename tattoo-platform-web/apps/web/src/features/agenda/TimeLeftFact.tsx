@@ -9,8 +9,7 @@ import { useMinutesLeft } from "./useMinutesLeft.ts";
 
 /** How long the studio still has to answer; nothing for what is not a request. */
 function TimeLeftFact({ session }: { session: Appointment }): ReactElement {
-  const minutes = useMinutesLeft(session);
-  return <Fact label={m.request_time_left()}>{minutes === undefined ? undefined : timeLeftText(minutes)}</Fact>;
+  return <Fact label={m.request_time_left()}>{timeLeftText(useMinutesLeft(session))}</Fact>;
 }
 
 export { TimeLeftFact };

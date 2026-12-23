@@ -12,15 +12,13 @@ import type { SessionDesk } from "./useSessionDesk.ts";
 
 interface SessionWorkProps extends OneSession {
   desk: SessionDesk;
-  /** It is a request that ran out on this page, and was not read since. */
-  isLapsed: boolean;
 }
 
 /** The session's buttons, or the form that one of them opened. Nothing once it is called off. */
-function SessionWork({ session, agenda, desk, isLapsed }: SessionWorkProps): ReactElement | undefined {
+function SessionWork({ session, agenda, desk }: SessionWorkProps): ReactElement | undefined {
   const actions = actionsOf(session, useHasStarted(session.startsAt));
   if (isRequest(session)) {
-    return <RequestWork session={session} agenda={agenda} desk={desk} isLapsed={isLapsed} />;
+    return <RequestWork session={session} agenda={agenda} desk={desk} />;
   }
   if (session.status === "cancelled") {
     return undefined;

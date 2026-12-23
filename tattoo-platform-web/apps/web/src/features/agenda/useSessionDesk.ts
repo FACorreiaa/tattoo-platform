@@ -10,13 +10,14 @@ import type { Booked } from "./bookedNote.ts";
 import { outdatedText } from "./requestText.ts";
 import { isSessionGone, sessionQuery } from "./sessionQueries.ts";
 import { useRefreshSessions } from "./useRefreshSessions.ts";
-import type { Note, Said } from "./useSaid.ts";
+import type { Fate, Said } from "./useSaid.ts";
 import { useSaid } from "./useSaid.ts";
 
 /** The form that is open in place of the buttons. */
 type Panel = "complete" | "move";
 
 interface SessionDesk {
+  studioSlug: string;
   panel?: Panel;
   /** The form just left without saving: focus goes back to the button that opens it. */
   left?: Panel;
@@ -25,8 +26,10 @@ interface SessionDesk {
   said: Said | undefined;
   /** Shows a session as the API stored it, with every other page out of date. */
   store: (session: Appointment) => void;
-  /** After a change: closes the form and says what was done. */
-  finish: (note: Note) => void;
+  /** After a change: closes the form and says what was done, or what became of the session instead. */
+  finish: (fate: Fate) => void;
+  /** Reads again whatever a change leaves out of date. */
+  refresh: () => void;
   /** After a refusal: when someone else changed the session first, reads it again and says so. */
   recheck: (error: Error) => void;
   /** The same, for a change that has no form to say why it failed. */
@@ -64,6 +67,7 @@ function useSessionDesk(
     }
   };
   return {
+    studioSlug,
     ...place,
     said,
     open: (next) => {
@@ -81,10 +85,11 @@ function useSessionDesk(
       }));
       refresh();
     },
-    finish: (note) => {
+    finish: (fate) => {
       setPlace({});
-      say(note);
+      say(fate);
     },
+    refresh,
     recheck: (error) => {
       void recheck(error);
     },

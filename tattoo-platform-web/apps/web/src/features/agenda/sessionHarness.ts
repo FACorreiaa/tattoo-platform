@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 
+import type { RenderedRoutes } from "@/testing/renderRoutes.tsx";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, onceThen } from "@/testing/stubApi.ts";
 
@@ -41,10 +42,10 @@ function failingOnce(routes: Routes, key: string): Routes {
 }
 
 /** Opens the session's page with `routes`, once the session is there. */
-async function openSession(routes: Routes): Promise<{ seen: SeenRequest[]; pathname: () => string }> {
-  const { seen, pathname } = openAgenda(SESSION_PATH, { routes });
+async function openSession(routes: Routes): Promise<RenderedRoutes & { seen: SeenRequest[] }> {
+  const page = openAgenda(SESSION_PATH, { routes });
   await screen.findByRole("heading", { level: 1 });
-  return { seen, pathname };
+  return page;
 }
 
 /** The names of the page's buttons, in order. */

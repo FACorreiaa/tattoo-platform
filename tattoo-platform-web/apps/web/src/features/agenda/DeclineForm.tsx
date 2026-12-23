@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { useEffect } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -15,12 +16,20 @@ const ROWS = 4;
 interface DeclineFormProps extends Declining {
   /** When it is for, in the studio. */
   when: string;
+  /** Told whether the answer is on its way, when the dialog must not be left. */
+  onBusy: (isBusy: boolean) => void;
 }
 
 /** What the decline dialog holds: it asks first, and takes a message to the client. */
-function DeclineForm({ when, ...declining }: DeclineFormProps): ReactElement {
+function DeclineForm({ when, onBusy, ...declining }: DeclineFormProps): ReactElement {
   const { request, close } = declining;
   const { draft, change, errors, fieldsRef, formError, isPending, submit } = useDeclineForm(declining);
+  useEffect(() => {
+    onBusy(isPending);
+    return () => {
+      onBusy(false);
+    };
+  }, [isPending, onBusy]);
   const setMessage = useSetField(change, "message");
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">

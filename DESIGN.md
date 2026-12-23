@@ -352,9 +352,11 @@ above the week instead, each row with its day. Cancelled sessions are in neither
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
-  and hours, the service, the contact, the client's note and the time left. "Confirmar" and "Recusar"
-  are both ghost `Button`s, because "Nova sessão" is the screen's primary; on the request's own page
-  "Confirmar" is. What an answer did, and any message still to send by hand, stays above the list.
+  and hours, the service, the contact (or a link to the client's record), the client's note and the
+  time left. "Confirmar" and "Recusar" are both ghost `Button`s, because "Nova sessão" is the screen's
+  primary; on the request's own page "Confirmar" is. Only the API ends a request: at zero the time left
+  goes and the buttons stay. What an answer did, and any message still to send by hand, stays above the
+  list.
 - **Message by hand.** A session's page offers "Preparar mensagem" for as long as a client without an
   email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
   plain "Abrir WhatsApp" is ghost.

@@ -11,21 +11,14 @@ const ENDS: Readonly<Partial<Record<Appointment["status"], () => string>>> = {
   expired: () => m.request_end_expired(),
 };
 
-interface RequestEndProps {
-  session: Appointment;
-  /** It ran out on this page, and the API was not asked since: it has no message about it yet. */
-  isLapsed: boolean;
-}
-
 /** How a request ended without a session, and, for whoever has no email, the message about it. */
-function RequestEnd({ session, isLapsed }: RequestEndProps): ReactElement | undefined {
+function RequestEnd({ session }: { session: Appointment }): ReactElement | undefined {
   const { status } = session;
   const say = ENDS[status];
   if (say === undefined) {
     return undefined;
   }
-  const isTellable = !isLapsed && (status === "declined" || status === "expired");
-  const news = isTellable ? newsByHand(session, status) : undefined;
+  const news = status === "declined" || status === "expired" ? newsByHand(session, status) : undefined;
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-4 text-base">
       <p>{say()}</p>

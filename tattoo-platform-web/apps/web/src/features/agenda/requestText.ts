@@ -4,8 +4,11 @@ import { m } from "@/paraglide/messages.js";
 import type { Appointment } from "./agendaQueries.ts";
 import { formatDuration } from "./serviceForm.ts";
 
-/** The time left to answer, in words: "5 h 20 min". */
-function timeLeftText(minutes: number): string {
+/** The time left to answer, in words: "5 h 20 min". Undefined at 0: this device's clock may be wrong about that. */
+function timeLeftText(minutes: number | undefined): string | undefined {
+  if (minutes === undefined || minutes === 0) {
+    return undefined;
+  }
   return minutes <= 1 ? m.request_time_under_minute() : formatDuration(minutes);
 }
 
