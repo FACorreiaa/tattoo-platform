@@ -189,7 +189,9 @@ func (s *Service) MakeVariants(ctx context.Context, tenantID, mediaID uuid.UUID)
 	scope := rls.System(tenantID)
 	m, err := s.get(ctx, scope, mediaID)
 	if errors.Is(err, ErrNotFound) {
-		return nil // deleted meanwhile: nothing to make
+		// Deleted meanwhile: nothing to make. An attempt that was cut short may have stored
+		// variants after the deletion of the files it knew.
+		return s.deleteLeftovers(ctx, tenantID, mediaID)
 	}
 	if err != nil {
 		return err
@@ -322,16 +324,8 @@ func (s *Service) SweepMedia(ctx context.Context, tenantID uuid.UUID) error {
 		for _, r := range rows {
 			ids = append(ids, r.ID)
 		}
-		deleted, err := q.DeleteMedia(ctx, ids)
-		if err != nil {
-			return err
-		}
-		var keys []string
-		for _, d := range deleted {
-			keys = append(keys, objectKeys(tenantID, d.ID, d.Widths, d.VariantFormat)...)
-		}
-		n = len(deleted)
-		return enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: tenantID, Keys: keys}, nil)
+		n, err = s.DeleteMedia(ctx, q, enq, tenantID, ids)
+		return err
 	})
 	if err != nil {
 		return fmt.Errorf("portfolio: sweep media: %w", err)
@@ -342,10 +336,45 @@ func (s *Service) SweepMedia(ctx context.Context, tenantID uuid.UUID) error {
 	return nil
 }
 
-// objectKeys are every blob of a media: its original and its variants.
+// DeleteMedia deletes the media rows of ids that q's scope sees, in the caller's
+// transaction, and queues the deletion of their objects with enq: the objects go only if
+// the rows do. It returns how many rows went. A media still in a post or a lead fails it
+// on the foreign key.
+func (s *Service) DeleteMedia(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, ids []uuid.UUID) (int, error) {
+	deleted, err := q.DeleteMedia(ctx, ids)
+	if err != nil {
+		return 0, fmt.Errorf("portfolio: delete media: %w", err)
+	}
+	if len(deleted) == 0 {
+		return 0, nil
+	}
+	var keys []string
+	for _, d := range deleted {
+		keys = append(keys, objectKeys(tenantID, d.ID, d.Widths, d.VariantFormat)...)
+	}
+	return len(deleted), enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: tenantID, Keys: keys}, nil)
+}
+
+// deleteLeftovers deletes the objects of a media whose row is gone. A store that is
+// switched off has none.
+func (s *Service) deleteLeftovers(ctx context.Context, tenantID, mediaID uuid.UUID) error {
+	err := s.store.Delete(ctx, objectKeys(tenantID, mediaID, nil, nil)...)
+	if err != nil && !errors.Is(err, storage.ErrUnavailable) {
+		return fmt.Errorf("portfolio: delete leftover objects: %w", err)
+	}
+	return nil
+}
+
+// objectKeys are every blob of a media: its original and its variants. A media that never
+// became ready has no variants on its row (format is nil), but a job that was cut short may
+// have stored some, so every label of media.Widths is included. That leaves out only the
+// variant of an image smaller than all of them, which is labelled with its own width.
 func objectKeys(tenantID, mediaID uuid.UUID, widths []int32, format *string) []string {
 	keys := []string{media.OriginalKey(tenantID, mediaID)}
 	if format == nil {
+		for _, w := range media.Widths {
+			keys = append(keys, media.VariantKey(tenantID, mediaID, w, "jpg"), media.VariantKey(tenantID, mediaID, w, "png"))
+		}
 		return keys
 	}
 	for _, w := range widths {

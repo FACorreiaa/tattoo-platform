@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
 )
 
 // Upload is a visitor's pending media and where its original goes.
@@ -24,6 +27,9 @@ type Uploads interface {
 	Create(ctx context.Context, tenantID, sessionID uuid.UUID, kind, contentType string, size int64) (Upload, error)
 	// Complete says the file of an upload of the session was sent, and returns its state.
 	Complete(ctx context.Context, tenantID, sessionID, mediaID uuid.UUID) (state string, err error)
+	// Delete deletes the media rows in the caller's transaction, q, and queues the deletion
+	// of their files with enq, so the files go only if the rows do.
+	Delete(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error
 }
 
 var (

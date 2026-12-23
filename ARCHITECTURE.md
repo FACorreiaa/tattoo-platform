@@ -415,8 +415,8 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 |---|---|---|
 | `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable), `budget_options_cents` (empty, or 2 to 4 ascending amounts from the minimum to 10000000), `privacy_text` (1 to 5000 characters, nullable). No row means the column defaults. Never deleted |
 | `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (uploads started, at most 9 each and never given back; a lead takes at most 3 references and 1 croqui), `expires_at`. Deleted on submit and once expired |
-| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Archived, never deleted by the app; erasing a client removes their leads |
-| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead |
+| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
+| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
@@ -637,7 +637,8 @@ is configuration plus a `main`.
   transaction open, then marks the media `ready`. A bad image fails the media for good
   (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
   declared type) and the job succeeds; a storage error is returned, and River retries
-  (3 attempts, 5 minutes each). The daily `sweep_media_all_tenants` (03:00 UTC) fans out
+  (3 attempts, 5 minutes each). A job that finds its media deleted removes any file an
+  earlier attempt had stored. The daily `sweep_media_all_tenants` (03:00 UTC) fans out
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
   attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
@@ -652,6 +653,14 @@ is configuration plus a `main`.
 - **Intake sessions** (`intake/jobs.go`, queue `default`). The daily
   `sweep_intake_sessions_all_tenants` (03:30 UTC) fans out one `sweep_intake_sessions` per
   studio, which deletes its expired sessions. Their uploads are media, swept as above.
+- **Erasing a lead** (`DELETE /intakes/{intakeId}`, `intake.Service.erase`; any staff
+  member). For a visitor who asks to be forgotten, spam, or images nobody may keep. In one
+  transaction that holds the lead it deletes the lead, the media its sender uploaded (the
+  ones they swapped out too) and enqueues `delete_media_objects`. A lead with a client is
+  refused (409 `intake_has_client`): it is part of the client's record. A lead sent without
+  images does not know its session, so images uploaded and all removed before sending go
+  with the 8-day sweep instead. What it does not reach: the owners' new-lead mail already
+  sent (a first name, never contacts or the idea) and the database backups, until they expire.
 - **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
   enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
   the session, unless the studio is over its mail cap (Intake limits, above). It mails each

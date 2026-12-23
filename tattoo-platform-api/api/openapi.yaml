@@ -4122,6 +4122,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+    delete:
+      operationId: deleteIntake
+      summary: Erase a lead that has no client, with its images (staff)
+      description: >-
+        For good, whatever the lead's status: its answers, its images and every other image
+        its sender uploaded with it. The images' files are deleted in the background. A lead
+        that has a client is part of that client's record and is refused. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/IntakeId"
+      responses:
+        "204":
+          description: Erased.
+        "400":
+          description: No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: The studio has no such lead, or has it no more (code intake_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: The lead has a client (code intake_has_client), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /intakes/{intakeId}/status:
     post:
       operationId: setIntakeStatus

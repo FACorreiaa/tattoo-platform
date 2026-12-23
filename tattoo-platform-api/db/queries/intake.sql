@@ -148,6 +148,23 @@ ORDER BY a.intake_id, a.kind, a.position, a.media_id;
 -- who may set it.
 SELECT * FROM intakes WHERE id = @id FOR UPDATE;
 
+-- name: ListIntakeUploads :many
+-- Every upload of the visitor who sent the lead: its images, and those its session
+-- uploaded and swapped out, which the media sweep would take only days later. A lead with
+-- no image does not know its session, so it has no row.
+SELECT m.id FROM media m
+WHERE m.intake_session_id IN (
+    SELECT u.intake_session_id
+    FROM intake_assets a
+    JOIN media u ON u.tenant_id = a.tenant_id AND u.id = a.media_id
+    WHERE a.intake_id = @intake_id)
+ORDER BY m.id;
+
+-- name: DeleteIntake :execrows
+-- Erases a lead that has no client, with its intake_assets rows. Its media are not deleted
+-- with it: list them first (ListIntakeUploads). Zero rows: it has a client, or is not visible.
+DELETE FROM intakes WHERE id = @id AND client_id IS NULL;
+
 -- name: ListIntakeAssets :many
 -- A lead's images with what is needed to show them, the croqui first, then the references
 -- in the visitor's order.
@@ -194,8 +211,8 @@ ON CONFLICT (tenant_id, email) DO NOTHING
 RETURNING *;
 
 -- name: DeleteIntakesOfTenant :execrows
--- For the seed, which resets the demo studio, on the owner pool: app_runtime cannot
--- delete a lead. Its assets go with it, and the media sweep takes their images.
+-- For the seed, which resets the demo studio, on the owner pool, leads with a client
+-- included. Their assets go with them, and the media sweep takes their images.
 DELETE FROM intakes WHERE tenant_id = @tenant_id;
 
 -- name: DeleteIntakeSessionsOfTenant :execrows

@@ -43,6 +43,11 @@ func (u uploads) Complete(ctx context.Context, tenantID, sessionID, mediaID uuid
 	return m.State, portErr(err)
 }
 
+func (u uploads) Delete(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error {
+	_, err := u.svc.DeleteMedia(ctx, q, enq, tenantID, mediaIDs)
+	return err
+}
+
 func portErr(err error) error {
 	for from, to := range map[error]error{
 		portfolio.ErrInvalidKind: intake.ErrInvalidKind, portfolio.ErrInvalidType: intake.ErrInvalidType,

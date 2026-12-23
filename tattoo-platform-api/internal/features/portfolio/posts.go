@@ -285,15 +285,8 @@ func (s *Service) DeletePost(ctx context.Context, p tenancy.Principal, id uuid.U
 		if len(ids) == 0 {
 			return nil
 		}
-		deleted, err := q.DeleteMedia(ctx, ids)
-		if err != nil {
-			return err
-		}
-		var keys []string
-		for _, d := range deleted {
-			keys = append(keys, objectKeys(p.TenantID, d.ID, d.Widths, d.VariantFormat)...)
-		}
-		return enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: p.TenantID, Keys: keys}, nil)
+		_, err = s.DeleteMedia(ctx, q, enq, p.TenantID, ids)
+		return err
 	})
 	return wrap("delete post", err)
 }

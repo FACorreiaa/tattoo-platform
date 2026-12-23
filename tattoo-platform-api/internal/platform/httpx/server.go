@@ -141,6 +141,10 @@ func (h *handlers) ConvertIntake(ctx context.Context, req api.ConvertIntakeReque
 	return h.intake.ConvertIntake(ctx, req)
 }
 
+func (h *handlers) DeleteIntake(ctx context.Context, req api.DeleteIntakeRequestObject) (api.DeleteIntakeResponseObject, error) {
+	return h.intake.DeleteIntake(ctx, req)
+}
+
 // StartIntakeSession starts a visitor's intake draft.
 func (h *handlers) StartIntakeSession(ctx context.Context, req api.StartIntakeSessionRequestObject) (api.StartIntakeSessionResponseObject, error) {
 	return h.intake.StartIntakeSession(ctx, req)

@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
@@ -211,6 +212,12 @@ func (u intakeUploads) Complete(ctx context.Context, tenantID, sessionID, mediaI
 		return "", intakeUploadError(err)
 	}
 	return m.State, nil
+}
+
+// Delete implements intake.Uploads.
+func (u intakeUploads) Delete(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error {
+	_, err := u.portfolio.DeleteMedia(ctx, q, enq, tenantID, mediaIDs)
+	return err
 }
 
 // intakeUploadError is err as the intake names it, so its handler can answer each code.

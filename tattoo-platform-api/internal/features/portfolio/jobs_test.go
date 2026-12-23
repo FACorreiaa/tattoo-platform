@@ -305,6 +305,25 @@ func TestSweepSparesMediaInDraft(t *testing.T) {
 	s.work(t, 0)
 }
 
+// An attempt that was killed after its Puts leaves variants no row knows; when the media is
+// deleted before River rescues the job, the rescued attempt takes them.
+func TestVariantsJobDeletedMediaLeavesNothing(t *testing.T) {
+	s := newStudio(t)
+	ctx := context.Background()
+	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", photo(t, 64, 64))
+	s.asSystem(t, s.a.ID, `DELETE FROM media WHERE id = $1`, id)
+	key := media.VariantKey(s.a.ID, id, 400, "jpg")
+	if err := s.store.Put(ctx, key, strings.NewReader("early"), 5, "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 1)
+	for _, k := range []string{key, media.OriginalKey(s.a.ID, id)} {
+		if _, err := s.store.Stat(ctx, k); !errors.Is(err, storage.ErrNotFound) {
+			t.Errorf("%s: %v, want it gone", k, err)
+		}
+	}
+}
+
 func TestSweepFailsStuckMedia(t *testing.T) {
 	s := newStudio(t)
 	ctx := context.Background()
