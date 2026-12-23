@@ -7,7 +7,7 @@ import { json, onceThen } from "@/testing/stubApi.ts";
 
 import { FLASH, LONG, OTHER, OWN, session } from "./agendaFixtures.ts";
 import { bodies, errorOf, hintOf, press } from "./agendaHarness.ts";
-import { answering, BOOK, openAgenda, READ_AGENDA, SESSION_PATH } from "./agendaPagesHarness.ts";
+import { answering, BOOK, openAgenda, READ_AGENDA, READ_SERVICES, SESSION_PATH } from "./agendaPagesHarness.ts";
 import { NewSessionPage } from "./NewSessionPage.tsx";
 import { pinClock } from "./settingsHarness.ts";
 
@@ -77,6 +77,30 @@ describe(NewSessionPage, () => {
     expect(pathname()).toBe(SESSION_PATH);
     expect(bodies(seen, BOOK)).toStrictEqual([
       { artistId: OWN.userId, clientId: ANA.id, serviceId: LONG.id, ...START, durationMinutes: 150 },
+    ]);
+  });
+
+  it("does not agree the price it filled in when the service's changed elsewhere meanwhile", async () => {
+    expect.assertions(3);
+
+    const dearer = { ...LONG, name: "Sessão longa e cara", priceCents: 50_000, depositCents: 46_000 };
+    const services = onceThen(json(200, { items: [LONG] }), json(200, { items: [dearer] }));
+    const { queryClient, seen } = openAgenda(PATH, { routes: { [READ_SERVICES]: services, [BOOK]: SAVED } });
+    await form();
+    typeContact();
+    type(m.session_service_label(), LONG.id);
+    typeWhen();
+    await queryClient.refetchQueries();
+    await screen.findByRole("option", { name: dearer.name });
+    const price = field(m.services_price_label());
+
+    expect([price.value, hintOf(price)]).toStrictEqual(["450", m.session_price_from_hint()]);
+
+    press(m.session_book());
+
+    await expect(screen.findByText(m.session_booked())).resolves.toBeDefined();
+    expect(bodies(seen, BOOK)).toStrictEqual([
+      expect.not.objectContaining({ priceCents: expect.anything() as unknown }),
     ]);
   });
 

@@ -22,11 +22,11 @@ interface WorkFieldsProps {
 }
 
 /** What the price means as it is now: a service's starting price is not an agreed one. */
-function priceHint(price: string, service: Service | undefined): string | undefined {
+function priceHint({ price, servicePrice }: BookDraft, service: Service | undefined): string | undefined {
   if (service === undefined) {
     return m.session_price_hint();
   }
-  return service.priceFrom && priceOf(price) === service.priceCents ? m.session_price_from_hint() : undefined;
+  return service.priceFrom && priceOf(price) === servicePrice ? m.session_price_from_hint() : undefined;
 }
 
 /** What the session is: a service, which fills its length and its price, or other work by its name. */
@@ -44,11 +44,13 @@ function WorkFields({ services, draft, change, patch, errors }: WorkFieldsProps)
   const choose = useCallback(
     (id: string) => {
       const chosen = services.find((each) => each.id === id);
-      patch(
-        chosen === undefined
-          ? { service: "", price: "" }
-          : { service: id, price: typedEuros(chosen.priceCents), duration: String(chosen.durationMinutes) },
-      );
+      if (chosen === undefined) {
+        patch({ service: "", price: "", servicePrice: undefined });
+        return;
+      }
+      const { durationMinutes, priceCents } = chosen;
+      const price = typedEuros(priceCents);
+      patch({ service: id, price, servicePrice: priceCents, duration: String(durationMinutes) });
     },
     [patch, services],
   );
@@ -72,7 +74,7 @@ function WorkFields({ services, draft, change, patch, errors }: WorkFieldsProps)
       ) : undefined}
       <TextField
         label={m.services_price_label()}
-        description={priceHint(draft.price, service)}
+        description={priceHint(draft, service)}
         inputMode="decimal"
         autoComplete="off"
         value={draft.price}

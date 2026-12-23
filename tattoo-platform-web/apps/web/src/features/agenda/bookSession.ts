@@ -27,10 +27,12 @@ interface BookDraft extends TimeDraft {
   service: string;
   serviceName: string;
   price: string;
+  /** What `price` was filled with when the service was chosen; its price may have changed since. */
+  servicePrice: number | undefined;
   note: string;
 }
 
-type BookErrors = Partial<Record<Exclude<keyof BookDraft, "clientText" | "isNewContact">, string>>;
+type BookErrors = Partial<Record<Exclude<keyof BookDraft, "clientText" | "isNewContact" | "servicePrice">, string>>;
 
 interface BookContext {
   timeZone: string;
@@ -53,6 +55,7 @@ function startBooking(artist: string): BookDraft {
     serviceName: "",
     duration: NEW_SERVICE.duration,
     price: "",
+    servicePrice: undefined,
     // oxlint-disable-next-line unicorn/no-null -- DateField's "no day"
     day: null,
     time: "",
@@ -97,19 +100,22 @@ function checkWho(
     : { errors: {}, input: { clientId: draft.client.id } };
 }
 
-/** The price as an agreed one: left out while it is the service's own, or blank without a service. */
-function checkPrice(text: string, service: Service | undefined): Part<Pick<AppointmentInput, "priceCents">> {
-  if (service === undefined && text.trim() === "") {
+/** The price as an agreed one: left out while it is the one the service filled in, or blank without a service. */
+function checkPrice(draft: BookDraft, service: Service | undefined): Part<Pick<AppointmentInput, "priceCents">> {
+  if (service === undefined && draft.price.trim() === "") {
     return { errors: {}, input: {} };
   }
-  const priceCents = priceOf(text);
+  const priceCents = priceOf(draft.price);
   if (priceCents === undefined) {
     return { errors: { price: priceError() } };
+  }
+  if (priceCents === draft.servicePrice) {
+    return { errors: {}, input: {} };
   }
   if (priceCents < (service?.depositCents ?? 0)) {
     return { errors: { price: m.session_error_price_deposit() } };
   }
-  return { errors: {}, input: priceCents === service?.priceCents ? {} : { priceCents } };
+  return { errors: {}, input: { priceCents } };
 }
 
 function checkWork(
@@ -121,7 +127,7 @@ function checkWork(
     return { errors: { service: m.services_not_found() } };
   }
   const serviceName = draft.serviceName.trim();
-  const price = checkPrice(draft.price, service);
+  const price = checkPrice(draft, service);
   const isNamed = service !== undefined || isName(serviceName);
   return {
     errors: { ...(isNamed ? {} : { serviceName: m.services_error_name() }), ...price.errors },

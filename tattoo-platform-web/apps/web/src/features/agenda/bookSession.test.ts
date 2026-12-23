@@ -11,6 +11,9 @@ import { priceError } from "./serviceForm.ts";
 const ANA = { id: "00000000-0000-4000-8000-000000000009", name: "Ana Sousa" };
 const STUDIO = { timeZone: "Europe/Lisbon", services: [FLASH, LONG] };
 
+/** What choosing the long session leaves in the draft, besides the price that is shown. */
+const LONG_CHOSEN = { service: LONG.id, servicePrice: LONG.priceCents };
+
 /** A draft that can be sent: Ana, for a name with no price, on 14 January 2027 at 10:00. */
 function draft(patch: Partial<BookDraft> = {}): BookDraft {
   const day = parseDate("2027-01-14");
@@ -33,9 +36,19 @@ describe(checkBooking, () => {
     ["changed", "400", 40_000],
     ["agreed at nothing", "0", 0],
   ])("sends the price only when it is an agreed one: %s", (_what, price, priceCents) => {
-    const { input } = checkBooking(draft({ service: LONG.id, price }), STUDIO);
+    const { input } = checkBooking(draft({ ...LONG_CHOSEN, price }), STUDIO);
 
     expect([input?.serviceId, input?.serviceName, input?.priceCents]).toStrictEqual([LONG.id, undefined, priceCents]);
+  });
+
+  it.each([
+    ["the one it was filled with", "450", undefined],
+    ["the service's new one, typed", "500", 50_000],
+  ])("compares the price with the one that was filled in, not the service's as it is now: %s", (_what, price, sent) => {
+    const services = [{ ...LONG, priceCents: 50_000 }];
+    const { errors, input } = checkBooking(draft({ ...LONG_CHOSEN, price }), { ...STUDIO, services });
+
+    expect([errors, input?.serviceId, input?.priceCents]).toStrictEqual([{}, LONG.id, sent]);
   });
 
   it("sends a contact with what was given, and not the country code alone", () => {
