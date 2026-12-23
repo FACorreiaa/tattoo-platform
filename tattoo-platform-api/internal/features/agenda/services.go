@@ -105,6 +105,9 @@ func (s *Service) UpdateService(ctx context.Context, p tenancy.Principal, id uui
 			PriceCents: int32(in.PriceCents), DepositCents: int32(in.DepositCents), //nolint:gosec // bounded by cleanService
 			DurationMinutes: int16(in.DurationMinutes), //nolint:gosec // bounded by cleanService
 		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrServiceNotFound // archived since we looked
+		}
 		out = toStudioService(row)
 		return err
 	})

@@ -870,7 +870,7 @@ UPDATE services
 SET name = $1, description = $2, price_cents = $3, price_from = $4,
     duration_minutes = $5, deposit_cents = $6,
     bookable_online = $7, position = $8, updated_at = now()
-WHERE id = $9
+WHERE id = $9 AND archived_at IS NULL
 RETURNING tenant_id, id, name, description, price_cents, price_from, duration_minutes, deposit_cents, bookable_online, position, archived_at, created_at, updated_at
 `
 
@@ -886,7 +886,8 @@ type UpdateServiceParams struct {
 	ID              uuid.UUID
 }
 
-// Sessions already booked keep the name and price they were booked with.
+// Sessions already booked keep the name and price they were booked with. No row: no such
+// service (or not visible), or it is archived.
 func (q *Queries) UpdateService(ctx context.Context, arg UpdateServiceParams) (Service, error) {
 	row := q.db.QueryRow(ctx, updateService,
 		arg.Name,

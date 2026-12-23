@@ -24,12 +24,13 @@ VALUES (
 RETURNING *;
 
 -- name: UpdateService :one
--- Sessions already booked keep the name and price they were booked with.
+-- Sessions already booked keep the name and price they were booked with. No row: no such
+-- service (or not visible), or it is archived.
 UPDATE services
 SET name = @name, description = @description, price_cents = @price_cents, price_from = @price_from,
     duration_minutes = @duration_minutes, deposit_cents = @deposit_cents,
     bookable_online = @bookable_online, position = @position, updated_at = now()
-WHERE id = @id
+WHERE id = @id AND archived_at IS NULL
 RETURNING *;
 
 -- name: ArchiveService :one

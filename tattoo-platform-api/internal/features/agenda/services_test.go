@@ -3,6 +3,7 @@ package agenda_test
 import (
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -65,6 +66,7 @@ func TestServiceValidation(t *testing.T) {
 		{"deposit as the price", map[string]any{"depositCents": 8000}, ""},
 		{"deposit over the price", map[string]any{"depositCents": 8001}, "invalid_deposit"},
 		{"negative deposit", map[string]any{"depositCents": -1}, "invalid_deposit"},
+		{"no deposit", map[string]any{"depositCents": nil}, "invalid_deposit"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -134,5 +136,22 @@ func TestServicesOverHTTP(t *testing.T) {
 		wantError(t, s.call(t, m, http.MethodPost, "/agenda/services", serviceInput(nil)), http.StatusForbidden, "owner_only")
 		wantError(t, s.call(t, m, http.MethodPut, path, serviceInput(nil)), http.StatusForbidden, "owner_only")
 		wantError(t, s.call(t, m, http.MethodPost, path+"/archive", nil), http.StatusForbidden, "owner_only")
+	}
+}
+
+// The owner archives a service in one tab while another tab saves it.
+func TestUpdateServiceArchivedMeanwhile(t *testing.T) {
+	s := newSite(t)
+	saved := want[serviceBody](t, s.call(t, s.owner, http.MethodPost, "/agenda/services", serviceInput(nil)), http.StatusCreated)
+	release := s.hold(t, `UPDATE services SET archived_at = now() WHERE id = $1`, saved.ID)
+	update := later(func() *httptest.ResponseRecorder {
+		return s.call(t, s.owner, http.MethodPut, "/agenda/services/"+saved.ID.String(), serviceInput(map[string]any{"name": "Late"}))
+	})
+	s.blocked(t, 1) // it read the service before the archive was committed
+	release()
+	wantError(t, answer(t, update), http.StatusNotFound, "service_not_found")
+	got := want[serviceList](t, s.call(t, s.owner, http.MethodGet, "/agenda/services", nil), http.StatusOK).Items
+	if len(got) != 1 || got[0].Name != "Flash" || !got[0].Archived {
+		t.Fatalf("services = %+v, want the archived one as it was", got)
 	}
 }

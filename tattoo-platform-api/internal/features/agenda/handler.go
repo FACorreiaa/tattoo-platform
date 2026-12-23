@@ -329,7 +329,7 @@ func (h *Handler) UpdateAgendaSettings(ctx context.Context, req api.UpdateAgenda
 func serviceFromAPI(in api.AgendaServiceInput) StudioService {
 	return StudioService{
 		Name: in.Name, Description: in.Description, PriceCents: orInvalid(in.PriceCents), PriceFrom: in.PriceFrom,
-		DurationMinutes: in.DurationMinutes, DepositCents: in.DepositCents, BookableOnline: in.BookableOnline,
+		DurationMinutes: in.DurationMinutes, DepositCents: orInvalid(in.DepositCents), BookableOnline: in.BookableOnline,
 	}
 }
 

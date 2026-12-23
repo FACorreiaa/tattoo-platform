@@ -7451,7 +7451,7 @@ components:
     AgendaServiceInput:
       type: object
       description: >-
-        priceCents is nullable only so that a missing one is not read as free: it is a 422 invalid_price.
+        priceCents and depositCents are nullable only so that a missing one is not read as 0: it is a 422 invalid_price or invalid_deposit.
       required: [name, description, priceCents, priceFrom, durationMinutes, depositCents, bookableOnline]
       properties:
         name:
@@ -7467,6 +7467,7 @@ components:
           type: integer
         depositCents:
           type: integer
+          nullable: true
         bookableOnline:
           type: boolean
     AgendaRule:

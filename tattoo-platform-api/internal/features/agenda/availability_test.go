@@ -3,6 +3,7 @@ package agenda_test
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -100,6 +101,33 @@ func TestPutArtistReplacesWeek(t *testing.T) {
 	got = want[artistBody](t, s.call(t, s.owner, http.MethodPut, path, artistInput("Rui")), http.StatusOK)
 	if got.Rules == nil || len(got.Rules) != 0 || len(s.artists(t, s.owner)[1].Rules) != 0 {
 		t.Fatalf("an empty week clears it: %+v", got)
+	}
+}
+
+// Two saves of one week at once take turns on the artist's row: the second replaces the
+// first's week whole, and the two are never mixed.
+func TestPutArtistTwiceAtOnce(t *testing.T) {
+	s := newSite(t)
+	path := artistPath(s.artist)
+	want[artistBody](t, s.call(t, s.artist, http.MethodPut, path, artistInput("Rui")), http.StatusOK)
+	save := func(name string, week ...rule) <-chan *httptest.ResponseRecorder {
+		return later(func() *httptest.ResponseRecorder {
+			return s.call(t, s.artist, http.MethodPut, path, artistInput(name, week...))
+		})
+	}
+
+	release := s.hold(t, `SELECT 1 FROM agenda_artists WHERE user_id = $1 FOR UPDATE`, s.artist.id)
+	first := save("First", rule{1, 540, 720}, rule{2, 540, 720})
+	s.blocked(t, 1)
+	second := save("Second", rule{1, 600, 780}, rule{3, 600, 780})
+	s.blocked(t, 2)
+	release()
+	want[artistBody](t, answer(t, first), http.StatusOK)
+	want[artistBody](t, answer(t, second), http.StatusOK)
+
+	got := s.artists(t, s.owner)[1]
+	if *got.DisplayName != "Second" || !slices.Equal(got.Rules, []rule{{1, 600, 780}, {3, 600, 780}}) {
+		t.Fatalf("saved %s with %v, want the second save whole", *got.DisplayName, got.Rules)
 	}
 }
 

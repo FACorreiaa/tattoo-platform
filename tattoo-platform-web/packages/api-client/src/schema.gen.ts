@@ -3131,14 +3131,14 @@ export interface components {
         AgendaServiceList: {
             items: components["schemas"]["AgendaService"][];
         };
-        /** @description priceCents is nullable only so that a missing one is not read as free: it is a 422 invalid_price. */
+        /** @description priceCents and depositCents are nullable only so that a missing one is not read as 0: it is a 422 invalid_price or invalid_deposit. */
         AgendaServiceInput: {
             name: string;
             description: string;
             priceCents: number | null;
             priceFrom: boolean;
             durationMinutes: number;
-            depositCents: number;
+            depositCents: number | null;
             bookableOnline: boolean;
         };
         AgendaRule: {
