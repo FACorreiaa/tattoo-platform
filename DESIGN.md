@@ -355,6 +355,9 @@ above the week instead, each row with its day. Cancelled sessions are in neither
   and hours, the service, the contact, the client's note and the time left. "Confirmar" and "Recusar"
   are both ghost `Button`s, because "Nova sessão" is the screen's primary; on the request's own page
   "Confirmar" is. What an answer did, and any message still to send by hand, stays above the list.
+- **Message by hand.** A session's page offers "Preparar mensagem" for as long as a client without an
+  email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
+  plain "Abrir WhatsApp" is ghost.
 
 ### Gallery and post page
 

@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 
 import { m } from "@/paraglide/messages.js";
+import type { ButtonVariant } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { SessionClient } from "./SessionLinks.tsx";
@@ -17,11 +18,17 @@ const WARNINGS: Readonly<Record<AppointmentWarning, () => string>> = {
   over_busy: () => m.session_warning_busy(),
 };
 
+interface SessionNoteProps {
+  said: Said;
+  /** How much the message to the client weighs, once there is one: `primary` where it is the view's main action. */
+  variant?: ButtonVariant;
+}
+
 /**
  * What was just done to the session, what the API warned about its time, which stopped nothing, and what the client
  * still has to be told. After a change made here the button that was pressed may be gone, so the words take focus.
  */
-function SessionNote({ said }: { said: Said }): ReactElement {
+function SessionNote({ said, variant = "ghost" }: SessionNoteProps): ReactElement {
   const { text, warnings = [], news, client, isError = false, turn } = said;
   const words = (
     <>
@@ -31,13 +38,15 @@ function SessionNote({ said }: { said: Said }): ReactElement {
       ))}
       {client === undefined ? undefined : (
         <>
-          <span>{client.created ? m.request_client_created() : m.request_client_matched()}</span>
+          {client.created === undefined ? undefined : (
+            <span>{client.created ? m.request_client_created() : m.request_client_matched()}</span>
+          )}
           <SessionClient id={client.id}>{m.request_client_open({ name: client.name })}</SessionClient>
         </>
       )}
     </>
   );
-  const tell = news === undefined ? undefined : <TellClient news={news} />;
+  const tell = news === undefined ? undefined : <TellClient news={news} variant={variant} />;
   if (turn === 0) {
     return (
       <div className={BOX}>
@@ -47,8 +56,9 @@ function SessionNote({ said }: { said: Said }): ReactElement {
     );
   }
   return isError ? (
-    <div ref={takeFocus} tabIndex={-1}>
+    <div ref={takeFocus} tabIndex={-1} className="flex max-w-(--container-prose) flex-col gap-4 text-base">
       <ErrorNote>{text}</ErrorNote>
+      {tell}
     </div>
   ) : (
     <div ref={takeFocus} tabIndex={-1} className={BOX}>

@@ -4,13 +4,20 @@ import { useCallback, useState } from "react";
 import { copyText } from "@/lib/copyText.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
+import type { ButtonVariant } from "@/ui/buttonStyles.ts";
 
 import type { AppointmentMessage } from "./clientNews.ts";
 import { takeFocus } from "./takeFocus.ts";
 import { WhatsAppLink } from "./WhatsAppLink.tsx";
 
+interface PreparedMessageProps {
+  message: AppointmentMessage;
+  /** Of sending it by WhatsApp. */
+  variant: ButtonVariant;
+}
+
 /** The message as it is sent, WhatsApp with it typed in when there is a phone, and "Copiar texto". */
-function PreparedMessage({ message: { text, whatsappUrl } }: { message: AppointmentMessage }): ReactElement {
+function PreparedMessage({ message: { text, whatsappUrl }, variant }: PreparedMessageProps): ReactElement {
   const [copied, setCopied] = useState<boolean>();
   const copy = useCallback(() => {
     void (async () => {
@@ -23,7 +30,7 @@ function PreparedMessage({ message: { text, whatsappUrl } }: { message: Appointm
       <p className="border-y border-border py-3 wrap-anywhere whitespace-pre-line select-all">{text}</p>
       <div className="flex flex-wrap gap-3">
         {whatsappUrl === undefined ? undefined : (
-          <WhatsAppLink url={whatsappUrl} variant="ghost" label={m.session_message_whatsapp()} />
+          <WhatsAppLink url={whatsappUrl} variant={variant} label={m.session_message_whatsapp()} />
         )}
         <Button onPress={copy}>{m.inbox_copy()}</Button>
       </div>

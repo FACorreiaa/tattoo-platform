@@ -27,7 +27,10 @@ function SessionView({ studio, session: read, agenda, booked }: SessionViewProps
   return (
     <article aria-labelledby={HEADING_ID} className="flex flex-col gap-8">
       <SessionHeader id={HEADING_ID} studioName={studio.name} session={session} />
-      {said === undefined ? undefined : <SessionNote key={said.turn} said={said} />}
+      {said === undefined ? undefined : (
+        // An open request is there to be answered first.
+        <SessionNote key={said.turn} said={said} variant={session.status === "requested" ? "ghost" : "primary"} />
+      )}
       <SessionWork session={session} agenda={agenda} desk={desk} isLapsed={isLapsed} />
       <SessionTerms session={session} agenda={agenda} desk={desk} />
     </article>

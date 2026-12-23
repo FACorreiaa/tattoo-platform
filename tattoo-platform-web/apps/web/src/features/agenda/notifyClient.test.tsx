@@ -16,6 +16,8 @@ const CANCELLED = { status: "cancelled" } as const;
 const BY_HAND = { contactByHand: true } as const;
 const LATER = { startsAt: "2027-01-05T10:00:00Z", endsAt: "2027-01-05T11:00:00Z", revision: 2 };
 const EARLIER = "2027-01-03";
+/** The fill of the one primary button of a view. */
+const PRIMARY = "bg-primary";
 const TEXT = "Olá, Rita. O estúdio cancelou a tua marcação.";
 const PREPARED = json(200, { text: TEXT, whatsappUrl: WHATSAPP });
 const ANA = { id: "00000000-0000-4000-8000-000000000008", name: "Ana Sousa", email: "ana@example.test" };
@@ -218,14 +220,15 @@ describe("telling the client", () => {
     });
 
     it.each([
-      ["moved", 2, 1],
-      ["left where it was", 1, 0],
-    ])("offers the message after a session is %s only when it changed", async (_what, revision, offered) => {
+      ["moved", 2, "moved"],
+      ["left where it was", 1, "confirmed"],
+    ])("offers one message after a session is %s, about what is so", async (_what, revision, kind) => {
       expect.assertions(2);
 
       const after = { ...BY_HAND, ...LATER, revision };
       const answer = { appointment: session(after), warnings: [] };
-      await openSession(changing(BY_HAND, after, { [MOVE]: answer }));
+      const routes = { ...changing(BY_HAND, after, { [MOVE]: answer }), [MESSAGE]: PREPARED };
+      const { seen } = await openSession(routes);
       press(m.session_move());
 
       expect(box()).toBeNull();
@@ -233,7 +236,10 @@ describe("telling the client", () => {
       press(m.agenda_artist_save());
       await screen.findByText(m.session_moved());
 
-      expect(screen.queryAllByRole("button", { name: m.session_message_prepare() })).toHaveLength(offered);
+      press(m.session_message_prepare());
+      await screen.findByText(TEXT);
+
+      expect(bodies(seen, MESSAGE)).toStrictEqual([{ kind }]);
     });
 
     it.each([
@@ -259,17 +265,31 @@ describe("telling the client", () => {
       await expect(screen.findByRole("button", { name: m.session_message_prepare() })).resolves.toBeDefined();
     });
 
-    it("offers none for a booking that the client was not to be told of", async () => {
+    it("gives the message the weight, and not the plain WhatsApp beside it", async () => {
+      expect.assertions(3);
+
+      await openSession({ ...reading({ ...BY_HAND, whatsappUrl: WHATSAPP }), [MESSAGE]: PREPARED });
+      const plain = screen.getByRole("link", { name: /^Abrir WhatsApp/u });
+
+      expect(plain.className).not.toContain(PRIMARY);
+
+      press(m.session_message_prepare());
+      const prepared = await screen.findByRole("link", { name: /^Enviar por WhatsApp/u });
+
+      expect(prepared.className).toContain(PRIMARY);
+      expect(plain.className).not.toContain(PRIMARY);
+    });
+
+    it("sends no mail for a booking that the client was not to be told of, and leaves the message at hand", async () => {
       expect.assertions(2);
 
       const seen = await openForm(BY_HAND);
       typeContact();
       untick();
       press(m.session_book());
-      await screen.findByText(m.session_booked());
 
+      await expect(screen.findAllByRole("button", { name: m.session_message_prepare() })).resolves.toHaveLength(1);
       expect(bodies(seen, BOOK)).toMatchObject([{ notifyClient: false }]);
-      expect(screen.queryByRole("button", { name: m.session_message_prepare() })).toBeNull();
     });
   });
 });
