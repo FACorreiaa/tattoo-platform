@@ -262,38 +262,42 @@ func TestVoteClosed(t *testing.T) {
 // The last day to vote is a day of the studio: the poll closes when that day ends there.
 func TestPollClosingDay(t *testing.T) {
 	s := newSite(t)
-	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = 'Atlantic/Azores' WHERE id = $1`, s.a.ID); err != nil {
+	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = 'Pacific/Auckland' WHERE id = $1`, s.a.ID); err != nil {
 		t.Fatal(err)
 	}
-	azores, err := time.LoadLocation("Atlantic/Azores")
+	auckland, err := time.LoadLocation("Pacific/Auckland")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Days in summer and in winter time, so the end of the day is not one fixed hour of UTC.
-	year := time.Now().Year() + 1
-	for _, day := range []time.Time{time.Date(year, 7, 15, 0, 0, 0, 0, azores), time.Date(year, 12, 31, 0, 0, 0, 0, azores)} {
-		closesOn := day.Format(time.DateOnly)
-		body := map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": closesOn}
-		p := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, body), http.StatusCreated)
-		if p.ClosesOn == nil || *p.ClosesOn != closesOn || p.ClosesAt == nil {
-			t.Fatalf("closesOn %v, closesAt %v; want %s", p.ClosesOn, p.ClosesAt, closesOn)
-		}
-		if at, err := time.Parse(time.RFC3339, *p.ClosesAt); err != nil || !at.Equal(day.AddDate(0, 0, 1)) {
-			t.Errorf("closesAt %s, want the end of %s in the Azores", *p.ClosesAt, closesOn)
-		}
-		list := decode[struct{ Items []pollBody }](t, s.call(t, http.MethodGet, "/polls", s.owner, nil), http.StatusOK)
-		if got := list.Items[0]; got.ID != p.ID || got.ClosesOn == nil || *got.ClosesOn != closesOn {
-			t.Errorf("listed: %+v", got)
-		}
-		// An update without it clears it.
-		delete(body, "closesOn")
-		if p = decode[pollBody](t, s.call(t, http.MethodPut, "/polls/"+p.ID.String(), s.owner, body), http.StatusOK); p.ClosesOn != nil || p.ClosesAt != nil {
-			t.Errorf("not cleared: %+v", p)
-		}
+	y, m, d := time.Now().In(auckland).AddDate(0, 0, 30).Date()
+	closesOn := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	body := map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": closesOn}
+	p := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, body), http.StatusCreated)
+	if p.ClosesOn == nil || *p.ClosesOn != closesOn || p.ClosesAt == nil {
+		t.Fatalf("closesOn %v, closesAt %v; want %s", p.ClosesOn, p.ClosesAt, closesOn)
+	}
+	if at, err := time.Parse(time.RFC3339, *p.ClosesAt); err != nil || !at.Equal(time.Date(y, m, d+1, 0, 0, 0, 0, auckland)) {
+		t.Errorf("closesAt %s, want the end of %s in Auckland", *p.ClosesAt, closesOn)
+	}
+	list := decode[struct{ Items []pollBody }](t, s.call(t, http.MethodGet, "/polls", s.owner, nil), http.StatusOK)
+	if got := list.Items[0]; got.ID != p.ID || got.ClosesOn == nil || *got.ClosesOn != closesOn {
+		t.Errorf("listed: %+v", got)
+	}
+	path := "/polls/" + p.ID.String()
+	// A tab from before closesOn sends back the closing time it read: the day stays.
+	delete(body, "closesOn")
+	body["closesAt"] = *p.ClosesAt
+	if got := decode[pollBody](t, s.call(t, http.MethodPut, path, s.owner, body), http.StatusOK); got.ClosesOn == nil || *got.ClosesOn != closesOn {
+		t.Errorf("an older tab changed the day: %+v", got)
+	}
+	// An update without either clears it.
+	delete(body, "closesAt")
+	if got := decode[pollBody](t, s.call(t, http.MethodPut, path, s.owner, body), http.StatusOK); got.ClosesOn != nil || got.ClosesAt != nil {
+		t.Errorf("not cleared: %+v", got)
 	}
 }
 
-func TestPollClosingDayPast(t *testing.T) {
+func TestPollClosingDayRefused(t *testing.T) {
 	s := newSite(t)
 	lisbon, err := time.LoadLocation("Europe/Lisbon")
 	if err != nil {
@@ -304,6 +308,9 @@ func TestPollClosingDayPast(t *testing.T) {
 	}
 	yesterday := body(time.Now().AddDate(0, 0, -1))
 	wantError(t, s.call(t, http.MethodPost, "/polls", s.owner, yesterday), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
+	// A year JSON cannot carry would break the list of polls for good.
+	never := map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": "9999-12-31"}
+	wantError(t, s.call(t, http.MethodPost, "/polls", s.owner, never), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
 	// Today still takes votes until it ends.
 	p := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, body(time.Now())), http.StatusCreated)
 	path := "/polls/" + p.ID.String()

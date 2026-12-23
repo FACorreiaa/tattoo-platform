@@ -37,14 +37,22 @@ interface PollSave {
   refused: Refused;
 }
 
-/** Creates a poll, or replaces the draft with this id, and reads the polls again before `onSaved`. */
-function usePollSave(studioSlug: string, pollId: string | undefined, onSaved: (poll: Poll) => void): PollSave {
+/**
+ * Creates a poll, or replaces the draft with this id, and reads the polls again before `onSaved`. Saves of one poll
+ * go one at a time, so the last one pressed is the one that stays.
+ */
+function usePollSave(
+  studioSlug: string,
+  pollId: string | undefined,
+  onSaved: ((poll: Poll) => void) | undefined,
+): PollSave {
   const queryClient = useQueryClient();
   const { mutate, reset, isPending, error } = useMutation({
     mutationFn: (input: PollInput) => (pollId === undefined ? createPoll(input) : updatePoll(pollId, input)),
+    scope: { id: `poll-save-${pollId ?? "new"}` },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: pollsKey(studioSlug) });
-      onSaved(saved);
+      onSaved?.(saved);
     },
   });
   return { mutate, reset, isPending, refused: serverErrors(error) };

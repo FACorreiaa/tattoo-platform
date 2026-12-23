@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 import { renderAsMember } from "@/testing/session.tsx";
 import type { Routes } from "@/testing/stubApi.ts";
-import { json, stubApi } from "@/testing/stubApi.ts";
+import { held, json, stubApi } from "@/testing/stubApi.ts";
 
 import { DRAFT, OPEN, POLL_ID, RESULTS } from "./pollFixtures.ts";
 import { PollPage } from "./PollPage.tsx";
@@ -47,7 +47,7 @@ describe("the last day to vote", () => {
     });
   });
 
-  it("says at the day itself when the API answers that it is over", async () => {
+  it("says at the day itself when the API refuses it", async () => {
     expect.assertions(2);
 
     show(DRAFT, { [`PUT /polls/${POLL_ID}`]: json(422, { code: "invalid_poll_closes_on", message: "" }) });
@@ -55,7 +55,7 @@ describe("the last day to vote", () => {
     fireEvent.change(day, { target: { value: "2020-01-03" } });
     fireEvent.click(screen.getByRole("button", { name: m.poll_editor_save() }));
 
-    await expect(screen.findByText(m.poll_error_closes_on_past())).resolves.toBeDefined();
+    await expect(screen.findByText(m.poll_error_closes_on_range())).resolves.toBeDefined();
 
     expect(day.getAttribute("aria-invalid")).toBe("true");
   });
@@ -90,6 +90,52 @@ describe("the last day to vote", () => {
     await expect(screen.findByText(m.poll_open_hint())).resolves.toBeDefined();
 
     expect(screen.getByRole("button", { name: m.poll_open() })).toHaveProperty("disabled", false);
+  });
+
+  it("still counts as unsaved what was changed while a save was on its way", async () => {
+    expect.hasAssertions();
+
+    const save = held();
+    const seen = show(DRAFT, { [`PUT /polls/${POLL_ID}`]: save.handler });
+    const day = await screen.findByLabelText(m.poll_editor_closes_on_label());
+    fireEvent.change(day, { target: { value: "2027-01-03" } });
+    fireEvent.click(screen.getByRole("button", { name: m.poll_editor_save() }));
+    await waitFor(() => {
+      expect(seen.some(({ key }) => key.startsWith("PUT "))).toBe(true);
+    });
+    fireEvent.change(day, { target: { value: "2027-01-10" } });
+    const reads = seen.filter(({ key }) => key === "GET /polls").length;
+    save.release(Response.json(DRAFT));
+    await vi.waitUntil(() => seen.filter(({ key }) => key === "GET /polls").length > reads);
+
+    // The hint of a draft that can be opened never comes back.
+    await expect(screen.findByText(m.poll_open_hint(), {}, { timeout: 300 })).rejects.toThrow(m.poll_open_hint());
+
+    expect(screen.getByRole("button", { name: m.poll_open() })).toHaveProperty("disabled", true);
+  });
+
+  it("cannot be opened with a day that is only part-typed", async () => {
+    expect.assertions(1);
+
+    show(DRAFT);
+    const day = await screen.findByLabelText<HTMLInputElement>(m.poll_editor_closes_on_label());
+    Object.defineProperty(day, "validity", { value: { badInput: true } });
+    fireEvent.blur(day);
+
+    expect(screen.getByRole("button", { name: m.poll_open() })).toHaveProperty("disabled", true);
+  });
+
+  it("drops the reason a poll could not be opened once the draft is edited", async () => {
+    expect.assertions(2);
+
+    show(DRAFT, { [`POST /polls/${POLL_ID}/open`]: json(422, { code: "invalid_poll_closes_on", message: "" }) });
+    fireEvent.click(await screen.findByRole("button", { name: m.poll_open() }));
+
+    await expect(screen.findByText(m.poll_error_closes_on_range())).resolves.toBeDefined();
+
+    fireEvent.change(screen.getByLabelText(m.poll_editor_closes_on_label()), { target: { value: "2027-01-03" } });
+
+    expect(screen.queryByText(m.poll_error_closes_on_range())).toBeNull();
   });
 
   it("says until when an open poll takes votes", async () => {

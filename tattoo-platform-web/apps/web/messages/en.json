@@ -564,7 +564,7 @@
   "poll_error_question": "Write a question of 1 to 200 characters.",
   "poll_error_options_count": "A poll needs 2 to 6 options.",
   "poll_error_option_label": "Write the option, up to 80 characters.",
-  "poll_error_closes_on_past": "That day is over. Choose today or a later day, and save.",
+  "poll_error_closes_on_range": "Choose a day from today to a year from now, and save.",
   "poll_error_closes_on_partial": "Enter the whole date, or clear it.",
   "poll_error_style": "One of the styles no longer exists. Choose again.",
   "poll_error_not_draft": "This poll was already opened and can no longer be changed.",

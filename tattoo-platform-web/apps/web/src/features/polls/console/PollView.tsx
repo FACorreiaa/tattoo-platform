@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 
 import { PollActions } from "./PollActions.tsx";
 import { PollEditor } from "./PollEditor.tsx";
@@ -16,19 +16,12 @@ import { PollResultsView } from "./PollResultsView.tsx";
  */
 function PollView({ studioSlug, poll }: { studioSlug: string; poll: Poll }): ReactElement {
   const [isUnsaved, setIsUnsaved] = useState(false);
-  const edited = useCallback(() => {
-    setIsUnsaved(true);
-  }, []);
-  const saved = useCallback(() => {
-    setIsUnsaved(false);
-  }, []);
   return (
     <div className="flex flex-col gap-8">
       <PollHeader poll={poll} />
-      {isEditable(poll) ? (
-        <PollEditor studioSlug={studioSlug} poll={poll} onSaved={saved} onEdit={edited} />
-      ) : undefined}
-      <PollActions studioSlug={studioSlug} poll={poll} isUnsaved={isUnsaved} />
+      {isEditable(poll) ? <PollEditor studioSlug={studioSlug} poll={poll} onUnsavedChange={setIsUnsaved} /> : undefined}
+      {/* The key starts it afresh on an edit: why the poll could not be opened may be what is being put right. */}
+      <PollActions key={String(isUnsaved)} studioSlug={studioSlug} poll={poll} isUnsaved={isUnsaved} />
       {poll.state === "open" ? <PollLink studioSlug={studioSlug} pollId={poll.id} /> : undefined}
       {poll.state === "draft" ? undefined : <PollResultsView studioSlug={studioSlug} pollId={poll.id} />}
     </div>

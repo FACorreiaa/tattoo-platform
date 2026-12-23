@@ -17,9 +17,9 @@ interface PollEditorProps {
   studioSlug: string;
   /** The draft to change; without it, a new poll. Only a draft can be edited. */
   poll?: Poll | undefined;
-  onSaved: (poll: Poll) => void;
-  /** Something was changed and is not saved yet. */
-  onEdit?: (() => void) | undefined;
+  onSaved?: ((poll: Poll) => void) | undefined;
+  /** True once something was changed, false once all of it is saved. */
+  onUnsavedChange?: ((isUnsaved: boolean) => void) | undefined;
   onCancel?: (() => void) | undefined;
 }
 
@@ -27,12 +27,12 @@ interface PollEditorProps {
  * The poll's question, its 2 to 6 options, each with an optional style, and an optional last day to vote. It checks
  * the API's rules first and sends nothing while one is broken, or while the day is only part-typed.
  */
-function PollEditor({ studioSlug, poll, onSaved, onEdit, onCancel }: PollEditorProps): ReactElement {
+function PollEditor({ studioSlug, poll, onSaved, onUnsavedChange, onCancel }: PollEditorProps): ReactElement {
   const { mutate, reset, isPending, refused } = usePollSave(studioSlug, poll?.id, onSaved);
   const edited = useCallback(() => {
     reset();
-    onEdit?.();
-  }, [onEdit, reset]);
+    onUnsavedChange?.(true);
+  }, [onUnsavedChange, reset]);
   const { draft, errors, setErrors, changeQuestion, changeOption, addOption, removeOption, changeClosesOn } =
     usePollDraft(poll, edited);
   const submit = useCallback(
@@ -45,10 +45,11 @@ function PollEditor({ studioSlug, poll, onSaved, onEdit, onCancel }: PollEditorP
       }
       setErrors(found);
       if (Object.keys(found).length === 0) {
-        mutate(toInput(draft));
+        // An edit made while this is on its way calls `reset`, and then this is not called: that edit is not saved.
+        mutate(toInput(draft), { onSuccess: () => onUnsavedChange?.(false) });
       }
     },
-    [draft, mutate, setErrors],
+    [draft, mutate, onUnsavedChange, setErrors],
   );
   return (
     <form noValidate onSubmit={submit} className="flex max-w-(--container-prose) flex-col gap-6">
@@ -73,6 +74,7 @@ function PollEditor({ studioSlug, poll, onSaved, onEdit, onCancel }: PollEditorP
         description={m.poll_editor_closes_on_hint()}
         value={draft.closesOn}
         onChange={changeClosesOn}
+        onPartial={edited}
         error={errors.closesOn ?? refused.closesOn}
       />
       {refused.general === undefined ? undefined : <ErrorNote>{refused.general}</ErrorNote>}

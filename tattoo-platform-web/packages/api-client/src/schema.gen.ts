@@ -1839,9 +1839,15 @@ export interface components {
             options: components["schemas"]["PollOptionInput"][];
             /**
              * Format: date
-             * @description The last day the poll takes votes, in the studio's time zone: today or later. Without it, the poll stays open until it is closed.
+             * @description The last day the poll takes votes, in the studio's time zone: from today to a year from today. Without it, the poll stays open until it is closed.
              */
             closesOn?: string;
+            /**
+             * Format: date-time
+             * @deprecated
+             * @description Sent by web clients from before closesOn, which send back the closing time they read. An update with it and without closesOn keeps the closing time the poll has; its value is not used.
+             */
+            closesAt?: string;
         };
         Poll: {
             /** Format: uuid */
@@ -5381,7 +5387,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5461,7 +5467,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
+            /** @description A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style). */
             422: {
                 headers: {
                     [name: string]: unknown;

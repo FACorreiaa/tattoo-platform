@@ -54,8 +54,9 @@ var (
 	ErrBadQuestion = errors.New("polls: bad question")
 	// ErrBadOptions means there are not 2 to 6 options of 1 to 80 characters.
 	ErrBadOptions = errors.New("polls: bad options")
-	// ErrBadClosingDay means the last day to vote is already over in the studio's zone.
-	ErrBadClosingDay = errors.New("polls: closing day is over")
+	// ErrBadClosingDay means the last day to vote is already over in the studio's zone, or
+	// more than a year away.
+	ErrBadClosingDay = errors.New("polls: bad closing day")
 	// ErrStyleNotFound means an option names no active post value of the studio: unknown,
 	// archived, in an archived group, or a photo's Tipo.
 	ErrStyleNotFound = errors.New("polls: style not found")
@@ -128,6 +129,9 @@ type Input struct {
 	Question string
 	Options  []OptionInput
 	ClosesOn *time.Time // the last day to vote; only its date counts
+	// KeepClosing keeps an updated poll's closing time when there is no ClosesOn: the sender
+	// knows of the closing time, but not of the day.
+	KeepClosing bool
 }
 
 func wrap(op string, err error) error {
@@ -148,7 +152,7 @@ func clean(in Input) (Input, error) {
 	if len(in.Options) < minOptions || len(in.Options) > maxOptions {
 		return Input{}, ErrBadOptions
 	}
-	out := Input{Question: q, ClosesOn: in.ClosesOn, Options: make([]OptionInput, 0, len(in.Options))}
+	out := Input{Question: q, ClosesOn: in.ClosesOn, KeepClosing: in.KeepClosing, Options: make([]OptionInput, 0, len(in.Options))}
 	for _, o := range in.Options {
 		l := strings.TrimSpace(o.Label)
 		if n := runes(l); n == 0 || n > maxLabel || !utf8.ValidString(l) {
@@ -159,15 +163,27 @@ func clean(in Input) (Input, error) {
 	return out, nil
 }
 
+// dayAfter is the first moment of the day after y-m-d in loc. That is midnight, or later
+// where the clocks go forward at midnight and it does not exist.
+func dayAfter(y int, m time.Month, d int, loc *time.Location) time.Time {
+	at := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+	if at.Hour() >= 12 { // still the evening before
+		_, at = at.ZoneBounds()
+	}
+	return at
+}
+
 // closingTime is when the last day to vote, on, ends in the studio's zone. A day that is
-// already over is refused: the poll would be closed from the start.
+// already over is refused, because the poll would be closed from the start, and so is one
+// more than a year from today.
 func closingTime(on *time.Time, loc *time.Location, now time.Time) (*time.Time, error) {
 	if on == nil {
 		return nil, nil
 	}
 	y, m, d := on.Date()
-	at := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
-	if !now.Before(at) {
+	at := dayAfter(y, m, d, loc)
+	ty, tm, td := now.In(loc).Date()
+	if !now.Before(at) || at.After(dayAfter(ty+1, tm, td, loc)) {
 		return nil, ErrBadClosingDay
 	}
 	return &at, nil
@@ -332,6 +348,9 @@ func (s *Service) Update(ctx context.Context, scope rls.Scope, id uuid.UUID, in 
 		}
 		if cur.State != StateDraft {
 			return ErrNotDraft
+		}
+		if in.ClosesOn == nil && in.KeepClosing {
+			closesAt = cur.ClosesAt
 		}
 		p, err := q.UpdateDraftPoll(ctx, sqlc.UpdateDraftPollParams{ID: id, Question: in.Question, ClosesAt: closesAt})
 		if err != nil {

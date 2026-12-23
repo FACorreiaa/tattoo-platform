@@ -564,7 +564,7 @@
   "poll_error_question": "Escreve uma pergunta de 1 a 200 caracteres.",
   "poll_error_options_count": "Uma sondagem tem de 2 a 6 opções.",
   "poll_error_option_label": "Escreve a opção, até 80 caracteres.",
-  "poll_error_closes_on_past": "Esse dia já passou. Escolhe hoje ou um dia mais tarde e guarda.",
+  "poll_error_closes_on_range": "Escolhe um dia entre hoje e daqui a um ano, e guarda.",
   "poll_error_closes_on_partial": "Escreve a data completa, ou apaga-a.",
   "poll_error_style": "Um dos estilos já não existe. Volta a escolher.",
   "poll_error_not_draft": "Esta sondagem já foi aberta e já não se pode alterar.",

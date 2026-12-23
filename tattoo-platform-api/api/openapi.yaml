@@ -1829,7 +1829,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
           content:
             application/json:
               schema:
@@ -1893,7 +1893,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is over or more than a year away (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
           content:
             application/json:
               schema:
@@ -5013,8 +5013,16 @@ components:
           type: string
           format: date
           description: >-
-            The last day the poll takes votes, in the studio's time zone: today or later.
-            Without it, the poll stays open until it is closed.
+            The last day the poll takes votes, in the studio's time zone: from today to a
+            year from today. Without it, the poll stays open until it is closed.
+        closesAt:
+          type: string
+          format: date-time
+          deprecated: true
+          description: >-
+            Sent by web clients from before closesOn, which send back the closing time they
+            read. An update with it and without closesOn keeps the closing time the poll has;
+            its value is not used.
     Poll:
       type: object
       required: [id, question, state, options, createdAt]

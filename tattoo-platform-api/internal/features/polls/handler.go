@@ -30,7 +30,7 @@ var (
 	errBadState        = api.Error{Code: "invalid_poll_state", Message: "the poll is not in a state that allows this"}
 	errBadQuestion     = api.Error{Code: "invalid_poll_question", Message: "a question is 1 to 200 characters"}
 	errBadOptions      = api.Error{Code: "invalid_poll_options", Message: "a poll has 2 to 6 options of 1 to 80 characters"}
-	errBadClosingDay   = api.Error{Code: "invalid_poll_closes_on", Message: "the last day to vote is over"}
+	errBadClosingDay   = api.Error{Code: "invalid_poll_closes_on", Message: "the last day to vote is from today to a year from today"}
 	errStyleNotFound   = api.Error{Code: "invalid_style", Message: "no such style"}
 	errStudioNotFound  = api.Error{Code: "studio_not_found", Message: "studio not found"}
 	errClosed          = api.Error{Code: "poll_closed", Message: "this poll is closed"}
@@ -58,7 +58,7 @@ func toAPI(p Poll) api.Poll {
 }
 
 func inputOf(b *api.PollInput) Input {
-	in := Input{Question: b.Question, Options: make([]OptionInput, 0, len(b.Options))}
+	in := Input{Question: b.Question, KeepClosing: b.ClosesAt != nil, Options: make([]OptionInput, 0, len(b.Options))}
 	if b.ClosesOn != nil {
 		in.ClosesOn = &b.ClosesOn.Time
 	}

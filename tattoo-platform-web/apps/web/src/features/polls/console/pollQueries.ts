@@ -117,7 +117,7 @@ function isEditable(poll: Pick<Poll, "state">): boolean {
 const POLL_REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_poll_question: () => m.poll_error_question(),
   invalid_poll_options: () => m.poll_error_options_count(),
-  invalid_poll_closes_on: () => m.poll_error_closes_on_past(),
+  invalid_poll_closes_on: () => m.poll_error_closes_on_range(),
   invalid_style: () => m.poll_error_style(),
   poll_not_draft: () => m.poll_error_not_draft(),
   invalid_poll_state: () => m.poll_error_state(),

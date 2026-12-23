@@ -38,7 +38,7 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await page.getByLabel(say("poll_editor_option_label", { number: "2" }), { exact: true }).fill("Cobras");
   await page.getByLabel(say("poll_editor_closes_on_label")).fill("2020-01-03");
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
-  await expect(page.getByText(say("poll_error_closes_on_past"))).toBeVisible();
+  await expect(page.getByText(say("poll_error_closes_on_range"))).toBeVisible();
   const lastDay = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
   await page.getByLabel(say("poll_editor_closes_on_label")).fill(lastDay);
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
