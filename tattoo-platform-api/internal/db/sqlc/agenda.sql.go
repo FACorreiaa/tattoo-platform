@@ -350,12 +350,12 @@ func (q *Queries) DeleteManualBusyBlock(ctx context.Context, id uuid.UUID) (int6
 const futureAppointmentsExist = `-- name: FutureAppointmentsExist :one
 SELECT EXISTS (
     SELECT 1 FROM appointments
-    WHERE status IN ('requested', 'confirmed') AND starts_at > $1::timestamptz
+    WHERE status IN ('requested', 'confirmed') AND ends_at > $1::timestamptz
 )
 `
 
-// Whether the studio has a request or a confirmed session that starts after now: its time
-// zone cannot change while it does.
+// Whether the studio has a request or a confirmed session that is not over at now, one
+// running right now included: its time zone cannot change while it does.
 func (q *Queries) FutureAppointmentsExist(ctx context.Context, now time.Time) (bool, error) {
 	row := q.db.QueryRow(ctx, futureAppointmentsExist, now)
 	var exists bool

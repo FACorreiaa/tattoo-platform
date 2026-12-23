@@ -1,0 +1,356 @@
+package agenda
+
+import (
+	"context"
+	"errors"
+
+	"github.com/google/uuid"
+
+	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/tenancy"
+)
+
+// Handler serves the agenda's services, artists, time off and settings; httpx delegates to
+// it. The access guard has already applied each operation's role rule and the stale-tab
+// rule. The tenant comes from the principal, never from the request.
+type Handler struct{ svc *Service }
+
+// NewHandler returns a Handler on svc.
+func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+var (
+	errUnauthenticated = api.Error{Code: "unauthenticated", Message: "sign in required"}
+	errNoActiveStudio  = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
+	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
+	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+)
+
+// The answers to this package's errors, by status.
+var (
+	notFound = map[error]api.Error{
+		ErrServiceNotFound:   {Code: "service_not_found", Message: "no such service"},
+		ErrArtistNotFound:    {Code: "artist_not_found", Message: "no such artist"},
+		ErrBusyBlockNotFound: {Code: "busy_block_not_found", Message: "no such busy block"},
+	}
+	unprocessable = map[error]api.Error{
+		ErrInvalidName:        {Code: "invalid_name", Message: "a service name is 1 to 80 characters"},
+		ErrInvalidDescription: {Code: "invalid_description", Message: "a description is at most 500 characters"},
+		ErrInvalidPrice:       {Code: "invalid_price", Message: "a price is 0 to 1000000 cents"},
+		ErrInvalidDuration:    {Code: "invalid_duration", Message: "a duration is 15 to 720 minutes, in steps of 15"},
+		ErrInvalidDeposit:     {Code: "invalid_deposit", Message: "a deposit is from 0 to the price"},
+		ErrInvalidDisplayName: {Code: "invalid_display_name", Message: "a public name is 1 to 60 characters"},
+		ErrInvalidRules:       {Code: "invalid_rules", Message: "a weekday takes at most 4 ranges that end after they start and do not overlap"},
+		ErrInvalidTime:        {Code: "invalid_time", Message: "time off ends after it starts and lasts at most 366 days"},
+		ErrInvalidNote:        {Code: "invalid_note", Message: "a note is at most 500 characters"},
+		ErrInvalidMinNotice:   {Code: "invalid_min_notice", Message: "the minimum notice is 0 to 336 hours"},
+		ErrInvalidHorizon:     {Code: "invalid_horizon", Message: "bookings open 7 to 90 days ahead"},
+	}
+	errFromCalendar = api.Error{Code: "block_from_calendar", Message: "this time comes from a calendar; remove it there"}
+)
+
+// refusal is the answer to err among answers; false when err is not one of them.
+func refusal(answers map[error]api.Error, err error) (api.Error, bool) {
+	for target, answer := range answers {
+		if errors.Is(err, target) {
+			return answer, true
+		}
+	}
+	return api.Error{}, false
+}
+
+func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bool) {
+	p, ok := tenancy.PrincipalFrom(ctx)
+	return p, ok, ok && p.TenantID != uuid.Nil
+}
+
+// orInvalid is a number the request had to give; a missing one is -1, which every limit
+// refuses, so it is never read as 0.
+func orInvalid(n *int) int {
+	if n == nil {
+		return -1
+	}
+	return *n
+}
+
+// ListServices lists the studio's services, as staff.
+func (h *Handler) ListServices(ctx context.Context, _ api.ListServicesRequestObject) (api.ListServicesResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ListServices401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ListServices403JSONResponse(errNoActiveStudio), nil
+	}
+	list, err := h.svc.ListServices(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListServices200JSONResponse{Items: make([]api.AgendaService, 0, len(list))}
+	for i := range list {
+		out.Items = append(out.Items, serviceToAPI(list[i]))
+	}
+	return out, nil
+}
+
+// CreateService adds a service, as the owner.
+func (h *Handler) CreateService(ctx context.Context, req api.CreateServiceRequestObject) (api.CreateServiceResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.CreateService401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.CreateService403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.CreateService400JSONResponse(errNoBody), nil
+	}
+	s, err := h.svc.CreateService(ctx, p, serviceFromAPI(*req.Body))
+	switch {
+	case err == nil:
+		return api.CreateService201JSONResponse(serviceToAPI(s)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.CreateService403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.CreateService422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// UpdateService replaces a service, as the owner.
+func (h *Handler) UpdateService(ctx context.Context, req api.UpdateServiceRequestObject) (api.UpdateServiceResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.UpdateService401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.UpdateService403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.UpdateService400JSONResponse(errNoBody), nil
+	}
+	s, err := h.svc.UpdateService(ctx, p, req.ServiceId, serviceFromAPI(*req.Body))
+	switch {
+	case err == nil:
+		return api.UpdateService200JSONResponse(serviceToAPI(s)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.UpdateService403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.UpdateService404JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.UpdateService422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// ArchiveService archives a service, as the owner.
+func (h *Handler) ArchiveService(ctx context.Context, req api.ArchiveServiceRequestObject) (api.ArchiveServiceResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ArchiveService401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ArchiveService403JSONResponse(errNoActiveStudio), nil
+	}
+	s, err := h.svc.ArchiveService(ctx, p, req.ServiceId)
+	switch {
+	case err == nil:
+		return api.ArchiveService200JSONResponse(serviceToAPI(s)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.ArchiveService403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.ArchiveService404JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// ListAgendaArtists lists the owners and artists with their weeks, as staff.
+func (h *Handler) ListAgendaArtists(ctx context.Context, _ api.ListAgendaArtistsRequestObject) (api.ListAgendaArtistsResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.ListAgendaArtists401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.ListAgendaArtists403JSONResponse(errNoActiveStudio), nil
+	}
+	list, err := h.svc.Artists(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListAgendaArtists200JSONResponse{Items: make([]api.AgendaArtist, 0, len(list))}
+	for _, a := range list {
+		out.Items = append(out.Items, artistToAPI(a))
+	}
+	return out, nil
+}
+
+// PutAgendaArtist replaces an artist's public name, switch and week.
+func (h *Handler) PutAgendaArtist(ctx context.Context, req api.PutAgendaArtistRequestObject) (api.PutAgendaArtistResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.PutAgendaArtist401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.PutAgendaArtist403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.PutAgendaArtist400JSONResponse(errNoBody), nil
+	}
+	in := ArtistInput{DisplayName: req.Body.DisplayName, BookableOnline: req.Body.BookableOnline}
+	if req.Body.Rules != nil {
+		in.Rules = []Range{} // given, so an empty one clears the week
+	}
+	for _, r := range req.Body.Rules {
+		in.Rules = append(in.Rules, Range{Weekday: r.Weekday, StartMin: orInvalid(r.StartMin), EndMin: r.EndMin})
+	}
+	a, err := h.svc.PutArtist(ctx, p, req.UserId, in)
+	switch {
+	case err == nil:
+		return api.PutAgendaArtist200JSONResponse(artistToAPI(a)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.PutAgendaArtist403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.PutAgendaArtist404JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.PutAgendaArtist422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// CreateBusyBlock adds time off.
+func (h *Handler) CreateBusyBlock(ctx context.Context, req api.CreateBusyBlockRequestObject) (api.CreateBusyBlockResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.CreateBusyBlock401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.CreateBusyBlock403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.CreateBusyBlock400JSONResponse(errNoBody), nil
+	}
+	in := BusyInput{ArtistID: req.Body.ArtistId, StartsAt: req.Body.StartsAt, EndsAt: req.Body.EndsAt}
+	if req.Body.Note != nil {
+		in.Note = *req.Body.Note
+	}
+	b, err := h.svc.CreateBusyBlock(ctx, p, in)
+	switch {
+	case err == nil:
+		return api.CreateBusyBlock201JSONResponse{
+			Id: b.ID, ArtistId: b.ArtistID, StartsAt: b.StartsAt, EndsAt: b.EndsAt, Source: api.BusyBlockSource(b.Source), Note: b.Note,
+		}, nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.CreateBusyBlock403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.CreateBusyBlock404JSONResponse(answer), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.CreateBusyBlock422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// DeleteBusyBlock removes time off entered by hand.
+func (h *Handler) DeleteBusyBlock(ctx context.Context, req api.DeleteBusyBlockRequestObject) (api.DeleteBusyBlockResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.DeleteBusyBlock401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.DeleteBusyBlock403JSONResponse(errNoActiveStudio), nil
+	}
+	err := h.svc.DeleteBusyBlock(ctx, p, req.BlockId)
+	switch {
+	case err == nil:
+		return api.DeleteBusyBlock204Response{}, nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.DeleteBusyBlock403JSONResponse(errOwnerOnly), nil
+	case errors.Is(err, ErrBlockFromCalendar):
+		return api.DeleteBusyBlock409JSONResponse(errFromCalendar), nil
+	}
+	if answer, ok := refusal(notFound, err); ok {
+		return api.DeleteBusyBlock404JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+// GetAgendaSettings returns the booking settings, as the owner.
+func (h *Handler) GetAgendaSettings(ctx context.Context, _ api.GetAgendaSettingsRequestObject) (api.GetAgendaSettingsResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.GetAgendaSettings401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.GetAgendaSettings403JSONResponse(errNoActiveStudio), nil
+	}
+	st, err := h.svc.Settings(ctx, p)
+	switch {
+	case err == nil:
+		return api.GetAgendaSettings200JSONResponse(settingsToAPI(st)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.GetAgendaSettings403JSONResponse(errOwnerOnly), nil
+	}
+	return nil, err
+}
+
+// UpdateAgendaSettings saves the booking settings, as the owner.
+func (h *Handler) UpdateAgendaSettings(ctx context.Context, req api.UpdateAgendaSettingsRequestObject) (api.UpdateAgendaSettingsResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.UpdateAgendaSettings401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.UpdateAgendaSettings403JSONResponse(errNoActiveStudio), nil
+	}
+	if req.Body == nil {
+		return api.UpdateAgendaSettings400JSONResponse(errNoBody), nil
+	}
+	st, err := h.svc.UpdateSettings(ctx, p, Settings{
+		BookingEnabled: req.Body.BookingEnabled, MinNoticeHours: orInvalid(req.Body.MinNoticeHours), HorizonDays: orInvalid(req.Body.HorizonDays),
+	})
+	switch {
+	case err == nil:
+		return api.UpdateAgendaSettings200JSONResponse(settingsToAPI(st)), nil
+	case errors.Is(err, ErrOwnerOnly):
+		return api.UpdateAgendaSettings403JSONResponse(errOwnerOnly), nil
+	}
+	if answer, ok := refusal(unprocessable, err); ok {
+		return api.UpdateAgendaSettings422JSONResponse(answer), nil
+	}
+	return nil, err
+}
+
+func serviceFromAPI(in api.AgendaServiceInput) StudioService {
+	return StudioService{
+		Name: in.Name, Description: in.Description, PriceCents: orInvalid(in.PriceCents), PriceFrom: in.PriceFrom,
+		DurationMinutes: in.DurationMinutes, DepositCents: in.DepositCents, BookableOnline: in.BookableOnline,
+	}
+}
+
+func serviceToAPI(s StudioService) api.AgendaService {
+	return api.AgendaService{
+		Id: s.ID, Name: s.Name, Description: s.Description, PriceCents: s.PriceCents, PriceFrom: s.PriceFrom,
+		DurationMinutes: s.DurationMinutes, DepositCents: s.DepositCents, BookableOnline: s.BookableOnline, Archived: s.Archived,
+	}
+}
+
+func artistToAPI(a Artist) api.AgendaArtist {
+	out := api.AgendaArtist{
+		UserId: a.UserID, Email: a.Email, DisplayName: a.DisplayName, BookableOnline: a.BookableOnline,
+		Rules: make([]api.AgendaRule, 0, len(a.Rules)),
+	}
+	for _, r := range a.Rules {
+		out.Rules = append(out.Rules, api.AgendaRule{Weekday: r.Weekday, StartMin: r.StartMin, EndMin: r.EndMin})
+	}
+	return out
+}
+
+func settingsToAPI(s Settings) api.AgendaSettings {
+	return api.AgendaSettings{BookingEnabled: s.BookingEnabled, MinNoticeHours: s.MinNoticeHours, HorizonDays: s.HorizonDays}
+}

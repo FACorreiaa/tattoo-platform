@@ -1,0 +1,136 @@
+package agenda_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/labstack/echo/v5"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/agenda"
+	"tt-platform-api/internal/features/identity"
+	"tt-platform-api/internal/features/identity/identitytest"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/httpx"
+	"tt-platform-api/internal/platform/jobs/jobstest"
+	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/testdb"
+)
+
+// member is a signed-in member of a studio.
+type member struct {
+	id      uuid.UUID
+	session string
+	studio  uuid.UUID
+}
+
+type site struct {
+	server *echo.Echo
+	d      testdb.DB
+	a, b   sqlc.Tenant
+	// Of studio alpha.
+	owner, artist, other, assistant, guest member
+	// The owner and an artist of studio beta.
+	bOwner, bArtist member
+}
+
+func newSite(t *testing.T) site {
+	t.Helper()
+	ctx := context.Background()
+	d := testdb.New(t)
+	runtime := jobstest.Runner(t, d.Runtime)
+	outbox := mailer.NewOutbox()
+	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
+	s := site{d: d, server: httpx.NewServer(httpx.Deps{
+		Env: "dev", Tenancy: tenancy.NewService(runtime), Identity: idSvc, Outbox: outbox,
+		Agenda: agenda.NewHandler(agenda.NewService(runtime, time.Now)),
+	})}
+	q := sqlc.New(d.Owner)
+	studio := func(slug string) sqlc.Tenant {
+		tn, err := q.CreateTenant(ctx, sqlc.CreateTenantParams{Slug: slug, Name: slug, DefaultLocale: "en"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tn
+	}
+	s.a, s.b = studio("alpha"), studio("beta")
+	join := func(tn sqlc.Tenant, email, role string) member {
+		id, err := q.EnsureUserByEmail(ctx, email)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := q.CreateMembership(ctx, sqlc.CreateMembershipParams{UserID: id, TenantID: tn.ID, Role: role}); err != nil {
+			t.Fatal(err)
+		}
+		return member{id: id, studio: tn.ID, session: identitytest.SignIn(t, d, idSvc, outbox, email)}
+	}
+	s.owner = join(s.a, "a-owner@alpha.test", "owner")
+	s.artist = join(s.a, "b-artist@alpha.test", "artist")
+	s.other = join(s.a, "c-other@alpha.test", "artist")
+	s.assistant = join(s.a, "d-assistant@alpha.test", "assistant")
+	s.guest = join(s.a, "e-guest@alpha.test", "guest")
+	s.bOwner = join(s.b, "owner@beta.test", "owner")
+	s.bArtist = join(s.b, "artist@beta.test", "artist")
+	return s
+}
+
+func (s site) call(t *testing.T, m member, method, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		if err := json.NewEncoder(&buf).Encode(body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := httptest.NewRequestWithContext(context.Background(), method, path, &buf)
+	if body != nil {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	r.Header.Set("Cookie", "tp_session="+m.session)
+	r.Header.Set("X-Tp-Tenant", m.studio.String())
+	rec := httptest.NewRecorder()
+	s.server.ServeHTTP(rec, r)
+	return rec
+}
+
+func wantError(t *testing.T, rec *httptest.ResponseRecorder, status int, code string) {
+	t.Helper()
+	var b struct{ Code, Message string }
+	if rec.Code != status || json.Unmarshal(rec.Body.Bytes(), &b) != nil || b.Code != code || b.Message == "" {
+		t.Fatalf("got %d %s; want %d %q", rec.Code, rec.Body, status, code)
+	}
+}
+
+// want decodes the body of an answer with the given status.
+func want[T any](t *testing.T, rec *httptest.ResponseRecorder, status int) T {
+	t.Helper()
+	var v T
+	if rec.Code != status {
+		t.Fatalf("got %d %s; want %d", rec.Code, rec.Body, status)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body, err)
+	}
+	return v
+}
+
+// rows runs a count on alpha or beta, as the system scope would see it.
+func (s site) rows(t *testing.T, tenant uuid.UUID, count func(*sqlc.Queries) (int, error)) int {
+	t.Helper()
+	var n int
+	err := rls.New(s.d.Runtime).WithTenant(context.Background(), rls.System(tenant), func(q *sqlc.Queries) error {
+		var err error
+		n, err = count(q)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

@@ -167,9 +167,9 @@ WHERE id = @id AND status = @from_status
 RETURNING *;
 
 -- name: FutureAppointmentsExist :one
--- Whether the studio has a request or a confirmed session that starts after now: its time
--- zone cannot change while it does.
+-- Whether the studio has a request or a confirmed session that is not over at now, one
+-- running right now included: its time zone cannot change while it does.
 SELECT EXISTS (
     SELECT 1 FROM appointments
-    WHERE status IN ('requested', 'confirmed') AND starts_at > sqlc.arg(now)::timestamptz
+    WHERE status IN ('requested', 'confirmed') AND ends_at > sqlc.arg(now)::timestamptz
 );

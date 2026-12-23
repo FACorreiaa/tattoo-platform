@@ -1341,7 +1341,9 @@ paths:
         "422":
           description: >-
             A day count missing, null or outside 0 to 60, or a time zone missing or not an
-            IANA name such as Europe/Lisbon (code invalid_settings).
+            IANA name such as Europe/Lisbon (code invalid_settings). Or a new
+            time zone while the studio has a request or session that is not over
+            (time_zone_in_use).
           content:
             application/json:
               schema:
@@ -4454,6 +4456,501 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /agenda/services:
+    get:
+      operationId: listServices
+      summary: The studio's services (staff only)
+      responses:
+        "200":
+          description: >-
+            The services, the archived ones last.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaServiceList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createService
+      summary: Add a service (owner only)
+      description: >-
+        The new service goes last. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgendaServiceInput"
+      responses:
+        "201":
+          description: >-
+            The service.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaService"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_name (1 to 80 characters), invalid_description (at most 500), invalid_price (0 to 1000000 cents), invalid_duration (15 to 720 minutes, in steps of 15) or invalid_deposit (0 to the price).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/services/{serviceId}:
+    put:
+      operationId: updateService
+      summary: Change a service (owner only)
+      description: >-
+        Replaces every field. Sessions already booked keep the name and price they were booked with. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgendaServiceInput"
+      responses:
+        "200":
+          description: >-
+            The service as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaService"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such service, or an archived one (code service_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_name (1 to 80 characters), invalid_description (at most 500), invalid_price (0 to 1000000 cents), invalid_duration (15 to 720 minutes, in steps of 15) or invalid_deposit (0 to the price).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/services/{serviceId}/archive:
+    post:
+      operationId: archiveService
+      summary: Archive a service (owner only)
+      description: >-
+        Archiving an archived service changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ServiceId"
+      responses:
+        "200":
+          description: >-
+            The archived service.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaService"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such service (code service_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/artists:
+    get:
+      operationId: listAgendaArtists
+      summary: Every owner and artist with their public name and weekly hours (staff only)
+      responses:
+        "200":
+          description: >-
+            The artists, by email.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaArtistList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/artists/{userId}:
+    put:
+      operationId: putAgendaArtist
+      summary: Replace an artist's public name, booking switch and week (staff; only the owner for another)
+      description: >-
+        The rules replace the whole week. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ArtistUserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgendaArtistInput"
+      responses:
+        "200":
+          description: >-
+            The artist as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaArtist"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), another artist's agenda and not the owner (owner_only), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not an owner or artist of the studio (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_display_name (1 to 60 characters) or invalid_rules (weekday 1 to 7, startMin 0 to 1439, endMin over startMin and at most 1440, at most 4 ranges a weekday, none overlapping).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/busy-blocks:
+    post:
+      operationId: createBusyBlock
+      summary: Add time off (staff; only the owner for another)
+      description: >-
+        Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BusyBlockInput"
+      responses:
+        "201":
+          description: >-
+            The block.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BusyBlock"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), another artist's agenda and not the owner (owner_only), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            Not an owner or artist of the studio (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_time (the end is not after the start, or over 366 days) or invalid_note (over 500 characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/busy-blocks/{blockId}:
+    delete:
+      operationId: deleteBusyBlock
+      summary: Remove time off (staff; only the owner for another)
+      description: >-
+        Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/BusyBlockId"
+      responses:
+        "204":
+          description: >-
+            Removed.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), another artist's agenda and not the owner (owner_only), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such block (code busy_block_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed). Or the block came from a calendar (block_from_calendar).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/settings:
+    get:
+      operationId: getAgendaSettings
+      summary: The online booking settings (owner only)
+      responses:
+        "200":
+          description: >-
+            The settings; the defaults if never saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaSettings"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: updateAgendaSettings
+      summary: Save the online booking settings (owner only)
+      description: >-
+        Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgendaSettingsInput"
+      responses:
+        "200":
+          description: >-
+            The settings as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgendaSettings"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_min_notice (0 to 336 hours) or invalid_horizon (7 to 90 days); a missing one is refused the same way.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     PostId:
@@ -4521,6 +5018,27 @@ components:
         format: uuid
     StyleId:
       name: styleId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ArtistUserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    BusyBlockId:
+      name: blockId
       in: path
       required: true
       schema:
@@ -6899,6 +7417,188 @@ components:
         created:
           type: boolean
           description: False when the lead had a client or one with its contacts was found.
+    AgendaService:
+      type: object
+      required: [id, name, description, priceCents, priceFrom, durationMinutes, depositCents, bookableOnline, archived]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+        priceFrom:
+          type: boolean
+        durationMinutes:
+          type: integer
+        depositCents:
+          type: integer
+        bookableOnline:
+          type: boolean
+        archived:
+          type: boolean
+    AgendaServiceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaService"
+    AgendaServiceInput:
+      type: object
+      description: >-
+        priceCents is nullable only so that a missing one is not read as free: it is a 422 invalid_price.
+      required: [name, description, priceCents, priceFrom, durationMinutes, depositCents, bookableOnline]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+          nullable: true
+        priceFrom:
+          type: boolean
+        durationMinutes:
+          type: integer
+        depositCents:
+          type: integer
+        bookableOnline:
+          type: boolean
+    AgendaRule:
+      type: object
+      required: [weekday, startMin, endMin]
+      properties:
+        weekday:
+          type: integer
+          description: 1 (Monday) to 7.
+        startMin:
+          type: integer
+          description: Minutes from local midnight.
+        endMin:
+          type: integer
+          description: Minutes from local midnight; 1440 ends the day.
+    AgendaRuleInput:
+      type: object
+      description: >-
+        startMin is nullable only so that a missing one is not read as midnight: it is a 422 invalid_rules.
+      required: [weekday, startMin, endMin]
+      properties:
+        weekday:
+          type: integer
+        startMin:
+          type: integer
+          nullable: true
+        endMin:
+          type: integer
+    AgendaArtist:
+      type: object
+      description: >-
+        An owner or artist. One who never saved has displayName null, bookableOnline false and no rules.
+      required: [userId, email, displayName, bookableOnline, rules]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        displayName:
+          type: string
+          nullable: true
+        bookableOnline:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaRule"
+    AgendaArtistList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaArtist"
+    AgendaArtistInput:
+      type: object
+      description: >-
+        An empty rules clears the week; a missing one is a 422 invalid_rules.
+      required: [displayName, bookableOnline, rules]
+      properties:
+        displayName:
+          type: string
+        bookableOnline:
+          type: boolean
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaRuleInput"
+    BusyBlock:
+      type: object
+      required: [id, artistId, startsAt, endsAt, source, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        artistId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        source:
+          type: string
+          enum: [manual, google]
+        note:
+          type: string
+          nullable: true
+    BusyBlockInput:
+      type: object
+      required: [artistId, startsAt, endsAt]
+      properties:
+        artistId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          nullable: true
+    AgendaSettings:
+      type: object
+      required: [bookingEnabled, minNoticeHours, horizonDays]
+      properties:
+        bookingEnabled:
+          type: boolean
+        minNoticeHours:
+          type: integer
+        horizonDays:
+          type: integer
+    AgendaSettingsInput:
+      type: object
+      description: >-
+        The numbers are nullable only so that a missing one is not read as 0.
+      required: [bookingEnabled, minNoticeHours, horizonDays]
+      properties:
+        bookingEnabled:
+          type: boolean
+        minNoticeHours:
+          type: integer
+          nullable: true
+        horizonDays:
+          type: integer
+          nullable: true
     Error:
       type: object
       required: [code, message]
