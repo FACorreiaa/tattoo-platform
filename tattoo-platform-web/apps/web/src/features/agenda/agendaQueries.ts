@@ -1,0 +1,154 @@
+import { queryOptions } from "@tanstack/react-query";
+import type { components } from "@tp/api-client";
+
+import { failureMessage } from "@/features/clients/clientQueries.ts";
+import { apiClient } from "@/lib/api.ts";
+import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
+import { m } from "@/paraglide/messages.js";
+
+type AgendaArtist = components["schemas"]["AgendaArtist"];
+type AgendaArtistInput = components["schemas"]["AgendaArtistInput"];
+type AgendaSettings = components["schemas"]["AgendaSettings"];
+type BusyBlock = components["schemas"]["BusyBlock"];
+type BusyBlockInput = components["schemas"]["BusyBlockInput"];
+
+/** The longest range `GET /agenda` answers at once, and so how far ahead the time off is listed. */
+const SIX_WEEKS_MS = 3_628_800_000;
+
+/** What to say for the refusals only agenda operations get; the shared ones come from `failureMessage`. */
+const AGENDA_REFUSALS: Readonly<Record<string, () => string>> = {
+  owner_only: () => m.owner_only(),
+  service_not_found: () => m.services_not_found(),
+  artist_not_found: () => m.agenda_artist_not_found(),
+  busy_block_not_found: () => m.agenda_time_off_not_found(),
+  block_from_calendar: () => m.agenda_time_off_calendar(),
+};
+
+function agendaFailureMessage(error: unknown, fallback: () => string): string {
+  const say = AGENDA_REFUSALS[codeOf(error) ?? ""];
+  return say === undefined ? failureMessage(error, fallback) : say();
+}
+
+/** Every read of the agenda itself starts with these two, so a write refreshes one studio's agenda at once. */
+function agendaKey(studioSlug: string): readonly ["agenda", string] {
+  return ["agenda", studioSlug];
+}
+
+async function fetchArtists(): Promise<AgendaArtist[]> {
+  const { data, error, response } = await apiClient.GET("/agenda/artists");
+  if (data === undefined) {
+    throw new ApiFailureError("GET /agenda/artists", response, error);
+  }
+  return data.items;
+}
+
+/**
+ * The owners and artists with their week, for the settings to start from. Never from the cache: a save replaces the
+ * whole week, so it must not send back what an earlier visit read. Never again while the page is open: what is
+ * typed there is newer.
+ */
+// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- queryOptions' type carries the key's type
+function artistsQuery(studioSlug: string) {
+  return queryOptions({
+    queryKey: ["agenda-artists", studioSlug],
+    queryFn: fetchArtists,
+    retry: retryOnlyFailures,
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+}
+
+/** Replaces an artist's public name, booking switch and whole week. */
+async function saveArtist(userId: string, input: AgendaArtistInput): Promise<AgendaArtist> {
+  const { data, error, response } = await apiClient.PUT("/agenda/artists/{userId}", {
+    params: { path: { userId } },
+    body: input,
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("PUT /agenda/artists/{userId}", response, error);
+  }
+  return data;
+}
+
+/** The time off entered by hand from now to six weeks on, of every artist, and the zone it is shown in. */
+interface TimeOff {
+  timeZone: string;
+  blocks: BusyBlock[];
+}
+
+async function fetchTimeOff(): Promise<TimeOff> {
+  const now = Date.now();
+  const query = { from: new Date(now).toISOString(), to: new Date(now + SIX_WEEKS_MS).toISOString() };
+  const { data, error, response } = await apiClient.GET("/agenda", { params: { query } });
+  if (data === undefined) {
+    throw new ApiFailureError("GET /agenda", response, error);
+  }
+  return { timeZone: data.timeZone, blocks: data.busy.filter(({ source }) => source === "manual") };
+}
+
+// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- as above
+function timeOffQuery(studioSlug: string) {
+  return queryOptions({
+    queryKey: [...agendaKey(studioSlug), "time-off"],
+    queryFn: fetchTimeOff,
+    retry: retryOnlyFailures,
+  });
+}
+
+async function addTimeOff(input: BusyBlockInput): Promise<BusyBlock> {
+  const { data, error, response } = await apiClient.POST("/agenda/busy-blocks", { body: input });
+  if (data === undefined) {
+    throw new ApiFailureError("POST /agenda/busy-blocks", response, error);
+  }
+  return data;
+}
+
+async function removeTimeOff(blockId: string): Promise<void> {
+  const { error, response } = await apiClient.DELETE("/agenda/busy-blocks/{blockId}", {
+    params: { path: { blockId } },
+  });
+  if (!response.ok) {
+    throw new ApiFailureError("DELETE /agenda/busy-blocks/{blockId}", response, error);
+  }
+}
+
+async function fetchSettings(): Promise<AgendaSettings> {
+  const { data, error, response } = await apiClient.GET("/agenda/settings");
+  if (data === undefined) {
+    throw new ApiFailureError("GET /agenda/settings", response, error);
+  }
+  return data;
+}
+
+/** The studio's booking settings, the owner's alone. Read as `artistsQuery` is: a save replaces all of them. */
+// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- as above
+function agendaSettingsQuery(studioSlug: string) {
+  return queryOptions({
+    queryKey: ["agenda-settings", studioSlug],
+    queryFn: fetchSettings,
+    retry: retryOnlyFailures,
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+}
+
+async function saveAgendaSettings(input: AgendaSettings): Promise<AgendaSettings> {
+  const { data, error, response } = await apiClient.PUT("/agenda/settings", { body: input });
+  if (data === undefined) {
+    throw new ApiFailureError("PUT /agenda/settings", response, error);
+  }
+  return data;
+}
+
+export type { AgendaArtist, AgendaArtistInput, AgendaSettings, BusyBlock, BusyBlockInput, TimeOff };
+export {
+  addTimeOff,
+  agendaFailureMessage,
+  agendaKey,
+  agendaSettingsQuery,
+  artistsQuery,
+  removeTimeOff,
+  saveAgendaSettings,
+  saveArtist,
+  timeOffQuery,
+};

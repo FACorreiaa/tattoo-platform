@@ -17,6 +17,7 @@ import { Route as SlugIntakeRouteImport } from './routes/$slug.intake'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
 import { Route as AppInsightsRouteImport } from './routes/app.insights'
+import { Route as AppServicesRouteImport } from './routes/app.services'
 import { Route as AppStudioRouteImport } from './routes/app.studio'
 import { Route as AppStylesRouteImport } from './routes/app.styles'
 import { Route as AppVipRouteImport } from './routes/app.vip'
@@ -24,6 +25,7 @@ import { Route as AuthVerifyRouteImport } from './routes/auth.verify'
 import { Route as UTokenRouteImport } from './routes/u.$token'
 import { Route as SlugPPostIdRouteImport } from './routes/$slug.p.$postId'
 import { Route as SlugPollPollIdRouteImport } from './routes/$slug.poll.$pollId'
+import { Route as AppAgendaSettingsRouteImport } from './routes/app.agenda.settings'
 import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsIndexRouteImport } from './routes/app.clients.index'
@@ -79,6 +81,11 @@ const AppInsightsRoute = AppInsightsRouteImport.update({
   path: '/insights',
   getParentRoute: () => AppRoute,
 } as any)
+const AppServicesRoute = AppServicesRouteImport.update({
+  id: '/services',
+  path: '/services',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppStudioRoute = AppStudioRouteImport.update({
   id: '/studio',
   path: '/studio',
@@ -113,6 +120,11 @@ const SlugPollPollIdRoute = SlugPollPollIdRouteImport.update({
   id: '/$slug/poll/$pollId',
   path: '/$slug/poll/$pollId',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAgendaSettingsRoute = AppAgendaSettingsRouteImport.update({
+  id: '/agenda/settings',
+  path: '/agenda/settings',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppCampaignsIndexRoute = AppCampaignsIndexRouteImport.update({
   id: '/campaigns/',
@@ -194,6 +206,7 @@ export interface FileRoutesByFullPath {
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
+  '/app/services': typeof AppServicesRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -203,6 +216,7 @@ export interface FileRoutesByFullPath {
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -224,6 +238,7 @@ export interface FileRoutesByTo {
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
+  '/app/services': typeof AppServicesRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -233,6 +248,7 @@ export interface FileRoutesByTo {
   '/app': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -256,6 +272,7 @@ export interface FileRoutesById {
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
+  '/app/services': typeof AppServicesRoute
   '/app/studio': typeof AppStudioRoute
   '/app/styles': typeof AppStylesRoute
   '/app/vip': typeof AppVipRoute
@@ -265,6 +282,7 @@ export interface FileRoutesById {
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
@@ -289,6 +307,7 @@ export interface FileRouteTypes {
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
+    | '/app/services'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -298,6 +317,7 @@ export interface FileRouteTypes {
     | '/app/'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -319,6 +339,7 @@ export interface FileRouteTypes {
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
+    | '/app/services'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -328,6 +349,7 @@ export interface FileRouteTypes {
     | '/app'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -350,6 +372,7 @@ export interface FileRouteTypes {
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
+    | '/app/services'
     | '/app/studio'
     | '/app/styles'
     | '/app/vip'
@@ -359,6 +382,7 @@ export interface FileRouteTypes {
     | '/app/'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
@@ -445,6 +469,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppInsightsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/services': {
+      id: '/app/services'
+      path: '/services'
+      fullPath: '/app/services'
+      preLoaderRoute: typeof AppServicesRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/studio': {
       id: '/app/studio'
       path: '/studio'
@@ -493,6 +524,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/$slug/poll/$pollId'
       preLoaderRoute: typeof SlugPollPollIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/app/agenda/settings': {
+      id: '/app/agenda/settings'
+      path: '/agenda/settings'
+      fullPath: '/app/agenda/settings'
+      preLoaderRoute: typeof AppAgendaSettingsRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/campaigns/': {
       id: '/app/campaigns/'
@@ -598,10 +636,12 @@ declare module '@tanstack/react-router' {
 interface AppRouteChildren {
   AppGuestsRoute: typeof AppGuestsRoute
   AppInsightsRoute: typeof AppInsightsRoute
+  AppServicesRoute: typeof AppServicesRoute
   AppStudioRoute: typeof AppStudioRoute
   AppStylesRoute: typeof AppStylesRoute
   AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAgendaSettingsRoute: typeof AppAgendaSettingsRoute
   AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
@@ -621,10 +661,12 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppGuestsRoute: AppGuestsRoute,
   AppInsightsRoute: AppInsightsRoute,
+  AppServicesRoute: AppServicesRoute,
   AppStudioRoute: AppStudioRoute,
   AppStylesRoute: AppStylesRoute,
   AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAgendaSettingsRoute: AppAgendaSettingsRoute,
   AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,

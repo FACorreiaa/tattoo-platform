@@ -77,6 +77,18 @@ describe(GuestWindowSettings, () => {
     });
   });
 
+  it("says why the time zone cannot change now, and keeps what was chosen", async () => {
+    expect.assertions(2);
+
+    show(json(422, { code: "time_zone_in_use", message: "x" }));
+    const zone = await screen.findByLabelText(m.window_time_zone_label());
+    fireEvent.change(zone, { target: { value: "Atlantic/Azores" } });
+    fireEvent.click(screen.getByRole("button", { name: m.window_save() }));
+
+    await expect(screen.findByText(m.window_error_time_zone_in_use())).resolves.toBeDefined();
+    expect(zone).toHaveProperty("value", "Atlantic/Azores");
+  });
+
   it("keeps days between 0 and 60, without asking the API", async () => {
     expect.assertions(2);
 
