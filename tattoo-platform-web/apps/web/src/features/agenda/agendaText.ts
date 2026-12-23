@@ -13,9 +13,10 @@ const STATUS_LABELS: Readonly<Partial<Record<Appointment["status"], () => string
   cancelled: () => m.agenda_status_cancelled(),
 };
 
-/** The hour in the studio. */
+/** The hour in the studio, to be read: "09:00", or "9:00 AM" in English, which writes no zero before it. */
 function clockTime(iso: string, timeZone: string): string {
-  return formatInStudio(iso, timeZone, getLocale(), { hour: "2-digit", minute: "2-digit" });
+  const locale = getLocale();
+  return formatInStudio(iso, timeZone, locale, { hour: locale === "en" ? "numeric" : "2-digit", minute: "2-digit" });
 }
 
 function yearOf(day: string): string {
