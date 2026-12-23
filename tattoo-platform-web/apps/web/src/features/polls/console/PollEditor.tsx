@@ -1,72 +1,55 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ReactElement, SubmitEvent } from "react";
 import { useCallback } from "react";
 
-import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
+import { DateField } from "@/ui/DateField.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
 import { PollOptions } from "./PollOptions.tsx";
-import type { Poll, PollInput } from "./pollQueries.ts";
-import { createPoll, pollFailureMessage, pollsKey, toInput, updatePoll, validateDraft } from "./pollQueries.ts";
+import type { Poll } from "./pollQueries.ts";
+import { toInput, validateDraft } from "./pollQueries.ts";
 import { usePollDraft } from "./usePollDraft.ts";
-
-interface Refused {
-  question?: string;
-  options?: string;
-  general?: string;
-}
-
-/** What the API refused, said where it belongs: the question's, the list's, or a note under the form. */
-function serverErrors(error: Error | null): Refused {
-  if (error === null || isStudioSwitch(error)) {
-    return {};
-  }
-  const said = pollFailureMessage(error, () => m.poll_save_failed());
-  const code = codeOf(error);
-  if (code === "invalid_poll_question") {
-    return { question: said };
-  }
-  return code === "invalid_poll_options" ? { options: said } : { general: said };
-}
+import { usePollSave } from "./usePollSave.ts";
 
 interface PollEditorProps {
   studioSlug: string;
   /** The draft to change; without it, a new poll. Only a draft can be edited. */
   poll?: Poll | undefined;
   onSaved: (poll: Poll) => void;
+  /** Something was changed and is not saved yet. */
+  onEdit?: (() => void) | undefined;
   onCancel?: (() => void) | undefined;
 }
 
 /**
- * The poll's question and its 2 to 6 options, each with an optional style. It checks the API's rules first
- * and sends nothing while one is broken. An update replaces the poll, so the closing time it had goes back.
+ * The poll's question, its 2 to 6 options, each with an optional style, and an optional last day to vote. It checks
+ * the API's rules first and sends nothing while one is broken, or while the day is only part-typed.
  */
-function PollEditor({ studioSlug, poll, onSaved, onCancel }: PollEditorProps): ReactElement {
-  const queryClient = useQueryClient();
-  const save = useMutation({
-    mutationFn: (input: PollInput) => (poll === undefined ? createPoll(input) : updatePoll(poll.id, input)),
-    onSuccess: async (saved) => {
-      await queryClient.invalidateQueries({ queryKey: pollsKey(studioSlug) });
-      onSaved(saved);
-    },
-  });
-  const { mutate, reset } = save;
-  const { draft, errors, setErrors, changeQuestion, changeOption, addOption, removeOption } = usePollDraft(poll, reset);
+function PollEditor({ studioSlug, poll, onSaved, onEdit, onCancel }: PollEditorProps): ReactElement {
+  const { mutate, reset, isPending, refused } = usePollSave(studioSlug, poll?.id, onSaved);
+  const edited = useCallback(() => {
+    reset();
+    onEdit?.();
+  }, [onEdit, reset]);
+  const { draft, errors, setErrors, changeQuestion, changeOption, addOption, removeOption, changeClosesOn } =
+    usePollDraft(poll, edited);
   const submit = useCallback(
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
       const found = validateDraft(draft);
+      // The only thing the browser itself can find wrong here is a day that is not a whole one.
+      if (!event.currentTarget.checkValidity()) {
+        found.closesOn = m.poll_error_closes_on_partial();
+      }
       setErrors(found);
       if (Object.keys(found).length === 0) {
-        mutate(toInput(draft, poll?.closesAt));
+        mutate(toInput(draft));
       }
     },
-    [draft, mutate, poll?.closesAt, setErrors],
+    [draft, mutate, setErrors],
   );
-  const refused = serverErrors(save.error);
   return (
     <form noValidate onSubmit={submit} className="flex max-w-(--container-prose) flex-col gap-6">
       <TextField
@@ -85,9 +68,16 @@ function PollEditor({ studioSlug, poll, onSaved, onCancel }: PollEditorProps): R
         onAdd={addOption}
         onRemove={removeOption}
       />
+      <DateField
+        label={m.poll_editor_closes_on_label()}
+        description={m.poll_editor_closes_on_hint()}
+        value={draft.closesOn}
+        onChange={changeClosesOn}
+        error={errors.closesOn ?? refused.closesOn}
+      />
       {refused.general === undefined ? undefined : <ErrorNote>{refused.general}</ErrorNote>}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="primary" isPending={save.isPending}>
+        <Button type="submit" variant="primary" isPending={isPending}>
           {poll === undefined ? m.poll_editor_create() : m.poll_editor_save()}
         </Button>
         {onCancel === undefined ? undefined : <Button onPress={onCancel}>{m.common_cancel()}</Button>}

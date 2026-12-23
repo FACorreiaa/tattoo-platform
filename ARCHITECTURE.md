@@ -402,7 +402,7 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited |
+| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited. The API takes a day, `closesOn`, and stores when it ends in the studio's zone; a day that is over is refused on create, update and open |
 | `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
 | `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. `cast_via` is `link` (a live personal link: the voter is proven) or `handle` (typed, so anyone could have typed it); a handle vote never overwrites a link vote, a link vote replaces a handle one. Cascades with the client and the poll |
 

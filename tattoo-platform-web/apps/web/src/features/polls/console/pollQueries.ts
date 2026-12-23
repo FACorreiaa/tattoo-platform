@@ -1,3 +1,5 @@
+import type { CalendarDate } from "@internationalized/date";
+import { parseDate } from "@internationalized/date";
 import { queryOptions } from "@tanstack/react-query";
 import type { components } from "@tp/api-client";
 
@@ -5,6 +7,7 @@ import { failureMessage } from "@/features/clients/clientQueries.ts";
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
+import { getLocale } from "@/paraglide/runtime.js";
 
 type Poll = components["schemas"]["Poll"];
 type PollInput = components["schemas"]["PollInput"];
@@ -27,10 +30,13 @@ interface DraftOption {
 interface Draft {
   question: string;
   options: readonly DraftOption[];
+  /** The last day to vote, a day of the studio's; null is no day, so the poll stays open until it is closed. */
+  closesOn: CalendarDate | null;
 }
 
-/** What is wrong with a draft, in words: the question, the number of options, and each option by `key`. */
+/** What is wrong with a draft, in words: the question, the number of options, each option by `key`, and the day. */
 interface DraftErrors {
+  closesOn?: string;
   question?: string;
   options?: string;
   labels?: Record<number, string>;
@@ -41,8 +47,11 @@ function runes(text: string): number {
   return text.trim().match(/[\s\S]/gu)?.length ?? 0;
 }
 
-/** The API's rules, checked here first: a question of 1 to 200 characters, 2 to 6 options of 1 to 80. */
-function validateDraft({ question, options }: Draft): DraftErrors {
+/**
+ * The API's rules, checked here first: a question of 1 to 200 characters, 2 to 6 options of 1 to 80. Whether the
+ * last day is over is the API's to say: it knows the studio's time zone.
+ */
+function validateDraft({ question, options }: Pick<Draft, "options" | "question">): DraftErrors {
   const errors: DraftErrors = {};
   if (runes(question) < 1 || runes(question) > QUESTION_MAX) {
     errors.question = m.poll_error_question();
@@ -62,17 +71,14 @@ function validateDraft({ question, options }: Draft): DraftErrors {
   return errors;
 }
 
-/**
- * The request body. An update replaces the closing time too (an absent one clears it), and the editor has
- * no field for it, so the one the poll had goes back as it was.
- */
-function toInput({ question, options }: Draft, closesAt?: string): PollInput {
+/** The request body. An update replaces the last day too: an absent one clears it. */
+function toInput({ question, options, closesOn }: Draft): PollInput {
   return {
     question: question.trim(),
     options: options.map(({ label, styleId }) =>
       styleId === "" ? { label: label.trim() } : { label: label.trim(), styleId },
     ),
-    ...(closesAt === undefined ? {} : { closesAt }),
+    ...(closesOn === null ? {} : { closesOn: closesOn.toString() }),
   };
 }
 
@@ -81,7 +87,15 @@ function draftOf(poll: Poll): Draft {
   return {
     question: poll.question,
     options: poll.options.map(({ label, styleId }, key) => ({ key, label, styleId: styleId ?? "" })),
+    // oxlint-disable-next-line unicorn/no-null -- the date field's contract: null is "no day"
+    closesOn: poll.closesOn === undefined ? null : parseDate(poll.closesOn),
   };
+}
+
+/** A last day to vote in words, such as "3 de janeiro de 2027". It is a calendar day, so it is read and shown in UTC. */
+function formatClosesOn(day: string): string {
+  const format = new Intl.DateTimeFormat(getLocale(), { dateStyle: "long", timeZone: "UTC" });
+  return format.format(new Date(`${day}T00:00:00Z`));
 }
 
 /** The poll's public page, the address behind the story's link sticker. */
@@ -103,6 +117,7 @@ function isEditable(poll: Pick<Poll, "state">): boolean {
 const POLL_REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_poll_question: () => m.poll_error_question(),
   invalid_poll_options: () => m.poll_error_options_count(),
+  invalid_poll_closes_on: () => m.poll_error_closes_on_past(),
   invalid_style: () => m.poll_error_style(),
   poll_not_draft: () => m.poll_error_not_draft(),
   invalid_poll_state: () => m.poll_error_state(),
@@ -209,6 +224,7 @@ export {
   closePoll,
   createPoll,
   draftOf,
+  formatClosesOn,
   isEditable,
   LABEL_MAX,
   MAX_OPTIONS,

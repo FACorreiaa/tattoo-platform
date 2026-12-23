@@ -1784,7 +1784,8 @@ paths:
       summary: Create a draft poll (staff only)
       description: >-
         A question of 1 to 200 characters and 2 to 6 options of 1 to 80 characters, in the
-        order given. An option may name one of the studio's styles. Send X-Tp-Tenant.
+        order given. An option may name one of the studio's styles. closesOn, if sent, is the
+        last day the poll takes votes. Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -1828,7 +1829,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style).
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
           content:
             application/json:
               schema:
@@ -1836,9 +1837,9 @@ paths:
   /polls/{pollId}:
     put:
       operationId: updatePoll
-      summary: Replace a draft poll's question, options and closing time (staff only)
+      summary: Replace a draft poll's question, options and closing day (staff only)
       description: >-
-        Replaces all three; an absent closesAt clears it. Only a draft can be edited. Send
+        Replaces all three; an absent closesOn clears it. Only a draft can be edited. Send
         X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/PollId"
@@ -1892,7 +1893,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), or a style the studio does not have (invalid_style).
+            A bad question (code invalid_poll_question), a bad option list (invalid_poll_options), a last day that is already over (invalid_poll_closes_on), or a style the studio does not have (invalid_style).
           content:
             application/json:
               schema:
@@ -1901,7 +1902,9 @@ paths:
     post:
       operationId: openPoll
       summary: Open a draft poll for voting (staff only)
-      description: Send X-Tp-Tenant.
+      description: >-
+        A draft whose last day to vote is over is refused, because it could take no vote and
+        no longer be edited. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/PollId"
       responses:
@@ -1942,6 +1945,13 @@ paths:
         "409":
           description: >-
             The poll is not a draft (code invalid_poll_state), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The poll's last day to vote is over (code invalid_poll_closes_on).
           content:
             application/json:
               schema:
@@ -2042,11 +2052,12 @@ paths:
       summary: Make a voter who gave only a handle a client (staff only)
       description: >-
         The handle is normalised as a client's. It must have voted in this poll
-        (voter_not_found otherwise). If the studio already has a client with this handle,
-        no client is created: that client is returned with 200. Otherwise a client is created
+        (voter_not_found otherwise). A vote already linked to a client answers with that
+        client and 200, and changes nothing. If the studio already has a client with this
+        handle, no client is created: that client is returned with 200. Otherwise a client is created
         with source instagram, named as the voter named themselves (the handle when they gave
-        no name), and answered with 201. Either way every unlinked vote with this handle, in
-        any poll of the studio, is linked to the client. Send X-Tp-Tenant.
+        no name), and answered with 201. In these two cases every unlinked vote with this
+        handle, in any poll of the studio, is linked to the client. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/PollId"
         - name: handle
@@ -4998,9 +5009,12 @@ components:
           description: 2 to 6 options, in order.
           items:
             $ref: "#/components/schemas/PollOptionInput"
-        closesAt:
+        closesOn:
           type: string
-          format: date-time
+          format: date
+          description: >-
+            The last day the poll takes votes, in the studio's time zone: today or later.
+            Without it, the poll stays open until it is closed.
     Poll:
       type: object
       required: [id, question, state, options, createdAt]
@@ -5012,9 +5026,14 @@ components:
           type: string
         state:
           $ref: "#/components/schemas/PollState"
+        closesOn:
+          type: string
+          format: date
+          description: The last day the poll takes votes, in the studio's time zone.
         closesAt:
           type: string
           format: date-time
+          description: When closesOn ends; the poll is closed from then on.
         options:
           type: array
           items:

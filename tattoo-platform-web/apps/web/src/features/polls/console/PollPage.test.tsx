@@ -60,11 +60,11 @@ describe(PollPage, () => {
     expect(seen.some(({ key }) => key === RESULTS_KEY)).toBe(false);
   });
 
-  it("saves a draft with a PUT of the whole poll, keeping the closing time it had", async () => {
+  it("saves a draft with a PUT of the whole poll, with the last day it had", async () => {
     expect.hasAssertions();
 
-    const closesAt = "2026-12-30T10:00:00Z";
-    const seen = show({ ...DRAFT, closesAt }, { [`PUT /polls/${POLL_ID}`]: json(200, DRAFT) });
+    const closesOn = "2026-12-30";
+    const seen = show({ ...DRAFT, closesOn }, { [`PUT /polls/${POLL_ID}`]: json(200, DRAFT) });
     fireEvent.change(await screen.findByLabelText(m.poll_editor_question_label()), { target: { value: "Outra?" } });
     fireEvent.click(screen.getByRole("button", { name: m.poll_editor_save() }));
 
@@ -72,7 +72,7 @@ describe(PollPage, () => {
       expect(seen.find(({ key }) => key === `PUT /polls/${POLL_ID}`)?.body).toStrictEqual({
         question: "Outra?",
         options: [{ label: "Rosas" }, { label: "Cobras", styleId: DRAFT.options[1]?.styleId }],
-        closesAt,
+        closesOn,
       });
     });
   });

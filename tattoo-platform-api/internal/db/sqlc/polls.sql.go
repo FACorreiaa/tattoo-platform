@@ -430,6 +430,38 @@ func (q *Queries) PollOptionVotes(ctx context.Context, pollID uuid.UUID) ([]Poll
 	return items, nil
 }
 
+const pollVoterClient = `-- name: PollVoterClient :one
+SELECT c.tenant_id, c.id, c.name, c.email, c.phone_e164, c.instagram_handle, c.created_at, c.locale, c.source, c.referred_by_client_id, c.updated_at
+FROM poll_votes v
+JOIN clients c ON c.tenant_id = v.tenant_id AND c.id = v.client_id
+WHERE v.poll_id = $1 AND v.voter_handle = $2
+`
+
+type PollVoterClientParams struct {
+	PollID uuid.UUID
+	Handle *string
+}
+
+// The client a handle's vote in a poll is linked to; no row: the vote has none.
+func (q *Queries) PollVoterClient(ctx context.Context, arg PollVoterClientParams) (Client, error) {
+	row := q.db.QueryRow(ctx, pollVoterClient, arg.PollID, arg.Handle)
+	var i Client
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.PhoneE164,
+		&i.InstagramHandle,
+		&i.CreatedAt,
+		&i.Locale,
+		&i.Source,
+		&i.ReferredByClientID,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const pollVoterName = `-- name: PollVoterName :one
 SELECT coalesce(voter_name, '')::text AS name
 FROM poll_votes
