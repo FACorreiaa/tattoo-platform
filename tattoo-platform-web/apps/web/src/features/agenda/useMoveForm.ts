@@ -1,4 +1,5 @@
 import { parseDate } from "@internationalized/date";
+import { useRef } from "react";
 
 import { dayInStudio, formatInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
@@ -34,11 +35,13 @@ function draftOf({ artistId, startsAt, endsAt }: Appointment, timeZone: string):
 /** The session's time as it is typed anew. */
 function useMoveForm({ session, agenda, desk }: Moving): DraftForm<TimeDraft, TimeErrors, AppointmentSaved> {
   const { artists, timeZone } = agenda;
+  // The session as it was when the form opened: against a newer one, an artist nobody touched would look changed.
+  const opened = useRef(session);
   return useDraftForm<TimeDraft, TimeErrors, AppointmentMove, AppointmentSaved>({
     start: draftOf(session, timeZone),
     check: (draft) => {
       const { errors, ...typed } = checkTime(draft, timeZone);
-      const artist = draft.artist === session.artistId ? {} : { artistId: draft.artist };
+      const artist = draft.artist === opened.current.artistId ? {} : { artistId: draft.artist };
       return "when" in typed ? { errors, input: { ...typed.when, ...artist } } : { errors };
     },
     send: (input) => moveSession(session.id, input),

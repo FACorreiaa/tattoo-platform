@@ -5,7 +5,7 @@ import { m } from "@/paraglide/messages.js";
 
 import { OTHER, OWN, session } from "./agendaFixtures.ts";
 import { bodies, errorOf, press } from "./agendaHarness.ts";
-import { answering, CANCEL, MOVE, reading, TWO_ARTISTS } from "./agendaPagesHarness.ts";
+import { answering, CANCEL, MOVE, reading, TWO_ARTISTS, UPDATE } from "./agendaPagesHarness.ts";
 import { buttons, changing, openSession, refusal, typeField } from "./sessionHarness.ts";
 import { pinClock } from "./settingsHarness.ts";
 
@@ -53,6 +53,27 @@ describe("moving and cancelling a session", () => {
     press(m.agenda_artist_save());
     await waitFor(() => {
       expect(bodies(seen, MOVE)).toMatchObject([{ artistId: OTHER.userId }]);
+    });
+  });
+
+  it("leaves out the artist nobody changed, when another tab moved the session while the form was open", async () => {
+    expect.hasAssertions();
+
+    const elsewhere = { ...LATER, artistId: OTHER.userId, depositPaid: true };
+    const answers = { [UPDATE]: session(elsewhere), [MOVE]: { appointment: session(elsewhere), warnings: [] } };
+    const { seen } = await openSession({ ...changing({}, elsewhere, answers), ...answering(TWO_ARTISTS) });
+    press(m.session_move());
+    fireEvent.click(screen.getByRole("checkbox", { name: m.session_deposit_paid() }));
+    // The page has the newer session; the form is as it was.
+    await screen.findByText(/terça-feira, 5 de janeiro/u);
+
+    expect(screen.getByLabelText(m.session_time())).toHaveProperty("value", "11:00");
+
+    typeField(m.session_time(), "12:00");
+    press(m.agenda_artist_save());
+
+    await waitFor(() => {
+      expect(bodies(seen, MOVE)).toStrictEqual([{ startsAt: "2027-01-04T11:00:00.000Z", durationMinutes: 60 }]);
     });
   });
 
