@@ -118,8 +118,11 @@ type OpenedMessage struct {
 // OpenMessage returns the text of a client's message of this kind, for staff to send by hand,
 // with a private link minted for it: only the hash is stored, so no earlier link can be shown
 // again. ErrInvalidTransition when the kind does not say what the session is, or is the
-// studio's own.
+// studio's own. The studio's old requests are marked expired first, as before any other write.
 func (s *Service) OpenMessage(ctx context.Context, p tenancy.Principal, id uuid.UUID, kind Kind) (OpenedMessage, error) {
+	if err := s.expireDue(ctx, p.TenantID); err != nil {
+		return OpenedMessage{}, wrap("open message", err)
+	}
 	var out OpenedMessage
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		row, err := q.GetAppointmentView(ctx, id)

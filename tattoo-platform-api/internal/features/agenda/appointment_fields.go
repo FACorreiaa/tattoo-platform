@@ -184,3 +184,13 @@ func toAppointment(r sqlc.GetAppointmentViewRow) Appointment {
 	}
 	return out
 }
+
+// seenAt is r as staff see it at now. A request past its expiry is over, as the client's link
+// says too, whether or not its row is marked so yet (ruling R48).
+func seenAt(r sqlc.GetAppointmentViewRow, now time.Time) Appointment {
+	out := toAppointment(r)
+	if out.Status == statusRequested && !out.ExpiresAt.After(now) {
+		out.Status, out.ExpiresAt, out.Conflict = statusExpired, nil, false
+	}
+	return out
+}

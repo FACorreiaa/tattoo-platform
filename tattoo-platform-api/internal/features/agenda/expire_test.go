@@ -87,6 +87,53 @@ func TestSlotWritesExpireOldRequests(t *testing.T) {
 	})
 }
 
+// Staff see a request as over the moment its time to be answered ends, as the client's link
+// does, although nothing has marked it yet, and reading writes nothing (ruling R48).
+func TestOldRequestReadsAsExpired(t *testing.T) {
+	s := newSite(t)
+	old := s.stale(t, s.artist, on(14, 10), testNow)
+	open := s.stale(t, s.artist, on(15, 10), testNow.Add(time.Second))
+	for _, start := range []time.Time{on(14, 10), on(15, 10)} {
+		want[any](t, s.call(t, s.owner, http.MethodPost, "/agenda/busy-blocks", blockInput(s.artist, start, start.Add(time.Hour), nil)), http.StatusCreated)
+	}
+	check := func(where string, a api.Appointment) {
+		t.Helper()
+		switch a.Id {
+		case old:
+			if a.Status != "expired" || a.ExpiresAt != nil || a.Conflict {
+				t.Errorf("%s: the old request is %s until %v, conflict %t; want expired, with no end and no conflict", where, a.Status, a.ExpiresAt, a.Conflict)
+			}
+		case open:
+			if a.Status != "requested" || a.ExpiresAt == nil || !a.Conflict {
+				t.Errorf("%s: a request with a second to go is %s until %v, conflict %t", where, a.Status, a.ExpiresAt, a.Conflict)
+			}
+		}
+	}
+	for _, id := range []uuid.UUID{old, open} {
+		check("getAppointment", want[api.Appointment](t, s.call(t, s.assistant, http.MethodGet, "/agenda/appointments/"+id.String(), nil), http.StatusOK))
+	}
+	week := want[api.Agenda](t, s.call(t, s.assistant, http.MethodGet, "/agenda?from=2027-01-11T00:00:00Z&to=2027-01-18T00:00:00Z", nil), http.StatusOK)
+	if len(week.Appointments) != 2 || len(week.Requests) != 1 {
+		t.Fatalf("the week has %d sessions and %d requests, want 2 and 1", len(week.Appointments), len(week.Requests))
+	}
+	for i := range week.Appointments {
+		check("listAgenda", week.Appointments[i])
+	}
+	if row := s.row(t, old); row.Status != "requested" || row.ExpiresAt == nil || row.Revision != 1 {
+		t.Errorf("reading made it %s until %v at revision %d", row.Status, row.ExpiresAt, row.Revision)
+	}
+}
+
+// Opening a message marks the old requests first, so what staff send says what is stored.
+func TestMessageExpiresOldRequests(t *testing.T) {
+	s := newSite(t)
+	old := s.stale(t, s.artist, on(14, 10), testNow)
+	if msg := s.message(t, old, "expired"); msg.Text == "" {
+		t.Errorf("message %+v", msg)
+	}
+	s.isExpired(t, old)
+}
+
 // Marking old requests expired takes their artists' agendas before their rows, as every other
 // write does, and is done with them before the write that caused it takes its own.
 func TestExpireTakesTheAgendaFirst(t *testing.T) {

@@ -235,12 +235,13 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 		if artistID != nil && !slices.ContainsFunc(out.Artists, func(a Artist) bool { return a.UserID == *artistID }) {
 			return ErrArtistNotFound
 		}
+		now := s.now()
 		sessions, err := q.ListAppointmentViews(ctx, sqlc.ListAppointmentViewsParams{FromAt: from, ToAt: to, ArtistUserID: artistID})
 		if err != nil {
 			return err
 		}
 		for i := range sessions {
-			out.Appointments = append(out.Appointments, toAppointment(sqlc.GetAppointmentViewRow(sessions[i])))
+			out.Appointments = append(out.Appointments, seenAt(sqlc.GetAppointmentViewRow(sessions[i]), now))
 		}
 		blocks, err := q.ListBusyBlocks(ctx, sqlc.ListBusyBlocksParams{FromAt: from, ToAt: to, ArtistUserID: artistID})
 		if err != nil {
@@ -249,7 +250,6 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 		for i := range blocks {
 			out.Busy = append(out.Busy, toBusyBlock(blocks[i]))
 		}
-		now := s.now()
 		requests, err := q.ListOpenRequests(ctx, sqlc.ListOpenRequestsParams{Now: now, ArtistUserID: artistID})
 		if err != nil {
 			return err
@@ -289,7 +289,7 @@ func (s *Service) Appointment(ctx context.Context, p tenancy.Principal, id uuid.
 		if err != nil {
 			return err
 		}
-		out = toAppointment(row)
+		out = seenAt(row, s.now())
 		out.WhatsAppURL, err = whatsApp(&row, studio.DefaultLocale)
 		return err
 	})

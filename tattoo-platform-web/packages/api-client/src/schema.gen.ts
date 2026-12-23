@@ -1761,7 +1761,7 @@ export interface paths {
         };
         /**
          * The agenda between two instants (staff only)
-         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPaused is the whole studio's.
+         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPaused is the whole studio's.
          */
         get: operations["listAgenda"];
         put?: never;
@@ -1799,7 +1799,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One session (staff only) */
+        /**
+         * One session (staff only)
+         * @description A request past its expiresAt is expired from that moment.
+         */
         get: operations["getAppointment"];
         put?: never;
         post?: never;
