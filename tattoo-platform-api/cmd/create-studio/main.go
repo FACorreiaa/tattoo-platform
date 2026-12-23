@@ -26,7 +26,6 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // time zones in any image, as in cmd/server
-	"unicode/utf8"
 
 	"github.com/caarlos0/env/v11"
 	"github.com/google/uuid"
@@ -42,10 +41,7 @@ import (
 	"tt-platform-api/internal/platform/rls"
 )
 
-const maxName = 80
-
 var (
-	errBadName     = fmt.Errorf("name must be 1 to %d characters", maxName)
 	errBadOwner    = errors.New("owner must be an email address")
 	errBadLocale   = fmt.Errorf("locale must be one of %s", strings.Join(i18n.Locales, ", "))
 	errBadTimeZone = errors.New("time zone must be an IANA name, such as Europe/Lisbon")
@@ -150,9 +146,8 @@ func (in studio) normalize() (studio, error) {
 	if in.Slug, err = tenancy.NormalizeSlug(in.Slug); err != nil {
 		return studio{}, err
 	}
-	in.Name = strings.TrimSpace(in.Name)
-	if n := utf8.RuneCountInString(in.Name); n == 0 || n > maxName || !utf8.ValidString(in.Name) {
-		return studio{}, errBadName
+	if in.Name, err = tenancy.NormalizeName(in.Name); err != nil {
+		return studio{}, err
 	}
 	owner, ok := contact.NormalizeEmail(in.Owner)
 	if !ok {

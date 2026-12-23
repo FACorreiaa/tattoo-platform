@@ -24,6 +24,7 @@ var (
 	errUnauthenticated = api.Error{Code: "unauthenticated", Message: "sign in required"}
 	errNoActiveStudio  = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
 	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
+	errInvalidName     = api.Error{Code: "invalid_name", Message: "the name is 1 to 80 characters on one line"}
 	errInvalidBio      = api.Error{Code: "invalid_bio", Message: "the bio is at most 600 characters, without control characters"}
 	errInvalidLinks    = api.Error{Code: "invalid_links", Message: "at most 5 links"}
 	errMediaNotFound   = api.Error{Code: "media_not_found", Message: "the logo or cover is not a ready image uploaded as one"}
@@ -93,7 +94,7 @@ func (h *Handler) UpdateStudioProfile(ctx context.Context, req api.UpdateStudioP
 	if req.Body == nil {
 		return api.UpdateStudioProfile400JSONResponse{Code: "invalid_request", Message: "a body is required"}, nil
 	}
-	in := ProfileInput{Bio: req.Body.Bio, Logo: req.Body.LogoMediaId, Cover: req.Body.CoverMediaId}
+	in := ProfileInput{Name: req.Body.Name, Bio: req.Body.Bio, Logo: req.Body.LogoMediaId, Cover: req.Body.CoverMediaId}
 	for _, l := range req.Body.Links {
 		in.Links = append(in.Links, Link{Kind: string(l.Kind), Value: l.Value})
 	}
@@ -104,6 +105,8 @@ func (h *Handler) UpdateStudioProfile(ctx context.Context, req api.UpdateStudioP
 		return api.UpdateStudioProfile200JSONResponse(profileToAPI(pr)), nil
 	case errors.Is(err, ErrNotOwner):
 		return api.UpdateStudioProfile403JSONResponse(errOwnerOnly), nil
+	case errors.Is(err, ErrInvalidName):
+		return api.UpdateStudioProfile422JSONResponse(errInvalidName), nil
 	case errors.Is(err, ErrInvalidBio):
 		return api.UpdateStudioProfile422JSONResponse(errInvalidBio), nil
 	case errors.Is(err, ErrInvalidLinks):

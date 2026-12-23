@@ -45,6 +45,11 @@ INSERT INTO memberships (user_id, tenant_id, role)
 VALUES ($1, $2, $3)
 ON CONFLICT DO NOTHING;
 
+-- name: RenameTenant :exec
+-- A studio's new name; its slug never changes. tenants is global, so this names the studio
+-- itself: only the owner's profile save calls it, with the caller's own tenant.
+UPDATE tenants SET name = @name WHERE id = @id;
+
 -- name: GetTenantSlug :one
 -- A studio's slug by id, for the personal link's redirect (rls.Global; tenants is global).
 SELECT slug FROM tenants WHERE id = @id;

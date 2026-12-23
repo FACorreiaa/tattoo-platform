@@ -173,7 +173,7 @@ func TestCreateRefusesBadInput(t *testing.T) {
 	}{
 		"reserved slug":  {func(s *studio) { s.Slug = "app" }, tenancy.ErrReservedSlug},
 		"malformed slug": {func(s *studio) { s.Slug = "casa negra" }, tenancy.ErrInvalidSlug},
-		"blank name":     {func(s *studio) { s.Name = "  " }, errBadName},
+		"blank name":     {func(s *studio) { s.Name = "  " }, tenancy.ErrInvalidName},
 		"bad email":      {func(s *studio) { s.Owner = "dona" }, errBadOwner},
 		"bad locale":     {func(s *studio) { s.Locale = "pt-BR" }, errBadLocale},
 		"no zone":        {func(s *studio) { s.TimeZone = "" }, errBadTimeZone},

@@ -9,6 +9,7 @@ type StudioProfileInput = components["schemas"]["StudioProfileInput"];
 type StudioLink = components["schemas"]["StudioLink"];
 type LinkKind = StudioLink["kind"];
 
+const MAX_NAME = 80;
 const MAX_BIO = 600;
 const MAX_LINKS = 5;
 const LINK_KINDS: readonly LinkKind[] = ["instagram", "tiktok", "website", "email"];
@@ -58,4 +59,4 @@ async function saveProfile(input: StudioProfileInput): Promise<StudioProfile> {
 }
 
 export type { LinkKind, StudioLink, StudioProfile, StudioProfileInput };
-export { LINK_KINDS, LinkRefusedError, MAX_BIO, MAX_LINKS, profileQuery, saveProfile };
+export { LINK_KINDS, LinkRefusedError, MAX_BIO, MAX_LINKS, MAX_NAME, profileQuery, saveProfile };
