@@ -683,3 +683,33 @@ func (q *Queries) VipTierCounts(ctx context.Context) ([]VipTierCountsRow, error)
 	}
 	return items, nil
 }
+
+const voidClientEvents = `-- name: VoidClientEvents :execrows
+INSERT INTO client_events (tenant_id, client_id, kind, occurred_at, voids_event_id, created_by)
+SELECT e.tenant_id, e.client_id, 'void', $1, e.id, $2::uuid
+FROM client_events e
+WHERE e.client_id = $3 AND e.id = ANY($4::uuid[]) AND e.kind <> 'void'
+ON CONFLICT (tenant_id, voids_event_id) WHERE voids_event_id IS NOT NULL DO NOTHING
+`
+
+type VoidClientEventsParams struct {
+	OccurredAt time.Time
+	CreatedBy  *uuid.UUID
+	ClientID   uuid.UUID
+	EventIds   []uuid.UUID
+}
+
+// Voids those of @event_ids that are this client's events and not voided yet, by hand or
+// otherwise: a second void must not fail, or it would abort the caller's transaction.
+func (q *Queries) VoidClientEvents(ctx context.Context, arg VoidClientEventsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, voidClientEvents,
+		arg.OccurredAt,
+		arg.CreatedBy,
+		arg.ClientID,
+		arg.EventIds,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

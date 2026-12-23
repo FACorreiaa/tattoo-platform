@@ -25,6 +25,20 @@ const apiProxy = {
   "^/c/": { target: apiTarget },
 };
 
+/** The chunk of a console route: `app.tsx` or `app.<page>.tsx` in src/routes. No public route's name starts so. */
+const CONSOLE_CHUNK = /^assets\/app[.-]/u;
+
+/**
+ * What to preload with a chunk. Every route is imported by the entry, so Vite writes each one's whole list of
+ * imports into the entry that every public page loads: 2 KiB gzipped of console file names. A console route
+ * keeps only its stylesheets there (Vite loads them from this list; today the app has one, in index.html).
+ * What it costs: the first visit to a console screen finds the screen's shared parts once its own chunk is
+ * here, one round trip later. Public routes, the login and index.html preload everything as before.
+ */
+function preloadsOf(file: string, deps: string[], { hostType }: { hostType: "html" | "js" }): string[] {
+  return hostType === "js" && CONSOLE_CHUNK.test(file) ? deps.filter((dep) => dep.endsWith(".css")) : deps;
+}
+
 export default defineConfig({
   // The router plugin must run before React's so generated routes are transformed too.
   plugins: [
@@ -39,7 +53,7 @@ export default defineConfig({
   },
   // tools/check-bundle.ts reads the manifest to size each route's first load. Every target browser
   // supports <link rel="modulepreload"> natively, so Vite's polyfill is dead weight on the public page.
-  build: { manifest: true, modulePreload: { polyfill: false } },
+  build: { manifest: true, modulePreload: { polyfill: false, resolveDependencies: preloadsOf } },
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy },
   test: {

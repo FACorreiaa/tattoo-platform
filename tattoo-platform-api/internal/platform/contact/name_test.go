@@ -1,4 +1,4 @@
-package intake
+package contact
 
 import "testing"
 
@@ -27,8 +27,8 @@ func TestFirstName(t *testing.T) {
 		".":                          "",
 		"":                           "",
 	} {
-		if got := firstName(full); got != want {
-			t.Errorf("firstName(%q) = %q, want %q", full, got, want)
+		if got := FirstName(full); got != want {
+			t.Errorf("FirstName(%q) = %q, want %q", full, got, want)
 		}
 	}
 }

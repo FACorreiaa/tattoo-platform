@@ -607,3 +607,75 @@ func TestUpdateStudioSettings(t *testing.T) {
 		t.Fatalf("0/60: %v", err)
 	}
 }
+
+// TestTimeZoneInUse: the studio's zone stays while a request or a confirmed session is not
+// over. The other settings, and the same zone, can always be saved.
+func TestTimeZoneInUse(t *testing.T) {
+	const hour = time.Hour
+	cases := []struct {
+		name    string
+		status  string
+		start   time.Duration // from now; the session lasts an hour
+		refused bool
+	}{
+		{"a confirmed session to come", "confirmed", 24 * hour, true},
+		{"a request to come", "requested", 24 * hour, true},
+		{"a session running now", "confirmed", -hour / 2, true},
+		{"a session just over", "confirmed", -hour, false},
+		{"a past session", "completed", -24 * hour, false},
+		{"a cancelled session to come", "cancelled", 24 * hour, false},
+		{"a declined request", "declined", 24 * hour, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newSvcFixture(t)
+			ctx := context.Background()
+			tn := f.tenant(t, "ink-house", "Ink House", "pt-PT")
+			owner := f.member(t, "owner@ink.test", tn, "owner")
+			err := rls.New(f.d.Owner).WithTenant(ctx, rls.System(tn.ID), func(q *sqlc.Queries) error {
+				start := testNow.Add(c.start)
+				name, email := "Ana", "ana@x.test"
+				in := sqlc.CreateAppointmentParams{
+					TenantID: tn.ID, ArtistUserID: owner.UserID, ServiceName: "Flash", StartsAt: start, EndsAt: start.Add(hour),
+					Status: c.status, TimeSetAt: testNow, Name: &name, Email: &email,
+				}
+				if c.status == "requested" {
+					expires := testNow.Add(hour)
+					in.ExpiresAt = &expires
+				}
+				if c.status == "confirmed" || c.status == "completed" {
+					client, err := q.CreateClient(ctx, sqlc.CreateClientParams{TenantID: tn.ID, Name: name})
+					if err != nil {
+						return err
+					}
+					in.ClientID = &client.ID
+				}
+				_, err := q.CreateAppointment(ctx, in)
+				return err
+			})
+			if err != nil {
+				t.Fatalf("create appointment: %v", err)
+			}
+
+			same := guests.Settings{DaysBefore: 30, DaysAfter: 10, TimeZone: "Europe/Lisbon"}
+			if _, err := f.svc.UpdateSettings(ctx, owner, same); err != nil {
+				t.Fatalf("the same zone: %v", err)
+			}
+			moved := guests.Settings{DaysBefore: 1, DaysAfter: 1, TimeZone: "Europe/Madrid"}
+			_, err = f.svc.UpdateSettings(ctx, owner, moved)
+			got, readErr := f.svc.Settings(ctx, owner)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if c.refused {
+				if !errors.Is(err, guests.ErrTimeZoneInUse) || got != same {
+					t.Fatalf("err = %v, settings %+v; want ErrTimeZoneInUse and %+v", err, got, same)
+				}
+				return
+			}
+			if err != nil || got != moved {
+				t.Fatalf("err = %v, settings %+v; want %+v", err, got, moved)
+			}
+		})
+	}
+}

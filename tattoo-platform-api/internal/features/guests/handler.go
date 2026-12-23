@@ -194,6 +194,10 @@ func (h *Handler) UpdateStudioSettings(ctx context.Context, req api.UpdateStudio
 		return api.UpdateStudioSettings422JSONResponse{
 			Code: "invalid_settings", Message: "days must be 0 to 60 and the time zone an IANA name such as Europe/Lisbon",
 		}, nil
+	case errors.Is(err, ErrTimeZoneInUse):
+		return api.UpdateStudioSettings422JSONResponse{
+			Code: "time_zone_in_use", Message: "the time zone cannot change while there are sessions or requests to come",
+		}, nil
 	default:
 		return nil, err
 	}

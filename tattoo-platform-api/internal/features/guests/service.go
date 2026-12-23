@@ -54,6 +54,9 @@ var (
 	ErrNotInvited = errors.New("guests: spot is not invited")
 	// ErrBadSettings means a day count outside 0 to 60, or an unknown time zone.
 	ErrBadSettings = errors.New("guests: invalid settings")
+	// ErrTimeZoneInUse means a new time zone while the studio has a request or a
+	// confirmed session that is not over.
+	ErrTimeZoneInUse = errors.New("guests: time zone in use")
 	// ErrNotOwner means the principal is not the studio's owner. The HTTP access guard
 	// refuses these calls first; this is the same rule for any other caller.
 	ErrNotOwner = errors.New("guests: owner only")
@@ -347,7 +350,9 @@ func (s *Service) Settings(ctx context.Context, p tenancy.Principal) (Settings, 
 
 // UpdateSettings saves p's studio's guest access window, as the owner. Each day count
 // must be 0 to 60, and the time zone an IANA name both Go and Postgres know; anything
-// else is ErrBadSettings. The new window applies from the next request.
+// else is ErrBadSettings. The new window applies from the next request. The time zone
+// cannot change while the studio has a request or a confirmed session that is not over
+// (ErrTimeZoneInUse): their times were agreed in it.
 func (s *Service) UpdateSettings(ctx context.Context, p tenancy.Principal, in Settings) (Settings, error) {
 	if p.Role != "owner" {
 		return Settings{}, ErrNotOwner
@@ -371,13 +376,26 @@ func (s *Service) UpdateSettings(ctx context.Context, p tenancy.Principal, in Se
 		if !known {
 			return ErrBadSettings
 		}
+		current, err := q.GetTenantGuestSettings(ctx, p.TenantID)
+		if err != nil {
+			return err
+		}
+		if in.TimeZone != current.TimeZone {
+			booked, err := q.FutureAppointmentsExist(ctx, s.now())
+			if err != nil {
+				return err
+			}
+			if booked {
+				return ErrTimeZoneInUse
+			}
+		}
 		row, err := q.UpdateTenantGuestSettings(ctx, sqlc.UpdateTenantGuestSettingsParams{
 			TenantID: p.TenantID, DaysBefore: int32(in.DaysBefore), DaysAfter: int32(in.DaysAfter), TimeZone: in.TimeZone, //nolint:gosec // bounded to 0..60 above
 		})
 		out = Settings{DaysBefore: int(row.GuestAccessDaysBefore), DaysAfter: int(row.GuestAccessDaysAfter), TimeZone: row.TimeZone}
 		return err
 	})
-	if errors.Is(err, ErrBadSettings) {
+	if errors.Is(err, ErrBadSettings) || errors.Is(err, ErrTimeZoneInUse) {
 		return Settings{}, err
 	}
 	if err != nil {

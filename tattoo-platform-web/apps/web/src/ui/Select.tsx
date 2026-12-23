@@ -21,6 +21,8 @@ interface SelectProps {
   options: readonly SelectOption[];
   /** Marks the field invalid and shows this message below it, linked with `aria-describedby`. */
   error?: string | undefined;
+  /** Help text below the field; the error takes its place while there is one. */
+  description?: string | undefined;
   name?: string | undefined;
   isDisabled?: boolean | undefined;
   className?: string | undefined;
@@ -31,9 +33,19 @@ interface SelectProps {
  * ring): phones get their own picker and no menu code ships. Invalid shows a `destructive` border, icon and
  * message below, as a TextField does.
  */
-function Select({ label, value, onChange, options, error, name, isDisabled, className }: SelectProps): ReactElement {
+function Select({
+  label,
+  value,
+  onChange,
+  options,
+  error,
+  description,
+  name,
+  isDisabled,
+  className,
+}: SelectProps): ReactElement {
   const message = errorText(error);
-  const ids = useFieldMessageIds(message, undefined);
+  const ids = useFieldMessageIds(message, description);
   const change = useCallback(
     (event: ChangeEvent<HTMLSelectElement>) => {
       onChange(event.target.value);
@@ -58,7 +70,7 @@ function Select({ label, value, onChange, options, error, name, isDisabled, clas
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <FieldMessage ids={ids} error={message} description={undefined} />
+      <FieldMessage ids={ids} error={message} description={description} />
     </div>
   );
 }

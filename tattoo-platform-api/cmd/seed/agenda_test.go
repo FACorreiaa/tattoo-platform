@@ -1,0 +1,200 @@
+package main
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"tt-platform-api/internal/features/agenda"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/testdb"
+)
+
+// seedAt runs the seed with the clock at at, until the test ends.
+func seedAt(t *testing.T, d testdb.DB, at time.Time) {
+	t.Helper()
+	real := now
+	t.Cleanup(func() { now = real })
+	now = func() time.Time { return at }
+	if err := Run(context.Background(), d.Owner); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// agendaOf reads a studio's sessions of three weeks around at, as the API does.
+func agendaOf(t *testing.T, d testdb.DB, p tenancy.Principal, at time.Time) (*agenda.Service, agenda.Agenda) {
+	t.Helper()
+	svc := agenda.NewService(rls.New(d.Runtime), func() time.Time { return at }, nil, nil)
+	got, err := svc.Agenda(context.Background(), p, at.AddDate(0, 0, -21), at.AddDate(0, 0, 21), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc, got
+}
+
+func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
+	lisbon, err := time.LoadLocation(demoTimeZone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, at := range map[string]time.Time{
+		"a working day":              time.Date(2026, 12, 17, 9, 0, 0, 0, lisbon),
+		"a closed day":               time.Date(2026, 12, 20, 9, 0, 0, 0, lisbon),
+		"an evening":                 time.Date(2026, 12, 18, 23, 30, 0, 0, lisbon),
+		"around a change of clocks":  time.Date(2026, 3, 28, 9, 0, 0, 0, lisbon),
+		"in summer, past UTC's date": time.Date(2026, 7, 9, 0, 30, 0, 0, lisbon),
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := testdb.New(t)
+			seedAt(t, d, at)
+			owner := demoOwnerIn(t, d)
+			svc, got := agendaOf(t, d, owner, at)
+
+			services, err := svc.ListServices(context.Background(), owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(services) != 3 {
+				t.Errorf("%d services, want 3", len(services))
+			}
+			artists := got.Artists
+			if len(artists) != 1 || artists[0].DisplayName == nil || len(artists[0].Rules) == 0 {
+				t.Fatalf("artists = %+v, want the owner with a public name and hours", artists)
+			}
+
+			today := at.Format(time.DateOnly)
+			var before, onDay, after, waiting, missed int
+			for i := range got.Appointments {
+				a := &got.Appointments[i]
+				start := a.StartsAt.In(lisbon)
+				switch day := start.Format(time.DateOnly); {
+				case day < today:
+					before++
+					if a.Status == "confirmed" {
+						waiting++
+					}
+				case day == today:
+					onDay++
+				default:
+					after++
+				}
+				if a.Status == "no_show" {
+					missed++
+				}
+				if a.Client == nil {
+					t.Errorf("session at %s has no client", start)
+				}
+				weekday := (int(start.Weekday())+6)%7 + 1
+				open := slices.ContainsFunc(artists[0].Rules, func(r agenda.Range) bool {
+					from := start.Hour()*60 + start.Minute()
+					return r.Weekday == weekday && r.StartMin <= from && from+int(a.EndsAt.Sub(a.StartsAt).Minutes()) <= r.EndMin
+				})
+				if !open && start.Format(time.DateOnly) != today {
+					t.Errorf("session at %s is outside the owner's hours", start)
+				}
+			}
+			if before != 2 || onDay != 1 || after != 3 {
+				t.Errorf("sessions before, on and after today = %d, %d, %d; want 2, 1, 3", before, onDay, after)
+			}
+			if waiting != 1 || missed != 1 {
+				t.Errorf("past sessions without an outcome = %d, missed = %d; want 1 and 1", waiting, missed)
+			}
+		})
+	}
+}
+
+// addAgenda gives a studio a service, a session, time off and booking settings of its own,
+// as its owner.
+func addAgenda(t *testing.T, d testdb.DB, slug string) {
+	t.Helper()
+	ctx := context.Background()
+	p := tenancy.Principal{TenantID: tenantID(t, d, slug), Role: string(rls.RoleOwner)}
+	err := d.Owner.QueryRow(ctx, `SELECT user_id FROM memberships WHERE tenant_id = $1 AND role = 'owner'`, p.TenantID).Scan(&p.UserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := agenda.NewService(rls.New(d.Runtime), now, nil, nil)
+	service, err := svc.CreateService(ctx, p, agenda.StudioService{Name: "Do teste", PriceCents: 50_00, DurationMinutes: 60})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := now().AddDate(0, 0, 30)
+	_, err = svc.CreateAppointment(ctx, p, agenda.AppointmentInput{
+		ArtistID: p.UserID, ServiceID: &service.ID, StartsAt: start, DurationMinutes: 60, ClientID: anyClient(t, d, slug),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateBusyBlock(ctx, p, agenda.BusyInput{ArtistID: p.UserID, StartsAt: start, EndsAt: start.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdateSettings(ctx, p, agenda.Settings{MinNoticeHours: 1, HorizonDays: 10}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func anyClient(t *testing.T, d testdb.DB, slug string) *uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`,
+		tenantID(t, d, slug).String()); err != nil {
+		t.Fatal(err)
+	}
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT id FROM clients ORDER BY name LIMIT 1`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return &id
+}
+
+func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
+	d := testdb.New(t)
+	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
+	tables := []string{"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings"}
+	seeded := map[string]int{}
+	for _, table := range tables {
+		seeded[table] = tenantCount(t, d, "demo", table)
+	}
+	addAgenda(t, d, "demo")
+	addAgenda(t, d, "outro")
+	if n := tenantCount(t, d, "demo", "appointments"); n != 7 {
+		t.Fatalf("demo appointments before the reset = %d, want 7", n)
+	}
+	outro := map[string]int{}
+	for _, table := range tables {
+		outro[table] = tenantCount(t, d, "outro", table)
+	}
+
+	seedAt(t, d, time.Date(2027, 2, 3, 12, 0, 0, 0, time.UTC))
+
+	for _, table := range tables {
+		if n := tenantCount(t, d, "demo", table); n != seeded[table] {
+			t.Errorf("demo %s = %d after a reseed, want the seed's %d", table, n, seeded[table])
+		}
+		if n := tenantCount(t, d, "outro", table); n != outro[table] {
+			t.Errorf("outro %s = %d after a reseed, want its own %d", table, n, outro[table])
+		}
+	}
+	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 {
+		t.Errorf("outro agenda = %v, want the test's session and time off", outro)
+	}
+}
+
+// The missed session is booked and marked through the service, and a missed one earns
+// nothing: the ledger, and so the tiers, stay what demoEvents says.
+func TestSeedAgendaAddsNothingToTheLedger(t *testing.T) {
+	d := testdb.New(t)
+	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
+	if n := tenantCount(t, d, "demo", "client_events"); n != len(demoEvents) {
+		t.Errorf("demo client_events = %d, want the %d of demoEvents", n, len(demoEvents))
+	}
+}

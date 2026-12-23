@@ -489,6 +489,100 @@ var fixtures = []fixture{
 			})
 		},
 	},
+	{
+		table:    "services",
+		stance:   denied, // what the studio sells, set by the owner; guests see none
+		noDelete: true,   // archived, never deleted: sessions point at them
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			s, err := q.CreateService(ctx, sqlc.CreateServiceParams{
+				TenantID: tenantID, Name: "Fixture", PriceCents: 12000, DurationMinutes: 60, Position: 1,
+			})
+			return s.ID, err
+		},
+	},
+	{
+		table:    "agenda_artists",
+		stance:   denied, // who takes bookings, kept by staff; guests see none, their own row included
+		idColumn: "user_id",
+		insert:   fixtureAgendaArtist,
+	},
+	{
+		table:  "availability_rules",
+		stance: scoped, // a guest sees their own hours (artist_user_id)
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The artist's row comes first (it is a foreign key) and is denied to guests, so
+			// a refused write of this fixture is refused by agenda_artists' policy; the
+			// availability_rules policy itself is proved by TestGuestScheduleWrites, in
+			// internal/features/agenda.
+			artist, err := fixtureAgendaArtist(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			r, err := q.CreateAvailabilityRule(ctx, sqlc.CreateAvailabilityRuleParams{
+				TenantID: tenantID, ArtistUserID: artist, Weekday: 1, StartsMin: 540, EndsMin: 1080,
+			})
+			return r.ID, err
+		},
+	},
+	{
+		table:  "busy_blocks",
+		stance: scoped, // a guest sees their own (artist_user_id)
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			now := time.Now()
+			b, err := q.CreateBusyBlock(ctx, sqlc.CreateBusyBlockParams{
+				TenantID: tenantID, ArtistUserID: user, StartsAt: now, EndsAt: now.Add(time.Hour), Source: "manual",
+			})
+			return b.ID, err
+		},
+	},
+	{
+		table:        "agenda_settings",
+		stance:       denied, // the studio's booking switches; guests see none
+		idColumn:     "tenant_id",
+		onePerTenant: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			s, err := q.UpsertAgendaSettings(ctx, sqlc.UpsertAgendaSettingsParams{
+				TenantID: tenantID, MinNoticeHours: 24, HorizonDays: 60,
+			})
+			return s.TenantID, err
+		},
+	},
+	{
+		table:    "appointments",
+		stance:   scoped, // a guest sees their own sessions (artist_user_id)
+		noDelete: true,   // cancelled, never deleted by the app
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// A request, which needs no client. What a guest may put in client_id is proved
+			// by TestGuestAppointmentGuard, in internal/features/agenda.
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			start := time.Now().Add(72 * time.Hour)
+			expires := start.Add(-2 * time.Hour)
+			a, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
+				TenantID: tenantID, ArtistUserID: user, ServiceName: "Fixture", Status: "requested", ExpiresAt: &expires,
+				StartsAt: start, EndsAt: start.Add(time.Hour), TimeSetAt: time.Now(),
+				Name: ptr("Fixture"), PhoneE164: ptr("+351912345678"),
+			})
+			return a.ID, err
+		},
+	},
+}
+
+// fixtureAgendaArtist gives assignee, or for uuid.Nil a new user, a public name in
+// tenantID's agenda and returns the user's id.
+func fixtureAgendaArtist(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	user, err := userOrStranger(ctx, q, assignee)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	a, err := q.UpsertAgendaArtist(ctx, sqlc.UpsertAgendaArtistParams{TenantID: tenantID, UserID: user, DisplayName: "Fixture"})
+	return a.UserID, err
 }
 
 // fixtureIntake creates a lead of no known client for tenantID and returns its id.

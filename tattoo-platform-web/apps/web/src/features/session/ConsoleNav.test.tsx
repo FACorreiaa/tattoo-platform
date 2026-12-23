@@ -23,6 +23,9 @@ function navAt(
   renderRoutes(
     {
       "/app": Nav,
+      "/app/agenda": Nav,
+      "/app/agenda/settings": Nav,
+      "/app/services": Nav,
       "/app/clients": Nav,
       "/app/clients/new": Nav,
       "/app/clients/$clientId": Nav,
@@ -60,6 +63,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_agenda(),
         m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
@@ -77,6 +81,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_agenda(),
         m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
@@ -92,6 +97,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_agenda(),
         m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
@@ -118,6 +124,7 @@ describe(ConsoleNav, () => {
       "owner",
       () => [
         m.nav_home(),
+        m.nav_agenda(),
         m.nav_intakes(),
         m.nav_clients(),
         m.nav_vip(),
@@ -133,6 +140,7 @@ describe(ConsoleNav, () => {
       "artist",
       () => [
         m.nav_home(),
+        m.nav_agenda(),
         m.nav_intakes(),
         m.nav_clients(),
         m.nav_vip(),
@@ -188,6 +196,20 @@ describe(ConsoleNav, () => {
 
       expect(portfolio.getAttribute("aria-current")).toBe("page");
       expect(portfolio.getAttribute("href")).toBe("/app/portfolio");
+      expect(screen.getByRole("link", { name: m.nav_home() }).getAttribute("aria-current")).toBeNull();
+    },
+  );
+
+  it.each(["/app/agenda", "/app/agenda?week=2027-01-04", "/app/agenda/settings", "/app/services"])(
+    "marks Agenda, and only Agenda, as the current page at %s",
+    async (path) => {
+      expect.assertions(3);
+
+      navAt(path, "assistant");
+      const agenda = await screen.findByRole("link", { name: m.nav_agenda() });
+
+      expect(agenda.getAttribute("aria-current")).toBe("page");
+      expect(agenda.getAttribute("href")).toBe("/app/agenda");
       expect(screen.getByRole("link", { name: m.nav_home() }).getAttribute("aria-current")).toBeNull();
     },
   );

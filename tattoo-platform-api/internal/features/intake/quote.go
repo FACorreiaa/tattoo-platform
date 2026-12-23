@@ -27,7 +27,7 @@ func quote(locale string, in quoteInput) (api.IntakeQuote, error) {
 	if in.Croqui {
 		key += ".croqui"
 	}
-	first := firstName(in.Name)
+	first := contact.FirstName(in.Name)
 	if first == "" {
 		if in.Croqui {
 			key += "_no_name"

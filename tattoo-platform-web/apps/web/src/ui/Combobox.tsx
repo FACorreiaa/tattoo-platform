@@ -129,6 +129,7 @@ function Combobox<Option extends ComboboxOption>({
           <PopoverContent
             forceMount
             hidden={!isOpen}
+            aria-label={label}
             align="start"
             onOpenAutoFocus={keepFocus}
             onInteractOutside={outside}

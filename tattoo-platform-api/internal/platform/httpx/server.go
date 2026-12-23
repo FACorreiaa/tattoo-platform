@@ -15,6 +15,7 @@ import (
 	"github.com/labstack/echo/v5/middleware"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
@@ -73,6 +74,9 @@ type Deps struct {
 	// media. Nil only in tests that do not
 	// reach it.
 	Portfolio *portfolio.Handler
+	// Agenda serves the services, the artists' hours, time off, sessions and the agenda settings;
+	// nil is for tests that do not call them.
+	Agenda *agenda.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 	// Blobs is the object store; later features presign uploads through it. GET /me reports
@@ -100,6 +104,7 @@ type handlers struct {
 	polls     *polls.Handler
 	portfolio *portfolio.Handler
 	intake    *intake.Handler
+	agenda    *agenda.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -518,6 +523,7 @@ func NewServer(deps Deps) *echo.Echo {
 		polls:     deps.Polls,
 		portfolio: deps.Portfolio,
 		intake:    deps.Intake,
+		agenda:    deps.Agenda,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 
@@ -858,4 +864,72 @@ func (h *handlers) GetPublicPoll(ctx context.Context, req api.GetPublicPollReque
 // VotePublicPoll record a vote by studio slug.
 func (h *handlers) VotePublicPoll(ctx context.Context, req api.VotePublicPollRequestObject) (api.VotePublicPollResponseObject, error) {
 	return h.polls.VotePublicPoll(ctx, req)
+}
+
+func (h *handlers) ListServices(ctx context.Context, req api.ListServicesRequestObject) (api.ListServicesResponseObject, error) {
+	return h.agenda.ListServices(ctx, req)
+}
+
+func (h *handlers) CreateService(ctx context.Context, req api.CreateServiceRequestObject) (api.CreateServiceResponseObject, error) {
+	return h.agenda.CreateService(ctx, req)
+}
+
+func (h *handlers) UpdateService(ctx context.Context, req api.UpdateServiceRequestObject) (api.UpdateServiceResponseObject, error) {
+	return h.agenda.UpdateService(ctx, req)
+}
+
+func (h *handlers) ArchiveService(ctx context.Context, req api.ArchiveServiceRequestObject) (api.ArchiveServiceResponseObject, error) {
+	return h.agenda.ArchiveService(ctx, req)
+}
+
+func (h *handlers) ListAgendaArtists(ctx context.Context, req api.ListAgendaArtistsRequestObject) (api.ListAgendaArtistsResponseObject, error) {
+	return h.agenda.ListAgendaArtists(ctx, req)
+}
+
+func (h *handlers) PutAgendaArtist(ctx context.Context, req api.PutAgendaArtistRequestObject) (api.PutAgendaArtistResponseObject, error) {
+	return h.agenda.PutAgendaArtist(ctx, req)
+}
+
+func (h *handlers) CreateBusyBlock(ctx context.Context, req api.CreateBusyBlockRequestObject) (api.CreateBusyBlockResponseObject, error) {
+	return h.agenda.CreateBusyBlock(ctx, req)
+}
+
+func (h *handlers) DeleteBusyBlock(ctx context.Context, req api.DeleteBusyBlockRequestObject) (api.DeleteBusyBlockResponseObject, error) {
+	return h.agenda.DeleteBusyBlock(ctx, req)
+}
+
+func (h *handlers) ListAgenda(ctx context.Context, req api.ListAgendaRequestObject) (api.ListAgendaResponseObject, error) {
+	return h.agenda.ListAgenda(ctx, req)
+}
+
+func (h *handlers) CreateAppointment(ctx context.Context, req api.CreateAppointmentRequestObject) (api.CreateAppointmentResponseObject, error) {
+	return h.agenda.CreateAppointment(ctx, req)
+}
+
+func (h *handlers) GetAppointment(ctx context.Context, req api.GetAppointmentRequestObject) (api.GetAppointmentResponseObject, error) {
+	return h.agenda.GetAppointment(ctx, req)
+}
+
+func (h *handlers) UpdateAppointment(ctx context.Context, req api.UpdateAppointmentRequestObject) (api.UpdateAppointmentResponseObject, error) {
+	return h.agenda.UpdateAppointment(ctx, req)
+}
+
+func (h *handlers) MoveAppointment(ctx context.Context, req api.MoveAppointmentRequestObject) (api.MoveAppointmentResponseObject, error) {
+	return h.agenda.MoveAppointment(ctx, req)
+}
+
+func (h *handlers) CancelAppointment(ctx context.Context, req api.CancelAppointmentRequestObject) (api.CancelAppointmentResponseObject, error) {
+	return h.agenda.CancelAppointment(ctx, req)
+}
+
+func (h *handlers) SetAppointmentOutcome(ctx context.Context, req api.SetAppointmentOutcomeRequestObject) (api.SetAppointmentOutcomeResponseObject, error) {
+	return h.agenda.SetAppointmentOutcome(ctx, req)
+}
+
+func (h *handlers) GetAgendaSettings(ctx context.Context, req api.GetAgendaSettingsRequestObject) (api.GetAgendaSettingsResponseObject, error) {
+	return h.agenda.GetAgendaSettings(ctx, req)
+}
+
+func (h *handlers) UpdateAgendaSettings(ctx context.Context, req api.UpdateAgendaSettingsRequestObject) (api.UpdateAgendaSettingsResponseObject, error) {
+	return h.agenda.UpdateAgendaSettings(ctx, req)
 }

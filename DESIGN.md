@@ -336,6 +336,22 @@ Landmarks: `header`, `nav`, `main`.
   happen. No illustration.
 - "No studio yet" (a user with no membership) is a full-page empty state, not an error.
 
+### Agenda rows
+
+A day's sessions and time off are one list under the day's heading, by start; a day with nothing is
+left out, and today's heading carries a `Badge`. Sessions that are over and have no outcome are
+above the week instead, each row with its day. Cancelled sessions are in neither.
+
+- **Time column.** First, at a fixed width, so the hours of a day line up: the start at `text-base`
+  weight 500, the end below it in `muted-foreground` at `text-sm`, both `tabular-nums` and in the
+  studio's time zone.
+- **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
+  artist when several are shown. The whole row opens the session.
+- **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Confirmada", "Feita",
+  "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+- **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
+  the note.
+
 ### Gallery and post page
 
 The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their
