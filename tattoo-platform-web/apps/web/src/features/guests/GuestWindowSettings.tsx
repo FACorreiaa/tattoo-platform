@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SubmitEvent, ReactElement } from "react";
 import { useCallback, useMemo, useState } from "react";
 
+import { agendaKey } from "@/features/agenda/agendaQueries.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -28,8 +29,12 @@ function useSaveWindow(studioSlug: string): ReturnType<typeof useMutation<Studio
     mutationFn: saveSettings,
     onSuccess: async (saved) => {
       queryClient.setQueryData(settingsQuery(studioSlug).queryKey, saved);
-      // A spot's `access` depends on the window and the time zone: the API works the groups out again.
-      await queryClient.invalidateQueries({ queryKey: spotsKey(studioSlug) });
+      // A spot's `access` depends on the window and the time zone: the API works the groups out again. The
+      // agenda's days, today among them, are those of the time zone.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: spotsKey(studioSlug) }),
+        queryClient.invalidateQueries({ queryKey: agendaKey(studioSlug) }),
+      ]);
     },
   });
 }
