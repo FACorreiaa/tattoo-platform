@@ -157,9 +157,7 @@ func TestHandleCannotOverwriteLinkVote(t *testing.T) {
 		t.Fatalf("signals after link vote: %d", n)
 	}
 	// A later day's signal would be new, so look at the row itself too.
-	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE client_signals SET day = day - 1 WHERE kind = 'poll_vote'`); err != nil {
-		t.Fatal(err)
-	}
+	s.change(t, `UPDATE client_signals SET day = day - 1 WHERE kind = 'poll_vote'`)
 	got := decode[map[string]any](t, s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[1].ID, "handle": "@ana.silva", "name": "Impostor"}), http.StatusOK)
 	if got["optionId"] != p.Options[1].ID.String() {
 		t.Errorf("answer: %v", got)
@@ -256,10 +254,77 @@ func TestVoteClosed(t *testing.T) {
 		t.Errorf("state: %q", got.State)
 	}
 	// An open poll whose closing time has passed is closed too.
-	past := time.Now().Add(-time.Hour).Format(time.RFC3339)
-	q := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, map[string]any{"question": "Q", "options": options("A", "B"), "closesAt": past}), http.StatusCreated)
-	s.call(t, http.MethodPost, "/polls/"+q.ID.String()+"/open", s.owner, nil)
+	q := s.open(t)
+	s.setClosesAt(t, q.ID, time.Now().Add(-time.Hour))
 	wantError(t, s.vote(t, "alpha", q.ID, "", map[string]any{"optionId": q.Options[0].ID, "handle": "ana.silva"}), http.StatusConflict, "poll_closed")
+}
+
+// The last day to vote is a day of the studio: the poll closes when that day ends there.
+func TestPollClosingDay(t *testing.T) {
+	s := newSite(t)
+	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = 'Pacific/Auckland' WHERE id = $1`, s.a.ID); err != nil {
+		t.Fatal(err)
+	}
+	auckland, err := time.LoadLocation("Pacific/Auckland")
+	if err != nil {
+		t.Fatal(err)
+	}
+	y, m, d := time.Now().In(auckland).AddDate(0, 0, 30).Date()
+	closesOn := time.Date(y, m, d, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
+	body := map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": closesOn}
+	p := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, body), http.StatusCreated)
+	if p.ClosesOn == nil || *p.ClosesOn != closesOn || p.ClosesAt == nil {
+		t.Fatalf("closesOn %v, closesAt %v; want %s", p.ClosesOn, p.ClosesAt, closesOn)
+	}
+	if at, err := time.Parse(time.RFC3339, *p.ClosesAt); err != nil || !at.Equal(time.Date(y, m, d+1, 0, 0, 0, 0, auckland)) {
+		t.Errorf("closesAt %s, want the end of %s in Auckland", *p.ClosesAt, closesOn)
+	}
+	list := decode[struct{ Items []pollBody }](t, s.call(t, http.MethodGet, "/polls", s.owner, nil), http.StatusOK)
+	if got := list.Items[0]; got.ID != p.ID || got.ClosesOn == nil || *got.ClosesOn != closesOn {
+		t.Errorf("listed: %+v", got)
+	}
+	path := "/polls/" + p.ID.String()
+	// A tab from before closesOn sends back the closing time it read: the day stays.
+	delete(body, "closesOn")
+	body["closesAt"] = *p.ClosesAt
+	if got := decode[pollBody](t, s.call(t, http.MethodPut, path, s.owner, body), http.StatusOK); got.ClosesOn == nil || *got.ClosesOn != closesOn {
+		t.Errorf("an older tab changed the day: %+v", got)
+	}
+	// An update without either clears it.
+	delete(body, "closesAt")
+	if got := decode[pollBody](t, s.call(t, http.MethodPut, path, s.owner, body), http.StatusOK); got.ClosesOn != nil || got.ClosesAt != nil {
+		t.Errorf("not cleared: %+v", got)
+	}
+}
+
+func TestPollClosingDayRefused(t *testing.T) {
+	s := newSite(t)
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := func(day time.Time) map[string]any {
+		return map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": day.In(lisbon).Format(time.DateOnly)}
+	}
+	yesterday := body(time.Now().AddDate(0, 0, -1))
+	wantError(t, s.call(t, http.MethodPost, "/polls", s.owner, yesterday), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
+	// A year JSON cannot carry would break the list of polls for good.
+	never := map[string]any{"question": "Q", "options": options("A", "B"), "closesOn": "9999-12-31"}
+	wantError(t, s.call(t, http.MethodPost, "/polls", s.owner, never), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
+	// Today still takes votes until it ends.
+	p := decode[pollBody](t, s.call(t, http.MethodPost, "/polls", s.owner, body(time.Now())), http.StatusCreated)
+	path := "/polls/" + p.ID.String()
+	wantError(t, s.call(t, http.MethodPut, path, s.owner, yesterday), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
+	// A draft whose day went by while it waited is not opened, and stays a draft.
+	s.setClosesAt(t, p.ID, time.Now().Add(-time.Minute))
+	wantError(t, s.call(t, http.MethodPost, path+"/open", s.owner, nil), http.StatusUnprocessableEntity, "invalid_poll_closes_on")
+	if n := s.count(t, s.a, `SELECT count(*) FROM polls WHERE id = $1 AND state = 'draft'`, p.ID); n != 1 {
+		t.Error("the poll did not stay a draft")
+	}
+	decode[pollBody](t, s.call(t, http.MethodPut, path, s.owner, body(time.Now().AddDate(0, 0, 1))), http.StatusOK)
+	if got := decode[pollBody](t, s.call(t, http.MethodPost, path+"/open", s.owner, nil), http.StatusOK); got.State != "open" {
+		t.Errorf("state %q", got.State)
+	}
 }
 
 func TestVoteRateLimit(t *testing.T) {
@@ -341,9 +406,7 @@ func TestAddVoterAsClientAssignsCreator(t *testing.T) {
 	// Linking to an existing client assigns no one.
 	p := s.open(t)
 	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "ana.silva"})
-	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE poll_votes SET client_id = NULL WHERE tenant_id = $1`, s.a.ID); err != nil {
-		t.Fatal(err)
-	}
+	s.change(t, `UPDATE poll_votes SET client_id = NULL WHERE poll_id = $1`, p.ID)
 	decode[struct{ ID uuid.UUID }](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/voters/ana.silva/client", s.artist, nil), http.StatusOK)
 	if n := s.count(t, s.a, `SELECT count(*) FROM client_artists WHERE client_id = $1`, s.clientA); n != 0 {
 		t.Errorf("existing client got %d assignments", n)
@@ -361,9 +424,7 @@ func TestAddVoterAsExistingClient(t *testing.T) {
 	p := s.open(t)
 	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "ana.silva"})
 	// The vote matched Ana at vote time. Unlink it, as if the client was added later.
-	if _, err := s.d.Owner.Exec(t.Context(), `UPDATE poll_votes SET client_id = NULL WHERE tenant_id = $1`, s.a.ID); err != nil {
-		t.Fatal(err)
-	}
+	s.change(t, `UPDATE poll_votes SET client_id = NULL WHERE poll_id = $1`, p.ID)
 	before := s.count(t, s.a, `SELECT count(*) FROM clients`)
 	c := decode[struct{ ID uuid.UUID }](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/voters/ana.silva/client", s.owner, nil), http.StatusOK)
 	if c.ID != s.clientA || s.count(t, s.a, `SELECT count(*) FROM clients`) != before {
@@ -371,6 +432,24 @@ func TestAddVoterAsExistingClient(t *testing.T) {
 	}
 	if v := s.results(t, p.ID).Voters; len(v) != 1 || v[0].ClientID == nil || *v[0].ClientID != s.clientA {
 		t.Errorf("voters: %+v", v)
+	}
+}
+
+// A voter who already is a client keeps being that client after the client's handle changed.
+func TestAddVoterWhoseClientChangedHandle(t *testing.T) {
+	s := newSite(t)
+	p, other := s.open(t), s.open(t)
+	s.vote(t, "alpha", p.ID, "", map[string]any{"optionId": p.Options[0].ID, "handle": "ana.silva"})
+	s.change(t, `UPDATE clients SET instagram_handle = 'ana.new' WHERE id = $1`, s.clientA)
+	// Whoever votes as @ana.silva now may be someone else.
+	s.vote(t, "alpha", other.ID, "", map[string]any{"optionId": other.Options[0].ID, "handle": "ana.silva"})
+	before := s.count(t, s.a, `SELECT count(*) FROM clients`)
+	c := decode[struct{ ID uuid.UUID }](t, s.call(t, http.MethodPost, "/polls/"+p.ID.String()+"/voters/ana.silva/client", s.owner, nil), http.StatusOK)
+	if after := s.count(t, s.a, `SELECT count(*) FROM clients`); c.ID != s.clientA || after != before {
+		t.Errorf("client %v, want %v; %d clients, want %d", c.ID, s.clientA, after, before)
+	}
+	if v := s.results(t, other.ID).Voters; len(v) != 1 || v[0].ClientID != nil {
+		t.Errorf("the other poll's voter was linked: %+v", v)
 	}
 }
 

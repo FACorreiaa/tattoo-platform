@@ -83,7 +83,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Insights screen: who sees what, most and least engaged, fading list, monthly graph
 - [x] Polls API: named voters by link or Instagram handle, "add as client", results (#8)
 - [x] Polls: public poll page and the console screens
-- [ ] Polls: show and edit a poll's closing date (`closesAt`) in the console editor (today it is kept on save but not shown)
+- [x] Polls: show and edit a poll's last day to vote (`closesOn`) in the console editor
 
 ## Phase 3: design shop
 
@@ -105,6 +105,8 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] GDPR export and erase per client
 - [ ] Load test and accessibility pass
 - [ ] One real artist live in production
+- [x] Second beta studio, `hugorochabeta`, created on 2026-12-23
+- [x] Its own address, `https://www.hugorochaart.facorreia.com`: DNS record, R2 CORS origin and ingress host, live on 2026-12-23 (infra #871)
 
 ## Before the pilot (found during the build, not in the phase table)
 
@@ -118,7 +120,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
 - [x] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28). Done for `loulopesbeta` on 2026-12-22, right after the promotion of `f5069d5`: Estilo 8, Assunto 3, Tipo 4, nothing skipped, nothing ungrouped
 - [ ] Try the gallery filter on a real iPhone, opened from Instagram: it is tested in Chromium only, and that in-app browser is WebKit. The live studio needs a published, tagged post first
-- [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
+- [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`, `hugorochabeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
 - [ ] Promoting the intake release, if it must be undone: once leads are a week old, the previous image cannot finish that studio's nightly media sweep, until rolling forward again. No image is lost (2b slice 1)
 - [x] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
@@ -132,9 +134,9 @@ the pilot. Fix one with a test, then tick it here with its PR.
 
 **Polls** (`internal/features/polls`, `db/queries/polls.sql`)
 - [ ] One person counted twice: "add as client" (`LinkVotesToClient`) leaves a handle vote unlinked in a poll where the client already voted through their link, so the results show two voters for one client
-- [ ] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
+- [x] Duplicate client: "add as client" matches only by handle, so a voter whose vote is linked to a client whose handle changed since gets a second client
 - [ ] Rare 500: "add as client" locks `handle:<h>` and a vote locks `<poll>:handle:<h>` or `<poll>:client:<id>`, so the two can race into a unique violation (23505)
-- [ ] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open` (today only through the API, see the `closesAt` line in Phase 2d)
+- [x] A closing date in the past is accepted on create, update and open; the poll then reads as closed, but its stored state stays `open`
 - [ ] The handles `.` and `..` pass `contact.NormalizeInstagram`, but as a path segment (`/polls/{pollId}/voters/{handle}/client`) the URL collapses, so the web cannot add them as clients
 - [ ] `studio`, `today` and `publicStudio` are written twice, in polls and in insights (`visitor.go`)
 

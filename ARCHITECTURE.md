@@ -402,7 +402,7 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited |
+| `polls` | tenant, denied | A question (1 to 200 characters), `state` `draft`/`open`/`closed`, optional `closes_at` (an open poll past it answers as closed), `created_by`. Only a draft is edited. The API takes a day, `closesOn`, and stores when it ends in the studio's zone; a day that is over, or more than a year away, is refused on create, update and open. An update that sends back `closesAt` without `closesOn` (a tab from before the day existed) keeps the stored closing time |
 | `poll_options` | tenant, denied | 2 to 6 per poll (the service enforces the count): `label` (1 to 80), `position`, optional `style_id`. Cascades with the poll |
 | `poll_votes` | tenant, denied | One per poll and client (`UNIQUE (tenant_id, poll_id, client_id)`) or per poll and handle (`voter_handle`, normalised); `CHECK` a client or a handle. A handle that matched a client carries both. `cast_via` is `link` (a live personal link: the voter is proven) or `handle` (typed, so anyone could have typed it); a handle vote never overwrites a link vote, a link vote replaces a handle one. Cascades with the client and the poll |
 
@@ -709,6 +709,11 @@ Nothing deploys from this repo by itself. Manifests live in
   `charts/norviq-app` chart; Postgres is a StatefulSet with a backup cronjob.
 - The test address is `https://www.betastudio.facorreia.com`. Studios must not print it: the
   real domain is still to be chosen, and links to this one break when it comes.
+- A beta studio can get an alias host (`ingress.isolatedHosts` in the infra values), such as
+  `www.hugorochaart.facorreia.com` for `/hugorochabeta`. It is a second address for the whole app,
+  not a host per studio: every studio's page answers on it, and links the app writes (sign-in,
+  mail) still use `PUBLIC_BASE_URL`. Each one needs a DNS record before the ingress change, and its
+  origin in the R2 bucket's CORS rule, or uploads from it fail.
 - The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
   build. One pod serves everything, because the node has few pod slots. The seed is not in it.
 - **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table

@@ -54,6 +54,9 @@ var (
 	ErrBadQuestion = errors.New("polls: bad question")
 	// ErrBadOptions means there are not 2 to 6 options of 1 to 80 characters.
 	ErrBadOptions = errors.New("polls: bad options")
+	// ErrBadClosingDay means the last day to vote is already over in the studio's zone, or
+	// more than a year away.
+	ErrBadClosingDay = errors.New("polls: bad closing day")
 	// ErrStyleNotFound means an option names no active post value of the studio: unknown,
 	// archived, in an archived group, or a photo's Tipo.
 	ErrStyleNotFound = errors.New("polls: style not found")
@@ -109,7 +112,8 @@ type Poll struct {
 	ID        uuid.UUID
 	Question  string
 	State     string
-	ClosesAt  *time.Time
+	ClosesOn  *time.Time // the last day to vote in the studio's zone, at midnight UTC
+	ClosesAt  *time.Time // when that day ends
 	Options   []Option
 	CreatedAt time.Time
 }
@@ -124,7 +128,10 @@ type OptionInput struct {
 type Input struct {
 	Question string
 	Options  []OptionInput
-	ClosesAt *time.Time
+	ClosesOn *time.Time // the last day to vote; only its date counts
+	// KeepClosing keeps an updated poll's closing time when there is no ClosesOn: the sender
+	// knows of the closing time, but not of the day.
+	KeepClosing bool
 }
 
 func wrap(op string, err error) error {
@@ -145,7 +152,7 @@ func clean(in Input) (Input, error) {
 	if len(in.Options) < minOptions || len(in.Options) > maxOptions {
 		return Input{}, ErrBadOptions
 	}
-	out := Input{Question: q, ClosesAt: in.ClosesAt, Options: make([]OptionInput, 0, len(in.Options))}
+	out := Input{Question: q, ClosesOn: in.ClosesOn, KeepClosing: in.KeepClosing, Options: make([]OptionInput, 0, len(in.Options))}
 	for _, o := range in.Options {
 		l := strings.TrimSpace(o.Label)
 		if n := runes(l); n == 0 || n > maxLabel || !utf8.ValidString(l) {
@@ -154,6 +161,55 @@ func clean(in Input) (Input, error) {
 		out.Options = append(out.Options, OptionInput{Label: l, StyleID: o.StyleID})
 	}
 	return out, nil
+}
+
+// dayAfter is the first moment of the day after y-m-d in loc. That is midnight, or later
+// where the clocks go forward at midnight and it does not exist.
+func dayAfter(y int, m time.Month, d int, loc *time.Location) time.Time {
+	at := time.Date(y, m, d+1, 0, 0, 0, 0, loc)
+	if at.Hour() >= 12 { // still the evening before
+		_, at = at.ZoneBounds()
+	}
+	return at
+}
+
+// closingTime is when the last day to vote, on, ends in the studio's zone. A day that is
+// already over is refused, because the poll would be closed from the start, and so is one
+// more than a year from today.
+func closingTime(on *time.Time, loc *time.Location, now time.Time) (*time.Time, error) {
+	if on == nil {
+		return nil, nil
+	}
+	y, m, d := on.Date()
+	at := dayAfter(y, m, d, loc)
+	ty, tm, td := now.In(loc).Date()
+	if !now.Before(at) || at.After(dayAfter(ty+1, tm, td, loc)) {
+		return nil, ErrBadClosingDay
+	}
+	return &at, nil
+}
+
+// closingDay is the last day with a moment before at in the studio's zone, at midnight UTC.
+func closingDay(at *time.Time, loc *time.Location) *time.Time {
+	if at == nil {
+		return nil
+	}
+	y, m, d := at.Add(-time.Nanosecond).In(loc).Date()
+	day := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	return &day
+}
+
+// zone is the studio's time zone.
+func (s *Service) zone(ctx context.Context, tenantID uuid.UUID) (*time.Location, error) {
+	var name string
+	if err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		name, err = q.GetTenantTimeZone(ctx, tenantID)
+		return err
+	}); err != nil {
+		return nil, wrap("studio zone", err)
+	}
+	return loadZone(name), nil
 }
 
 // effectiveState is the state a poll answers with: an open poll whose closing time has
@@ -165,8 +221,11 @@ func effectiveState(p sqlc.Poll, now time.Time) string {
 	return p.State
 }
 
-func toPoll(p sqlc.Poll, opts []sqlc.PollOption, now time.Time) Poll {
-	out := Poll{ID: p.ID, Question: p.Question, State: effectiveState(p, now), ClosesAt: p.ClosesAt, CreatedAt: p.CreatedAt, Options: make([]Option, 0, len(opts))}
+func toPoll(p sqlc.Poll, opts []sqlc.PollOption, now time.Time, loc *time.Location) Poll {
+	out := Poll{
+		ID: p.ID, Question: p.Question, State: effectiveState(p, now), CreatedAt: p.CreatedAt,
+		ClosesOn: closingDay(p.ClosesAt, loc), ClosesAt: p.ClosesAt, Options: make([]Option, 0, len(opts)),
+	}
 	for _, o := range opts {
 		out.Options = append(out.Options, Option{ID: o.ID, Label: o.Label, StyleID: o.StyleID})
 	}
@@ -197,8 +256,12 @@ func writeOptions(ctx context.Context, q *sqlc.Queries, tenantID, poll uuid.UUID
 
 // List lists the studio's polls, newest first.
 func (s *Service) List(ctx context.Context, scope rls.Scope) ([]Poll, error) {
+	loc, err := s.zone(ctx, scope.TenantID)
+	if err != nil {
+		return nil, err
+	}
 	var out []Poll
-	err := s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
 		polls, err := q.ListPolls(ctx)
 		if err != nil {
 			return err
@@ -213,19 +276,19 @@ func (s *Service) List(ctx context.Context, scope rls.Scope) ([]Poll, error) {
 		}
 		out = make([]Poll, 0, len(polls))
 		for i := range polls {
-			out = append(out, toPoll(polls[i], byPoll[polls[i].ID], s.now()))
+			out = append(out, toPoll(polls[i], byPoll[polls[i].ID], s.now(), loc))
 		}
 		return nil
 	})
 	return out, wrap("list", err)
 }
 
-func (s *Service) load(ctx context.Context, q *sqlc.Queries, p sqlc.Poll) (Poll, error) {
+func (s *Service) load(ctx context.Context, q *sqlc.Queries, p sqlc.Poll, loc *time.Location) (Poll, error) {
 	opts, err := q.ListPollOptions(ctx, p.ID)
 	if err != nil {
 		return Poll{}, err
 	}
-	return toPoll(p, opts, s.now()), nil
+	return toPoll(p, opts, s.now(), loc), nil
 }
 
 // Create stores a draft poll made by scope's user.
@@ -234,16 +297,24 @@ func (s *Service) Create(ctx context.Context, scope rls.Scope, in Input) (Poll, 
 	if err != nil {
 		return Poll{}, err
 	}
+	loc, err := s.zone(ctx, scope.TenantID)
+	if err != nil {
+		return Poll{}, err
+	}
+	closesAt, err := closingTime(in.ClosesOn, loc, s.now())
+	if err != nil {
+		return Poll{}, err
+	}
 	var out Poll
 	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
-		p, err := q.InsertPoll(ctx, sqlc.InsertPollParams{TenantID: scope.TenantID, Question: in.Question, ClosesAt: in.ClosesAt, CreatedBy: scope.UserID})
+		p, err := q.InsertPoll(ctx, sqlc.InsertPollParams{TenantID: scope.TenantID, Question: in.Question, ClosesAt: closesAt, CreatedBy: scope.UserID})
 		if err != nil {
 			return err
 		}
 		if err := writeOptions(ctx, q, scope.TenantID, p.ID, in.Options); err != nil {
 			return err
 		}
-		out, err = s.load(ctx, q, p)
+		out, err = s.load(ctx, q, p, loc)
 		return err
 	})
 	if errors.Is(err, ErrStyleNotFound) {
@@ -255,6 +326,14 @@ func (s *Service) Create(ctx context.Context, scope rls.Scope, in Input) (Poll, 
 // Update replaces a draft poll's question, options and closing time.
 func (s *Service) Update(ctx context.Context, scope rls.Scope, id uuid.UUID, in Input) (Poll, error) {
 	in, err := clean(in)
+	if err != nil {
+		return Poll{}, err
+	}
+	loc, err := s.zone(ctx, scope.TenantID)
+	if err != nil {
+		return Poll{}, err
+	}
+	closesAt, err := closingTime(in.ClosesOn, loc, s.now())
 	if err != nil {
 		return Poll{}, err
 	}
@@ -270,7 +349,10 @@ func (s *Service) Update(ctx context.Context, scope rls.Scope, id uuid.UUID, in 
 		if cur.State != StateDraft {
 			return ErrNotDraft
 		}
-		p, err := q.UpdateDraftPoll(ctx, sqlc.UpdateDraftPollParams{ID: id, Question: in.Question, ClosesAt: in.ClosesAt})
+		if in.ClosesOn == nil && in.KeepClosing {
+			closesAt = cur.ClosesAt
+		}
+		p, err := q.UpdateDraftPoll(ctx, sqlc.UpdateDraftPollParams{ID: id, Question: in.Question, ClosesAt: closesAt})
 		if err != nil {
 			return err
 		}
@@ -280,7 +362,7 @@ func (s *Service) Update(ctx context.Context, scope rls.Scope, id uuid.UUID, in 
 		if err := writeOptions(ctx, q, scope.TenantID, id, in.Options); err != nil {
 			return err
 		}
-		out, err = s.load(ctx, q, p)
+		out, err = s.load(ctx, q, p, loc)
 		return err
 	})
 	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrNotDraft) || errors.Is(err, ErrStyleNotFound) {
@@ -289,7 +371,7 @@ func (s *Service) Update(ctx context.Context, scope rls.Scope, id uuid.UUID, in 
 	return out, wrap("update", err)
 }
 
-// Open opens a draft poll.
+// Open opens a draft poll, unless its last day to vote is over.
 func (s *Service) Open(ctx context.Context, scope rls.Scope, id uuid.UUID) (Poll, error) {
 	return s.move(ctx, scope, id, StateDraft, StateOpen)
 }
@@ -300,12 +382,21 @@ func (s *Service) Close(ctx context.Context, scope rls.Scope, id uuid.UUID) (Pol
 }
 
 func (s *Service) move(ctx context.Context, scope rls.Scope, id uuid.UUID, from, to string) (Poll, error) {
+	loc, err := s.zone(ctx, scope.TenantID)
+	if err != nil {
+		return Poll{}, err
+	}
 	var out Poll
-	err := s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
-		if _, err := q.GetPollForUpdate(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+		cur, err := q.GetPollForUpdate(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
-		} else if err != nil {
+		}
+		if err != nil {
 			return err
+		}
+		if to == StateOpen && cur.State == from && cur.ClosesAt != nil && !s.now().Before(*cur.ClosesAt) {
+			return ErrBadClosingDay // it would be closed from the start, and no longer editable
 		}
 		p, err := q.SetPollState(ctx, sqlc.SetPollStateParams{ID: id, FromState: from, ToState: to})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -314,10 +405,10 @@ func (s *Service) move(ctx context.Context, scope rls.Scope, id uuid.UUID, from,
 		if err != nil {
 			return err
 		}
-		out, err = s.load(ctx, q, p)
+		out, err = s.load(ctx, q, p, loc)
 		return err
 	})
-	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrBadState) {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrBadState) || errors.Is(err, ErrBadClosingDay) {
 		return Poll{}, err
 	}
 	return out, wrap("change state", err)
@@ -386,9 +477,11 @@ func (s *Service) Results(ctx context.Context, scope rls.Scope, id uuid.UUID) (R
 	return out, wrap("results", err)
 }
 
-// AddVoterAsClient makes the voter with this handle a client. If the studio already has a
-// client with the handle, that client is used and created is false: no duplicate. Either
-// way, every unlinked vote with the handle, in any poll of the studio, is linked to it.
+// AddVoterAsClient makes the voter with this handle a client. A vote that is already linked
+// answers with its client and changes nothing, even when that client's handle is another by
+// now. If the studio already has a client with the handle, that client is used. In both cases
+// created is false: no duplicate. Unless the vote was linked, every unlinked vote with the
+// handle, in any poll of the studio, is linked to the client.
 func (s *Service) AddVoterAsClient(ctx context.Context, scope rls.Scope, pollID uuid.UUID, rawHandle string) (c sqlc.Client, created bool, err error) {
 	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
 		if _, err := q.GetPoll(ctx, pollID); errors.Is(err, pgx.ErrNoRows) {
@@ -408,6 +501,10 @@ func (s *Service) AddVoterAsClient(ctx context.Context, scope rls.Scope, pollID 
 			return ErrVoterNotFound
 		}
 		if err != nil {
+			return err
+		}
+		c, err = q.PollVoterClient(ctx, sqlc.PollVoterClientParams{PollID: pollID, Handle: &handle})
+		if err == nil || !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 		c, err = q.GetClientByInstagram(ctx, &handle)
@@ -508,7 +605,7 @@ func (s *Service) Public(ctx context.Context, slug, cookie string, id uuid.UUID)
 		if err != nil {
 			return err
 		}
-		full, err := s.load(ctx, q, p)
+		full, err := s.load(ctx, q, p, st.Loc)
 		if err != nil {
 			return err
 		}
