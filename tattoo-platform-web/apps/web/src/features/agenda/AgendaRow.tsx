@@ -23,7 +23,7 @@ interface TimesProps {
 /** From when, over until when: a column of its own, so the hours of a day line up. */
 function Times({ startsAt, endsAt, timeZone }: TimesProps): ReactElement {
   return (
-    <span className="flex w-16 shrink-0 flex-col gap-1 tabular-nums">
+    <span className="flex w-20 shrink-0 flex-col gap-1 whitespace-nowrap tabular-nums">
       <span className="text-base font-medium">{clockTime(startsAt, timeZone)}</span>
       <span className="sr-only">{UNTIL}</span>
       <span className="text-sm text-muted-foreground">{clockTime(endsAt, timeZone)}</span>
@@ -86,7 +86,7 @@ function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
   return (
     <li className={`${ROW} text-muted-foreground`}>
       {isWholeDay ? (
-        <span className="w-16 shrink-0 text-sm">{m.agenda_all_day()}</span>
+        <span className="w-20 shrink-0 text-sm">{m.agenda_all_day()}</span>
       ) : (
         <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
       )}
@@ -108,7 +108,7 @@ function SkeletonRows(): ReactElement {
       <ul aria-hidden="true" className="divide-y divide-border border-y border-border">
         {SKELETON_WIDTHS.map((width) => (
           <li key={width} className={ROW}>
-            <span className="h-4 w-16 shrink-0 rounded-sm bg-muted motion-safe:animate-pulse" />
+            <span className="h-4 w-20 shrink-0 rounded-sm bg-muted motion-safe:animate-pulse" />
             <span className="flex min-w-0 flex-col gap-2">
               <span className={`h-4 max-w-full rounded-sm bg-muted motion-safe:animate-pulse ${width}`} />
               <span className="h-3 w-32 rounded-sm bg-muted motion-safe:animate-pulse" />
