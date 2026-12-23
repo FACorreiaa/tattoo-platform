@@ -72,8 +72,9 @@ type Service struct {
 	mail     mailer.Mailer
 	cfg      Config
 	now      func() time.Time
-	// starts counts the sessions an address starts, submits the leads it submits.
-	starts, submits *ratelimit.Limiter
+	// starts counts the sessions an address starts, attempts its submits and submits the
+	// leads stored of them.
+	starts, attempts, submits *ratelimit.Limiter
 }
 
 // NewService returns the intake over r, with uploads for a visitor's files, visitors for
@@ -82,8 +83,9 @@ type Service struct {
 func NewService(r *rls.Runner, uploads Uploads, visitors Visitors, m mailer.Mailer, cfg Config, now func() time.Time) *Service {
 	return &Service{
 		db: r, uploads: uploads, visitors: visitors, mail: m, cfg: cfg, now: now,
-		starts:  ratelimit.New(sessionsPerHour, time.Hour, now),
-		submits: ratelimit.New(submitsPerHour, time.Hour, now),
+		starts:   ratelimit.New(sessionsPerHour, time.Hour, now),
+		attempts: ratelimit.New(attemptsPerHour, time.Hour, now),
+		submits:  ratelimit.New(submitsPerHour, time.Hour, now),
 	}
 }
 

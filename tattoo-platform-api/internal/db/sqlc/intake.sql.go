@@ -68,6 +68,26 @@ func (q *Queries) CountIntakesByStatus(ctx context.Context) ([]CountIntakesBySta
 	return items, nil
 }
 
+const countRecentIntakes = `-- name: CountRecentIntakes :one
+SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS last_hour,
+       count(*) AS last_day
+FROM intakes
+WHERE created_at > now() - interval '24 hours'
+`
+
+type CountRecentIntakesRow struct {
+	LastHour int64
+	LastDay  int64
+}
+
+// The studio's leads of the last hour and of the last 24 hours.
+func (q *Queries) CountRecentIntakes(ctx context.Context) (CountRecentIntakesRow, error) {
+	row := q.db.QueryRow(ctx, countRecentIntakes)
+	var i CountRecentIntakesRow
+	err := row.Scan(&i.LastHour, &i.LastDay)
+	return i, err
+}
+
 const createClientFromIntake = `-- name: CreateClientFromIntake :one
 INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -738,6 +758,17 @@ func (q *Queries) LockIntake(ctx context.Context, id uuid.UUID) (Intake, error) 
 	return i, err
 }
 
+const lockLeadMail = `-- name: LockLeadMail :exec
+SELECT pg_advisory_xact_lock(hashtextextended('intake.lead_mail:' || CAST($1::uuid AS text), 0))
+`
+
+// Serialises a studio's submits until the transaction ends, so that CountRecentIntakes
+// sees every lead stored before.
+func (q *Queries) LockLeadMail(ctx context.Context, tenantID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockLeadMail, tenantID)
+	return err
+}
+
 const setIntakeClient = `-- name: SetIntakeClient :execrows
 UPDATE intakes
 SET client_id = $1::uuid, updated_at = now()
@@ -813,11 +844,11 @@ func (q *Queries) SetIntakeStatus(ctx context.Context, arg SetIntakeStatusParams
 const takeCroquiSlot = `-- name: TakeCroquiSlot :one
 UPDATE intake_sessions
 SET croqui_uploads = croqui_uploads + 1
-WHERE id = $1 AND croqui_uploads < 3
+WHERE id = $1 AND croqui_uploads < 9
 RETURNING croqui_uploads
 `
 
-// As TakeReferenceSlot, for the three croqui exports.
+// As TakeReferenceSlot, for the nine croqui exports.
 func (q *Queries) TakeCroquiSlot(ctx context.Context, id uuid.UUID) (int16, error) {
 	row := q.db.QueryRow(ctx, takeCroquiSlot, id)
 	var croqui_uploads int16
@@ -828,12 +859,13 @@ func (q *Queries) TakeCroquiSlot(ctx context.Context, id uuid.UUID) (int16, erro
 const takeReferenceSlot = `-- name: TakeReferenceSlot :one
 UPDATE intake_sessions
 SET reference_uploads = reference_uploads + 1
-WHERE id = $1 AND reference_uploads < 3
+WHERE id = $1 AND reference_uploads < 9
 RETURNING reference_uploads
 `
 
-// Takes one of the session's three reference uploads, before the presign. No row: none
-// left (or no such session).
+// Takes one of the session's nine reference uploads, before the presign. No row: none
+// left (or no such session). An upload is never given back, so nine leave room to swap and
+// retry the three images a lead may have.
 func (q *Queries) TakeReferenceSlot(ctx context.Context, id uuid.UUID) (int16, error) {
 	row := q.db.QueryRow(ctx, takeReferenceSlot, id)
 	var reference_uploads int16

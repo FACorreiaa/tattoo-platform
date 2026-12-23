@@ -1561,7 +1561,7 @@ export interface paths {
         put?: never;
         /**
          * Start a visitor's upload of a reference image or a croqui
-         * @description Public. Creates a pending media of the session and presigns a PUT of the original, valid for 15 minutes, that takes only the declared type and size. The browser PUTs the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG or WebP and a croqui a PNG, both of 1 byte to 10 MiB, at most 3 of each per session. A refused kind, type or size costs no upload; a presign that fails does.
+         * @description Public. Creates a pending media of the session and presigns a PUT of the original, valid for 15 minutes, that takes only the declared type and size. The browser PUTs the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG or WebP and a croqui a PNG, both of 1 byte to 10 MiB. A session may start 9 uploads of each kind, of which a submit takes at most 3 references and 1 croqui: the rest are for swaps and retries. A refused kind, type or size costs no upload; a presign that fails does.
          */
         post: operations["createIntakeUpload"];
         delete?: never;
@@ -1601,7 +1601,7 @@ export interface paths {
         put?: never;
         /**
          * Submit an intake as a lead
-         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limit (at most 5 submits an hour) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing and leaves the session usable. A stored one ends the session, and mails the studio's owners. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client.
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limits (at most 5 stored submits an hour, and 30 attempts, refused ones included) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing, leaves the session usable and does not count against the 5. A stored one ends the session, and mails the studio's owners unless the studio had 5 other leads in the last hour or 20 in the last 24 hours. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client.
          */
         post: operations["submitIntake"];
         delete?: never;
@@ -8600,7 +8600,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The session has used its 3 uploads of this kind (code too_many_uploads). */
+            /** @description The session has used its 9 uploads of this kind (code too_many_uploads). */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8739,7 +8739,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description More than 5 submits an hour from this caller (code too_many_intakes). */
+            /** @description This caller has stored 5 submits this hour, or sent 30 (code too_many_intakes, the same for both). */
             429: {
                 headers: {
                     [name: string]: unknown;

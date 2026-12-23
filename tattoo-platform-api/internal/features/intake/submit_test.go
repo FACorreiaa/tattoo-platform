@@ -374,7 +374,9 @@ func TestSubmitCroqui(t *testing.T) {
 	s := newSite(t)
 	raw := s.session(t)
 	art := s.send(t, raw, "reference", "image/jpeg", photo(t, 64, 64))
-	// Completed is enough: these two are still processing at submit.
+	// Completed is enough: these are still processing at submit. Of two drawings the lead
+	// keeps the one it names.
+	s.send(t, raw, "croqui", "image/png", drawing(t))
 	sketch := s.send(t, raw, "croqui", "image/png", drawing(t))
 	croqui := body{"x": 0, "y": 1, "scale": 0.4, "rotation": -180, "opacity": 0.1, "flipped": true, "artworkMediaId": art}
 	s.send201(t, raw, "", with("referenceMediaIds", []uuid.UUID{art}, "croqui", croqui, "croquiMediaId", sketch))
@@ -516,18 +518,13 @@ func TestSubmitValidates(t *testing.T) {
 		t.Fatalf("%d intakes after refused submits, want none", n)
 	}
 	s.work(t, 0)
-	// The API gives a session three reference uploads, so the fourth is written directly.
+	// A session may upload more than a lead keeps.
 	four := s.session(t)
 	ids := []uuid.UUID{}
-	for range 3 {
+	for range 4 {
 		ids = append(ids, s.send(t, four, "reference", "image/jpeg", photo(t, 64, 64)))
 	}
-	s.work(t, 3)
-	ids = append(ids, s.copyMedia(t, ids[0]))
-	if n := s.text(t, `SELECT count(*)::text FROM media WHERE state = 'ready' AND intake_session_id =
-		(SELECT intake_session_id FROM media WHERE id = $1)`, ids[0]); n != "4" {
-		t.Fatalf("%s completed references in the session, want 4", n)
-	}
+	s.work(t, 4)
 	wantError(t, s.submit(t, "alpha", four, "", address(), refs(ids...)), 422, "reference_not_found")
 	if n := len(s.leads(t)); n != 0 {
 		t.Fatalf("%d intakes after four references, want none", n)
@@ -717,20 +714,205 @@ func TestSubmitSignalBestEffort(t *testing.T) {
 func TestSubmitRateLimited(t *testing.T) {
 	s := newSite(t)
 	const remote = "198.51.100.9:1000"
-	// Three stored and two refused: a refused attempt counts too.
-	for range 3 {
-		if rec := s.submit(t, "alpha", s.session(t), "", remote, form()); rec.Code != http.StatusCreated {
-			t.Fatalf("submit: %d %s", rec.Code, rec.Body)
+	raw := s.session(t)
+	stored := func(when string) {
+		t.Helper()
+		if rec := s.submit(t, "alpha", s.sessionAt(t, "alpha"), "", remote, form()); rec.Code != http.StatusCreated {
+			t.Fatalf("%s: %d %s; want 201", when, rec.Code, rec.Body)
 		}
 	}
-	wantError(t, s.submit(t, "alpha", s.session(t), "", remote, with("idea", "")), 422, "invalid_idea")
-	wantError(t, s.submit(t, "alpha", "", "", remote, form()), 401, "intake_session_invalid")
+	// Refused submits, of every kind, leave the five as they were.
+	for range 2 {
+		wantError(t, s.submit(t, "alpha", raw, "", remote, with("idea", "")), 422, "invalid_idea")
+		wantError(t, s.submit(t, "alpha", raw, "", remote, with("source", "tiktok")), 400, "invalid_request")
+		wantError(t, s.submit(t, "alpha", "", "", remote, form()), 401, "intake_session_invalid")
+	}
+	for range 5 {
+		stored("after refused ones")
+	}
+	wantError(t, s.submit(t, "alpha", raw, "", remote, form()), 429, "too_many_intakes")
+	// Another address has its own five.
+	s.send201(t, raw, "", form())
+	s.offset.Store(int64(61 * time.Minute))
+	stored("an hour later")
+}
+
+func TestSubmitAttemptsLimited(t *testing.T) {
+	s := newSite(t)
+	const remote = "198.51.100.10:1000"
 	raw := s.session(t)
+	for range 30 {
+		wantError(t, s.submit(t, "alpha", raw, "", remote, with("idea", "")), 422, "invalid_idea")
+	}
+	// The same answer as over the five, though nothing was stored.
 	wantError(t, s.submit(t, "alpha", raw, "", remote, form()), 429, "too_many_intakes")
 	s.offset.Store(int64(61 * time.Minute))
 	if rec := s.submit(t, "alpha", raw, "", remote, form()); rec.Code != http.StatusCreated {
 		t.Fatalf("an hour later: %d %s", rec.Code, rec.Body)
 	}
+}
+
+// Five submits of one address are on their way, none of them stored yet: a sixth is
+// refused. One of the five is refused in the end, and its place is free again.
+func TestSubmitRateLimitParallel(t *testing.T) {
+	s := newSite(t)
+	const remote = "198.51.100.11:1000"
+	arrived, gate := make(chan struct{}, 5), make(chan struct{})
+	s.visitors.onKnown = func() { arrived <- struct{}{}; <-gate }
+	codes := make(chan int, 5)
+	for i := range 5 {
+		raw, b := s.sessionAt(t, "alpha"), with("asKnownClient", true)
+		if i == 0 {
+			b["idea"] = ""
+		}
+		go func() { codes <- s.submit(t, "alpha", raw, "", remote, b).Code }()
+	}
+	timeout := time.After(30 * time.Second)
+	for range 5 {
+		select {
+		case <-arrived:
+		case <-timeout:
+			t.Fatal("the five did not get past the limit")
+		}
+	}
+	for range 3 {
+		wantError(t, s.submit(t, "alpha", s.sessionAt(t, "alpha"), "", remote, form()), 429, "too_many_intakes")
+	}
+	close(gate)
+	var got []int
+	for range 5 {
+		select {
+		case c := <-codes:
+			got = append(got, c)
+		case <-timeout:
+			t.Fatalf("only %d answered", got)
+		}
+	}
+	slices.Sort(got)
+	if want := []int{201, 201, 201, 201, 422}; !slices.Equal(got, want) {
+		t.Fatalf("answers %d, want %d", got, want)
+	}
+	if rec := s.submit(t, "alpha", s.sessionAt(t, "alpha"), "", remote, form()); rec.Code != http.StatusCreated {
+		t.Fatalf("in the refused one's place: %d %s", rec.Code, rec.Body)
+	}
+	wantError(t, s.submit(t, "alpha", s.sessionAt(t, "alpha"), "", remote, form()), 429, "too_many_intakes")
+	if n := len(s.leads(t)); n != 5 {
+		t.Fatalf("%d leads, want 5", n)
+	}
+}
+
+// sessionAt starts a session of the studio slug from an address of its own, so that a test
+// may start as many as it needs.
+func (s site) sessionAt(t *testing.T, slug string) string {
+	t.Helper()
+	rec := s.startSession(t, slug, address())
+	var b sessionBody
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &b) != nil || b.Token == "" {
+		t.Fatalf("start session: %d %s", rec.Code, rec.Body)
+	}
+	return b.Token
+}
+
+// storeLeads submits n leads to the studio slug, each from its own address.
+func (s site) storeLeads(t *testing.T, slug string, n int) {
+	t.Helper()
+	for range n {
+		if rec := s.submit(t, slug, s.sessionAt(t, slug), "", address(), form()); rec.Code != http.StatusCreated {
+			t.Fatalf("submit: %d %s; want 201", rec.Code, rec.Body)
+		}
+	}
+}
+
+// wantMailJobs says how many leads alpha has and for how many of them the owners' mail was
+// enqueued, worked or not.
+func (s site) wantMailJobs(t *testing.T, when string, leads, jobs int) {
+	t.Helper()
+	got := s.text(t, `SELECT (SELECT count(*) FROM intakes) || ' leads, ' || count(*) || ' mails'
+		FROM river_job WHERE kind = 'notify_new_intake' AND args->>'tenant_id' = $1`, s.a.ID.String())
+	if want := strconv.Itoa(leads) + " leads, " + strconv.Itoa(jobs) + " mails"; got != want {
+		t.Fatalf("%s: %s; want %s", when, got, want)
+	}
+}
+
+// age makes alpha's leads older by an interval. Their time is the database's, so the test's
+// clock does not move it.
+func (s site) age(t *testing.T, by string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := s.d.Owner.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, s.a.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE intakes SET created_at = created_at - $1::text::interval`, by); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNewLeadMailHourlyCap(t *testing.T) {
+	s := newSite(t)
+	s.storeLeads(t, "alpha", 5)
+	s.wantMailJobs(t, "the first five", 5, 5)
+	s.storeLeads(t, "alpha", 2)
+	s.wantMailJobs(t, "over the hour's five", 7, 5)
+	// Another studio is told of its own.
+	s.storeLeads(t, "bravo", 1)
+	s.work(t, 6)
+	s.age(t, "61 minutes")
+	s.storeLeads(t, "alpha", 1)
+	s.wantMailJobs(t, "an hour later", 8, 6)
+	s.work(t, 1)
+}
+
+func TestNewLeadMailDailyCap(t *testing.T) {
+	s := newSite(t)
+	for range 4 {
+		s.storeLeads(t, "alpha", 5)
+		s.age(t, "61 minutes")
+	}
+	s.wantMailJobs(t, "twenty in five hours", 20, 20)
+	// The hour has none, so this is the day's limit alone.
+	s.storeLeads(t, "alpha", 1)
+	s.wantMailJobs(t, "the twenty-first", 21, 20)
+	s.work(t, 20)
+	s.age(t, "24 hours")
+	s.storeLeads(t, "alpha", 1)
+	s.wantMailJobs(t, "a day later", 22, 21)
+	s.work(t, 1)
+}
+
+// Leads sent at the same moment, each from its own address, do not get past the cap by not
+// seeing each other.
+func TestNewLeadMailCapParallel(t *testing.T) {
+	s := newSite(t)
+	const n = 12
+	var arrived sync.WaitGroup
+	arrived.Add(n)
+	s.visitors.onKnown = func() { arrived.Done(); arrived.Wait() }
+	codes := make(chan int, n)
+	for range n {
+		raw, remote := s.sessionAt(t, "alpha"), address()
+		go func() { codes <- s.submit(t, "alpha", raw, "", remote, with("asKnownClient", true)).Code }()
+	}
+	timeout := time.After(30 * time.Second)
+	for range n {
+		select {
+		case c := <-codes:
+			if c != http.StatusCreated {
+				t.Errorf("answer %d, want 201", c)
+			}
+		case <-timeout:
+			t.Fatal("not every submit was answered")
+		}
+	}
+	s.wantMailJobs(t, "all at once", n, 5)
+	s.work(t, 5)
 }
 
 // job is the state of the one notify_new_intake job.
@@ -815,30 +997,6 @@ func (s site) studioLocale(t *testing.T, locale string) {
 		`UPDATE tenants SET default_locale = $1 WHERE id = $2`, locale, s.a.ID); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// copyMedia stores a second row like the media id of alpha and returns its id.
-func (s site) copyMedia(t *testing.T, id uuid.UUID) uuid.UUID {
-	t.Helper()
-	ctx := context.Background()
-	tx, err := s.d.Owner.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, s.a.ID.String()); err != nil {
-		t.Fatal(err)
-	}
-	copied := uuid.New()
-	tag, err := tx.Exec(ctx, `INSERT INTO media
-		SELECT (jsonb_populate_record(m, jsonb_build_object('id', $2::uuid))).* FROM media m WHERE m.id = $1`, id, copied)
-	if err != nil || tag.RowsAffected() != 1 {
-		t.Fatalf("copy media: %v, %d rows", err, tag.RowsAffected())
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-	return copied
 }
 
 // Every zone and locale the mail can be asked for has its words.

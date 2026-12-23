@@ -43,18 +43,19 @@ SELECT * FROM intake_sessions
 WHERE token_hash = @token_hash AND expires_at > sqlc.arg(now)::timestamptz;
 
 -- name: TakeReferenceSlot :one
--- Takes one of the session's three reference uploads, before the presign. No row: none
--- left (or no such session).
+-- Takes one of the session's nine reference uploads, before the presign. No row: none
+-- left (or no such session). An upload is never given back, so nine leave room to swap and
+-- retry the three images a lead may have.
 UPDATE intake_sessions
 SET reference_uploads = reference_uploads + 1
-WHERE id = @id AND reference_uploads < 3
+WHERE id = @id AND reference_uploads < 9
 RETURNING reference_uploads;
 
 -- name: TakeCroquiSlot :one
--- As TakeReferenceSlot, for the three croqui exports.
+-- As TakeReferenceSlot, for the nine croqui exports.
 UPDATE intake_sessions
 SET croqui_uploads = croqui_uploads + 1
-WHERE id = @id AND croqui_uploads < 3
+WHERE id = @id AND croqui_uploads < 9
 RETURNING croqui_uploads;
 
 -- name: DeleteIntakeSession :execrows
@@ -63,6 +64,18 @@ DELETE FROM intake_sessions WHERE id = @id;
 
 -- name: DeleteExpiredIntakeSessions :execrows
 DELETE FROM intake_sessions WHERE expires_at <= sqlc.arg(now)::timestamptz;
+
+-- name: LockLeadMail :exec
+-- Serialises a studio's submits until the transaction ends, so that CountRecentIntakes
+-- sees every lead stored before.
+SELECT pg_advisory_xact_lock(hashtextextended('intake.lead_mail:' || CAST(@tenant_id::uuid AS text), 0));
+
+-- name: CountRecentIntakes :one
+-- The studio's leads of the last hour and of the last 24 hours.
+SELECT count(*) FILTER (WHERE created_at > now() - interval '1 hour') AS last_hour,
+       count(*) AS last_day
+FROM intakes
+WHERE created_at > now() - interval '24 hours';
 
 -- name: CreateIntake :one
 INSERT INTO intakes (

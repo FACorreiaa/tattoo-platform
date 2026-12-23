@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -209,20 +210,40 @@ func TestIntakeUploadLimits(t *testing.T) {
 	first := started(t, s.createUpload(t, "alpha", raw, "reference", "image/jpeg", maxBytes))
 	started(t, s.createUpload(t, "alpha", raw, "reference", "image/png", 10))
 	started(t, s.createUpload(t, "alpha", raw, "reference", "image/webp", 10))
+	// Nine attempts, of which a lead keeps three: images are swapped and sent again.
+	for range 6 {
+		started(t, s.createUpload(t, "alpha", raw, "reference", "image/jpeg", 10))
+	}
 	wantError(t, s.createUpload(t, "alpha", raw, "reference", "image/jpeg", 10), 429, "too_many_uploads")
-	// The croquis have their own three.
-	for range 3 {
+	// The croquis have their own nine.
+	for range 9 {
 		started(t, s.createUpload(t, "alpha", raw, "croqui", "image/png", 10))
 	}
 	wantError(t, s.createUpload(t, "alpha", raw, "croqui", "image/png", 10), 429, "too_many_uploads")
-	if n := s.mediaCount(t); n != 6 {
-		t.Fatalf("%d media, want 6", n)
+	if n := s.mediaCount(t); n != 18 {
+		t.Fatalf("%d media, want 18", n)
 	}
 	// Another session has its own.
 	started(t, s.createUpload(t, "alpha", s.session(t), "reference", "image/jpeg", 10))
 
 	wantError(t, s.completeUpload(t, "alpha", raw, first.MediaID), 422, "upload_incomplete")
 	s.work(t, 0)
+}
+
+// A visitor with three images removes one and adds another: the other two still go.
+func TestIntakeSwapReference(t *testing.T) {
+	s := newSite(t)
+	raw := s.session(t)
+	var ids []uuid.UUID
+	for range 4 {
+		ids = append(ids, s.send(t, raw, "reference", "image/jpeg", photo(t, 64, 64)))
+	}
+	s.work(t, 4)
+	s.send201(t, raw, "", with("referenceMediaIds", []uuid.UUID{ids[0], ids[2], ids[3]}))
+	want := []string{"reference 0 " + ids[0].String(), "reference 1 " + ids[2].String(), "reference 2 " + ids[3].String()}
+	if got := s.assets(t, s.lead(t).ID); !slices.Equal(got, want) {
+		t.Errorf("assets %q, want %q", got, want)
+	}
 }
 
 func TestIntakeUploadStoreDisabled(t *testing.T) {
@@ -359,4 +380,32 @@ func TestIntakeReferenceStaysInConsole(t *testing.T) {
 		wantError(t, s.call(t, http.MethodPut, "/studio/profile", s.owner,
 			map[string]any{"bio": "", "links": []any{}, field: id}), 422, "media_not_found")
 	}
+}
+
+// A guest at work in the studio reads their own uploads and never a visitor's images.
+func TestGuestSeesNoIntakeMedia(t *testing.T) {
+	s := newSite(t)
+	guest := s.activeGuest(t)
+	raw := s.session(t)
+	ref := s.send(t, raw, "reference", "image/jpeg", photo(t, 1000, 800))
+	s.send201(t, raw, "", with("referenceMediaIds", []uuid.UUID{ref}))
+	own := started(t, s.call(t, http.MethodPost, "/media/uploads", guest,
+		map[string]any{"kind": "post", "contentType": "image/jpeg", "bytes": 10}))
+	s.work(t, 2) // the image's variants and the new-lead mail
+
+	path := "/media/" + ref.String()
+	staff := decode[mediaBody](t, s.call(t, http.MethodGet, path, s.artist, nil))
+	if staff.State != "ready" || len(staff.Sources) == 0 {
+		t.Fatalf("media %+v, want ready with variants", staff)
+	}
+	file := strings.TrimPrefix(staff.Sources[0].URL, "/api")
+	if rec := s.call(t, http.MethodGet, file, s.artist, nil); rec.Code != http.StatusOK {
+		t.Fatalf("the variant for staff: %d", rec.Code)
+	}
+	// The guest is inside their window, so the refusals are about whose image it is.
+	decode[mediaBody](t, s.call(t, http.MethodGet, "/media/"+own.MediaID.String(), guest, nil))
+
+	wantError(t, s.call(t, http.MethodGet, path, guest, nil), http.StatusNotFound, "media_not_found")
+	wantError(t, s.call(t, http.MethodGet, file, guest, nil), http.StatusNotFound, "media_not_found")
+	wantError(t, s.call(t, http.MethodPost, path+"/complete", guest, nil), http.StatusNotFound, "media_not_found")
 }

@@ -19,9 +19,22 @@ import (
 	"tt-platform-api/internal/platform/rls"
 )
 
-// submitsPerHour is how many leads one address (clientip.Bucket) may submit; a refused
-// attempt counts too.
-const submitsPerHour = 5
+// The limits of one address (clientip.Bucket). Visitors on a phone share addresses, so a
+// refused submit does not count against the leads of the others, only as an attempt.
+const (
+	// submitsPerHour is how many leads it may store.
+	submitsPerHour = 5
+	// attemptsPerHour is how many submits it may send, refused ones included.
+	attemptsPerHour = 30
+)
+
+// How many leads of a studio its owners are mailed about. The mail shares one sending quota
+// with the sign-in links of every studio, and anyone can send leads from many addresses, so
+// without a cap made-up leads could lock everyone out. The inbox shows every lead.
+const (
+	leadMailsPerHour = 5
+	leadMailsPerDay  = 20
+)
 
 // The lengths of a submission's texts, in runes, and its images.
 const (
@@ -50,7 +63,7 @@ type Visitors interface {
 	RecordIntake(ctx context.Context, studioID, clientID uuid.UUID) error
 }
 
-// ErrTooManyIntakes is an address that submitted too often this hour.
+// ErrTooManyIntakes is an address that stored too many leads this hour, or tried too often.
 var ErrTooManyIntakes = errors.New("intake: too many submissions")
 
 // refusal is a submission the studio does not take. It carries the answer's code and
@@ -87,13 +100,24 @@ var (
 
 // submit turns the draft of the session raw stands for into a lead of the studio, for the
 // address bucket and the visitor's link cookie, and returns the days the studio replies
-// within. In order: the rate limit and the session, the fields, the hard no's, the
+// within. In order: the rate limits and the session, the fields, the hard no's, the
 // acknowledgement of the minimum. Only then is anything written: in one transaction the
-// session is deleted, the lead and its images stored and the owners' mail enqueued.
+// session is deleted, the lead and its images stored and the owners' mail enqueued, unless
+// the studio had its fill of those.
 func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, cookie string, in api.SubmitIntake) (*int16, error) {
-	if !s.submits.Allow(bucket) {
+	if !s.attempts.Allow(bucket) {
 		return nil, ErrTooManyIntakes
 	}
+	giveBack, ok := s.submits.Take(bucket)
+	if !ok {
+		return nil, ErrTooManyIntakes
+	}
+	stored := false
+	defer func() {
+		if !stored {
+			giveBack()
+		}
+	}()
 	sessionID, err := s.session(ctx, studioID, raw)
 	if err != nil {
 		return nil, err
@@ -140,6 +164,7 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 	lead.TenantID = studioID
 
 	var intakeID uuid.UUID
+	var mailed bool
 	err = s.db.WithTenantJobs(ctx, rls.System(studioID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		// First: of two submits of one session, the second waits here and then finds no row.
 		n, err := q.DeleteIntakeSession(ctx, sessionID)
@@ -149,6 +174,15 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 		if n == 0 {
 			return ErrSessionInvalid
 		}
+		// Leads stored at the same time are counted one after the other.
+		if err := q.LockLeadMail(ctx, studioID); err != nil {
+			return err
+		}
+		others, err := q.CountRecentIntakes(ctx)
+		if err != nil {
+			return err
+		}
+		mailed = others.LastHour < leadMailsPerHour && others.LastDay < leadMailsPerDay
 		row, err := q.CreateIntake(ctx, lead)
 		if err != nil {
 			return err
@@ -168,6 +202,9 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 				return err
 			}
 		}
+		if !mailed {
+			return nil
+		}
 		return enq.Enqueue(ctx, NotifyNewIntakeArgs{TenantID: studioID, IntakeID: row.ID}, nil)
 	})
 	if errors.Is(err, ErrSessionInvalid) {
@@ -175,6 +212,10 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 	}
 	if err != nil {
 		return nil, fmt.Errorf("intake: submit: %w", err)
+	}
+	stored = true
+	if !mailed {
+		slog.InfoContext(ctx, "new intake mail capped", "tenant_id", studioID, "intake_id", intakeID)
 	}
 
 	if clientID != nil && consented {

@@ -620,8 +620,9 @@ func TestKnownClientLeadInInbox(t *testing.T) {
 	}
 }
 
-func TestGuestSeesNoIntakes(t *testing.T) {
-	s := newSite(t)
+// activeGuest is a guest of alpha with a confirmed spot from yesterday to tomorrow, signed in.
+func (s site) activeGuest(t *testing.T) string {
+	t.Helper()
 	ctx := context.Background()
 	s.member(t, "guest@alpha.test", "guest")
 	user, err := sqlc.New(s.d.Owner).EnsureUserByEmail(ctx, "guest@alpha.test")
@@ -639,7 +640,12 @@ func TestGuestSeesNoIntakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	idSvc := identity.NewService(jobstest.Runner(t, s.d.Runtime), s.outbox, identity.Config{PublicBaseURL: baseURL}, time.Now)
-	guest := identitytest.SignIn(t, s.d, idSvc, s.outbox, "guest@alpha.test")
+	return identitytest.SignIn(t, s.d, idSvc, s.outbox, "guest@alpha.test")
+}
+
+func TestGuestSeesNoIntakes(t *testing.T) {
+	s := newSite(t)
+	guest := s.activeGuest(t)
 	path := "/intakes/" + s.seedLead(t, sqlc.CreateIntakeParams{}).String()
 
 	for _, c := range []struct {

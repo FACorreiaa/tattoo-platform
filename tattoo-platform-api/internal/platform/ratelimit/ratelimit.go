@@ -28,12 +28,39 @@ func New(limit int, window time.Duration, now func() time.Time) *Limiter {
 func (l *Limiter) Allow(key string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.roll()
+	l.counts[key]++
+	return l.counts[key] <= l.limit
+}
+
+// Take is Allow for a limit on what calls achieve and not on the calls: a call that
+// achieved nothing gives its place back, once, and calls at the same time cannot pass the
+// limit together. A refused Take holds no place. A place of an earlier window is not given
+// back: the new one never counted it.
+func (l *Limiter) Take(key string) (giveBack func(), ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.roll()
+	if l.counts[key] >= l.limit {
+		return func() {}, false
+	}
+	l.counts[key]++
+	window := l.start
+	return sync.OnceFunc(func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.start.Equal(window) {
+			l.counts[key]--
+		}
+	}), true
+}
+
+// roll starts a new window once the current one is over. The caller holds mu.
+func (l *Limiter) roll() {
 	if t := l.now(); t.Sub(l.start) >= l.window {
 		l.start = t
 		clear(l.counts)
 	}
-	l.counts[key]++
-	return l.counts[key] <= l.limit
 }
 
 // Size is the number of keys counted in the current window.

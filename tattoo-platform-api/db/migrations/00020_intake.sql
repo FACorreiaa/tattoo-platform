@@ -10,8 +10,9 @@
 --     privacy text, one row per studio. A studio without a row has the column defaults.
 --     Never deleted.
 --   * intake_sessions: a visitor's draft, found by the SHA-256 of its token. The two
---     counters are upload slots, taken before the presign. Deleted on submit, and by the
---     sweep once expired.
+--     counters are upload slots, nine of each, taken before the presign and never given
+--     back: a lead has at most three references and one croqui, the rest are swaps and
+--     retries. Deleted on submit, and by the sweep once expired.
 --   * intakes: a submitted intake, which is the lead. It is archived, never deleted by the
 --     app; erasing a client takes their leads with it (ON DELETE CASCADE). The contact
 --     CHECKs are those of clients (00008), so a lead can become a client, and a lead names
@@ -78,8 +79,8 @@ CREATE TABLE intake_sessions (
     tenant_id         uuid NOT NULL REFERENCES tenants (id),
     id                uuid NOT NULL DEFAULT gen_random_uuid(),
     token_hash        bytea NOT NULL,
-    reference_uploads smallint NOT NULL DEFAULT 0 CHECK (reference_uploads <= 3),
-    croqui_uploads    smallint NOT NULL DEFAULT 0 CHECK (croqui_uploads <= 3),
+    reference_uploads smallint NOT NULL DEFAULT 0 CHECK (reference_uploads <= 9),
+    croqui_uploads    smallint NOT NULL DEFAULT 0 CHECK (croqui_uploads <= 9),
     created_at        timestamptz NOT NULL DEFAULT now(),
     expires_at        timestamptz NOT NULL,
     PRIMARY KEY (tenant_id, id),
