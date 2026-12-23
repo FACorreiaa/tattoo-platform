@@ -36,17 +36,32 @@ describe("a lead's session on its card", () => {
   });
 
   it.each([
-    ["confirmed", m.agenda_status_confirmed],
-    ["cancelled", m.agenda_status_cancelled],
-  ] as const)("is linked from the card, in the studio's time, when it is %s", async (status, label) => {
-    expect.assertions(3);
+    ["confirmed", m.agenda_status_confirmed, []],
+    ["cancelled", m.agenda_status_cancelled, [`/app/agenda/new?lead=${LEAD_ID}`]],
+  ] as const)(
+    "is linked from the card, in the studio's time, when it is %s, and another is booked only once it is cancelled",
+    async (status, label, booking) => {
+      expect.assertions(3);
 
-    const appointment = { id: SESSION, startsAt: "2027-01-14T23:30:00Z", status };
-    await openCard({ status: "booked", appointment });
-    const link = await screen.findByRole("link", { name: /15 de janeiro/u });
+      const appointment = { id: SESSION, startsAt: "2027-01-14T23:30:00Z", status };
+      await openCard({ status: "booked", appointment });
+      const link = await screen.findByRole("link", { name: /15 de janeiro/u });
+      const book = screen.queryAllByRole("link", { name: m.session_book() });
 
-    expect(link.getAttribute("href")).toBe(`/app/agenda/${SESSION}`);
-    expect(screen.getByText(label())).toBeDefined();
+      expect(link.getAttribute("href")).toBe(`/app/agenda/${SESSION}`);
+      expect(screen.getByText(label())).toBeDefined();
+      expect(book.map((each) => each.getAttribute("href"))).toStrictEqual(booking);
+    },
+  );
+
+  it("cannot be booked for an archived lead, even when its session is cancelled", async () => {
+    expect.assertions(1);
+
+    await openCard({
+      status: "archived",
+      appointment: { id: SESSION, startsAt: "2027-01-14T23:30:00Z", status: "cancelled" },
+    });
+
     expect(screen.queryByRole("link", { name: m.session_book() })).toBeNull();
   });
 
