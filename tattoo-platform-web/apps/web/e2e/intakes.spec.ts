@@ -6,7 +6,7 @@ import { landscapeJpeg, signedInStudio } from "./fixtures/images.ts";
 import type { Lead } from "./fixtures/intakes.ts";
 import { newLeads, submitLead, unusedPhone } from "./fixtures/intakes.ts";
 import { reseed } from "./global-setup.ts";
-import { copy, navLinks, signIn, switcher, switchStudio } from "./support.ts";
+import { copy, navLinks, signIn, studioDay, switcher, switchStudio, typeDate } from "./support.ts";
 
 // The studio's side of the intake (Phase 2b): the inbox, a request's card and the owner's rules, on a phone and on
 // a desktop. Each journey sends one request, so the file spends two of the five an hour that are stored; intake.spec.ts spends two.
@@ -95,6 +95,31 @@ async function becomeClient(page: Page, lead: Lead): Promise<void> {
   await expect(page.getByRole("button", { name: say("inbox_delete") })).toHaveCount(0);
 }
 
+/**
+ * Books a session from the card, and comes back to it. Late in the evening a month ahead: neither the seed nor
+ * agenda.spec.ts has a session then, on whichever day the suite runs.
+ */
+async function bookSession(page: Page, lead: Lead): Promise<void> {
+  await page.getByRole("link", { name: say("session_book") }).click();
+  await page.waitForURL("**/app/agenda/new?lead=*");
+  await expect(page.getByRole("region", { name: say("session_lead_title") })).toContainText(lead.name);
+  await page.getByLabel(say("session_service_label")).selectOption({ label: "Flash pequeno" });
+  await typeDate(page, say("session_day"), studioDay(30));
+  await page.getByLabel(say("session_time")).fill("21:00");
+  await noSideways(page);
+  expect(await seriousViolations(page), "axe on a session for a request").toStrictEqual([]);
+  await page.getByRole("button", { name: say("session_book") }).click();
+  await expect(page.getByText(say("session_booked"))).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(lead.name);
+  await page.getByRole("link", { name: say("session_lead_open") }).click();
+  await page.waitForURL(CARD_PAGE);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(lead.name);
+  await expect(page.getByRole("link", { name: /^Sessão: .*21:00$/u })).toBeVisible();
+  // Booked by the session itself: the card no longer offers to.
+  await expect(page.getByRole("link", { name: say("session_book") })).toHaveCount(0);
+  expect(await seriousViolations(page), "axe on a booked request").toStrictEqual([]);
+}
+
 /** Erases the request whose card is open: it leaves the inbox it was opened from, and its image cannot be read. */
 async function erase(page: Page, lead: Lead): Promise<void> {
   const card = page.url();
@@ -121,7 +146,10 @@ for (const [device, use] of Object.entries(DEVICES)) {
     test.use(use);
     const isPhone = device === "phone";
 
-    test(`a request is read, answered, and ${isPhone ? "becomes a client" : "erased"}`, async ({ page, request }) => {
+    test(`a request is read, answered, and ${isPhone ? "becomes a client with a session" : "erased"}`, async ({
+      page,
+      request,
+    }) => {
       await signIn(page, say);
       await page.waitForURL("**/app");
       const studio = await signedInStudio(page.request);
@@ -159,6 +187,9 @@ for (const [device, use] of Object.entries(DEVICES)) {
       await row(page, lead).click();
 
       await (isPhone ? becomeClient(page, lead) : erase(page, lead));
+      if (isPhone) {
+        await bookSession(page, lead);
+      }
     });
   });
 }

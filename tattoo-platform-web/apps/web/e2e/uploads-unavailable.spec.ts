@@ -82,6 +82,7 @@ test("the owner's navigation has no Portfólio", async () => {
   await page.goto("/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
+    say("nav_agenda"),
     say("nav_intakes"),
     say("nav_clients"),
     say("nav_vip"),
