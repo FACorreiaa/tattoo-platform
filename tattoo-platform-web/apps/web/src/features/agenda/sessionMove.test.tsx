@@ -1,0 +1,94 @@
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { m } from "@/paraglide/messages.js";
+
+import { OTHER, OWN, session } from "./agendaFixtures.ts";
+import { bodies, errorOf, press } from "./agendaHarness.ts";
+import { answering, CANCEL, MOVE, reading, TWO_ARTISTS } from "./agendaPagesHarness.ts";
+import { buttons, changing, openSession, refusal, typeField } from "./sessionHarness.ts";
+import { pinClock } from "./settingsHarness.ts";
+
+const LATER = { startsAt: "2027-01-05T10:00:00Z", endsAt: "2027-01-05T11:00:00Z", conflict: true };
+const CANCELLED = { status: "cancelled" } as const;
+
+describe("moving and cancelling a session", () => {
+  beforeEach(pinClock);
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("moves in place, from the time it has, and shows the warnings about the new one", async () => {
+    expect.assertions(5);
+
+    const answer = { appointment: session(LATER), warnings: ["over_busy"] };
+    const { seen } = await openSession(changing({}, LATER, { [MOVE]: answer }));
+    press(m.session_move());
+    const time = screen.getByLabelText(m.session_time());
+
+    expect(time).toHaveProperty("value", "11:00");
+    expect(screen.getByRole("heading", { name: m.session_move() })).toBe(document.activeElement);
+
+    typeField(m.session_day(), "2027-01-05");
+    press(m.agenda_artist_save());
+
+    await expect(screen.findByText(m.session_warning_busy())).resolves.toBeDefined();
+    expect(screen.getByText(/terça-feira, 5 de janeiro/u)).toBeDefined();
+    expect(bodies(seen, MOVE)).toStrictEqual([{ startsAt: "2027-01-05T10:00:00.000Z", durationMinutes: 60 }]);
+  });
+
+  it("can change the artist when there are several", async () => {
+    expect.hasAssertions();
+
+    const routes = changing({}, {}, { [MOVE]: { appointment: session(), warnings: [] } });
+    const { seen } = await openSession({ ...routes, ...answering(TWO_ARTISTS) });
+    press(m.session_move());
+
+    expect(screen.getByLabelText(m.agenda_artist())).toHaveProperty("value", OWN.userId);
+
+    typeField(m.agenda_artist(), OTHER.userId);
+    press(m.agenda_artist_save());
+    await waitFor(() => {
+      expect(bodies(seen, MOVE)).toMatchObject([{ artistId: OTHER.userId }]);
+    });
+  });
+
+  it("says on the hour that it is taken, and goes back to where it was", async () => {
+    expect.hasAssertions();
+
+    await openSession({ ...reading(), [MOVE]: refusal("slot_taken") });
+    press(m.session_move());
+    typeField(m.session_time(), "12:00");
+    press(m.agenda_artist_save());
+    const time = screen.getByLabelText(m.session_time());
+    await waitFor(() => {
+      expect(errorOf(time)).toBe(m.session_slot_taken());
+    });
+
+    press(m.session_cancel_back());
+
+    expect(screen.queryByLabelText(m.session_time())).toBeNull();
+    expect(screen.getByRole("button", { name: m.session_move() })).toBe(document.activeElement);
+  });
+
+  it("asks before it cancels, stays, and then offers nothing", async () => {
+    expect.assertions(5);
+
+    const { pathname, seen } = await openSession(changing({}, CANCELLED, { [CANCEL]: session(CANCELLED) }));
+    press(m.session_cancel());
+    const dialog = await screen.findByRole("dialog", { name: m.session_cancel_title() });
+
+    expect(dialog.textContent).toContain("Rita Visitante");
+    expect(bodies(seen, CANCEL)).toHaveLength(0);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: m.session_cancel() }));
+    await screen.findByText(m.session_cancelled());
+
+    expect(screen.getByText(m.agenda_status_cancelled())).toBeDefined();
+    expect(pathname()).toBe(`/app/agenda/${session().id}`);
+    expect([...buttons(), ...screen.queryAllByRole("link", { name: /WhatsApp/u })]).toStrictEqual([]);
+  });
+});

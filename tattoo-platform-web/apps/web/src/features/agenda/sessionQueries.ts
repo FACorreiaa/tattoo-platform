@@ -8,7 +8,10 @@ import type { Appointment } from "./agendaQueries.ts";
 import { agendaKey } from "./agendaQueries.ts";
 
 type AppointmentInput = components["schemas"]["AppointmentInput"];
+type AppointmentMove = components["schemas"]["AppointmentMove"];
+type AppointmentOutcome = components["schemas"]["AppointmentOutcome"];
 type AppointmentSaved = components["schemas"]["AppointmentSaved"];
+type AppointmentUpdate = components["schemas"]["AppointmentUpdate"];
 type AppointmentWarning = components["schemas"]["AppointmentWarning"];
 
 async function fetchSession(appointmentId: string): Promise<Appointment> {
@@ -46,5 +49,51 @@ async function bookSession(input: AppointmentInput): Promise<AppointmentSaved> {
   return data;
 }
 
-export type { AppointmentInput, AppointmentSaved, AppointmentWarning };
-export { bookSession, isSessionGone, sessionQuery };
+/** Changes the note, the money or whether the deposit is paid; what is left out stays. A price is then an agreed one. */
+async function updateSession(appointmentId: string, body: AppointmentUpdate): Promise<Appointment> {
+  const { data, error, response } = await apiClient.PATCH("/agenda/appointments/{appointmentId}", {
+    params: { path: { appointmentId } },
+    body,
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("PATCH /agenda/appointments/{appointmentId}", response, error);
+  }
+  return data;
+}
+
+/** A new time, and maybe another artist. Its warnings never stopped it. */
+async function moveSession(appointmentId: string, body: AppointmentMove): Promise<AppointmentSaved> {
+  const { data, error, response } = await apiClient.POST("/agenda/appointments/{appointmentId}/move", {
+    params: { path: { appointmentId } },
+    body,
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("POST /agenda/appointments/{appointmentId}/move", response, error);
+  }
+  return data;
+}
+
+async function cancelSession(appointmentId: string): Promise<Appointment> {
+  const { data, error, response } = await apiClient.POST("/agenda/appointments/{appointmentId}/cancel", {
+    params: { path: { appointmentId } },
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("POST /agenda/appointments/{appointmentId}/cancel", response, error);
+  }
+  return data;
+}
+
+/** Says how a session went, or corrects what was said. */
+async function saveOutcome(appointmentId: string, body: AppointmentOutcome): Promise<Appointment> {
+  const { data, error, response } = await apiClient.POST("/agenda/appointments/{appointmentId}/outcome", {
+    params: { path: { appointmentId } },
+    body,
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("POST /agenda/appointments/{appointmentId}/outcome", response, error);
+  }
+  return data;
+}
+
+export type { AppointmentInput, AppointmentMove, AppointmentSaved, AppointmentUpdate, AppointmentWarning };
+export { bookSession, cancelSession, isSessionGone, moveSession, saveOutcome, sessionQuery, updateSession };

@@ -121,6 +121,7 @@ function serviceErrorsOf(code: string | undefined): ServiceErrors | undefined {
 export type { ServiceDraft, ServiceErrors };
 export {
   checkService,
+  depositOf,
   draftOfService,
   durationOptions,
   formatDuration,

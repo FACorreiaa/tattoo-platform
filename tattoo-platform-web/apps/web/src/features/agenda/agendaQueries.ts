@@ -28,6 +28,7 @@ const AGENDA_REFUSALS: Readonly<Record<string, () => string>> = {
   busy_block_not_found: () => m.agenda_time_off_not_found(),
   appointment_not_found: () => m.session_not_found(),
   intake_not_found: () => m.inbox_not_found(),
+  too_early: () => m.session_too_early(),
   block_from_calendar: () => m.agenda_time_off_calendar(),
 };
 

@@ -30,6 +30,10 @@ interface OpenOptions {
 const READ_SERVICES = "GET /agenda/services";
 const BOOK = "POST /agenda/appointments";
 const READ_SESSION = `GET /agenda/appointments/${session().id}`;
+const UPDATE = `PATCH /agenda/appointments/${session().id}`;
+const MOVE = `POST /agenda/appointments/${session().id}/move`;
+const CANCEL = `POST /agenda/appointments/${session().id}/cancel`;
+const OUTCOME = `POST /agenda/appointments/${session().id}/outcome`;
 const SESSION_PATH = `/app/agenda/${session().id}`;
 
 const TWO_ARTISTS = { artists: [OWN, OTHER] };
@@ -76,4 +80,18 @@ function openAgenda(path: string, { role = "owner", routes = {} }: OpenOptions =
   return { ...pages, seen };
 }
 
-export { answering, BOOK, openAgenda, READ_AGENDA, reading, READ_SERVICES, READ_SESSION, SESSION_PATH, TWO_ARTISTS };
+export {
+  answering,
+  BOOK,
+  CANCEL,
+  MOVE,
+  openAgenda,
+  OUTCOME,
+  READ_AGENDA,
+  READ_SERVICES,
+  READ_SESSION,
+  reading,
+  SESSION_PATH,
+  TWO_ARTISTS,
+  UPDATE,
+};
