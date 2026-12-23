@@ -709,6 +709,11 @@ Nothing deploys from this repo by itself. Manifests live in
   `charts/norviq-app` chart; Postgres is a StatefulSet with a backup cronjob.
 - The test address is `https://www.betastudio.facorreia.com`. Studios must not print it: the
   real domain is still to be chosen, and links to this one break when it comes.
+- A beta studio can get an alias host (`ingress.isolatedHosts` in the infra values), such as
+  `www.hugorochaart.facorreia.com` for `/hugorochabeta`. It is a second address for the whole app,
+  not a host per studio: every studio's page answers on it, and links the app writes (sign-in,
+  mail) still use `PUBLIC_BASE_URL`. Each one needs a DNS record before the ingress change, and its
+  origin in the R2 bucket's CORS rule, or uploads from it fail.
 - The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
   build. One pod serves everything, because the node has few pod slots. The seed is not in it.
 - **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table
