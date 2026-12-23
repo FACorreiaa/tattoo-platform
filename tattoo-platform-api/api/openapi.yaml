@@ -5432,6 +5432,180 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /agenda/policies:
+    get:
+      operationId: getPolicies
+      summary: The studio's policies in force (staff only)
+      responses:
+        "200":
+          description: >-
+            The policies; version 0, with nothing in them, if never saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioPolicies"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: putPolicies
+      summary: Save the studio's policies as a new version (owner only)
+      description: >-
+        Every save is a version of its own; the earlier ones stay. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudioPoliciesInput"
+      responses:
+        "200":
+          description: >-
+            The policies as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudioPolicies"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_policy (a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/booking:
+    get:
+      operationId: getPublicBooking
+      summary: What a studio sells, who takes bookings online, and its policies
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. services and policies are there even when booking is closed.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+      responses:
+        "200":
+          description: >-
+            The studio's offer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicBooking"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/booking/slots:
+    get:
+      operationId: listPublicSlots
+      summary: When a service can start with an artist
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. The free starts on days calendar days from the day from, in the studio's time zone, in order. A start is at least the studio's notice from now, and never less than 3 hours. The last day is the studio's horizon after today. Days outside that have none.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - name: serviceId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: artistId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: >-
+            The first day, a date in the studio's time zone.
+          schema:
+            type: string
+            format: date
+        - name: days
+          in: query
+          required: true
+          description: >-
+            How many days, 1 to 31.
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: >-
+            The free starts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSlots"
+        "400":
+          description: >-
+            A parameter is missing or does not bind (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No studio has this slug (code studio_not_found). booking_closed: the studio takes no bookings online, or not for this service, or not with this artist; an id it does not have gets the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_days (days is not 1 to 31).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   parameters:
     PostId:
@@ -8303,6 +8477,110 @@ components:
         horizonDays:
           type: integer
           nullable: true
+    StudioPolicies:
+      type: object
+      description: >-
+        What a client should know before a session, in the studio's own words. An empty text, and an age of 0, say nothing and are not shown.
+      required: [version, deposit, cancellation, minAge, preCare, aftercare]
+      properties:
+        version:
+          type: integer
+          description: >-
+            Goes up with every save. 0 if never saved.
+        deposit:
+          type: string
+        cancellation:
+          type: string
+        minAge:
+          type: integer
+        preCare:
+          type: string
+        aftercare:
+          type: string
+    StudioPoliciesInput:
+      type: object
+      description: >-
+        minAge is nullable only so that a missing one is not read as 0: it is a 422 invalid_policy.
+      required: [deposit, cancellation, minAge, preCare, aftercare]
+      properties:
+        deposit:
+          type: string
+        cancellation:
+          type: string
+        minAge:
+          type: integer
+          nullable: true
+        preCare:
+          type: string
+        aftercare:
+          type: string
+    PublicBooking:
+      type: object
+      required: [open, timeZone, services, artists]
+      properties:
+        open:
+          type: boolean
+          description: >-
+            Whether the studio takes bookings online.
+        timeZone:
+          type: string
+          description: >-
+            The studio's IANA time zone, which every time is shown in.
+        services:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicService"
+        artists:
+          type: array
+          description: >-
+            Who can be booked online, by name: the artists who take bookings and have weekly hours. Empty when booking is closed.
+          items:
+            $ref: "#/components/schemas/PublicArtist"
+        policies:
+          $ref: "#/components/schemas/StudioPolicies"
+    PublicService:
+      type: object
+      required: [id, name, description, priceCents, priceFrom, durationMinutes, depositCents, bookableOnline]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        priceCents:
+          type: integer
+        priceFrom:
+          type: boolean
+          description: >-
+            priceCents is a starting price.
+        durationMinutes:
+          type: integer
+        depositCents:
+          type: integer
+        bookableOnline:
+          type: boolean
+          description: >-
+            Without it the visitor asks for a quote instead.
+    PublicArtist:
+      type: object
+      required: [id, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+    PublicSlots:
+      type: object
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          items:
+            type: string
+            format: date-time
     Error:
       type: object
       required: [code, message]

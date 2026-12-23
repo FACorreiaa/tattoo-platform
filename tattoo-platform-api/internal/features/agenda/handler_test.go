@@ -62,7 +62,7 @@ func newSite(t *testing.T) site {
 	svc, workers := agenda.NewService(runtime, clock, ledger, leads), river.NewWorkers()
 	ledger.AddWorkers(workers)
 	s := site{d: d, svc: svc, jobs: workers, server: httpx.NewServer(httpx.Deps{
-		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc),
+		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc, tenSvc),
 		Intake: intake.NewHandler(leads, tenSvc),
 	})}
 	q := sqlc.New(d.Owner)

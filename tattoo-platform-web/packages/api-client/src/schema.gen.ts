@@ -1894,6 +1894,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agenda/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The studio's policies in force (staff only) */
+        get: operations["getPolicies"];
+        /**
+         * Save the studio's policies as a new version (owner only)
+         * @description Every save is a version of its own; the earlier ones stay. Send X-Tp-Tenant.
+         */
+        put: operations["putPolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a studio sells, who takes bookings online, and its policies
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. services and policies are there even when booking is closed.
+         */
+        get: operations["getPublicBooking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/booking/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When a service can start with an artist
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The free starts on days calendar days from the day from, in the studio's time zone, in order. A start is at least the studio's notice from now, and never less than 3 hours. The last day is the studio's horizon after today. Days outside that have none.
+         */
+        get: operations["listPublicSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3457,6 +3518,55 @@ export interface components {
             bookingEnabled: boolean;
             minNoticeHours: number | null;
             horizonDays: number | null;
+        };
+        /** @description What a client should know before a session, in the studio's own words. An empty text, and an age of 0, say nothing and are not shown. */
+        StudioPolicies: {
+            /** @description Goes up with every save. 0 if never saved. */
+            version: number;
+            deposit: string;
+            cancellation: string;
+            minAge: number;
+            preCare: string;
+            aftercare: string;
+        };
+        /** @description minAge is nullable only so that a missing one is not read as 0: it is a 422 invalid_policy. */
+        StudioPoliciesInput: {
+            deposit: string;
+            cancellation: string;
+            minAge: number | null;
+            preCare: string;
+            aftercare: string;
+        };
+        PublicBooking: {
+            /** @description Whether the studio takes bookings online. */
+            open: boolean;
+            /** @description The studio's IANA time zone, which every time is shown in. */
+            timeZone: string;
+            services: components["schemas"]["PublicService"][];
+            /** @description Who can be booked online, by name: the artists who take bookings and have weekly hours. Empty when booking is closed. */
+            artists: components["schemas"]["PublicArtist"][];
+            policies?: components["schemas"]["StudioPolicies"];
+        };
+        PublicService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            priceCents: number;
+            /** @description priceCents is a starting price. */
+            priceFrom: boolean;
+            durationMinutes: number;
+            depositCents: number;
+            /** @description Without it the visitor asks for a quote instead. */
+            bookableOnline: boolean;
+        };
+        PublicArtist: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+        };
+        PublicSlots: {
+            slots: string[];
         };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
@@ -10492,6 +10602,209 @@ export interface operations {
                 };
             };
             /** @description invalid_min_notice (0 to 336 hours) or invalid_horizon (7 to 90 days); a missing one is refused the same way. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies; version 0, with nothing in them, if never saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioPolicies"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioPoliciesInput"];
+            };
+        };
+        responses: {
+            /** @description The policies as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioPolicies"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_policy (a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The studio's offer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBooking"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublicSlots: {
+        parameters: {
+            query: {
+                serviceId: string;
+                artistId: string;
+                /** @description The first day, a date in the studio's time zone. */
+                from: string;
+                /** @description How many days, 1 to 31. */
+                days: number;
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The free starts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSlots"];
+                };
+            };
+            /** @description A parameter is missing or does not bind (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). booking_closed: the studio takes no bookings online, or not for this service, or not with this artist; an id it does not have gets the same answer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_days (days is not 1 to 31). */
             422: {
                 headers: {
                     [name: string]: unknown;

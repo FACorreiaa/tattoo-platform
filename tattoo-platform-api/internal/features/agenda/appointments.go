@@ -636,11 +636,7 @@ func saved(ctx context.Context, q *sqlc.Queries, tenantID, id uuid.UUID) (Saved,
 		return Saved{}, err
 	}
 	when, artist := Span{out.Appointment.StartsAt, out.Appointment.EndsAt}, out.Appointment.ArtistID
-	zone, err := q.GetTenantTimeZone(ctx, tenantID)
-	if err != nil {
-		return Saved{}, err
-	}
-	loc, err := time.LoadLocation(zone)
+	loc, err := studioZone(ctx, q, tenantID)
 	if err != nil {
 		return Saved{}, err
 	}

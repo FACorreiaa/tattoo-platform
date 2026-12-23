@@ -12,13 +12,17 @@ import (
 	"tt-platform-api/internal/features/vip"
 )
 
-// Handler serves the agenda's services, artists, time off, sessions and settings; httpx delegates to
-// it. The access guard has already applied each operation's role rule and the stale-tab
-// rule. The tenant comes from the principal, never from the request.
-type Handler struct{ svc *Service }
+// Handler serves the agenda's services, artists, time off, sessions, settings, policies and
+// public offer; httpx delegates to it. The access guard has already applied each console
+// operation's role rule and the stale-tab rule. The console's tenant comes from the
+// principal, the public routes' from the slug, never from a body.
+type Handler struct {
+	svc *Service
+	ten *tenancy.Service
+}
 
-// NewHandler returns a Handler on svc.
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+// NewHandler returns a Handler on svc; ten resolves the slug of the public routes.
+func NewHandler(svc *Service, ten *tenancy.Service) *Handler { return &Handler{svc: svc, ten: ten} }
 
 var (
 	errUnauthenticated = api.Error{Code: "unauthenticated", Message: "sign in required"}
@@ -37,6 +41,9 @@ var (
 
 		ErrAppointmentNotFound: {Code: "appointment_not_found", Message: "no such session"},
 		ErrClientNotFound:      {Code: "client_not_found", Message: "no such client"},
+		// Of the public routes.
+		tenancy.ErrStudioNotFound: {Code: "studio_not_found", Message: "studio not found"},
+		ErrBookingClosed:          {Code: "booking_closed", Message: "this cannot be booked online"},
 		// The intake's own refusals (Leads).
 		intake.ErrIntakeNotFound: {Code: "intake_not_found", Message: "no such request"},
 	}
@@ -58,6 +65,8 @@ var (
 		ErrInvalidNote:        {Code: "invalid_note", Message: "a note is at most 500 characters"},
 		ErrInvalidMinNotice:   {Code: "invalid_min_notice", Message: "the minimum notice is 0 to 336 hours"},
 		ErrInvalidHorizon:     {Code: "invalid_horizon", Message: "bookings open 7 to 90 days ahead"},
+		ErrInvalidPolicy:      {Code: "invalid_policy", Message: "each text is at most 2000 characters, and the age is 0 to 99"},
+		ErrInvalidDays:        {Code: "invalid_days", Message: "days is 1 to 31"},
 
 		ErrInvalidStart:       {Code: "invalid_time", Message: "a session starts within two years of now, and a request more than 2 hours from now"},
 		ErrInvalidRange:       {Code: "invalid_range", Message: "to is after from and at most 42 days later"},

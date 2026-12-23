@@ -418,3 +418,34 @@ func TestEraseClientWithLead(t *testing.T) {
 		t.Error("the session with no client is gone, or still names the lead")
 	}
 }
+
+// TestEraseClientAsOwner: the owner may not delete a session (00023_booking.sql), but
+// erasing a client still takes their sessions, and the private links to those: a foreign
+// key's cascade runs as the table's owner, outside row-level security.
+func TestEraseClientAsOwner(t *testing.T) {
+	d := testdb.New(t)
+	tenant, artist := newTenant(t, d, "studio-a"), newUser(t, d, "artist")
+	owner := rls.Scope{TenantID: tenant, UserID: artist, Role: rls.RoleOwner}
+	erased, kept := newClient(t, d, tenant), newClient(t, d, tenant)
+	for i, client := range []uuid.UUID{erased, kept} {
+		id := session{tenant: tenant, artist: artist, client: &client, status: "confirmed", from: at(10 + i), to: at(11 + i)}.mustInsert(t, d)
+		if _, err := exec(t, d, owner, `INSERT INTO appointment_links (tenant_id, token_hash, appointment_id) VALUES ($1, $2, $3)`,
+			tenant, id[:], id); err != nil {
+			t.Fatalf("create link: %v", err)
+		}
+	}
+	if n, err := exec(t, d, owner, `DELETE FROM appointments`); err != nil || n != 0 {
+		t.Fatalf("the owner deletes %d sessions, err = %v, want 0", n, err)
+	}
+	if n, err := exec(t, d, owner, `DELETE FROM clients WHERE id = $1`, erased); err != nil || n != 1 {
+		t.Fatalf("delete client: %d rows, err = %v, want 1 row", n, err)
+	}
+	if n := count(t, d, owner, `SELECT count(*) FROM appointments WHERE client_id = $1`, kept); n != 1 {
+		t.Errorf("the other client has %d sessions, want 1", n)
+	}
+	for _, table := range []string{"appointments", "appointment_links"} {
+		if n := count(t, d, owner, `SELECT count(*) FROM `+table); n != 1 {
+			t.Errorf("%d rows of %s left, want the other client's", n, table)
+		}
+	}
+}

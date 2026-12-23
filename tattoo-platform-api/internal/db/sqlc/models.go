@@ -315,6 +315,18 @@ type Service struct {
 	UpdatedAt       time.Time
 }
 
+type StudioPolicy struct {
+	TenantID     uuid.UUID
+	Version      int32
+	Deposit      string
+	Cancellation string
+	MinAge       int16
+	PreCare      string
+	Aftercare    string
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
+}
+
 type StudioProfile struct {
 	TenantID     uuid.UUID
 	Bio          string

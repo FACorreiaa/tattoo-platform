@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
@@ -94,18 +95,22 @@ func (s *Service) Settings(ctx context.Context, p tenancy.Principal) (Settings, 
 	if p.Role != "owner" {
 		return Settings{}, ErrOwnerOnly
 	}
-	out := defaultSettings
+	var out Settings
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		row, err := q.GetAgendaSettings(ctx, p.TenantID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err == nil {
-			out = toSettings(row)
-		}
+		var err error
+		out, err = settingsIn(ctx, q, p.TenantID)
 		return err
 	})
 	return out, wrap("settings", err)
+}
+
+// settingsIn are a studio's booking settings, the defaults if it never saved.
+func settingsIn(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (Settings, error) {
+	row, err := q.GetAgendaSettings(ctx, tenantID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return defaultSettings, nil
+	}
+	return toSettings(row), err
 }
 
 // UpdateSettings saves the studio's booking settings, as the owner.

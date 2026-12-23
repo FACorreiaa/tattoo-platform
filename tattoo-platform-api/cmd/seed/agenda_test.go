@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/rls"
@@ -107,8 +108,8 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 	}
 }
 
-// addAgenda gives a studio a service, a session, time off and booking settings of its own,
-// as its owner.
+// addAgenda gives a studio a service, a session with a private link, time off, booking
+// settings and policies of its own, as its owner.
 func addAgenda(t *testing.T, d testdb.DB, slug string) {
 	t.Helper()
 	ctx := context.Background()
@@ -123,7 +124,7 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 		t.Fatal(err)
 	}
 	start := now().AddDate(0, 0, 30)
-	_, err = svc.CreateAppointment(ctx, p, agenda.AppointmentInput{
+	booked, err := svc.CreateAppointment(ctx, p, agenda.AppointmentInput{
 		ArtistID: p.UserID, ServiceID: &service.ID, StartsAt: start, DurationMinutes: 60, ClientID: anyClient(t, d, slug),
 	})
 	if err != nil {
@@ -133,6 +134,16 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 		t.Fatal(err)
 	}
 	if _, err := svc.UpdateSettings(ctx, p, agenda.Settings{MinNoticeHours: 1, HorizonDays: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.PutPolicies(ctx, p, agenda.Policies{Deposit: "Do teste"}); err != nil {
+		t.Fatal(err)
+	}
+	err = rls.New(d.Runtime).WithTenant(ctx, rls.System(p.TenantID), func(q *sqlc.Queries) error {
+		_, _, err := svc.MintLinkIn(ctx, q, p.TenantID, booked.Appointment.ID)
+		return err
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 }
@@ -159,7 +170,10 @@ func anyClient(t *testing.T, d testdb.DB, slug string) *uuid.UUID {
 func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	d := testdb.New(t)
 	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
-	tables := []string{"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings"}
+	tables := []string{
+		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
+		"studio_policies", "appointment_links",
+	}
 	seeded := map[string]int{}
 	for _, table := range tables {
 		seeded[table] = tenantCount(t, d, "demo", table)
@@ -184,8 +198,8 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 			t.Errorf("outro %s = %d after a reseed, want its own %d", table, n, outro[table])
 		}
 	}
-	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 {
-		t.Errorf("outro agenda = %v, want the test's session and time off", outro)
+	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 || outro["studio_policies"] != 1 || outro["appointment_links"] != 1 {
+		t.Errorf("outro agenda = %v, want the test's session with its link, time off and policies", outro)
 	}
 }
 

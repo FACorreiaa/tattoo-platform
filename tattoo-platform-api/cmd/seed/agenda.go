@@ -172,13 +172,14 @@ func resetDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool, demoID uuid.U
 			demoID.String(), string(rls.RoleSystem)); err != nil {
 			return err
 		}
-		// Sessions name services; hours go with their artist.
+		// Sessions name services; hours go with their artist, and private links with their session.
 		for _, sql := range []string{
 			`DELETE FROM appointments WHERE tenant_id = $1`,
 			`DELETE FROM busy_blocks WHERE tenant_id = $1`,
 			`DELETE FROM agenda_artists WHERE tenant_id = $1`,
 			`DELETE FROM services WHERE tenant_id = $1`,
 			`DELETE FROM agenda_settings WHERE tenant_id = $1`,
+			`DELETE FROM studio_policies WHERE tenant_id = $1`,
 		} {
 			if _, err := tx.Exec(ctx, sql, demoID); err != nil {
 				return err

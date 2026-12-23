@@ -152,7 +152,7 @@ func run() error {
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Intake:         intake.NewHandler(intakeSvc, tenSvc),
-		Agenda:         agenda.NewHandler(agenda.NewService(runner, time.Now, vipSvc, intakeSvc)),
+		Agenda:         agenda.NewHandler(agenda.NewService(runner, time.Now, vipSvc, intakeSvc), tenSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),

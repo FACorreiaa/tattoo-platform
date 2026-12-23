@@ -74,8 +74,8 @@ type Deps struct {
 	// media. Nil only in tests that do not
 	// reach it.
 	Portfolio *portfolio.Handler
-	// Agenda serves the services, the artists' hours, time off, sessions and the agenda settings;
-	// nil is for tests that do not call them.
+	// Agenda serves the services, the artists' hours, time off, sessions, the agenda settings,
+	// the policies and the public offer; nil is for tests that do not call them.
 	Agenda *agenda.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
@@ -932,4 +932,20 @@ func (h *handlers) GetAgendaSettings(ctx context.Context, req api.GetAgendaSetti
 
 func (h *handlers) UpdateAgendaSettings(ctx context.Context, req api.UpdateAgendaSettingsRequestObject) (api.UpdateAgendaSettingsResponseObject, error) {
 	return h.agenda.UpdateAgendaSettings(ctx, req)
+}
+
+func (h *handlers) GetPolicies(ctx context.Context, req api.GetPoliciesRequestObject) (api.GetPoliciesResponseObject, error) {
+	return h.agenda.GetPolicies(ctx, req)
+}
+
+func (h *handlers) PutPolicies(ctx context.Context, req api.PutPoliciesRequestObject) (api.PutPoliciesResponseObject, error) {
+	return h.agenda.PutPolicies(ctx, req)
+}
+
+func (h *handlers) GetPublicBooking(ctx context.Context, req api.GetPublicBookingRequestObject) (api.GetPublicBookingResponseObject, error) {
+	return h.agenda.GetPublicBooking(ctx, req)
+}
+
+func (h *handlers) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRequestObject) (api.ListPublicSlotsResponseObject, error) {
+	return h.agenda.ListPublicSlots(ctx, req)
 }
