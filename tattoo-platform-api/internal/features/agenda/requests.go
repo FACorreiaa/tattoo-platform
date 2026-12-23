@@ -62,7 +62,7 @@ func (s *Service) ConfirmBooking(ctx context.Context, p tenancy.Principal, id uu
 		if err != nil {
 			return err
 		}
-		if err := tellIn(ctx, enq, &confirmed, KindConfirmed); err != nil {
+		if err := tellIn(ctx, q, enq, &confirmed, KindConfirmed); err != nil {
 			return err
 		}
 		out.Appointment, err = view(ctx, q, id)
@@ -97,7 +97,7 @@ func (s *Service) DeclineBooking(ctx context.Context, p tenancy.Principal, id uu
 		if err != nil {
 			return err
 		}
-		if err := tellIn(ctx, enq, &declined, KindDeclined); err != nil {
+		if err := tellIn(ctx, q, enq, &declined, KindDeclined); err != nil {
 			return err
 		}
 		out, err = view(ctx, q, id)

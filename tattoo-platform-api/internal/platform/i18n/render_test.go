@@ -203,18 +203,31 @@ func TestWhen(t *testing.T) {
 	}
 	// In Lisbon the clocks went forward two days before.
 	at := time.Date(2027, 3, 30, 9, 0, 0, 0, time.UTC)
+	end := at.Add(2 * time.Hour)
 	for _, tc := range []struct{ locale, zone, want string }{
-		{"pt-PT", "Europe/Lisbon", "terça, 30 de março, 10:00 (hora de Lisboa)"},
-		{"en", "Europe/Lisbon", "Tuesday 30 March, 10:00 (Lisbon time)"},
-		{"es", "Europe/Lisbon", "martes, 30 de marzo, 10:00 (hora de Lisboa)"},
-		{"pt-PT", "Atlantic/Azores", "terça, 30 de março, 09:00 (hora dos Açores)"},
-		{"es", "Atlantic/Canary", "martes, 30 de marzo, 10:00 (hora de Canarias)"},
+		{"pt-PT", "Europe/Lisbon", "terça, 30 de março, 10:00 às 12:00 (hora de Lisboa)"},
+		{"en", "Europe/Lisbon", "Tuesday 30 March, 10:00 to 12:00 (Lisbon time)"},
+		{"es", "Europe/Lisbon", "martes, 30 de marzo, de 10:00 a 12:00 (hora de Lisboa)"},
+		{"pt-PT", "Atlantic/Azores", "terça, 30 de março, 09:00 às 11:00 (hora dos Açores)"},
+		{"es", "Atlantic/Canary", "martes, 30 de marzo, de 10:00 a 12:00 (hora de Canarias)"},
 		// Any other zone is known by its city.
-		{"pt-PT", "Europe/Madrid", "terça, 30 de março, 11:00 (hora de Madrid)"},
-		{"en", "America/Argentina/Buenos_Aires", "Tuesday 30 March, 06:00 (Buenos Aires time)"},
-		{"fr", "Asia/Tokyo", "terça, 30 de março, 18:00 (hora de Tokyo)"},
+		{"pt-PT", "Europe/Madrid", "terça, 30 de março, 11:00 às 13:00 (hora de Madrid)"},
+		{"en", "America/Argentina/Buenos_Aires", "Tuesday 30 March, 06:00 to 08:00 (Buenos Aires time)"},
+		{"fr", "Asia/Tokyo", "terça, 30 de março, 18:00 às 20:00 (hora de Tokyo)"},
 	} {
-		if got, err := When(tc.locale, at, in(tc.zone)); err != nil || got != tc.want {
+		if got, err := When(tc.locale, at, end, in(tc.zone)); err != nil || got != tc.want {
+			t.Errorf("When(%s, %s) = %q, %v; want %q", tc.locale, tc.zone, got, err, tc.want)
+		}
+	}
+	// One that ends on another day, in that zone, says which.
+	late := time.Date(2027, 3, 30, 21, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ locale, zone, want string }{
+		{"pt-PT", "Europe/Lisbon", "terça, 30 de março, 22:00, até quarta, 31 de março, 01:00 (hora de Lisboa)"},
+		{"en", "Europe/Lisbon", "Tuesday 30 March, 22:00, to Wednesday 31 March, 01:00 (Lisbon time)"},
+		{"es", "Europe/Lisbon", "martes, 30 de marzo, 22:00, hasta el miércoles, 31 de marzo, 01:00 (hora de Lisboa)"},
+		{"en", "America/New_York", "Tuesday 30 March, 17:00 to 20:00 (New York time)"},
+	} {
+		if got, err := When(tc.locale, late, late.Add(3*time.Hour), in(tc.zone)); err != nil || got != tc.want {
 			t.Errorf("When(%s, %s) = %q, %v; want %q", tc.locale, tc.zone, got, err, tc.want)
 		}
 	}
@@ -222,7 +235,7 @@ func TestWhen(t *testing.T) {
 	names := map[string]bool{}
 	for day := range 7 {
 		for _, loc := range Locales {
-			got, err := When(loc, at.AddDate(0, 0, day), time.UTC)
+			got, err := When(loc, at.AddDate(0, 0, day), end.AddDate(0, 0, day), time.UTC)
 			if err != nil {
 				t.Fatal(err)
 			}

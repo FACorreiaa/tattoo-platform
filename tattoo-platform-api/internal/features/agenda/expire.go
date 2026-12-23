@@ -48,7 +48,7 @@ func (s *Service) expireDueIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqu
 		return err
 	}
 	for i := range expired {
-		if err := tellIn(ctx, enq, &expired[i], KindExpired); err != nil {
+		if err := tellIn(ctx, q, enq, &expired[i], KindExpired); err != nil {
 			return err
 		}
 	}

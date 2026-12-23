@@ -24,8 +24,13 @@ SELECT * FROM studio_policies ORDER BY version DESC LIMIT 1;
 INSERT INTO appointment_links (tenant_id, token_hash, appointment_id)
 VALUES (@tenant_id, @token_hash, @appointment_id);
 
+-- name: SetClientMailRevision :exec
+-- The last mail to the session's client is the one queued now. Take LockArtistAgenda first, as
+-- for any change of a session.
+UPDATE appointments SET client_mail_revision = revision WHERE id = @id;
+
 -- name: DeleteAppointmentLink :exec
--- The link of a mail that was not sent.
+-- The link of a mail that was refused.
 DELETE FROM appointment_links WHERE token_hash = @token_hash;
 
 -- name: GetAppointmentByLink :one

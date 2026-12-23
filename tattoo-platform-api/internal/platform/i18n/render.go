@@ -196,21 +196,25 @@ func formatDate(cat map[string]string, d time.Time) (string, error) {
 	return fmt.Sprintf(layout, d.Day(), month, d.Year()), nil
 }
 
-// When writes an instant for locale as the clocks of loc show it, and says whose they are:
-// "terça, 30 de março, 10:00 (hora de Lisboa)". A zone the catalogs do not name goes by its
-// city.
-func When(locale string, at time.Time, loc *time.Location) (string, error) {
+// When writes a span of time for locale as the clocks of loc show it, and says whose they are:
+// "terça, 30 de março, 10:00 às 12:00 (hora de Lisboa)". The end has a day of its own when it is
+// another. A zone the catalogs do not name goes by its city.
+func When(locale string, start, end time.Time, loc *time.Location) (string, error) {
 	cat := catalog(locale)
-	at = at.In(loc)
-	layout, err := lookup(cat, "date.when")
+	start, end = start.In(loc), end.In(loc)
+	from, err := weekday(cat, start)
 	if err != nil {
 		return "", err
 	}
-	day, err := lookup(cat, fmt.Sprintf("date.weekday.%d", int(at.Weekday())))
+	to, err := weekday(cat, end)
 	if err != nil {
 		return "", err
 	}
-	month, err := lookup(cat, fmt.Sprintf("date.month.%d", int(at.Month())))
+	key := "date.when"
+	if start.Format(time.DateOnly) != end.Format(time.DateOnly) {
+		key = "date.when_days"
+	}
+	layout, err := lookup(cat, key)
 	if err != nil {
 		return "", err
 	}
@@ -222,7 +226,28 @@ func When(locale string, at time.Time, loc *time.Location) (string, error) {
 		name := loc.String()
 		zone = fmt.Sprintf(zone, strings.ReplaceAll(name[strings.LastIndex(name, "/")+1:], "_", " "))
 	}
-	return fmt.Sprintf(layout, day, at.Day(), month, at.Format("15:04"), zone), nil
+	args := []any{from, start.Format("15:04"), end.Format("15:04"), zone}
+	if key == "date.when_days" {
+		args = []any{from, start.Format("15:04"), to, end.Format("15:04"), zone}
+	}
+	return fmt.Sprintf(layout, args...), nil
+}
+
+// weekday is the day of at with its name: "terça, 30 de março".
+func weekday(cat map[string]string, at time.Time) (string, error) {
+	layout, err := lookup(cat, "date.day")
+	if err != nil {
+		return "", err
+	}
+	day, err := lookup(cat, fmt.Sprintf("date.weekday.%d", int(at.Weekday())))
+	if err != nil {
+		return "", err
+	}
+	month, err := lookup(cat, fmt.Sprintf("date.month.%d", int(at.Month())))
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(layout, day, at.Day(), month), nil
 }
 
 // Euros writes an amount in cents for locale, without cents when it has none: "20 €".

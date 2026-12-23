@@ -124,7 +124,7 @@ const deleteAppointmentLink = `-- name: DeleteAppointmentLink :exec
 DELETE FROM appointment_links WHERE token_hash = $1
 `
 
-// The link of a mail that was not sent.
+// The link of a mail that was refused.
 func (q *Queries) DeleteAppointmentLink(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteAppointmentLink, tokenHash)
 	return err
@@ -135,7 +135,7 @@ UPDATE appointments
 SET status = 'expired', expires_at = NULL, revision = revision + 1, updated_at = now()
 WHERE status = 'requested' AND expires_at <= $1::timestamptz
   AND artist_user_id = ANY($2::uuid[])
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type ExpireRequestsParams struct {
@@ -186,6 +186,7 @@ func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) 
 			&i.UpdatedAt,
 			&i.RequestedAt,
 			&i.DeclineMessage,
+			&i.ClientMailRevision,
 		); err != nil {
 			return nil, err
 		}
@@ -198,7 +199,7 @@ func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) 
 }
 
 const getAppointmentByLink = `-- name: GetAppointmentByLink :one
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message FROM appointment_links l
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision FROM appointment_links l
 JOIN appointments a ON a.tenant_id = l.tenant_id AND a.id = l.appointment_id
 WHERE l.token_hash = $1 AND a.ends_at > $2::timestamptz
 `
@@ -244,6 +245,7 @@ func (q *Queries) GetAppointmentByLink(ctx context.Context, arg GetAppointmentBy
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -397,4 +399,15 @@ func (q *Queries) PurgeRequests(ctx context.Context, endedBy time.Time) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setClientMailRevision = `-- name: SetClientMailRevision :exec
+UPDATE appointments SET client_mail_revision = revision WHERE id = $1
+`
+
+// The last mail to the session's client is the one queued now. Take LockArtistAgenda first, as
+// for any change of a session.
+func (q *Queries) SetClientMailRevision(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setClientMailRevision, id)
+	return err
 }

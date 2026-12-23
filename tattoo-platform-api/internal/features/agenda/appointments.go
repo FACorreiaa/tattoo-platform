@@ -410,7 +410,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		if err != nil {
 			return slotError(err)
 		}
-		if err := s.tellClientIn(ctx, enq, &created, KindConfirmed, in.Quiet); err != nil {
+		if err := s.tellClientIn(ctx, q, enq, &created, KindConfirmed, in.Quiet); err != nil {
 			return err
 		}
 		out, err = saved(ctx, q, p.TenantID, created.ID)
@@ -498,7 +498,7 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 		if err != nil {
 			return slotError(err)
 		}
-		if err := s.tellClientIn(ctx, enq, &moved, KindMoved, in.Quiet); err != nil {
+		if err := s.tellClientIn(ctx, q, enq, &moved, KindMoved, in.Quiet); err != nil {
 			return err
 		}
 		out, err = saved(ctx, q, p.TenantID, id)
@@ -519,7 +519,7 @@ func (s *Service) CancelAppointment(ctx context.Context, p tenancy.Principal, id
 		if err != nil {
 			return err
 		}
-		if err := s.tellClientIn(ctx, enq, &cancelled, KindCancelledByStudio, quiet); err != nil {
+		if err := s.tellClientIn(ctx, q, enq, &cancelled, KindCancelledByStudio, quiet); err != nil {
 			return err
 		}
 		out, err = view(ctx, q, id)

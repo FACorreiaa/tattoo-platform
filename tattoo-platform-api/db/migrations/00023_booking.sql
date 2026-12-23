@@ -20,20 +20,22 @@
 -- Erasing a client still takes their sessions, whoever does it: a foreign key's cascade runs
 -- as the table's owner, outside row-level security.
 --
--- And it gets two columns. requested_at is when a visitor asked for the session, by the API's
+-- And it gets three columns. requested_at is when a visitor asked for the session, by the API's
 -- clock, and NULL for one that staff booked: a contact may ask only so often (ruling R36), and
 -- what staff book must not count, or the refusal would say that the studio knows the contact.
 -- decline_message is what staff write to a client whose request they decline. The mail that
 -- says it is a job, whose arguments are readable by anyone with the database, so it waits here;
 -- and it stays, because a client with no email is told by hand, whenever staff open the text.
--- It goes with its request.
+-- It goes with its request. client_mail_revision is the revision the session had when the last
+-- mail to its client was queued (ruling R39), NULL for none: only that mail is still sent, so a
+-- later mail replaces one that waits, and a change made without a mail does not.
 --
 -- Three indexes: an artist's time off, which every reading of their free slots needs; the
 -- sessions still waiting for an outcome, which the agenda lists with no range of days; and what
 -- visitors asked for by when, or counting a contact's requests of the last day would read all
 -- the studio's sessions. The requests still open need none: appointments_no_overlap finds them.
 --
--- Additive for the image that is still running: two new tables, three indexes, two
+-- Additive for the image that is still running: two new tables, three indexes, three
 -- nullable columns it never reads, and a privilege it does not use.
 
 -- +goose Up
@@ -107,7 +109,8 @@ GRANT DELETE ON appointments TO app_runtime;
 
 ALTER TABLE appointments
     ADD COLUMN requested_at timestamptz,
-    ADD COLUMN decline_message text CHECK (char_length(decline_message) BETWEEN 1 AND 500);
+    ADD COLUMN decline_message text CHECK (char_length(decline_message) BETWEEN 1 AND 500),
+    ADD COLUMN client_mail_revision int;
 
 CREATE INDEX busy_blocks_artist ON busy_blocks (tenant_id, artist_user_id, starts_at);
 CREATE INDEX appointments_without_outcome ON appointments (tenant_id, ends_at) WHERE status = 'confirmed';
@@ -117,7 +120,7 @@ CREATE INDEX appointments_requested ON appointments (tenant_id, requested_at) WH
 DROP INDEX appointments_requested;
 DROP INDEX appointments_without_outcome;
 DROP INDEX busy_blocks_artist;
-ALTER TABLE appointments DROP COLUMN decline_message, DROP COLUMN requested_at;
+ALTER TABLE appointments DROP COLUMN client_mail_revision, DROP COLUMN decline_message, DROP COLUMN requested_at;
 REVOKE DELETE ON appointments FROM app_runtime;
 DROP POLICY appointments_delete ON appointments;
 DROP TABLE appointment_links;

@@ -19,9 +19,7 @@ import (
 )
 
 const (
-	// mailAttempts is how many times River tries a mail; a failed try deletes its link.
-	mailAttempts = 5
-	// forgetLinkTimeout bounds deleting the link of a mail that was not sent.
+	// forgetLinkTimeout bounds deleting the link of a mail that was refused.
 	forgetLinkTimeout = 5 * time.Second
 	// tickEvery is how often old requests are looked for when nobody books.
 	tickEvery = 15 * time.Minute
@@ -39,8 +37,8 @@ type SendAppointmentEmailArgs struct {
 	TenantID      uuid.UUID `json:"tenant_id"`
 	AppointmentID uuid.UUID `json:"appointment_id"`
 	Mail          Kind      `json:"kind"`
-	// Revision is the session's when the mail was queued. A later one means that the mail is
-	// out of date.
+	// Revision is the session's when the mail was queued. A mail to the client is sent only
+	// while it is the last one queued (appointments.client_mail_revision, ruling R39).
 	Revision int `json:"revision"`
 }
 
@@ -48,8 +46,8 @@ type SendAppointmentEmailArgs struct {
 func (SendAppointmentEmailArgs) Kind() string { return "send_appointment_email" }
 
 // InsertOpts implements river.JobArgsWithInsertOpts.
-func (SendAppointmentEmailArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: mailAttempts}
+func (a SendAppointmentEmailArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: a.Mail.attempts()}
 }
 
 // AgendaTickAllArgs is the quarter-hourly tick. It only fans out: one AgendaTick per studio.
@@ -200,11 +198,12 @@ func (s *Service) purgeRequests(ctx context.Context, tenantID uuid.UUID) error {
 }
 
 // sendEmail writes and sends one message about a session: the client's to one address, the
-// studio's to the artist or the owners. One that no longer says what the session is, or that
+// studio's to the artist or the owners. One that is not needed any more (prepareEmail), or that
 // has nobody to go to, sends nothing and succeeds.
 //
 // The client's private link is stored before the send, so it works the moment the mail
-// arrives, and deleted when the send fails or panics: the next try mints its own. A rate limit
+// arrives, and deleted when the mail is refused. When nobody can tell whether it went out, the
+// link stays (ruling R42): the client may have it. Every try mints its own. A rate limit
 // snoozes the job instead of failing it, which spends no attempt. Owners already reached when
 // a send fails are mailed again, as the intake's are.
 func (s *Service) sendEmail(ctx context.Context, a SendAppointmentEmailArgs) error {
@@ -217,14 +216,11 @@ func (s *Service) sendEmail(ctx context.Context, a SendAppointmentEmailArgs) err
 		log.InfoContext(ctx, "appointment email not needed")
 		return nil
 	}
-	sent := false
-	defer func() {
-		if !sent && link != nil {
-			s.forgetLink(ctx, a.TenantID, link)
-		}
-	}()
 	for i := range msgs {
 		if err := s.mail.Send(ctx, msgs[i]); err != nil {
+			if link != nil && mailer.Refused(err) {
+				s.forgetLink(ctx, a.TenantID, link)
+			}
 			if wait, limited := mailer.RetryAfter(err); limited {
 				log.WarnContext(ctx, "appointment email rate limited", "retry_after", wait)
 				return river.JobSnooze(wait)
@@ -233,12 +229,13 @@ func (s *Service) sendEmail(ctx context.Context, a SendAppointmentEmailArgs) err
 			return fmt.Errorf("agenda: send appointment email: %w", err)
 		}
 	}
-	sent = true
 	return nil
 }
 
-// prepareEmail is the transaction before the send: the mails to send, none when there is
-// nothing to say or nobody to say it to, and the hash of the client's new link, if any.
+// prepareEmail is the transaction before the send: the mails to send, with the session as it is
+// now, and the hash of the client's new link, if any. There are none when nobody has an address,
+// the session is no longer what the mail says, or has started, or a later mail to its client was
+// queued. A change that queued none, which staff made quietly, stops nothing (ruling R39).
 func (s *Service) prepareEmail(ctx context.Context, a SendAppointmentEmailArgs) (msgs []mailer.Message, link []byte, err error) {
 	err = s.db.WithTenant(ctx, rls.System(a.TenantID), func(q *sqlc.Queries) error {
 		row, err := q.GetAppointmentView(ctx, a.AppointmentID)
@@ -248,15 +245,17 @@ func (s *Service) prepareEmail(ctx context.Context, a SendAppointmentEmailArgs) 
 		if err != nil {
 			return err
 		}
-		if int(row.Appointment.Revision) != a.Revision || !a.Mail.fits(&row.Appointment, s.now()) {
+		now := s.now()
+		if !a.Mail.fits(&row.Appointment, now) || a.Mail.late(&row.Appointment, now) {
 			return nil
 		}
 		if a.Mail.toStudio() {
 			msgs, err = s.studioMessages(ctx, q, &row, a.Mail)
 			return err
 		}
+		last := row.Appointment.ClientMailRevision
 		to := clientEmail(&row)
-		if to == "" {
+		if last == nil || int(*last) != a.Revision || to == "" {
 			return nil
 		}
 		var m mailer.Message
@@ -279,6 +278,6 @@ func (s *Service) forgetLink(ctx context.Context, tenantID uuid.UUID, hash []byt
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), forgetLinkTimeout)
 	defer cancel()
 	if err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error { return q.DeleteAppointmentLink(ctx, hash) }); err != nil {
-		slog.ErrorContext(ctx, "link of an unsent appointment email not deleted", "tenant_id", tenantID, "err", err)
+		slog.ErrorContext(ctx, "link of a refused appointment email not deleted", "tenant_id", tenantID, "err", err)
 	}
 }

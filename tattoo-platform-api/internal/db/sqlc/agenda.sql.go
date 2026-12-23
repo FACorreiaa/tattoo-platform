@@ -46,7 +46,7 @@ UPDATE appointments
 SET status = 'cancelled', cancelled_by = $1::text, expires_at = NULL,
     revision = revision + 1, updated_at = now()
 WHERE id = $2 AND status IN ('requested', 'confirmed')
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type CancelAppointmentParams struct {
@@ -90,6 +90,7 @@ func (q *Queries) CancelAppointment(ctx context.Context, arg CancelAppointmentPa
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -99,7 +100,7 @@ UPDATE appointments
 SET status = 'confirmed', client_id = $1::uuid, confirmed_at = $2::timestamptz,
     expires_at = NULL, revision = revision + 1, updated_at = now()
 WHERE id = $3 AND status = 'requested' AND expires_at > $2::timestamptz
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type ConfirmAppointmentParams struct {
@@ -145,6 +146,7 @@ func (q *Queries) ConfirmAppointment(ctx context.Context, arg ConfirmAppointment
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -160,7 +162,7 @@ VALUES (
     $8, $9, $10, $11, $12, $13, $14, $15,
     $16, $17, $18, $19, $20, $21, $22, $23
 )
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type CreateAppointmentParams struct {
@@ -250,6 +252,7 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -391,7 +394,7 @@ UPDATE appointments
 SET status = 'declined', decline_message = $1, expires_at = NULL,
     revision = revision + 1, updated_at = now()
 WHERE id = $2 AND status = 'requested' AND expires_at > $3::timestamptz
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type DeclineAppointmentParams struct {
@@ -437,6 +440,7 @@ func (q *Queries) DeclineAppointment(ctx context.Context, arg DeclineAppointment
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -523,7 +527,7 @@ func (q *Queries) GetAgendaSettings(ctx context.Context, tenantID uuid.UUID) (Ag
 }
 
 const getAppointment = `-- name: GetAppointment :one
-SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message FROM appointments WHERE id = $1
+SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision FROM appointments WHERE id = $1
 `
 
 func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -561,12 +565,13 @@ func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
 
 const getAppointmentView = `-- name: GetAppointmentView :one
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -622,6 +627,7 @@ func (q *Queries) GetAppointmentView(ctx context.Context, id uuid.UUID) (GetAppo
 		&i.Appointment.UpdatedAt,
 		&i.Appointment.RequestedAt,
 		&i.Appointment.DeclineMessage,
+		&i.Appointment.ClientMailRevision,
 		&i.ClientName,
 		&i.ClientPhoneE164,
 		&i.ClientEmail,
@@ -709,7 +715,7 @@ func (q *Queries) ListAgendaArtists(ctx context.Context) ([]AgendaArtist, error)
 }
 
 const listAppointmentViews = `-- name: ListAppointmentViews :many
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -780,6 +786,7 @@ func (q *Queries) ListAppointmentViews(ctx context.Context, arg ListAppointmentV
 			&i.Appointment.UpdatedAt,
 			&i.Appointment.RequestedAt,
 			&i.Appointment.DeclineMessage,
+			&i.Appointment.ClientMailRevision,
 			&i.ClientName,
 			&i.ClientPhoneE164,
 			&i.ClientEmail,
@@ -797,7 +804,7 @@ func (q *Queries) ListAppointmentViews(ctx context.Context, arg ListAppointmentV
 }
 
 const listAppointmentsWithoutOutcome = `-- name: ListAppointmentsWithoutOutcome :many
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -867,6 +874,7 @@ func (q *Queries) ListAppointmentsWithoutOutcome(ctx context.Context, arg ListAp
 			&i.Appointment.UpdatedAt,
 			&i.Appointment.RequestedAt,
 			&i.Appointment.DeclineMessage,
+			&i.Appointment.ClientMailRevision,
 			&i.ClientName,
 			&i.ClientPhoneE164,
 			&i.ClientEmail,
@@ -960,7 +968,7 @@ func (q *Queries) ListBusyBlocks(ctx context.Context, arg ListBusyBlocksParams) 
 }
 
 const listOpenRequests = `-- name: ListOpenRequests :many
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -1029,6 +1037,7 @@ func (q *Queries) ListOpenRequests(ctx context.Context, arg ListOpenRequestsPara
 			&i.Appointment.UpdatedAt,
 			&i.Appointment.RequestedAt,
 			&i.Appointment.DeclineMessage,
+			&i.Appointment.ClientMailRevision,
 			&i.ClientName,
 			&i.ClientPhoneE164,
 			&i.ClientEmail,
@@ -1098,7 +1107,7 @@ func (q *Queries) ListServices(ctx context.Context) ([]Service, error) {
 }
 
 const lockAppointment = `-- name: LockAppointment :one
-SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message FROM appointments WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision FROM appointments WHERE id = $1 FOR UPDATE
 `
 
 // One session, locked until the transaction ends, so that a transition reads the status it
@@ -1138,6 +1147,7 @@ func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -1164,7 +1174,7 @@ UPDATE appointments
 SET artist_user_id = $1, starts_at = $2, ends_at = $3,
     expires_at = $4, time_set_at = $5, revision = revision + 1, updated_at = now()
 WHERE id = $6 AND status IN ('requested', 'confirmed')
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type MoveAppointmentParams struct {
@@ -1221,6 +1231,7 @@ func (q *Queries) MoveAppointment(ctx context.Context, arg MoveAppointmentParams
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -1231,7 +1242,7 @@ SET status = $1::text, ledger_event_ids = coalesce($2::uuid[], '{}'::uuid[]),
     revision = revision + 1, updated_at = now()
 WHERE id = $3 AND status IN ('confirmed', 'completed', 'no_show')
   AND $1::text IN ('completed', 'no_show') AND status <> $1::text
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type SetAppointmentOutcomeParams struct {
@@ -1278,6 +1289,7 @@ func (q *Queries) SetAppointmentOutcome(ctx context.Context, arg SetAppointmentO
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }
@@ -1287,7 +1299,7 @@ UPDATE appointments
 SET internal_note = $1, price_cents = $2, price_from = $3,
     deposit_cents = $4, deposit_paid_at = $5, updated_at = now()
 WHERE id = $6
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message, client_mail_revision
 `
 
 type UpdateAppointmentDetailsParams struct {
@@ -1343,6 +1355,7 @@ func (q *Queries) UpdateAppointmentDetails(ctx context.Context, arg UpdateAppoin
 		&i.UpdatedAt,
 		&i.RequestedAt,
 		&i.DeclineMessage,
+		&i.ClientMailRevision,
 	)
 	return i, err
 }

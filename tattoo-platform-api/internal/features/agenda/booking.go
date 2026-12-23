@@ -344,7 +344,7 @@ func (s *Service) RequestBooking(ctx context.Context, studioID uuid.UUID, bucket
 			return slotError(err)
 		}
 		for _, kind := range []Kind{KindRequestReceived, KindRequestNew} {
-			if err := tellIn(ctx, enq, &created, kind); err != nil {
+			if err := tellIn(ctx, q, enq, &created, kind); err != nil {
 				return err
 			}
 		}

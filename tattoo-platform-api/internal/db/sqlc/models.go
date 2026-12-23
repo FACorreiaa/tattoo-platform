@@ -32,37 +32,38 @@ type AgendaSetting struct {
 }
 
 type Appointment struct {
-	TenantID        uuid.UUID
-	ID              uuid.UUID
-	ArtistUserID    uuid.UUID
-	ClientID        *uuid.UUID
-	ServiceID       *uuid.UUID
-	ServiceName     string
-	PriceCents      *int32
-	PriceFrom       bool
-	DepositCents    int32
-	DepositPaidAt   *time.Time
-	StartsAt        time.Time
-	EndsAt          time.Time
-	Status          string
-	ExpiresAt       *time.Time
-	ConfirmedAt     *time.Time
-	TimeSetAt       time.Time
-	Revision        int32
-	IntakeID        *uuid.UUID
-	Name            *string
-	PhoneE164       *string
-	InstagramHandle *string
-	Email           *string
-	Locale          *string
-	ClientNote      *string
-	InternalNote    *string
-	CancelledBy     *string
-	LedgerEventIds  []uuid.UUID
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	RequestedAt     *time.Time
-	DeclineMessage  *string
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	ArtistUserID       uuid.UUID
+	ClientID           *uuid.UUID
+	ServiceID          *uuid.UUID
+	ServiceName        string
+	PriceCents         *int32
+	PriceFrom          bool
+	DepositCents       int32
+	DepositPaidAt      *time.Time
+	StartsAt           time.Time
+	EndsAt             time.Time
+	Status             string
+	ExpiresAt          *time.Time
+	ConfirmedAt        *time.Time
+	TimeSetAt          time.Time
+	Revision           int32
+	IntakeID           *uuid.UUID
+	Name               *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	Email              *string
+	Locale             *string
+	ClientNote         *string
+	InternalNote       *string
+	CancelledBy        *string
+	LedgerEventIds     []uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	RequestedAt        *time.Time
+	DeclineMessage     *string
+	ClientMailRevision *int32
 }
 
 type AvailabilityRule struct {

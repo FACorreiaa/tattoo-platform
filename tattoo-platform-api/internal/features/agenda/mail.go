@@ -42,6 +42,21 @@ const (
 // toStudio says a message of this kind is the studio's own.
 func (k Kind) toStudio() bool { return k == KindRequestNew || k == KindCancelledByClient }
 
+// attempts is how many times River tries a mail of this kind (ruling R40). With its wait of
+// attempt^4 seconds, a client's 14 span about 25 hours, so a mail service that is down for a day,
+// or a spent daily quota, loses no news. The studio's 5 span 6 minutes: the console says the same.
+func (k Kind) attempts() int {
+	if k.toStudio() {
+		return 5
+	}
+	return 14
+}
+
+// late says that a mail of this kind is no news once the session has started.
+func (k Kind) late(a *sqlc.Appointment, now time.Time) bool {
+	return (k == KindConfirmed || k == KindMoved) && !now.Before(a.StartsAt)
+}
+
 // fits says that what a message of this kind says is what the session is at now. A request
 // past its expiry is expired, whether or not it is marked so yet.
 func (k Kind) fits(a *sqlc.Appointment, now time.Time) bool {
@@ -66,9 +81,14 @@ func (k Kind) fits(a *sqlc.Appointment, now time.Time) bool {
 	return false
 }
 
-// tellIn queues the mail of kind about the session row as it now is, in the transaction that
-// made it so.
-func tellIn(ctx context.Context, enq rls.Enqueuer, row *sqlc.Appointment, kind Kind) error {
+// tellIn queues the mail of kind about the session row, in the transaction that made it so. A
+// mail to the client becomes the session's last (ruling R39): any that still waits is not sent.
+func tellIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment, kind Kind) error {
+	if !kind.toStudio() {
+		if err := q.SetClientMailRevision(ctx, row.ID); err != nil {
+			return err
+		}
+	}
 	return enq.Enqueue(ctx, SendAppointmentEmailArgs{
 		TenantID: row.TenantID, AppointmentID: row.ID, Mail: kind, Revision: int(row.Revision),
 	}, nil)
@@ -76,11 +96,11 @@ func tellIn(ctx context.Context, enq rls.Enqueuer, row *sqlc.Appointment, kind K
 
 // tellClientIn is tellIn for what staff did to a session, unless they asked for no mail or it
 // has started: what is past is no news to who was there (ruling R27).
-func (s *Service) tellClientIn(ctx context.Context, enq rls.Enqueuer, row *sqlc.Appointment, kind Kind, quiet bool) error {
+func (s *Service) tellClientIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment, kind Kind, quiet bool) error {
 	if quiet || !s.now().Before(row.StartsAt) {
 		return nil
 	}
-	return tellIn(ctx, enq, row, kind)
+	return tellIn(ctx, q, enq, row, kind)
 }
 
 // clientEmail is where the client's mails go: the session's own email, else its client's, else
@@ -154,8 +174,6 @@ func (s *Service) clientMessage(ctx context.Context, q *sqlc.Queries, row *sqlc.
 	if kind == KindMoved && a.Status == statusRequested {
 		data.Text = textMovedRequest
 	}
-	// The name on the session, when it has one, and not its client's: the address on it may be
-	// a stranger's, who is not told whose phone they gave.
 	if data.Greeting, err = greeting(locale, firstSet(a.Name, row.ClientName)); err != nil {
 		return mailer.Message{}, nil, err
 	}
@@ -235,7 +253,7 @@ func write(ctx context.Context, q *sqlc.Queries, a *sqlc.Appointment, locale str
 		return mailer.Message{}, err
 	}
 	data.Service = a.ServiceName
-	if data.When, err = i18n.When(locale, a.StartsAt, loc); err != nil {
+	if data.When, err = i18n.When(locale, a.StartsAt, a.EndsAt, loc); err != nil {
 		return mailer.Message{}, err
 	}
 	var m mailer.Message

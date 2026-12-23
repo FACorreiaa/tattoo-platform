@@ -156,7 +156,7 @@ alpha confirmou a tua sessão.
 
 Serviço: Flash
 Artista: Rui
-Quando: quarta, 20 de janeiro, 10:00 (hora de Lisboa)
+Quando: quarta, 20 de janeiro, 10:00 às 11:00 (hora de Lisboa)
 Sinal: 20 €
 
 Se não puderes vir, cancela a marcação neste link.
@@ -279,7 +279,7 @@ Volta em março!
 
 Serviço: Flash
 Artista: Rui
-Quando: quarta, 20 de janeiro, 10:00 (hora de Lisboa)
+Quando: quarta, 20 de janeiro, 10:00 às 11:00 (hora de Lisboa)
 
 Ver a marcação:
 http://app.test/alpha/booking/`+raw+"\n" {

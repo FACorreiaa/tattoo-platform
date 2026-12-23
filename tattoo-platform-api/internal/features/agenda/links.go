@@ -110,7 +110,7 @@ func (s *Service) CancelByLink(ctx context.Context, studioID uuid.UUID, raw stri
 			if current, err = cancelIn(ctx, q, id, cancelledClient); err != nil {
 				return err
 			}
-			if err := tellIn(ctx, enq, &current, KindCancelledByClient); err != nil {
+			if err := tellIn(ctx, q, enq, &current, KindCancelledByClient); err != nil {
 				return err
 			}
 		}

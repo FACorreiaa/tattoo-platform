@@ -2,7 +2,7 @@ package agenda_test
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -107,7 +107,7 @@ alpha recebeu o teu pedido de marcação. Ainda falta confirmar: avisamos-te ass
 
 Serviço: Flash
 Artista: Rui
-Quando: quarta, 20 de janeiro, 10:00 (hora de Lisboa)
+Quando: quarta, 20 de janeiro, 10:00 às 11:00 (hora de Lisboa)
 Sinal: 20,50 €
 
 Se não puderes vir, cancela a marcação neste link.
@@ -123,7 +123,7 @@ http://app.test/alpha/booking/`+raw+"\n" {
 	if artist.Subject != "New booking request" || artist.Text != `Eva asked for a booking.
 
 Service: Flash
-When: Wednesday 20 January, 10:00 (Lisbon time)
+When: Wednesday 20 January, 10:00 to 11:00 (Lisbon time)
 
 Open in the agenda:
 http://app.test/app/agenda/`+row.ID.String()+"\n" {
@@ -176,14 +176,14 @@ func TestStaffWritesMailTheClient(t *testing.T) {
 
 	id := create(20, nil)
 	wantMails(t, s.worked(t, 1), "appointment_confirmed to "+email)
-	if m := s.latest(t, email); m.Subject != "Tu sesión está confirmada" || !strings.Contains(m.Text, "miércoles, 20 de enero, 10:00 (hora de Lisboa)") ||
+	if m := s.latest(t, email); m.Subject != "Tu sesión está confirmada" || !strings.Contains(m.Text, "miércoles, 20 de enero, de 10:00 a 11:00 (hora de Lisboa)") ||
 		strings.Contains(m.Text, "Artista") || strings.Contains(m.Text, "Señal") || strings.Contains(m.Text+m.HTML, "@") {
 		t.Errorf("%q:\n%s", m.Subject, m.Text)
 	}
 	path := "/" + id.String()
 	want[api.AppointmentSaved](t, s.post(t, path+"/move", moveTo(on(21, 15), map[string]any{"notifyClient": true})), http.StatusOK)
 	wantMails(t, s.worked(t, 1), "appointment_moved to "+email)
-	if m := s.latest(t, email); !strings.Contains(m.Text, "jueves, 21 de enero, 15:00") {
+	if m := s.latest(t, email); !strings.Contains(m.Text, "jueves, 21 de enero, de 15:00 a 16:00") || !strings.Contains(m.Text, "Está confirmada") {
 		t.Errorf("moved:\n%s", m.Text)
 	}
 	want[api.AppointmentSaved](t, s.post(t, path+"/move", moveTo(on(21, 15), nil)), http.StatusOK) // where it is
@@ -269,8 +269,8 @@ func TestOwnersAnswerForAGuest(t *testing.T) {
 	}
 }
 
-// A mail says what was so when it was queued. If the session has changed since, another mail
-// says so, and this one is not sent.
+// Of several mails to a client about one session only the last queued is sent (ruling R39), with
+// what the session is by then.
 func TestStaleMailSkipped(t *testing.T) {
 	s := newSite(t)
 	email := "ana@example.pt"
@@ -296,6 +296,113 @@ func TestStaleMailSkipped(t *testing.T) {
 	}
 }
 
+// A change that staff make quietly takes no news from the client that staff chose to send, nor
+// from the artist (ruling R39): the mail still queued goes out with the session as it is now.
+func TestQuietChanges(t *testing.T) {
+	type step struct {
+		path  string
+		hour  int // of a move
+		quiet bool
+	}
+	s := newSite(t)
+	flash := s.openBooking(t)
+	for i, c := range []struct {
+		name     string
+		answered bool // the mails of the request itself have gone out
+		steps    []step
+		client   agenda.Kind // "" for no mail
+		artist   bool        // gets request_new
+		hours    string      // in every mail
+	}{
+		{"confirm, quiet move", true, []step{{"/confirm", 0, false}, {"/move", 15, true}}, agenda.KindConfirmed, false, "15:00 to 16:00"},
+		{"confirm, move, quiet move", true, []step{{"/confirm", 0, false}, {"/move", 14, false}, {"/move", 16, true}}, agenda.KindMoved, false, "16:00 to 17:00"},
+		{"confirm, two moves", true, []step{{"/confirm", 0, false}, {"/move", 14, false}, {"/move", 16, false}}, agenda.KindMoved, false, "16:00 to 17:00"},
+		{"confirm, quiet cancel", true, []step{{"/confirm", 0, false}, {"/cancel", 0, true}}, "", false, ""},
+		{"confirm, cancel", true, []step{{"/confirm", 0, false}, {"/cancel", 0, false}}, agenda.KindCancelledByStudio, false, "10:00 to 11:00"},
+		{"request, move", false, []step{{"/move", 14, false}}, agenda.KindMoved, true, "14:00 to 15:00"},
+		{"request, quiet move", false, []step{{"/move", 14, true}}, agenda.KindRequestReceived, true, "14:00 to 15:00"},
+		// The answer overtakes both: there is nothing left for the artist to do.
+		{"request, confirm", false, []step{{"/confirm", 0, false}}, agenda.KindConfirmed, false, "10:00 to 11:00"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			day, email := 20+i, fmt.Sprintf("eva%d@example.pt", i)
+			_, row := s.booked(t, "", s.asked(flash, on(day, 10), map[string]any{"email": email}))
+			jobs := 2
+			if c.answered {
+				s.worked(t, 2)
+				jobs = 0
+			}
+			for _, st := range c.steps {
+				body := map[string]any{}
+				if st.path == "/move" {
+					body = moveTo(on(day, st.hour), nil)
+				}
+				if st.quiet {
+					body["notifyClient"] = false
+				} else {
+					jobs++
+				}
+				if rec := s.post(t, "/"+row.ID.String()+st.path, body); rec.Code != http.StatusOK {
+					t.Fatalf("%s: %d %s", st.path, rec.Code, rec.Body)
+				}
+			}
+			var wanted, to []string
+			if c.client != "" {
+				wanted, to = append(wanted, "appointment_"+string(c.client)+" to "+email), append(to, email)
+			}
+			if c.artist {
+				wanted, to = append(wanted, "appointment_request_new to "+artistAddress), append(to, artistAddress)
+			}
+			wantMails(t, s.worked(t, jobs), wanted...)
+			for _, address := range to {
+				if m := s.latest(t, address); !strings.Contains(m.Text, c.hours) {
+					t.Errorf("the mail to %s does not say %q:\n%s", address, c.hours, m.Text)
+				}
+			}
+		})
+	}
+}
+
+// A mail service that is down for a day costs no client their mail (ruling R40). The studio's
+// own mails give up sooner: the console shows the same.
+func TestMailAttempts(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	_, row := s.booked(t, "", s.asked(flash, on(20, 10), map[string]any{"email": "eva@example.pt"}))
+	for _, st := range []string{"/confirm", "/cancel"} {
+		if rec := s.post(t, "/"+row.ID.String()+st, nil); rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", st, rec.Code, rec.Body)
+		}
+	}
+	got, _ := s.booked(t, "", s.asked(flash, on(20, 12), map[string]any{"email": "ana@example.pt"}))
+	want[api.PublicAppointment](t, s.callOff(t, got.Token), http.StatusOK)
+	if attempts := s.text(t, `SELECT string_agg(DISTINCT (args->>'kind') || ' ' || max_attempts, ', ' ORDER BY (args->>'kind') || ' ' || max_attempts)
+		FROM river_job WHERE kind = 'send_appointment_email'`); attempts != "cancelled_by_client 5, cancelled_by_studio 14, confirmed 14, request_new 5, request_received 14" {
+		t.Errorf("attempts: %s", attempts)
+	}
+}
+
+// By the time a mail gets out its session may have begun: then it says nothing new.
+func TestLateMail(t *testing.T) {
+	s := newSite(t)
+	email := "ana@example.pt"
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Email: &email})
+	create := func(hour int) string {
+		return "/" + want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(13, hour), map[string]any{"clientId": client})), http.StatusCreated).Appointment.Id.String()
+	}
+	create(10)
+	want[api.AppointmentSaved](t, s.post(t, create(12)+"/move", moveTo(on(13, 9), nil)), http.StatusOK)
+	create(11)
+	s.offset.Store(int64(on(13, 10).Sub(testNow)))
+	wantMails(t, s.worked(t, 4), "appointment_confirmed to "+email) // the one at 11:00
+	if m := s.latest(t, email); !strings.Contains(m.Text, "11:00 to 12:00") {
+		t.Errorf("the mail:\n%s", m.Text)
+	}
+	if n := s.links(t); n != "1" {
+		t.Errorf("%s links, want one for the one mail", n)
+	}
+}
+
 type failing struct{ err error }
 
 func (f failing) Send(context.Context, mailer.Message) error { return f.err }
@@ -309,10 +416,10 @@ func (s site) with(t *testing.T, mail mailer.Mailer) site {
 	return s
 }
 
-// jobStates are the states of the queue's mails with their errors' count.
+// jobStates are the states of the queue's mails with the count of their attempts and errors.
 func (s site) jobStates(t *testing.T) string {
 	t.Helper()
-	return s.text(t, `SELECT coalesce(string_agg(state || ' ' || coalesce(cardinality(errors), 0), ', ' ORDER BY id), '')
+	return s.text(t, `SELECT coalesce(string_agg(state || ' ' || attempt || ' ' || coalesce(cardinality(errors), 0), ', ' ORDER BY id), '')
 		FROM river_job WHERE kind = 'send_appointment_email'`)
 }
 
@@ -321,9 +428,9 @@ func TestMailFailureLeavesNoLink(t *testing.T) {
 	email := "ana@example.pt"
 	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Email: &email})
 	want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(20, 10), map[string]any{"clientId": client})), http.StatusCreated)
-	broken := s.with(t, failing{errors.New("down")})
+	broken := s.with(t, failing{fmt.Errorf("%w: answered 422", mailer.ErrRefused)})
 	broken.worked(t, 1)
-	if got := s.jobStates(t); got != "retryable 1" {
+	if got := s.jobStates(t); got != "retryable 1 1" {
 		t.Errorf("the job is %q, want retryable", got)
 	}
 	if n := s.links(t); n != "0" {
@@ -335,6 +442,38 @@ func TestMailFailureLeavesNoLink(t *testing.T) {
 	s.look(t, linkIn(t, s.latest(t, email).Text))
 }
 
+// When nobody can tell whether the mail went out, its link stays: the client may have it
+// (ruling R42).
+func TestMailOutcomeUnknownKeepsLink(t *testing.T) {
+	s := newSite(t)
+	email := "ana@example.pt"
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Email: &email})
+	want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(20, 10), map[string]any{"clientId": client})), http.StatusCreated)
+	lost := &lossy{Outbox: mailer.NewOutbox()}
+	s.with(t, lost).worked(t, 1)
+	if got := s.jobStates(t); got != "retryable 1 1" {
+		t.Errorf("the job is %q, want retryable", got)
+	}
+	m, ok := lost.Latest(email)
+	if !ok {
+		t.Fatal("the mail did not arrive")
+	}
+	s.look(t, linkIn(t, m.Text))
+	// The retry may send it twice, and both links work.
+	s.hold(t, `UPDATE river_job SET state = 'available', scheduled_at = now() WHERE kind = 'send_appointment_email'`)()
+	wantMails(t, s.worked(t, 1), "appointment_confirmed to "+email)
+	s.look(t, linkIn(t, s.latest(t, email).Text))
+	s.look(t, linkIn(t, m.Text))
+}
+
+// lossy delivers every mail, and never hears that it did.
+type lossy struct{ *mailer.Outbox }
+
+func (l *lossy) Send(ctx context.Context, m mailer.Message) error {
+	_ = l.Outbox.Send(ctx, m)
+	return context.DeadlineExceeded
+}
+
 func TestMailRateLimitedSnoozes(t *testing.T) {
 	s := newSite(t)
 	email := "ana@example.pt"
@@ -342,8 +481,8 @@ func TestMailRateLimitedSnoozes(t *testing.T) {
 	want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(20, 10), map[string]any{"clientId": client})), http.StatusCreated)
 	s.mail.RateLimitNext(1, time.Minute)
 	wantMails(t, s.worked(t, 1))
-	if got := s.jobStates(t); got != "scheduled 0" {
-		t.Errorf("the job is %q, want scheduled with no error", got)
+	if got := s.jobStates(t); got != "scheduled 0 0" {
+		t.Errorf("the job is %q, want scheduled with no attempt spent and no error", got)
 	}
 	if n := s.links(t); n != "0" {
 		t.Errorf("%s links of a mail that was never sent", n)
