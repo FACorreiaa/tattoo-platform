@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { m } from "@/paraglide/messages.js";
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
-import type { SeenRequest } from "@/testing/stubApi.ts";
+import type { Handler, SeenRequest } from "@/testing/stubApi.ts";
 import { held, json, onceThen } from "@/testing/stubApi.ts";
 
 import { agenda, HOLIDAY, OTHER, session } from "./agendaFixtures.ts";
@@ -28,6 +28,15 @@ function rows(region: HTMLElement): string[] {
 
 function lastQuery(seen: readonly SeenRequest[]): URLSearchParams {
   return new URLSearchParams(seen.at(-1)?.query);
+}
+
+/** This week, of two artists, with a session on Monday and one to close; `next` answers what is asked after it. */
+async function openBusyWeek(next: Handler): Promise<{ filter: HTMLElement }> {
+  const over = session({ id: "over", startsAt: "2026-12-29T09:00:00Z", endsAt: "2026-12-29T10:00:00Z" });
+  const first = json(200, agenda({ ...TWO_ARTISTS, appointments: [session()], needsOutcome: [over] }));
+  openAgenda("/app/agenda", { routes: { [READ_AGENDA]: onceThen(first, next) } });
+  await screen.findByRole("region", { name: /4 de janeiro/u });
+  return { filter: screen.getByLabelText(m.agenda_artist()) };
 }
 
 describe(AgendaPage, () => {
@@ -132,6 +141,45 @@ describe(AgendaPage, () => {
 
     expect(history.location.search).toBe(`?week=2027-01-04&artist=${OTHER.userId}`);
     expect(screen.getByLabelText(m.agenda_artist())).toHaveProperty("value", OTHER.userId);
+  });
+
+  it("keeps the artists and what waits for an outcome while another week loads, and not the old days", async () => {
+    expect.assertions(5);
+
+    const waiting = held();
+    const { filter } = await openBusyWeek(waiting.handler);
+    fireEvent.click(screen.getByRole("link", { name: m.agenda_next_week() }));
+    await week(NEXT_WEEK);
+
+    expect(screen.getByText(m.common_loading())).toBeDefined();
+    expect(filter.isConnected).toBe(true);
+    expect(screen.getByRole("region", { name: m.agenda_to_close() })).toBeDefined();
+    expect(screen.queryByRole("region", { name: /4 de janeiro/u })).toBeNull();
+
+    waiting.release(Response.json({ code: "x", message: "x" }, { status: 422 }));
+    await screen.findByRole("alert");
+
+    // Another artist can still be chosen when a week fails.
+    expect(filter.isConnected).toBe(true);
+  });
+
+  it("stays on the filter when the artist changes, without the other artist's sessions to close", async () => {
+    expect.assertions(4);
+
+    const waiting = held();
+    const { filter } = await openBusyWeek(waiting.handler);
+    filter.focus();
+    fireEvent.change(filter, { target: { value: OTHER.userId } });
+    await screen.findByText(m.common_loading());
+
+    expect(document.activeElement).toBe(filter);
+    expect(filter).toHaveProperty("value", OTHER.userId);
+    expect(screen.queryByText(/Rita Visitante/u)).toBeNull();
+
+    const needsOutcome = [session({ artistId: OTHER.userId })];
+    waiting.release(Response.json(agenda({ ...TWO_ARTISTS, needsOutcome })));
+
+    await expect(screen.findByRole("region", { name: m.agenda_to_close() })).resolves.toBeDefined();
   });
 
   it("says when a day off lasts all day", async () => {

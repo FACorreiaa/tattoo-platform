@@ -33,7 +33,7 @@ function renderWeek({ studio }: ActiveSession): ReactElement {
           </Link>
         </div>
       </div>
-      <Week studioSlug={studio.slug} />
+      <Week key={studio.slug} studioSlug={studio.slug} />
     </section>
   );
 }
