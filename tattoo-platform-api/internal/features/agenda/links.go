@@ -100,7 +100,7 @@ func (s *Service) CancelByLink(ctx context.Context, studioID uuid.UUID, raw stri
 	if err != nil || already {
 		return out, wrap("cancel by link", err)
 	}
-	err = s.change(ctx, system, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
+	err = s.change(ctx, system, id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
 		now, current := s.now(), *row
 		if row.Status != statusCancelled {
 			if !now.Before(row.StartsAt) {
@@ -108,6 +108,9 @@ func (s *Service) CancelByLink(ctx context.Context, studioID uuid.UUID, raw stri
 			}
 			var err error
 			if current, err = cancelIn(ctx, q, id, cancelledClient); err != nil {
+				return err
+			}
+			if err := tellIn(ctx, enq, &current, KindCancelledByClient); err != nil {
 				return err
 			}
 		}

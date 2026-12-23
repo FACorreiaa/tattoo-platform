@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Message is one email. Purpose labels it in logs ("login_link").
@@ -50,6 +51,12 @@ func validate(m Message) error {
 		}
 	}
 	return nil
+}
+
+// SenderName makes a studio's name, which is user input, fit for FromName: control characters
+// and white space become single spaces, none at the ends. "" leaves MAIL_FROM_NAME in place.
+func SenderName(name string) string {
+	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 }
 
 // formatFrom renders "Name <address>", quoting the name per RFC 5322 when it holds

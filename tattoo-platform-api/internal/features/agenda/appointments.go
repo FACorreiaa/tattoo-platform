@@ -21,6 +21,7 @@ import (
 const (
 	statusRequested = "requested"
 	statusConfirmed = "confirmed"
+	statusDeclined  = "declined"
 	statusExpired   = "expired"
 	statusCancelled = "cancelled"
 	statusCompleted = "completed"
@@ -145,7 +146,10 @@ type Appointment struct {
 	InternalNote *string
 	IntakeID     *uuid.UUID
 	Revision     int
-	WhatsAppURL  string // only from Appointment; "" when there is no phone
+	ExpiresAt    *time.Time // of a request
+	// ContactByHand says that neither the session nor its client has an email.
+	ContactByHand bool
+	WhatsAppURL   string // only from Appointment; "" when there is no phone
 }
 
 // Saved is a session that was booked or moved, with the warnings about its new time.
@@ -169,6 +173,7 @@ type AppointmentInput struct {
 	Contact         *Contact
 	IntakeID        *uuid.UUID
 	InternalNote    *string
+	Quiet           bool // the client gets no mail
 }
 
 // AppointmentUpdate changes a session's note and money; a nil field stays as it is. A price
@@ -185,16 +190,22 @@ type MoveInput struct {
 	StartsAt        time.Time
 	DurationMinutes int
 	ArtistID        *uuid.UUID
+	Quiet           bool // the client gets no mail
 }
 
-// Agenda is what happens between two instants. NeedsOutcome is every confirmed session that
-// is over, whatever the range, the 50 oldest.
+// Agenda is what happens between two instants. Requests is every request still open, whatever
+// the range, the first to expire first, and NeedsOutcome every confirmed session that is over,
+// the 50 oldest. BookingPaused says the studio, whichever artist was asked for, has as many
+// requests as it can hold.
 type Agenda struct {
 	TimeZone     string
 	Artists      []Artist
 	Appointments []Appointment
 	Busy         []BusyBlock
-	NeedsOutcome []Appointment
+
+	Requests      []Appointment
+	BookingPaused bool
+	NeedsOutcome  []Appointment
 }
 
 // Agenda returns what overlaps the range from to to, of one artist or, with nil, of all.
@@ -238,7 +249,20 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 		for i := range blocks {
 			out.Busy = append(out.Busy, toBusyBlock(blocks[i]))
 		}
-		over, err := q.ListAppointmentsWithoutOutcome(ctx, sqlc.ListAppointmentsWithoutOutcomeParams{Now: s.now(), ArtistUserID: artistID})
+		now := s.now()
+		requests, err := q.ListOpenRequests(ctx, sqlc.ListOpenRequestsParams{Now: now, ArtistUserID: artistID})
+		if err != nil {
+			return err
+		}
+		for i := range requests {
+			out.Requests = append(out.Requests, toAppointment(sqlc.GetAppointmentViewRow(requests[i])))
+		}
+		open, err := q.CountOpenRequests(ctx, sqlc.CountOpenRequestsParams{Now: now, Since: now})
+		if err != nil {
+			return err
+		}
+		out.BookingPaused = open.Studio >= maxOpenPerStudio
+		over, err := q.ListAppointmentsWithoutOutcome(ctx, sqlc.ListAppointmentsWithoutOutcomeParams{Now: now, ArtistUserID: artistID})
 		for i := range over {
 			out.NeedsOutcome = append(out.NeedsOutcome, toAppointment(sqlc.GetAppointmentViewRow(over[i])))
 		}
@@ -317,7 +341,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		return Saved{}, wrap("create appointment", err)
 	}
 	var out Saved
-	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+	err = s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		if err := lockArtists(ctx, q, p.TenantID, in.ArtistID); err != nil {
 			return err
 		}
@@ -376,7 +400,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 			row.Name, row.PhoneE164, row.Email, row.InstagramHandle = lead.Name, lead.PhoneE164, lead.Email, lead.InstagramHandle
 		default:
 			row.Name, row.PhoneE164, row.Email, row.InstagramHandle = &who.Name, who.Phone, who.Email, who.Instagram
-			clientID, err := clientOf(ctx, q, p.TenantID, in.ArtistID, who)
+			clientID, _, err := clientOf(ctx, q, p.TenantID, in.ArtistID, who, "", "")
 			if err != nil {
 				return err
 			}
@@ -385,6 +409,9 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		created, err := q.CreateAppointment(ctx, row)
 		if err != nil {
 			return slotError(err)
+		}
+		if err := s.tellClientIn(ctx, enq, &created, KindConfirmed, in.Quiet); err != nil {
+			return err
 		}
 		out, err = saved(ctx, q, p.TenantID, created.ID)
 		return err
@@ -440,7 +467,7 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 		return Saved{}, err
 	}
 	var out Saved
-	err = s.change(ctx, p.Scope(), id, in.ArtistID, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
+	err = s.change(ctx, p.Scope(), id, in.ArtistID, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
 		if row.Status != statusRequested && row.Status != statusConfirmed {
 			return ErrInvalidTransition
 		}
@@ -465,12 +492,15 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 			}
 			expires = &at
 		}
-		if _, err := q.MoveAppointment(ctx, sqlc.MoveAppointmentParams{
+		moved, err := q.MoveAppointment(ctx, sqlc.MoveAppointmentParams{
 			ID: id, ArtistUserID: artist, StartsAt: when.Start, EndsAt: when.End, ExpiresAt: expires, TimeSetAt: now,
-		}); err != nil {
+		})
+		if err != nil {
 			return slotError(err)
 		}
-		var err error
+		if err := s.tellClientIn(ctx, enq, &moved, KindMoved, in.Quiet); err != nil {
+			return err
+		}
 		out, err = saved(ctx, q, p.TenantID, id)
 		return err
 	})
@@ -480,14 +510,18 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 	return out, nil
 }
 
-// CancelAppointment calls off a requested or confirmed session for the studio.
-func (s *Service) CancelAppointment(ctx context.Context, p tenancy.Principal, id uuid.UUID) (Appointment, error) {
+// CancelAppointment calls off a requested or confirmed session for the studio. With quiet the
+// client gets no mail.
+func (s *Service) CancelAppointment(ctx context.Context, p tenancy.Principal, id uuid.UUID, quiet bool) (Appointment, error) {
 	var out Appointment
-	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, _ *sqlc.Appointment) error {
-		if _, err := cancelIn(ctx, q, id, cancelledStudio); err != nil {
+	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, _ *sqlc.Appointment) error {
+		cancelled, err := cancelIn(ctx, q, id, cancelledStudio)
+		if err != nil {
 			return err
 		}
-		var err error
+		if err := s.tellClientIn(ctx, enq, &cancelled, KindCancelledByStudio, quiet); err != nil {
+			return err
+		}
 		out, err = view(ctx, q, id)
 		return err
 	})
@@ -638,20 +672,24 @@ func slotError(err error) error {
 	return err
 }
 
-// clientOf is the studio's client a contact belongs to, or a new one, who gets the studio's
-// language and the artist of the session.
-func clientOf(ctx context.Context, q *sqlc.Queries, tenantID, artistID uuid.UUID, who Contact) (uuid.UUID, error) {
-	studio, err := q.GetTenantGuestSettings(ctx, tenantID)
-	if err != nil {
-		return uuid.Nil, err
+// clientOf is the studio's client a contact belongs to, or a new one: created then, with the
+// artist of the session, where they come from ("" is not known) and their language, or the
+// studio's when locale is "".
+func clientOf(ctx context.Context, q *sqlc.Queries, tenantID, artistID uuid.UUID, who Contact, locale, source string) (id uuid.UUID, created bool, err error) {
+	if locale == "" {
+		studio, err := q.GetTenantGuestSettings(ctx, tenantID)
+		if err != nil {
+			return uuid.Nil, false, err
+		}
+		locale = studio.DefaultLocale
 	}
-	id, created, err := clients.MatchOrCreateIn(ctx, q, tenantID, clients.Contact{
-		Name: who.Name, Email: orEmpty(who.Email), Phone: orEmpty(who.Phone), Instagram: orEmpty(who.Instagram), Locale: studio.DefaultLocale,
+	id, created, err = clients.MatchOrCreateIn(ctx, q, tenantID, clients.Contact{
+		Name: who.Name, Email: orEmpty(who.Email), Phone: orEmpty(who.Phone), Instagram: orEmpty(who.Instagram), Locale: locale, Source: source,
 	})
 	if err != nil || !created {
-		return id, err
+		return id, false, err
 	}
-	return id, q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: artistID})
+	return id, true, q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: tenantID, ClientID: id, UserID: artistID})
 }
 
 // saved is a session just booked or moved, with the warnings about its time.

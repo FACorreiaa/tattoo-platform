@@ -938,6 +938,18 @@ func (h *handlers) CancelAppointment(ctx context.Context, req api.CancelAppointm
 	return h.agenda.CancelAppointment(ctx, req)
 }
 
+func (h *handlers) ConfirmBooking(ctx context.Context, req api.ConfirmBookingRequestObject) (api.ConfirmBookingResponseObject, error) {
+	return h.agenda.ConfirmBooking(ctx, req)
+}
+
+func (h *handlers) DeclineBooking(ctx context.Context, req api.DeclineBookingRequestObject) (api.DeclineBookingResponseObject, error) {
+	return h.agenda.DeclineBooking(ctx, req)
+}
+
+func (h *handlers) OpenAppointmentMessage(ctx context.Context, req api.OpenAppointmentMessageRequestObject) (api.OpenAppointmentMessageResponseObject, error) {
+	return h.agenda.OpenAppointmentMessage(ctx, req)
+}
+
 func (h *handlers) SetAppointmentOutcome(ctx context.Context, req api.SetAppointmentOutcomeRequestObject) (api.SetAppointmentOutcomeResponseObject, error) {
 	return h.agenda.SetAppointmentOutcome(ctx, req)
 }

@@ -21,7 +21,7 @@ func TestLinkResolve(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
 	runner, now := rls.New(d.Runtime), at(9)
-	s := NewService(runner, func() time.Time { return now }, nil, nil, nil)
+	s := NewService(runner, func() time.Time { return now }, nil, nil, nil, nil, Config{})
 	tenant, other, artist := newTenant(t, d, "studio-a"), newTenant(t, d, "studio-b"), newUser(t, d, "artist")
 	first := session{tenant: tenant, artist: artist, status: "requested", from: at(10), to: at(11)}.mustInsert(t, d)
 	second := session{tenant: tenant, artist: artist, status: "cancelled", from: at(10), to: at(11)}.mustInsert(t, d)

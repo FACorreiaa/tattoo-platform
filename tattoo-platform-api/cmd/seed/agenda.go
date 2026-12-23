@@ -69,7 +69,7 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return fmt.Errorf("reset the demo agenda: %w", err)
 	}
 	// No ledger and no leads: a missed session earns nothing and none here comes from a lead.
-	svc := agenda.NewService(runner, now, nil, nil, nil)
+	svc := agenda.NewService(runner, now, nil, nil, nil, nil, agenda.Config{})
 	services := make([]uuid.UUID, len(demoServices))
 	for i, s := range demoServices {
 		stored, err := svc.CreateService(ctx, owner, s)
@@ -115,6 +115,7 @@ func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, 
 		booked, err := svc.CreateAppointment(ctx, owner, agenda.AppointmentInput{
 			ArtistID: owner.UserID, ServiceID: &services[s.service], ClientID: &client,
 			StartsAt: agenda.WallTime(y, m, d, s.startMin, loc), DurationMinutes: demoServices[s.service].DurationMinutes,
+			Quiet: true, // nobody asked for these, and the seed has no job queue
 		})
 		if err != nil {
 			return fmt.Errorf("demo session of %s: %w", s.email, err)

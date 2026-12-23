@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	htmltemplate "html/template"
+	"strconv"
 	"strings"
 	texttemplate "text/template"
 	"time"
@@ -55,6 +56,25 @@ type CampaignEmailData struct {
 	Paragraphs     [][]string
 	StudioName     string
 	UnsubscribeURL string
+}
+
+// AppointmentData is the data for the "appointment" template, every mail and WhatsApp text
+// about a session. Its subject is the catalog's "appointment.<Text>.subject". It has no field
+// for the client's note: that may say something about their health and is in no message.
+type AppointmentData struct {
+	Greeting string // "" for the studio's own mail
+	Text     string // which "appointment.<Text>.body" it says
+	Who      string // the studio, or in the studio's own mail who asked or cancelled
+	// Message is what the studio wrote to the client, in lines.
+	Message []string
+	Service string
+	Artist  string // "" is left out, and so is Deposit
+	When    string // from When
+	Deposit string // from Euros
+	Paid    bool   // the deposit was paid
+	Cancel  bool   // the client can cancel at URL
+	Button  string // "see" or "open"
+	URL     string
 }
 
 var catalogs = mustLoadCatalogs()
@@ -174,4 +194,51 @@ func formatDate(cat map[string]string, d time.Time) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf(layout, d.Day(), month, d.Year()), nil
+}
+
+// When writes an instant for locale as the clocks of loc show it, and says whose they are:
+// "terça, 30 de março, 10:00 (hora de Lisboa)". A zone the catalogs do not name goes by its
+// city.
+func When(locale string, at time.Time, loc *time.Location) (string, error) {
+	cat := catalog(locale)
+	at = at.In(loc)
+	layout, err := lookup(cat, "date.when")
+	if err != nil {
+		return "", err
+	}
+	day, err := lookup(cat, fmt.Sprintf("date.weekday.%d", int(at.Weekday())))
+	if err != nil {
+		return "", err
+	}
+	month, err := lookup(cat, fmt.Sprintf("date.month.%d", int(at.Month())))
+	if err != nil {
+		return "", err
+	}
+	zone, ok := cat["date.zone."+loc.String()]
+	if !ok {
+		if zone, err = lookup(cat, "date.zone"); err != nil {
+			return "", err
+		}
+		name := loc.String()
+		zone = fmt.Sprintf(zone, strings.ReplaceAll(name[strings.LastIndex(name, "/")+1:], "_", " "))
+	}
+	return fmt.Sprintf(layout, day, at.Day(), month, at.Format("15:04"), zone), nil
+}
+
+// Euros writes an amount in cents for locale, without cents when it has none: "20 €".
+func Euros(locale string, cents int) (string, error) {
+	cat := catalog(locale)
+	layout, err := lookup(cat, "money.eur")
+	if err != nil {
+		return "", err
+	}
+	amount := strconv.Itoa(cents / 100)
+	if cents%100 != 0 {
+		decimal, err := lookup(cat, "number.decimal")
+		if err != nil {
+			return "", err
+		}
+		amount += fmt.Sprintf("%s%02d", decimal, cents%100)
+	}
+	return fmt.Sprintf(layout, amount), nil
 }

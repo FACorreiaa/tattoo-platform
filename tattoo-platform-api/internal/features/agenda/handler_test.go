@@ -43,7 +43,8 @@ type site struct {
 	server   *echo.Echo
 	svc      *agenda.Service
 	visitors *insights.Service
-	jobs     *river.Workers // the ledger's
+	jobs     *river.Workers // the ledger's and the agenda's
+	mail     *mailer.Outbox // the agenda's; the sign-in links are not in it
 	// offset moves the clock forward from testNow.
 	offset *atomic.Int64
 	d      testdb.DB
@@ -59,7 +60,7 @@ func newSite(t *testing.T) site {
 	ctx := context.Background()
 	d := testdb.New(t)
 	runtime := jobstest.Runner(t, d.Runtime)
-	outbox := mailer.NewOutbox()
+	outbox, mail := mailer.NewOutbox(), mailer.NewOutbox()
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
 	offset := &atomic.Int64{}
 	clock := func() time.Time { return testNow.Add(time.Duration(offset.Load())) }
@@ -67,9 +68,10 @@ func newSite(t *testing.T) site {
 	tenSvc := tenancy.NewService(runtime)
 	visitors := insights.NewService(runtime, clock, "http://app.test")
 	leads := intake.NewService(runtime, nil, nil, outbox, intake.Config{PublicBaseURL: "http://app.test"}, clock)
-	svc, workers := agenda.NewService(runtime, clock, ledger, leads, visitors), river.NewWorkers()
+	svc, workers := agenda.NewService(runtime, clock, ledger, leads, visitors, mail, agenda.Config{PublicBaseURL: "http://app.test/"}), river.NewWorkers()
 	ledger.AddWorkers(workers)
-	s := site{d: d, svc: svc, visitors: visitors, offset: offset, jobs: workers, server: httpx.NewServer(httpx.Deps{
+	svc.AddWorkers(workers)
+	s := site{d: d, svc: svc, mail: mail, visitors: visitors, offset: offset, jobs: workers, server: httpx.NewServer(httpx.Deps{
 		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc, tenSvc),
 		Intake: intake.NewHandler(leads, tenSvc),
 	})}

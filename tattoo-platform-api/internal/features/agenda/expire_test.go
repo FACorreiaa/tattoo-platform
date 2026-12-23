@@ -159,7 +159,7 @@ func TestExpireRace(t *testing.T) {
 	flash := s.openBooking(t)
 	want[artistBody](t, s.call(t, s.other, http.MethodPut, artistPath(s.other), artistInput("Ana", everyDay()...)), http.StatusOK)
 	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
-	behind := agenda.NewService(jobstest.Runner(t, s.d.Runtime), func() time.Time { return testNow.Add(-time.Minute) }, nil, nil, nil)
+	behind := agenda.NewService(jobstest.Runner(t, s.d.Runtime), func() time.Time { return testNow.Add(-time.Minute) }, nil, nil, nil, nil, agenda.Config{})
 	s.align(t)
 	ctx, service := context.Background(), "Tattoo"
 	for round := range 20 {

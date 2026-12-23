@@ -163,7 +163,7 @@ func (s *Service) prepareEmail(ctx context.Context, a SendCampaignEmailArgs) (ms
 		}
 		msg = mailer.Message{
 			To: *m.Email, Subject: headerText(subject), Text: text, HTML: html,
-			Purpose: campaignEmailTemplate, FromName: senderName(st.Name),
+			Purpose: campaignEmailTemplate, FromName: mailer.SenderName(st.Name),
 			Headers: map[string]string{
 				"List-Unsubscribe":      "<" + s.cfg.PublicBaseURL + "/api/public/unsubscribe/" + raw + ">",
 				"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
@@ -227,13 +227,6 @@ func paragraphs(body string) [][]string {
 		out = append(out, cur)
 	}
 	return out
-}
-
-// senderName makes a studio name, which is user input, fit for the From header: control
-// characters become spaces, and white space is collapsed and trimmed. "" leaves the
-// mailer's default sender name (MAIL_FROM_NAME) in place.
-func senderName(name string) string {
-	return strings.Join(strings.Fields(headerText(name)), " ")
 }
 
 // headerText replaces every control character in s, CR and LF among them, with a space,

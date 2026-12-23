@@ -32,6 +32,7 @@ var (
 	errTooManyRequests = api.Error{Code: "too_many_requests", Message: "too many requests, try again in a minute"}
 	errTooManyBookings = api.Error{Code: "too_many_bookings", Message: "too many attempts, try again later"}
 	errBadLocale       = api.Error{Code: "invalid_request", Message: "locale is pt-PT, en or es"}
+	errBadKind         = api.Error{Code: "invalid_request", Message: "kind is not one of a client's messages"}
 	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
@@ -83,6 +84,7 @@ var (
 		ErrInvalidEmail:       {Code: "invalid_email", Message: "email is not an address"},
 		ErrInvalidInstagram:   {Code: "invalid_instagram", Message: "instagram is not a handle"},
 		ErrTooEarly:           {Code: "too_early", Message: "the session has not started"},
+		ErrInvalidMessage:     {Code: "invalid_message", Message: "a message is at most 500 characters"},
 		ErrInvalidValue:       {Code: "invalid_value", Message: "only a completed session has a value"},
 		// The ledger's own limit, which it keeps (Ledger).
 		vip.ErrBadValue: {Code: "invalid_value", Message: "a value is 0 to 1000000000 cents"},

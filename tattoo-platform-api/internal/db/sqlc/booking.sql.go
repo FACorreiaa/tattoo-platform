@@ -120,11 +120,22 @@ func (q *Queries) CreateStudioPolicies(ctx context.Context, arg CreateStudioPoli
 	return i, err
 }
 
-const expireRequests = `-- name: ExpireRequests :exec
+const deleteAppointmentLink = `-- name: DeleteAppointmentLink :exec
+DELETE FROM appointment_links WHERE token_hash = $1
+`
+
+// The link of a mail that was not sent.
+func (q *Queries) DeleteAppointmentLink(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteAppointmentLink, tokenHash)
+	return err
+}
+
+const expireRequests = `-- name: ExpireRequests :many
 UPDATE appointments
 SET status = 'expired', expires_at = NULL, revision = revision + 1, updated_at = now()
 WHERE status = 'requested' AND expires_at <= $1::timestamptz
   AND artist_user_id = ANY($2::uuid[])
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at, decline_message
 `
 
 type ExpireRequestsParams struct {
@@ -132,15 +143,62 @@ type ExpireRequestsParams struct {
 	ArtistUserIds []uuid.UUID
 }
 
-// Marks those requests of the given artists expired. Take LockArtistAgenda first, for all of
-// them.
-func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) error {
-	_, err := q.db.Exec(ctx, expireRequests, arg.Now, arg.ArtistUserIds)
-	return err
+// Marks those requests of the given artists expired, and returns the ones it changed. Take
+// LockArtistAgenda first, for all of them.
+func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) ([]Appointment, error) {
+	rows, err := q.db.Query(ctx, expireRequests, arg.Now, arg.ArtistUserIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Appointment{}
+	for rows.Next() {
+		var i Appointment
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.ArtistUserID,
+			&i.ClientID,
+			&i.ServiceID,
+			&i.ServiceName,
+			&i.PriceCents,
+			&i.PriceFrom,
+			&i.DepositCents,
+			&i.DepositPaidAt,
+			&i.StartsAt,
+			&i.EndsAt,
+			&i.Status,
+			&i.ExpiresAt,
+			&i.ConfirmedAt,
+			&i.TimeSetAt,
+			&i.Revision,
+			&i.IntakeID,
+			&i.Name,
+			&i.PhoneE164,
+			&i.InstagramHandle,
+			&i.Email,
+			&i.Locale,
+			&i.ClientNote,
+			&i.InternalNote,
+			&i.CancelledBy,
+			&i.LedgerEventIds,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RequestedAt,
+			&i.DeclineMessage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getAppointmentByLink = `-- name: GetAppointmentByLink :one
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at FROM appointment_links l
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message FROM appointment_links l
 JOIN appointments a ON a.tenant_id = l.tenant_id AND a.id = l.appointment_id
 WHERE l.token_hash = $1 AND a.ends_at > $2::timestamptz
 `
@@ -185,6 +243,7 @@ func (q *Queries) GetAppointmentByLink(ctx context.Context, arg GetAppointmentBy
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.RequestedAt,
+		&i.DeclineMessage,
 	)
 	return i, err
 }
@@ -301,7 +360,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('agenda.requests:' || CAST($1::uui
 `
 
 // Serialises the counting of a studio's open requests until the transaction ends: two
-// requests at once, for two artists, would each count without the other. Take it after
+// requests at once, for two artists, would each count without the other. Confirming one takes
+// it too, before it looks for the client. Take it after
 // LockArtistAgenda; nothing that holds it waits for an agenda.
 func (q *Queries) LockBookingRequests(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockBookingRequests, tenantID)
@@ -320,4 +380,21 @@ SELECT pg_advisory_xact_lock(hashtextextended('agenda.policies:' || CAST($1::uui
 func (q *Queries) LockStudioPolicies(ctx context.Context, tenantID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, lockStudioPolicies, tenantID)
 	return err
+}
+
+const purgeRequests = `-- name: PurgeRequests :execrows
+DELETE FROM appointments
+WHERE client_id IS NULL AND status IN ('declined', 'expired', 'cancelled')
+  AND ends_at <= $1::timestamptz
+`
+
+// Deletes the requests that never became a client's and whose session would have ended by
+// ended_by, with their links: the contact on them may not stay for ever. Only the system
+// role finds any.
+func (q *Queries) PurgeRequests(ctx context.Context, endedBy time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeRequests, endedBy)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -62,6 +62,7 @@ type Appointment struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	RequestedAt     *time.Time
+	DeclineMessage  *string
 }
 
 type AvailabilityRule struct {

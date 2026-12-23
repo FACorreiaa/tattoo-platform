@@ -92,6 +92,7 @@ function session(patch: Partial<Appointment> = {}): Appointment {
     status: "confirmed",
     conflict: false,
     revision: 1,
+    contactByHand: false,
     ...patch,
   };
 }
@@ -102,6 +103,8 @@ const AGENDA = {
   artists: [],
   appointments: [],
   busy: [HOLIDAY, FROM_CALENDAR],
+  requests: [],
+  bookingPaused: false,
   needsOutcome: [],
 };
 

@@ -125,7 +125,7 @@ func cleanContact(in Contact) (Contact, error) {
 // a greeting typed in, in their language, else the studio's. "" when neither has a phone.
 func whatsApp(row *sqlc.GetAppointmentViewRow, studioLocale string) (string, error) {
 	a := &row.Appointment
-	phone := firstSet(row.ClientPhoneE164, a.PhoneE164)
+	phone := clientPhone(row)
 	if phone == "" {
 		return "", nil
 	}
@@ -133,16 +133,26 @@ func whatsApp(row *sqlc.GetAppointmentViewRow, studioLocale string) (string, err
 	if locale == "" {
 		locale = studioLocale
 	}
-	key := "appointment_greeting"
-	first := contact.FirstName(firstSet(row.ClientName, a.Name))
+	text, err := greeting(locale, firstSet(row.ClientName, a.Name))
+	if err != nil {
+		return "", err
+	}
+	return contact.WhatsAppLink(phone, text), nil
+}
+
+// clientPhone is the phone of the session's client, else the one on the session, else "".
+func clientPhone(row *sqlc.GetAppointmentViewRow) string {
+	return firstSet(row.ClientPhoneE164, row.Appointment.PhoneE164)
+}
+
+// greeting greets name by its first word in locale, or nobody when that is not like a name.
+func greeting(locale, name string) (string, error) {
+	key, first := "appointment_greeting", contact.FirstName(name)
 	if first == "" {
 		key += ".no_name"
 	}
 	text, err := i18n.Message(locale, key)
-	if err != nil {
-		return "", err
-	}
-	return contact.WhatsAppLink(phone, strings.ReplaceAll(text, "{first}", first)), nil
+	return strings.ReplaceAll(text, "{first}", first), err
 }
 
 // firstSet is the first of the two that is set, else "".
@@ -159,7 +169,7 @@ func toAppointment(r sqlc.GetAppointmentViewRow) Appointment {
 		ID: a.ID, ArtistID: a.ArtistUserID, ServiceID: a.ServiceID, ServiceName: a.ServiceName, PriceFrom: a.PriceFrom,
 		DepositCents: int(a.DepositCents), DepositPaid: a.DepositPaidAt != nil, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
 		Status: a.Status, Conflict: r.Conflict, ClientNote: a.ClientNote, InternalNote: a.InternalNote, IntakeID: a.IntakeID,
-		Revision: int(a.Revision),
+		Revision: int(a.Revision), ExpiresAt: a.ExpiresAt, ContactByHand: clientEmail(&r) == "",
 	}
 	if a.PriceCents != nil {
 		out.PriceCents = orElse(nil, *a.PriceCents)

@@ -4923,7 +4923,7 @@ paths:
       operationId: listAgenda
       summary: The agenda between two instants (staff only)
       description: >-
-        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these three to one artist; artists is always all of them.
+        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPaused is the whole studio's.
       parameters:
         - name: from
           in: query
@@ -4945,7 +4945,7 @@ paths:
           in: query
           required: false
           description: >-
-            Only this artist's sessions and time off.
+            Only this artist's sessions, requests and time off.
           schema:
             type: string
             format: uuid
@@ -5004,7 +5004,7 @@ paths:
       operationId: createAppointment
       summary: Book a session (staff only)
       description: >-
-        The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId, contact and intakeId. A contact, or the sender of the lead intakeId, is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. The session keeps the lead's name and contacts, and the lead becomes booked; one already booked may have another session. Warnings do not stop the booking. Send X-Tp-Tenant.
+        The session is confirmed at once, and may start in the past. The client gets a mail unless notifyClient is false or the session has started. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId, contact and intakeId. A contact, or the sender of the lead intakeId, is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. The session keeps the lead's name and contacts, and the lead becomes booked; one already booked may have another session. Warnings do not stop the booking. Send X-Tp-Tenant.
       requestBody:
         required: true
         content:
@@ -5171,7 +5171,7 @@ paths:
       operationId: moveAppointment
       summary: Move a session (staff only)
       description: >-
-        A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Warnings do not stop the move. Send X-Tp-Tenant.
+        A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Any other mails the client, unless notifyClient is false or the new time is past. Warnings do not stop the move. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/AppointmentId"
       requestBody:
@@ -5235,9 +5235,15 @@ paths:
       operationId: cancelAppointment
       summary: Cancel a session (staff only)
       description: >-
-        Calls off a requested or confirmed session for the studio. Send X-Tp-Tenant.
+        Calls off a requested or confirmed session for the studio. The client gets a mail unless notifyClient is false or the session has started. The body may be left out. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/AppointmentId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentCancel"
       responses:
         "200":
           description: >-
@@ -5277,6 +5283,178 @@ paths:
         "409":
           description: >-
             The session is over or was called off already (code invalid_transition), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/appointments/{appointmentId}/confirm:
+    post:
+      operationId: confirmBooking
+      summary: Confirm a request (staff only)
+      description: >-
+        The request becomes a confirmed session at the time it holds. One made through a personal link is that client's. Any other is matched with a client by email, phone, then Instagram, or becomes a new client (source website), assigned to the artist. The client gets a mail. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/AppointmentId"
+      responses:
+        "200":
+          description: >-
+            The session and its client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingConfirmed"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such session (code appointment_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request was answered, called off or has expired (code invalid_transition), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/appointments/{appointmentId}/decline:
+    post:
+      operationId: declineBooking
+      summary: Decline a request (staff only)
+      description: >-
+        Its time is free again. The client gets a mail, with message in it if there is one. The body may be left out. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/AppointmentId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BookingDecline"
+      responses:
+        "200":
+          description: >-
+            The request, declined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such session (code appointment_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The request was answered, called off or has expired (code invalid_transition), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            invalid_message (at most 500 characters).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/appointments/{appointmentId}/message:
+    post:
+      operationId: openAppointmentMessage
+      summary: What to tell the client by hand, with a fresh private link (staff only)
+      description: >-
+        The text of the mail of this kind, in the client's language, for a client whose session has contactByHand, or one staff would rather write to. Every call mints a new private link to the session, which is in this answer only. Nothing is sent. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/AppointmentId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppointmentMessageInput"
+      responses:
+        "200":
+          description: >-
+            The text, and the wa.me link with it typed in when there is a phone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentMessage"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such session (code appointment_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The kind does not say what the session is now (code invalid_transition): request_received needs a request still open, moved a request or a confirmed session, and the others the status they name. Or the active studio changed in another tab (studio_changed). No link is minted.
           content:
             application/json:
               schema:
@@ -8429,7 +8607,7 @@ components:
           type: string
     Appointment:
       type: object
-      required: [id, artistId, serviceName, priceFrom, depositCents, depositPaid, startsAt, endsAt, status, conflict, revision]
+      required: [id, artistId, serviceName, priceFrom, depositCents, depositPaid, startsAt, endsAt, status, conflict, revision, contactByHand]
       properties:
         id:
           type: string
@@ -8470,6 +8648,15 @@ components:
           type: boolean
           description: >-
             A requested or confirmed session over its artist's time off.
+        expiresAt:
+          type: string
+          format: date-time
+          description: >-
+            Only of a request: when it ends if nobody answers.
+        contactByHand:
+          type: boolean
+          description: >-
+            Neither the session nor its client has an email, so no mail reaches the client. openAppointmentMessage has what to tell them.
         clientNote:
           type: string
         internalNote:
@@ -8518,6 +8705,10 @@ components:
             The lead the session is for.
         internalNote:
           type: string
+        notifyClient:
+          type: boolean
+          description: >-
+            Whether the client gets a mail. Left out, they do.
     AppointmentUpdate:
       type: object
       properties:
@@ -8541,6 +8732,64 @@ components:
         artistId:
           type: string
           format: uuid
+        notifyClient:
+          type: boolean
+          description: >-
+            Whether the client gets a mail. Left out, they do.
+    AppointmentCancel:
+      type: object
+      properties:
+        notifyClient:
+          type: boolean
+          description: >-
+            Whether the client gets a mail. Left out, they do.
+    BookingDecline:
+      type: object
+      properties:
+        message:
+          type: string
+          description: >-
+            For the client, at most 500 characters. It is only in the mail, or the text of openAppointmentMessage.
+    BookingConfirmed:
+      type: object
+      required: [appointment, client]
+      properties:
+        appointment:
+          $ref: "#/components/schemas/Appointment"
+        client:
+          $ref: "#/components/schemas/ConfirmedClient"
+    ConfirmedClient:
+      type: object
+      required: [id, name, created]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        created:
+          type: boolean
+          description: >-
+            The client is new: the studio had none with these contacts.
+    AppointmentMessageKind:
+      type: string
+      enum: [request_received, confirmed, declined, expired, moved, cancelled_by_studio]
+    AppointmentMessageInput:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          $ref: "#/components/schemas/AppointmentMessageKind"
+    AppointmentMessage:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+        whatsappUrl:
+          type: string
+          description: >-
+            Opens WhatsApp with the text typed in. Absent when neither the session nor its client has a phone.
     AppointmentOutcome:
       type: object
       required: [outcome]
@@ -8565,7 +8814,7 @@ components:
             $ref: "#/components/schemas/AppointmentWarning"
     Agenda:
       type: object
-      required: [timeZone, artists, appointments, busy, needsOutcome]
+      required: [timeZone, artists, appointments, busy, requests, bookingPaused, needsOutcome]
       properties:
         timeZone:
           type: string
@@ -8583,6 +8832,14 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BusyBlock"
+        requests:
+          type: array
+          items:
+            $ref: "#/components/schemas/Appointment"
+        bookingPaused:
+          type: boolean
+          description: >-
+            The studio has 20 open requests, so visitors cannot make another until some are answered.
         needsOutcome:
           type: array
           items:

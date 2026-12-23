@@ -47,6 +47,7 @@ func (h *Handler) CreateAppointment(ctx context.Context, req api.CreateAppointme
 	in := AppointmentInput{
 		ArtistID: b.ArtistId, ServiceID: b.ServiceId, ServiceName: b.ServiceName, StartsAt: b.StartsAt, DurationMinutes: b.DurationMinutes,
 		PriceCents: b.PriceCents, DepositCents: b.DepositCents, ClientID: b.ClientId, IntakeID: b.IntakeId, InternalNote: b.InternalNote,
+		Quiet: quiet(b.NotifyClient),
 	}
 	if c := b.Contact; c != nil {
 		in.Contact = &Contact{Name: c.Name, Phone: c.Phone, Email: c.Email, Instagram: c.Instagram}
@@ -126,7 +127,7 @@ func (h *Handler) MoveAppointment(ctx context.Context, req api.MoveAppointmentRe
 		return api.MoveAppointment400JSONResponse(errNoBody), nil
 	}
 	out, err := h.svc.MoveAppointment(ctx, p, req.AppointmentId, MoveInput{
-		StartsAt: req.Body.StartsAt, DurationMinutes: req.Body.DurationMinutes, ArtistID: req.Body.ArtistId,
+		StartsAt: req.Body.StartsAt, DurationMinutes: req.Body.DurationMinutes, ArtistID: req.Body.ArtistId, Quiet: quiet(req.Body.NotifyClient),
 	})
 	if err == nil {
 		return api.MoveAppointment200JSONResponse(savedToAPI(out)), nil
@@ -152,7 +153,11 @@ func (h *Handler) CancelAppointment(ctx context.Context, req api.CancelAppointme
 	if !hasStudio {
 		return api.CancelAppointment403JSONResponse(errNoActiveStudio), nil
 	}
-	out, err := h.svc.CancelAppointment(ctx, p, req.AppointmentId)
+	var notify *bool
+	if req.Body != nil {
+		notify = req.Body.NotifyClient
+	}
+	out, err := h.svc.CancelAppointment(ctx, p, req.AppointmentId, quiet(notify))
 	if err == nil {
 		return api.CancelAppointment200JSONResponse(appointmentToAPI(out)), nil
 	}
@@ -196,10 +201,14 @@ func (h *Handler) SetAppointmentOutcome(ctx context.Context, req api.SetAppointm
 	return nil, err
 }
 
+// quiet says staff asked for the client to get no mail; notifyClient left out is a mail.
+func quiet(notifyClient *bool) bool { return notifyClient != nil && !*notifyClient }
+
 func agendaToAPI(a Agenda) api.Agenda {
 	out := api.Agenda{
 		TimeZone: a.TimeZone, Artists: make([]api.AgendaArtist, 0, len(a.Artists)), Appointments: appointmentsToAPI(a.Appointments),
-		Busy: make([]api.BusyBlock, 0, len(a.Busy)), NeedsOutcome: appointmentsToAPI(a.NeedsOutcome),
+		Busy: make([]api.BusyBlock, 0, len(a.Busy)), Requests: appointmentsToAPI(a.Requests), BookingPaused: a.BookingPaused,
+		NeedsOutcome: appointmentsToAPI(a.NeedsOutcome),
 	}
 	for _, artist := range a.Artists {
 		out.Artists = append(out.Artists, artistToAPI(artist))
@@ -231,7 +240,7 @@ func appointmentToAPI(a Appointment) api.Appointment {
 		Id: a.ID, ArtistId: a.ArtistID, ServiceId: a.ServiceID, ServiceName: a.ServiceName, PriceCents: a.PriceCents, PriceFrom: a.PriceFrom,
 		DepositCents: a.DepositCents, DepositPaid: a.DepositPaid, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
 		Status: api.AppointmentStatus(a.Status), Conflict: a.Conflict, ClientNote: a.ClientNote, InternalNote: a.InternalNote,
-		IntakeId: a.IntakeID, Revision: a.Revision,
+		IntakeId: a.IntakeID, Revision: a.Revision, ExpiresAt: a.ExpiresAt, ContactByHand: a.ContactByHand,
 	}
 	if a.Client != nil {
 		out.Client = &api.ClientRef{Id: a.Client.ID, Name: a.Client.Name}

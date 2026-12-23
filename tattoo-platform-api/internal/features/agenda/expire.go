@@ -10,7 +10,7 @@ import (
 )
 
 // expireDue marks a studio's old requests expired, before a write that sets a slot or changes
-// a session. It is a transaction of its own, which ends before the write's begins.
+// a session, and when the agenda ticks (AgendaTickArgs). It is a transaction of its own, which ends before the write's begins.
 //
 // It cannot be part of the write's, because it changes sessions of artists whose agenda the
 // write does not hold. If it took no agenda, it would hold those rows while the write waits
@@ -31,10 +31,10 @@ func (s *Service) expireDue(ctx context.Context, tenantID uuid.UUID) error {
 	})
 }
 
-// expireDueIn marks the studio's requests past their expiry expired, in the caller's
-// transaction, which must hold no agenda and no session yet (expireDue says why). A request
+// expireDueIn marks the studio's requests past their expiry expired, and queues the mail that
+// tells each client, in the caller's transaction, which must hold no agenda and no session yet (expireDue says why). A request
 // that another transaction moves away or answers meanwhile is left to it.
-func (s *Service) expireDueIn(ctx context.Context, q *sqlc.Queries, _ rls.Enqueuer, tenantID uuid.UUID) error {
+func (s *Service) expireDueIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID) error {
 	now := s.now()
 	artists, err := q.ListArtistsWithExpiredRequests(ctx, now)
 	if err != nil || len(artists) == 0 {
@@ -43,5 +43,14 @@ func (s *Service) expireDueIn(ctx context.Context, q *sqlc.Queries, _ rls.Enqueu
 	if err := lockArtists(ctx, q, tenantID, artists...); err != nil {
 		return err
 	}
-	return q.ExpireRequests(ctx, sqlc.ExpireRequestsParams{Now: now, ArtistUserIds: artists})
+	expired, err := q.ExpireRequests(ctx, sqlc.ExpireRequestsParams{Now: now, ArtistUserIds: artists})
+	if err != nil {
+		return err
+	}
+	for i := range expired {
+		if err := tellIn(ctx, enq, &expired[i], KindExpired); err != nil {
+			return err
+		}
+	}
+	return nil
 }

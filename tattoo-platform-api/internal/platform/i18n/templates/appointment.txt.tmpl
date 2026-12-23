@@ -1,0 +1,16 @@
+{{with .Greeting}}{{.}}
+
+{{end}}{{tf (printf "appointment.%s.body" .Text) .Who}}
+{{with .Message}}
+{{t "appointment.message"}}
+{{range .}}{{.}}
+{{end}}{{end}}
+{{tf "appointment.service" .Service}}
+{{with .Artist}}{{tf "appointment.artist" .}}
+{{end}}{{tf "appointment.when" .When}}
+{{if .Deposit}}{{if .Paid}}{{tf "appointment.deposit_paid" .Deposit}}{{else}}{{tf "appointment.deposit" .Deposit}}{{end}}
+{{end}}{{if .Cancel}}
+{{t "appointment.cancel"}}
+{{end}}
+{{t (printf "appointment.%s" .Button)}}:
+{{.URL}}

@@ -29,7 +29,7 @@ func seedAt(t *testing.T, d testdb.DB, at time.Time) {
 // agendaOf reads a studio's sessions of three weeks around at, as the API does.
 func agendaOf(t *testing.T, d testdb.DB, p tenancy.Principal, at time.Time) (*agenda.Service, agenda.Agenda) {
 	t.Helper()
-	svc := agenda.NewService(rls.New(d.Runtime), func() time.Time { return at }, nil, nil, nil)
+	svc := agenda.NewService(rls.New(d.Runtime), func() time.Time { return at }, nil, nil, nil, nil, agenda.Config{})
 	got, err := svc.Agenda(context.Background(), p, at.AddDate(0, 0, -21), at.AddDate(0, 0, 21), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -118,14 +118,14 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := agenda.NewService(rls.New(d.Runtime), now, nil, nil, nil)
+	svc := agenda.NewService(rls.New(d.Runtime), now, nil, nil, nil, nil, agenda.Config{})
 	service, err := svc.CreateService(ctx, p, agenda.StudioService{Name: "Do teste", PriceCents: 50_00, DurationMinutes: 60})
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := now().AddDate(0, 0, 30)
 	booked, err := svc.CreateAppointment(ctx, p, agenda.AppointmentInput{
-		ArtistID: p.UserID, ServiceID: &service.ID, StartsAt: start, DurationMinutes: 60, ClientID: anyClient(t, d, slug),
+		ArtistID: p.UserID, ServiceID: &service.ID, StartsAt: start, DurationMinutes: 60, ClientID: anyClient(t, d, slug), Quiet: true,
 	})
 	if err != nil {
 		t.Fatal(err)
