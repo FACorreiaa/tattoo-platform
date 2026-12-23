@@ -49,11 +49,11 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 - [x] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
 
 **Feature 4: agenda**
-- [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1)
+- [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
 - [ ] Public booking request confirmed by the artist
 - [ ] Google Calendar: push events, free/busy job into `busy_blocks`
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
-- [x] *(feedback)* Services with price, duration and deposit (2c slice 1)
+- [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [ ] *(feedback)* A booking request names a service (concept page)
 - [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
 - [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
