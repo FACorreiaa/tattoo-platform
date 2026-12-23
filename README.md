@@ -150,7 +150,7 @@ In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager direc
 | `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 102 KiB, `/u/$token` over 130 KiB or `/app` over 200 KiB gzipped |
 
 CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
-`-race` against Postgres 18, build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
+`-race` against Postgres 18 and 19 (19 may fail), build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
 API-client drift, build with the route tree and bundle budget, e2e on a freshly seeded database).
 
 ## Repo layout
