@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import type { RefObject } from "react";
+import type { RefObject, SubmitEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
@@ -42,7 +42,8 @@ interface DraftForm<Draft, Errors, Saved> {
   /** What the API stored in the last save. */
   savedValue: Saved | undefined;
   isPending: boolean;
-  submit: () => void;
+  /** The form's `onSubmit`. */
+  submit: (event: SubmitEvent<HTMLFormElement>) => void;
   /** The element that holds the fields: focus goes to the first one at fault. */
   fieldsRef: RefObject<HTMLDivElement | null>;
 }
@@ -99,12 +100,15 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
   const change: ChangeField<Draft> = useCallback((field, value) => {
     setDraft((current) => ({ ...current, [field]: value }));
   }, []);
-  const submit = (): void => {
+  const submit = (event: SubmitEvent<HTMLFormElement>): void => {
+    event.preventDefault();
     if (!flight.begin()) {
       return;
     }
     const checked = check(draft);
     reset();
+    // What the last save came to is no longer the news, whatever this one comes to.
+    setSavedDraft(undefined);
     setErrors(checked.errors);
     if (checked.input === undefined) {
       flight.end();

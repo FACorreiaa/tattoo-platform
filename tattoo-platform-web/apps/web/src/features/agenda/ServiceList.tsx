@@ -62,7 +62,7 @@ interface ServiceListProps {
 function ServiceList({ studioSlug, canEdit }: ServiceListProps): ReactElement {
   const services = useQuery(servicesQuery(studioSlug));
   const keep = useKeepService(studioSlug);
-  const { open, show, close } = useOpenService();
+  const { open: opened, show, close } = useOpenService();
   const [savedName, setSavedName] = useState<string>();
   const edit = useCallback(
     (service: string) => {
@@ -89,6 +89,8 @@ function ServiceList({ studioSlug, canEdit }: ServiceListProps): ReactElement {
     return <LoadState isPending={services.isPending} error={services.error} failed={m.services_failed} />;
   }
   const active = services.data.filter(({ archived }) => !archived);
+  // A service archived in another tab has no row left to hold its form, so the form is closed.
+  const open = opened === NEW || active.some(({ id }) => id === opened) ? opened : undefined;
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-12">
       <div className="flex flex-col gap-6">

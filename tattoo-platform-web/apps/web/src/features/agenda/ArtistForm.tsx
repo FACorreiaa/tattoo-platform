@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactElement, SubmitEvent } from "react";
-import { useCallback, useMemo } from "react";
+import type { ReactElement } from "react";
+import { useMemo } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Checkbox } from "@/ui/Checkbox.tsx";
@@ -43,15 +43,8 @@ function ArtistForm({ studioSlug, artist }: { studioSlug: string; artist: Agenda
   const setName = useSetField(change, "displayName");
   const setBookable = useSetField(change, "bookableOnline");
   const setWeek = useSetField(change, "week");
-  const send = useCallback(
-    (event: SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      submit();
-    },
-    [submit],
-  );
   return (
-    <form noValidate onSubmit={send} className="flex flex-col gap-8">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-8">
       <div ref={fieldsRef} className="flex flex-col gap-8">
         <TextField
           label={m.agenda_name_label()}
@@ -63,8 +56,12 @@ function ArtistForm({ studioSlug, artist }: { studioSlug: string; artist: Agenda
           error={errors.displayName}
         />
         <div>
-          <Checkbox label={m.agenda_bookable_label()} isSelected={draft.bookableOnline} onChange={setBookable} />
-          <p className="text-sm text-muted-foreground">{m.agenda_online_soon()}</p>
+          <Checkbox
+            label={m.agenda_bookable_label()}
+            description={m.agenda_online_soon()}
+            isSelected={draft.bookableOnline}
+            onChange={setBookable}
+          />
         </div>
         <WeekFields week={draft.week} errors={errors.ranges} error={errors.week} onChange={setWeek} />
       </div>

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 import { m } from "@/paraglide/messages.js";
 import type { Handler, SeenRequest } from "@/testing/stubApi.ts";
-import { json } from "@/testing/stubApi.ts";
+import { gated, json, pause } from "@/testing/stubApi.ts";
 
 import { AGENDA, HOLIDAY } from "./agendaFixtures.ts";
 import { plain, press, rangeOf } from "./agendaHarness.ts";
@@ -111,6 +111,63 @@ describe(MoreTimeOff, () => {
       { from: "2027-02-14T23:00:00.000Z", days: 42 },
       { from: "2027-03-28T22:00:00.000Z", days: 42 },
     ]);
+  });
+
+  it("keeps to whole days over the change of the clocks in autumn", async () => {
+    expect.assertions(3);
+
+    vi.setSystemTime(new Date("2027-09-27T08:00:00Z"));
+    const seen = show("owner", { ...ONLY_OWN, [READ_AGENDA]: agendaWith([]) });
+
+    await expect(screen.findByText(upTo("7 de novembro de 2027"))).resolves.toBeDefined();
+
+    await more();
+
+    await expect(screen.findByText(upTo("19 de dezembro de 2027"))).resolves.toBeDefined();
+    expect(rangesAsked(seen)).toStrictEqual([
+      { from: "2027-09-27T08:00:00.000Z", days: 42 },
+      { from: "2027-11-07T23:00:00.000Z", days: 42 },
+    ]);
+  });
+
+  it.each([
+    ["the list is being read again", m.agenda_time_off_add(), m.agenda_time_off_more()],
+    ["six more weeks are on their way", m.agenda_time_off_more(), m.agenda_time_off_add()],
+  ])("ends with what was added and six more weeks, when one is asked for while %s", async (_when, first, second) => {
+    expect.hasAssertions();
+
+    const added = { ...HOLIDAY, id: "50000000-0000-4000-8000-000000000006", note: "Convenção" };
+    let stored = [HOLIDAY, EASTER];
+    let answer: Handler = (request) => agendaWith(stored)(request);
+    const seen = show("owner", {
+      ...ONLY_OWN,
+      [READ_AGENDA]: (request) => answer(request),
+      [ADD_BLOCK]: () => {
+        stored = [HOLIDAY, added, EASTER];
+        return Response.json(added, { status: 201 });
+      },
+    });
+    await screen.findByLabelText(m.agenda_time_off_start_day());
+    typeTimeOff();
+    // The API works each answer out when it is asked, and it takes its time to arrive.
+    const { handler, open } = gated(json(200, {}));
+    answer = async (request) => {
+      const response = await agendaWith(stored)(request);
+      await handler(request);
+      return response;
+    };
+    press(first);
+    await waitFor(() => {
+      expect(rangesAsked(seen)).toHaveLength(2);
+    });
+    press(second);
+    await pause(20);
+    open();
+    await screen.findByText("Páscoa");
+
+    await waitFor(() => {
+      expect(notes()).toStrictEqual(["Dentista", "Convenção", "Páscoa"]);
+    });
   });
 
   it("lists nothing of the day after the last one it names", async () => {

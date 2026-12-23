@@ -72,19 +72,21 @@ function ServiceFields({ draft, errors, onChange, nameRef }: ServiceFieldsProps)
           error={errors.deposit}
         />
       </div>
-      <div className="flex flex-col gap-2">
-        <Select
-          label={m.services_duration_label()}
-          value={draft.duration}
-          onChange={setDuration}
-          options={durations}
-          error={errors.duration}
-        />
-        <p className="text-sm text-muted-foreground">{m.services_duration_hint()}</p>
-      </div>
+      <Select
+        label={m.services_duration_label()}
+        description={m.services_duration_hint()}
+        value={draft.duration}
+        onChange={setDuration}
+        options={durations}
+        error={errors.duration}
+      />
       <div>
-        <Checkbox label={m.services_online_label()} isSelected={draft.bookableOnline} onChange={setBookableOnline} />
-        <p className="text-sm text-muted-foreground">{m.agenda_online_soon()}</p>
+        <Checkbox
+          label={m.services_online_label()}
+          description={m.agenda_online_soon()}
+          isSelected={draft.bookableOnline}
+          onChange={setBookableOnline}
+        />
       </div>
     </div>
   );

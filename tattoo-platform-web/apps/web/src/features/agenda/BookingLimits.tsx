@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ReactElement, SubmitEvent } from "react";
-import { useCallback, useMemo } from "react";
+import type { ReactElement } from "react";
+import { useMemo } from "react";
 
 import { LoadState } from "@/features/campaigns/LoadState.tsx";
 import { m } from "@/paraglide/messages.js";
@@ -32,15 +32,8 @@ function LimitsForm({ studioSlug, settings }: { studioSlug: string; settings: Ag
   const { draft, change, errors, submit, fieldsRef } = form;
   const setNotice = useSetField(change, "notice");
   const setHorizon = useSetField(change, "horizon");
-  const send = useCallback(
-    (event: SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      submit();
-    },
-    [submit],
-  );
   return (
-    <form noValidate onSubmit={send} className="flex flex-col gap-6">
+    <form noValidate onSubmit={submit} className="flex flex-col gap-6">
       <div ref={fieldsRef} className="grid items-start gap-x-4 gap-y-6 sm:grid-cols-2">
         <TextField
           label={m.agenda_notice_label()}

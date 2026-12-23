@@ -1,6 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import type { ReactElement, SubmitEvent } from "react";
-import { useCallback } from "react";
+import type { ReactElement } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { DateField } from "@/ui/DateField.tsx";
@@ -51,20 +50,13 @@ function TimeOffForm(props: TimeOffFormProps): ReactElement {
   const setEndDay = useSetField(change, "endDay");
   const setEndTime = useSetField(change, "endTime");
   const setNote = useSetField(change, "note");
-  const send = useCallback(
-    (event: SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      submit();
-    },
-    [submit],
-  );
   // Said with its dates: past the days listed, the list itself does not show that it was saved.
   const saved = savedValue === undefined ? "" : m.agenda_time_off_added({ when: formatBlock(savedValue, timeZone) });
   return (
     <form
       noValidate
       aria-label={m.agenda_time_off_add_title()}
-      onSubmit={send}
+      onSubmit={submit}
       className="flex flex-col gap-6 rounded-lg border border-border p-4"
     >
       <div className="flex flex-col gap-2">

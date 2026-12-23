@@ -16,6 +16,8 @@ interface CheckboxProps {
   name?: string | undefined;
   /** Marks the box invalid and shows this message after the row, linked with `aria-describedby`. */
   error?: string | undefined;
+  /** Help text below the row; the error takes its place while there is one. */
+  description?: string | undefined;
   className?: string | undefined;
 }
 
@@ -24,9 +26,9 @@ interface CheckboxProps {
  * `radius-sm` with an `input` border on `muted`; checked, it shows a tick in `foreground`. The ink stays
  * for the page's primary action. The shared focus ring is drawn on the box.
  */
-function Checkbox({ label, isSelected, onChange, name, error, className }: CheckboxProps): ReactElement {
+function Checkbox({ label, isSelected, onChange, name, error, description, className }: CheckboxProps): ReactElement {
   const message = errorText(error);
-  const ids = useFieldMessageIds(message, undefined);
+  const ids = useFieldMessageIds(message, description);
   const change = useCallback(
     (checked: boolean | "indeterminate") => {
       onChange(checked === true);
@@ -45,7 +47,7 @@ function Checkbox({ label, isSelected, onChange, name, error, className }: Check
         />
         <span>{label}</span>
       </Label>
-      <FieldMessage ids={ids} error={message} description={undefined} />
+      <FieldMessage ids={ids} error={message} description={description} />
     </>
   );
 }

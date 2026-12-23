@@ -1,5 +1,5 @@
-import type { ReactElement, SubmitEvent } from "react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { ReactElement } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
@@ -40,16 +40,9 @@ function ServiceForm({ service, onDone, onCancel }: ServiceFormProps): ReactElem
   useEffect(() => {
     nameRef.current?.focus();
   }, []);
-  const send = useCallback(
-    (event: SubmitEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      submit();
-    },
-    [submit],
-  );
   const title = service === undefined ? m.services_add() : m.services_edit_named({ name: service.name });
   return (
-    <form noValidate aria-label={title} onSubmit={send} className="flex flex-col gap-6">
+    <form noValidate aria-label={title} onSubmit={submit} className="flex flex-col gap-6">
       <h2 className="text-xl font-semibold wrap-anywhere">{title}</h2>
       <div ref={fieldsRef}>
         <ServiceFields draft={draft} errors={errors} onChange={change} nameRef={nameRef} />

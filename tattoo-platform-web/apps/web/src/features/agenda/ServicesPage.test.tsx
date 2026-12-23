@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { formatCents } from "@/lib/euros.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderAsMember } from "@/testing/session.tsx";
 import type { Routes, SeenRequest } from "@/testing/stubApi.ts";
@@ -172,6 +173,23 @@ describe(ServicesPage, () => {
     );
   });
 
+  it("closes the form of a service that was archived in another tab, so the others can be edited", async () => {
+    expect.assertions(3);
+
+    const archived = json(200, { items: [LONG, { ...FLASH, archived: true }] });
+    show("owner", { [LIST]: onceThen(json(200, { items: [FLASH, LONG] }), archived) });
+    await edit();
+    // Back on this tab: the list is read again.
+    globalThis.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByRole("region", { name: m.services_archived_title() });
+
+    const other = screen.getByRole("button", { name: m.services_edit_named({ name: LONG.name }) });
+
+    expect(screen.queryByRole("form")).toBeNull();
+    expect(other).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: m.services_add() })).toBeDefined();
+  });
+
   it("cancels without saving", async () => {
     expect.assertions(3);
 
@@ -188,7 +206,7 @@ describe(ServicesPage, () => {
   it.each([
     ["invalid_name", m.services_name_label(), m.services_error_name()],
     ["invalid_description", m.services_description_label(), m.services_error_description()],
-    ["invalid_price", m.services_price_label(), "10"],
+    ["invalid_price", m.services_price_label(), m.rules_error_minimum({ max: formatCents(1_000_000) })],
     ["invalid_duration", m.services_duration_label(), m.services_error_duration()],
     ["invalid_deposit", m.services_deposit_label(), m.services_error_deposit()],
   ])("puts a refusal on its field and keeps what was typed (%s)", async (code, label, message) => {
@@ -200,7 +218,7 @@ describe(ServicesPage, () => {
     press(m.services_save());
 
     await waitFor(() => {
-      expect(errorOf(screen.getByLabelText(label))).toContain(message);
+      expect(errorOf(screen.getByLabelText(label))).toBe(message);
     });
 
     expect(screen.getByLabelText(m.services_name_label())).toHaveProperty("value", "Flash grande");

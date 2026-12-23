@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json } from "@/testing/stubApi.ts";
+import { json, onceThen } from "@/testing/stubApi.ts";
 
 import { OTHER, SETTINGS } from "./agendaFixtures.ts";
 import { bodies, errorOf, plain, press } from "./agendaHarness.ts";
@@ -71,7 +71,8 @@ describe(AgendaSettingsPage, () => {
       await expect(within(own).findByText(listed)).resolves.toBeDefined();
       expect(within(own).getByText("18:00 – 00:00")).toBeDefined();
       expect(screen.getByText(m.agenda_settings_read_only())).toBeDefined();
-      expect(buttonsIn(own)).toStrictEqual([m.agenda_time_off_more()]);
+      // On the whole screen, not only in the artist's panel.
+      expect(buttonsIn(document.body)).toStrictEqual([m.agenda_time_off_more()]);
       expect(seen.map(({ key }) => key)).not.toContain(READ_LIMITS);
     });
 
@@ -96,6 +97,21 @@ describe(AgendaSettingsPage, () => {
   });
 
   describe("booking limits", () => {
+    it("says only that the last save failed, when an earlier one did not", async () => {
+      expect.assertions(3);
+
+      show("owner", { [SAVE_LIMITS]: onceThen(json(200, SETTINGS), json(500, {})) });
+      await screen.findByLabelText(m.agenda_notice_label());
+      press(m.agenda_booking_save());
+
+      await expect(screen.findByText(m.agenda_booking_saved())).resolves.toBeDefined();
+
+      press(m.agenda_booking_save());
+
+      await expect(screen.findByText(m.agenda_save_failed())).resolves.toBeDefined();
+      expect(screen.queryByText(m.agenda_booking_saved())).toBeNull();
+    });
+
     it("saves both, and sends the booking switch back as it was", async () => {
       expect.assertions(2);
 

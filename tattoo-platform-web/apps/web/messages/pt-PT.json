@@ -1021,7 +1021,7 @@
   "rules_error_budget_two": "Escreve pelo menos dois valores, ou deixa todos em branco.",
   "rules_error_budgets": "Escreve de 2 a 4 valores, do mais baixo para o mais alto e nenhum abaixo da sessão mínima.",
   "rules_error_privacy": "O texto pode ter até 5000 caracteres: é demasiado longo ou tem um que não é aceite.",
-  "window_error_time_zone_in_use": "Há sessões ou pedidos por acontecer neste fuso horário. Só o podes mudar quando não houver nenhum.",
+  "window_error_time_zone_in_use": "Ainda há sessões ou pedidos futuros neste fuso horário. Só o podes mudar quando não houver nenhum.",
   "services_title": "Serviços",
   "services_lead": "O que o estúdio faz, quanto custa e quanto tempo leva. Ao marcares uma sessão, o serviço preenche a duração e o preço.",
   "services_read_only": "Só o dono do estúdio pode alterar os serviços.",
