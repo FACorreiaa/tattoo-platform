@@ -80,6 +80,35 @@ describe(NewSessionPage, () => {
     ]);
   });
 
+  it("agrees a starting price as it stands with one tick, which only such a price has", async () => {
+    expect.assertions(5);
+
+    const { seen } = openAgenda(PATH, { routes: { [BOOK]: SAVED } });
+    await form();
+    typeContact();
+    const agreed = { name: m.session_price_agreed() };
+
+    expect(screen.queryByRole("checkbox", agreed)).toBeNull();
+
+    type(m.session_service_label(), LONG.id);
+    fireEvent.click(screen.getByRole("checkbox", agreed));
+    // Another service's price is not the one that was agreed.
+    type(m.session_service_label(), FLASH.id);
+
+    expect(screen.queryByRole("checkbox", agreed)).toBeNull();
+
+    type(m.session_service_label(), LONG.id);
+
+    expect(screen.getByRole("checkbox", agreed).getAttribute("aria-checked")).toBe("false");
+
+    fireEvent.click(screen.getByRole("checkbox", agreed));
+    typeWhen();
+    press(m.session_book());
+
+    await expect(screen.findByText(m.session_booked())).resolves.toBeDefined();
+    expect(bodies(seen, BOOK)).toMatchObject([{ serviceId: LONG.id, priceCents: 45_000 }]);
+  });
+
   it("does not agree the price it filled in when the service's changed elsewhere meanwhile", async () => {
     expect.assertions(3);
 

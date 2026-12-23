@@ -51,6 +51,16 @@ describe(checkBooking, () => {
     expect([errors, input?.serviceId, input?.priceCents]).toStrictEqual([{}, LONG.id, sent]);
   });
 
+  it.each([
+    [0, 45_000, undefined],
+    [46_000, undefined, m.session_error_price_deposit()],
+  ])("agrees a starting price as it stands once ticked, but not under a deposit of %d", (depositCents, sent, error) => {
+    const services = [{ ...LONG, depositCents }];
+    const checked = checkBooking(draft({ ...LONG_CHOSEN, price: "450", isAgreed: true }), { ...STUDIO, services });
+
+    expect([checked.input?.priceCents, checked.errors.price]).toStrictEqual([sent, error]);
+  });
+
   it("sends a contact with what was given, and not the country code alone", () => {
     const contact = { isNewContact: true, name: " Rui ", phone: "+351 ", instagram: "@rui" };
 

@@ -1219,5 +1219,7 @@
   "session_client_note": "Client's note",
   "agenda_status_requested": "To confirm",
   "agenda_status_declined": "Declined",
-  "agenda_status_expired": "Expired"
+  "agenda_status_expired": "Expired",
+  "session_price_agreed": "Agreed price",
+  "session_price_agreed_hint": "Tick it if you have already agreed this amount with the client. It no longer shows “from”."
 }

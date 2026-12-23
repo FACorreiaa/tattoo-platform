@@ -29,10 +29,14 @@ interface BookDraft extends TimeDraft {
   price: string;
   /** What `price` was filled with when the service was chosen; its price may have changed since. */
   servicePrice: number | undefined;
+  /** `price` is agreed as it stands, though it is still the one that was filled in. */
+  isAgreed: boolean;
   note: string;
 }
 
-type BookErrors = Partial<Record<Exclude<keyof BookDraft, "clientText" | "isNewContact" | "servicePrice">, string>>;
+type BookErrors = Partial<
+  Record<Exclude<keyof BookDraft, "clientText" | "isAgreed" | "isNewContact" | "servicePrice">, string>
+>;
 
 interface BookContext {
   timeZone: string;
@@ -56,6 +60,7 @@ function startBooking(artist: string): BookDraft {
     duration: NEW_SERVICE.duration,
     price: "",
     servicePrice: undefined,
+    isAgreed: false,
     // oxlint-disable-next-line unicorn/no-null -- DateField's "no day"
     day: null,
     time: "",
@@ -100,7 +105,10 @@ function checkWho(
     : { errors: {}, input: { clientId: draft.client.id } };
 }
 
-/** The price as an agreed one: left out while it is the one the service filled in, or blank without a service. */
+/**
+ * The price as an agreed one: left out while it is the one the service filled in and nobody said it is agreed, or
+ * blank without a service.
+ */
 function checkPrice(draft: BookDraft, service: Service | undefined): Part<Pick<AppointmentInput, "priceCents">> {
   if (service === undefined && draft.price.trim() === "") {
     return { errors: {}, input: {} };
@@ -109,7 +117,7 @@ function checkPrice(draft: BookDraft, service: Service | undefined): Part<Pick<A
   if (priceCents === undefined) {
     return { errors: { price: priceError() } };
   }
-  if (priceCents === draft.servicePrice) {
+  if (priceCents === draft.servicePrice && !draft.isAgreed) {
     return { errors: {}, input: {} };
   }
   if (priceCents < (service?.depositCents ?? 0)) {

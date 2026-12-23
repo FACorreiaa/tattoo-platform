@@ -84,6 +84,36 @@ describe("a session's price, deposit and note", () => {
     expect(bodies(seen, UPDATE)).toStrictEqual([{ internalNote: "Traz referência" }]);
   });
 
+  it("agrees a starting price as the form shows it with one tick, and offers that for no other price", async () => {
+    expect.hasAssertions();
+
+    const elsewhere = { ...FROM, priceCents: 50_000, depositCents: 2000, depositPaid: true };
+    const before = { ...FROM, depositCents: 2000 };
+    const { seen } = await openSession(changing(before, elsewhere, { [UPDATE]: session(elsewhere) }));
+    press(m.session_edit());
+    const agreed = { name: m.session_price_agreed() };
+    typeField(m.services_price_label(), "400");
+
+    expect(screen.queryByRole("checkbox", agreed)).toBeNull();
+
+    typeField(m.services_price_label(), "450");
+    // The service's price goes up in another tab: what is agreed is what is on the screen.
+    fireEvent.click(paidBox());
+    await screen.findByText(/desde 500\s€/u);
+    fireEvent.click(screen.getByRole("checkbox", agreed));
+    press(m.agenda_artist_save());
+
+    await waitFor(() => {
+      expect(bodies(seen, UPDATE)).toStrictEqual([{ depositPaid: true }, { priceCents: 45_000 }]);
+    });
+
+    cleanup();
+    await openSession(reading());
+    press(m.session_edit());
+
+    expect(screen.queryByRole("checkbox", agreed)).toBeNull();
+  });
+
   it("does not send back a price that changed elsewhere while the form was open", async () => {
     expect.hasAssertions();
 
