@@ -5514,7 +5514,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            invalid_policy (a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99).
+            invalid_policy (a missing field, a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99).
           content:
             application/json:
               schema:
@@ -5602,6 +5602,13 @@ paths:
         "422":
           description: >-
             invalid_days (days is not 1 to 31).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            More than 60 reads a minute from this caller (code too_many_requests).
           content:
             application/json:
               schema:
@@ -8500,20 +8507,24 @@ components:
     StudioPoliciesInput:
       type: object
       description: >-
-        minAge is nullable only so that a missing one is not read as 0: it is a 422 invalid_policy.
+        Send every field; an empty text says nothing. They are nullable only so that a missing one is not read as empty or 0: it is a 422 invalid_policy.
       required: [deposit, cancellation, minAge, preCare, aftercare]
       properties:
         deposit:
           type: string
+          nullable: true
         cancellation:
           type: string
+          nullable: true
         minAge:
           type: integer
           nullable: true
         preCare:
           type: string
+          nullable: true
         aftercare:
           type: string
+          nullable: true
     PublicBooking:
       type: object
       required: [open, timeZone, services, artists]

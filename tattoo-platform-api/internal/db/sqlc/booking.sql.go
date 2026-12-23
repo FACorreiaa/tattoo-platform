@@ -155,6 +155,7 @@ WHERE a.artist_user_id = $1
   AND a.status IN ('requested', 'confirmed')
   AND (a.status = 'confirmed' OR a.expires_at > $4::timestamptz)
   AND a.starts_at < $2::timestamptz AND a.ends_at > $3::timestamptz
+  AND a.starts_at > $3::timestamptz - interval '720 minutes'
 `
 
 type ListTakenTimesParams struct {
@@ -173,6 +174,10 @@ type ListTakenTimesRow struct {
 // confirmed sessions and the requests still waiting at now. A request past its expiry holds
 // nothing, whether or not it is marked expired yet (planning ruling 11). Times only: whose
 // they are never leaves the database.
+//
+// A session lasts at most 720 minutes (maxDuration, which the API keeps on every booking and
+// move), so one that began earlier than that before from_at is over: the bound keeps years of
+// past sessions out of the reading. Time off may last a year, and has none.
 func (q *Queries) ListTakenTimes(ctx context.Context, arg ListTakenTimesParams) ([]ListTakenTimesRow, error) {
 	rows, err := q.db.Query(ctx, listTakenTimes,
 		arg.ArtistUserID,

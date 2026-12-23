@@ -86,4 +86,16 @@ func TestLinkResolve(t *testing.T) {
 	refused("30 days after the end", tenant, raw)
 	now = at(11).AddDate(0, 0, 31)
 	refused("31 days after the end", tenant, raw)
+
+	// The session is moved to a day later: the link lives 30 days from the new end.
+	if _, err := exec(t, d, rls.System(tenant), `UPDATE appointments SET starts_at = $2, ends_at = $3 WHERE id = $1`,
+		first, at(10).AddDate(0, 0, 1), at(11).AddDate(0, 0, 1)); err != nil {
+		t.Fatal(err)
+	}
+	now = at(11).AddDate(0, 0, 31).Add(-time.Second)
+	if id, err := resolve(tenant, raw); err != nil || id != first {
+		t.Errorf("a second before 30 days after the new end: %s, %v; want %s", id, err, first)
+	}
+	now = at(11).AddDate(0, 0, 31)
+	refused("30 days after the new end", tenant, raw)
 }

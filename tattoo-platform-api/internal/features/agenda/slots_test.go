@@ -1,9 +1,14 @@
 package agenda
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/testdb"
 )
 
 func zone(t *testing.T, name string) *time.Location {
@@ -252,6 +257,45 @@ func TestInOpening(t *testing.T) {
 	} {
 		if got := (Span{c.start, c.end}).inOpening(week, loc); got != c.want {
 			t.Errorf("%s: %t, want %t", c.name, got, c.want)
+		}
+	}
+}
+
+// TestSlotsOnDayOf: in summer an instant of 23:30 UTC is the next day in Lisbon, so the day it
+// falls on is not the one its own date says.
+func TestSlotsOnDayOf(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	tenant, artist := newTenant(t, d, "studio-a"), newUser(t, d, "artist")
+	// The 2nd of July 2027 is a Friday, the only day with hours.
+	b := bookable{
+		service: StudioService{DurationMinutes: 60}, settings: defaultSettings, loc: zone(t, "Europe/Lisbon"),
+		artist: Artist{UserID: artist, Rules: []Range{{Weekday: 5, StartMin: 0, EndMin: 120}}},
+	}
+	now := time.Date(2027, 6, 28, 12, 0, 0, 0, time.UTC)
+	midnight := time.Date(2027, 7, 1, 23, 0, 0, 0, time.UTC) // of the 2nd, in Lisbon
+	for _, c := range []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"just before midnight", midnight.Add(-time.Second), 0},
+		{"midnight", midnight, 3},
+		{"half past midnight", midnight.Add(30 * time.Minute), 3},
+		{"half past midnight, written in Tokyo", midnight.Add(30 * time.Minute).In(time.FixedZone("", 9*3600)), 3},
+		{"the end of the day", midnight.Add(24*time.Hour - time.Second), 3},
+		{"the next midnight", midnight.Add(24 * time.Hour), 0},
+	} {
+		var got []time.Time
+		if err := rls.New(d.Runtime).WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
+			var err error
+			got, err = b.slotsOnDayOf(ctx, q, now, c.at)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != c.want || (c.want > 0 && !got[0].Equal(midnight)) {
+			t.Errorf("%s: %v, want %d starts from midnight", c.name, got, c.want)
 		}
 	}
 }

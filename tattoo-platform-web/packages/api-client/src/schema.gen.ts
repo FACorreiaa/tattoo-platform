@@ -3529,13 +3529,13 @@ export interface components {
             preCare: string;
             aftercare: string;
         };
-        /** @description minAge is nullable only so that a missing one is not read as 0: it is a 422 invalid_policy. */
+        /** @description Send every field; an empty text says nothing. They are nullable only so that a missing one is not read as empty or 0: it is a 422 invalid_policy. */
         StudioPoliciesInput: {
-            deposit: string;
-            cancellation: string;
+            deposit: string | null;
+            cancellation: string | null;
             minAge: number | null;
-            preCare: string;
-            aftercare: string;
+            preCare: string | null;
+            aftercare: string | null;
         };
         PublicBooking: {
             /** @description Whether the studio takes bookings online. */
@@ -10717,7 +10717,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description invalid_policy (a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99). */
+            /** @description invalid_policy (a missing field, a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -10806,6 +10806,15 @@ export interface operations {
             };
             /** @description invalid_days (days is not 1 to 31). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 60 reads a minute from this caller (code too_many_requests). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

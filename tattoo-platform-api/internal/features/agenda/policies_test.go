@@ -73,7 +73,7 @@ func TestPolicyValidation(t *testing.T) {
 	long := strings.Repeat("ã", 2000)
 	refused := []map[string]any{{"minAge": -1}, {"minAge": 100}, {"minAge": 65536 + 18}, {"minAge": nil}}
 	for _, field := range []string{"deposit", "cancellation", "preCare", "aftercare"} {
-		refused = append(refused, map[string]any{field: long + "a"}, map[string]any{field: "a\x00b"}, map[string]any{field: "a\x1bb"})
+		refused = append(refused, map[string]any{field: long + "a"}, map[string]any{field: "a\x00b"}, map[string]any{field: "a\x1bb"}, map[string]any{field: nil})
 	}
 	for _, changes := range refused {
 		wantError(t, s.call(t, s.owner, http.MethodPut, "/agenda/policies", policiesInput(changes)), http.StatusUnprocessableEntity, "invalid_policy")

@@ -14,6 +14,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -81,13 +82,18 @@ type Service struct {
 	now    func() time.Time
 	ledger Ledger
 	leads  Leads
+	// The limits of the public routes, by clientip.Bucket.
+	slotReads *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
 // now is the clock; production passes time.Now. ledger takes what a finished session earns,
 // and leads are what a session can be booked from.
 func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads) *Service {
-	return &Service{db: r, now: now, ledger: ledger, leads: leads}
+	return &Service{
+		db: r, now: now, ledger: ledger, leads: leads,
+		slotReads: ratelimit.New(slotReadsPerMinute, time.Minute, now),
+	}
 }
 
 // Settings returns the studio's booking settings, as the owner. It writes nothing.

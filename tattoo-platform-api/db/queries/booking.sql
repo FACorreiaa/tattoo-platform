@@ -35,6 +35,10 @@ WHERE l.token_hash = @token_hash AND a.ends_at > sqlc.arg(ended_after)::timestam
 -- confirmed sessions and the requests still waiting at now. A request past its expiry holds
 -- nothing, whether or not it is marked expired yet (planning ruling 11). Times only: whose
 -- they are never leaves the database.
+--
+-- A session lasts at most 720 minutes (maxDuration, which the API keeps on every booking and
+-- move), so one that began earlier than that before from_at is over: the bound keeps years of
+-- past sessions out of the reading. Time off may last a year, and has none.
 SELECT b.starts_at, b.ends_at FROM busy_blocks b
 WHERE b.artist_user_id = @artist_user_id
   AND b.starts_at < sqlc.arg(to_at)::timestamptz AND b.ends_at > sqlc.arg(from_at)::timestamptz
@@ -43,4 +47,5 @@ SELECT a.starts_at, a.ends_at FROM appointments a
 WHERE a.artist_user_id = @artist_user_id
   AND a.status IN ('requested', 'confirmed')
   AND (a.status = 'confirmed' OR a.expires_at > sqlc.arg(now)::timestamptz)
-  AND a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_at)::timestamptz;
+  AND a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_at)::timestamptz
+  AND a.starts_at > sqlc.arg(from_at)::timestamptz - interval '720 minutes';

@@ -36,9 +36,13 @@ func (h *Handler) PutPolicies(ctx context.Context, req api.PutPoliciesRequestObj
 	if req.Body == nil {
 		return api.PutPolicies400JSONResponse(errNoBody), nil
 	}
+	// A missing text binds as nil; saved as "" it would take the studio's policy away.
 	b := req.Body
+	if b.Deposit == nil || b.Cancellation == nil || b.PreCare == nil || b.Aftercare == nil {
+		return api.PutPolicies422JSONResponse(unprocessable[ErrInvalidPolicy]), nil
+	}
 	out, err := h.svc.PutPolicies(ctx, p, Policies{
-		Deposit: b.Deposit, Cancellation: b.Cancellation, MinAge: orInvalid(b.MinAge), PreCare: b.PreCare, Aftercare: b.Aftercare,
+		Deposit: *b.Deposit, Cancellation: *b.Cancellation, MinAge: orInvalid(b.MinAge), PreCare: *b.PreCare, Aftercare: *b.Aftercare,
 	})
 	switch {
 	case err == nil:
@@ -88,6 +92,9 @@ func (h *Handler) GetPublicBooking(ctx context.Context, req api.GetPublicBooking
 
 // ListPublicSlots returns the free starts of a service with an artist, by slug.
 func (h *Handler) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRequestObject) (api.ListPublicSlotsResponseObject, error) {
+	if !h.svc.slotReads.Allow(callerBucket(ctx)) {
+		return api.ListPublicSlots429JSONResponse(errTooManyRequests), nil
+	}
 	st, err := h.ten.PublicStudio(ctx, req.Slug)
 	if answer, ok := refusal(notFound, err); ok {
 		return api.ListPublicSlots404JSONResponse(answer), nil

@@ -10,6 +10,7 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
+	"tt-platform-api/internal/platform/clientip"
 )
 
 // Handler serves the agenda's services, artists, time off, sessions, settings, policies and
@@ -29,6 +30,7 @@ var (
 	errNoActiveStudio  = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
 	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
 	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+	errTooManyRequests = api.Error{Code: "too_many_requests", Message: "too many requests, try again in a minute"}
 	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
@@ -65,7 +67,7 @@ var (
 		ErrInvalidNote:        {Code: "invalid_note", Message: "a note is at most 500 characters"},
 		ErrInvalidMinNotice:   {Code: "invalid_min_notice", Message: "the minimum notice is 0 to 336 hours"},
 		ErrInvalidHorizon:     {Code: "invalid_horizon", Message: "bookings open 7 to 90 days ahead"},
-		ErrInvalidPolicy:      {Code: "invalid_policy", Message: "each text is at most 2000 characters, and the age is 0 to 99"},
+		ErrInvalidPolicy:      {Code: "invalid_policy", Message: "send every field: each text is at most 2000 characters, and the age is 0 to 99"},
 		ErrInvalidDays:        {Code: "invalid_days", Message: "days is 1 to 31"},
 
 		ErrInvalidStart:       {Code: "invalid_time", Message: "a session starts within two years of now, and a request more than 2 hours from now"},
@@ -106,6 +108,14 @@ func orInvalid(n *int) int {
 		return -1
 	}
 	return *n
+}
+
+// callerBucket is the caller's rate-limit key; callers whose address is unknown share one.
+func callerBucket(ctx context.Context) string {
+	if bucket := clientip.Bucket(clientip.From(ctx)); bucket != "" {
+		return bucket
+	}
+	return clientip.From(ctx)
 }
 
 // ListServices lists the studio's services, as staff.

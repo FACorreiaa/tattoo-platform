@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/platform/rls"
@@ -44,8 +45,16 @@ type slotsBody struct {
 // visit is a GET by someone who is not signed in.
 func (s site) visit(t *testing.T, path string) *httptest.ResponseRecorder {
 	t.Helper()
+	return s.visitFrom(t, "192.0.2.1:1234", path)
+}
+
+// visitFrom is visit from an address of its own.
+func (s site) visitFrom(t *testing.T, remote, path string) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+	r.RemoteAddr = remote
 	rec := httptest.NewRecorder()
-	s.server.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil))
+	s.server.ServeHTTP(rec, r)
 	if strings.Contains(rec.Body.String(), "@") {
 		t.Errorf("GET %s has an email in it: %s", path, rec.Body)
 	}
@@ -322,6 +331,49 @@ func TestSlotsAroundTheAgenda(t *testing.T) {
 	s.seed(t, s.artist, s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{}), "confirmed", on14(14))
 	if got, free := s.starts(t, flash, "2027-01-14", 1), slices.Concat(day(14, 9, 10), day(14, 12, 13), day(14, 15, 17)); !slices.Equal(got, free) {
 		t.Errorf("got %v, want %v", got, free)
+	}
+}
+
+// A day is not free where something that began the day before still runs: time off however
+// long ago it began, and a session of the longest there is, which are 12 hours.
+func TestSlotsAfterYesterday(t *testing.T) {
+	s := newSite(t)
+	s.settings(t, true, 0, 60)
+	flash := s.service(t, map[string]any{"name": "Flash", "durationMinutes": 60, "bookableOnline": true})
+	want[artistBody](t, s.call(t, s.artist, http.MethodPut, artistPath(s.artist), artistInput("Rui", rule{4, 0, 1080})), http.StatusOK)
+	at := func(d, hour, minute int) time.Time { return time.Date(2027, 1, d, hour, minute, 0, 0, time.UTC) }
+
+	// The 14th is a Thursday, the only day with hours: read alone, it starts at midnight.
+	block := want[blockBody](t, s.call(t, s.artist, http.MethodPost, "/agenda/busy-blocks",
+		blockInput(s.artist, at(13, 20, 0), at(14, 10, 0), nil)), http.StatusCreated)
+	if got := s.starts(t, flash, "2027-01-14", 1); !slices.Equal(got, day(14, 10, 17)) {
+		t.Errorf("time off from the evening before: %v, want from 10:00", got)
+	}
+	if rec := s.call(t, s.artist, http.MethodDelete, "/agenda/busy-blocks/"+block.ID.String(), nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete the time off: %d %s", rec.Code, rec.Body)
+	}
+
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, at(13, 12, 15), map[string]any{"clientId": client, "durationMinutes": 720})), http.StatusCreated)
+	if got := s.starts(t, flash, "2027-01-14", 1); !slices.Equal(got, day(14, 0, 17)[1:]) {
+		t.Errorf("a session of 12 hours until 00:15: %v, want from 00:30", got)
+	}
+}
+
+// Free slots are the heaviest thing a stranger can ask for.
+func TestSlotsRateLimit(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	path := slotsPath(flash, s.artist.id, "2027-01-14", 1)
+	for i := range 60 {
+		// The addresses of one IPv6 /64 are one caller.
+		if rec := s.visitFrom(t, fmt.Sprintf("[2001:db8::%x]:1000", i+1), path); rec.Code != http.StatusOK {
+			t.Fatalf("read %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	wantError(t, s.visitFrom(t, "[2001:db8::ffff]:1000", path), http.StatusTooManyRequests, "too_many_requests")
+	if rec := s.visitFrom(t, "[2001:db8:0:1::1]:1000", path); rec.Code != http.StatusOK {
+		t.Errorf("another caller: %d %s", rec.Code, rec.Body)
 	}
 }
 

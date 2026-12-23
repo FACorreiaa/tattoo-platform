@@ -22,6 +22,9 @@ const (
 	leastNotice = requestNotice + time.Hour
 	// maxSlotDays is the most days of free slots asked for at once.
 	maxSlotDays = 31
+	// slotReadsPerMinute is how often one address (clientip.Bucket) may ask for free slots,
+	// the heaviest of what a stranger can read (ruling R33).
+	slotReadsPerMinute = 60
 )
 
 var (
@@ -170,6 +173,12 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 		taken = append(taken, Span{Start: r.StartsAt, End: r.EndsAt})
 	}
 	return Slots(b.loc, b.artist.Rules, taken, time.Duration(b.service.DurationMinutes)*time.Minute, start, end), nil
+}
+
+// slotsOnDayOf are slotsIn on the one day, in the studio's zone, that the instant at falls on.
+// slotsIn takes a date as it is written, and an instant's own may be the day before or after.
+func (b *bookable) slotsOnDayOf(ctx context.Context, q *sqlc.Queries, now, at time.Time) ([]time.Time, error) {
+	return b.slotsIn(ctx, q, now, at.In(b.loc), 1)
 }
 
 // takesBookings says a visitor may book a: they said so, and have a public name and hours.
