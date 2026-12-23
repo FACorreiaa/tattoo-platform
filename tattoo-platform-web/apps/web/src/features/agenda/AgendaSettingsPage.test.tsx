@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 import { json } from "@/testing/stubApi.ts";
@@ -7,11 +7,22 @@ import { json } from "@/testing/stubApi.ts";
 import { OTHER, SETTINGS } from "./agendaFixtures.ts";
 import { bodies, errorOf, plain, press } from "./agendaHarness.ts";
 import { AgendaSettingsPage } from "./AgendaSettingsPage.tsx";
-import { READ_LIMITS, SAVE_LIMITS, WHEN, show, panel, choose, ONLY_OWN } from "./settingsHarness.ts";
+import { READ_LIMITS, SAVE_LIMITS, pinClock, show, panel, choose, ONLY_OWN, when } from "./settingsHarness.ts";
+
+function buttonsIn(region: HTMLElement): (string | null)[] {
+  return within(region)
+    .queryAllByRole("button")
+    .map(({ textContent }) => textContent);
+}
 
 describe(AgendaSettingsPage, () => {
+  beforeEach(() => {
+    pinClock();
+  });
+
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -43,22 +54,24 @@ describe(AgendaSettingsPage, () => {
       await choose(OTHER.userId);
       const other = await panel(OTHER.email);
 
-      expect(within(other).queryAllByRole("button")).toStrictEqual([]);
+      expect(buttonsIn(other)).toStrictEqual([m.agenda_time_off_more()]);
       expect(within(other).getByText(m.agenda_bookable_no())).toBeDefined();
       expect(within(other).getAllByText(m.agenda_closed())).toHaveLength(7);
       expect(seen.map(({ key }) => key)).not.toContain(READ_LIMITS);
     });
 
-    it("shows an assistant the hours and time off, with nothing to press", async () => {
+    it("shows an assistant the hours and time off, with nothing to change", async () => {
       expect.assertions(5);
 
       const seen = show("assistant", ONLY_OWN);
       const own = await panel("Leonor Vaz");
 
-      await expect(within(own).findByText(plain(WHEN))).resolves.toBeDefined();
+      const listed = plain(when());
+
+      await expect(within(own).findByText(listed)).resolves.toBeDefined();
       expect(within(own).getByText("18:00 – 00:00")).toBeDefined();
       expect(screen.getByText(m.agenda_settings_read_only())).toBeDefined();
-      expect(screen.queryAllByRole("button")).toStrictEqual([]);
+      expect(buttonsIn(own)).toStrictEqual([m.agenda_time_off_more()]);
       expect(seen.map(({ key }) => key)).not.toContain(READ_LIMITS);
     });
 

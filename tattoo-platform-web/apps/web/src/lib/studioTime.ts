@@ -1,3 +1,5 @@
+import { parseAbsolute, toCalendarDate } from "@internationalized/date";
+
 const MINUTE = 60_000;
 const TWO_MINUTES = 120_000;
 const HOUR = 3_600_000;
@@ -39,6 +41,11 @@ function formatInStudio(iso: string, zone: string, locale: string, options: Intl
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }).format(new Date(iso));
 }
 
+/** The day `iso` falls on in the studio, as the native date input writes it: `2027-03-28`. */
+function dayInStudio(iso: string, zone: string): string {
+  return toCalendarDate(parseAbsolute(iso, zone)).toString();
+}
+
 /**
  * The instant of a wall time in the studio's zone, with the same gap and overlap rules as Go's `WallTime`
  * (internal/features/agenda/slots.go): in a gap, the jump; if it happens twice, the first. `day` is
@@ -62,4 +69,4 @@ function toInstant(day: string, time: string, zone: string): string {
   return new Date(changeBetween(late, early, zone)).toISOString();
 }
 
-export { formatInStudio, toInstant };
+export { dayInStudio, formatInStudio, toInstant };

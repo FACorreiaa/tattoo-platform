@@ -1,16 +1,18 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
+import { typeDate } from "@/testing/dateField.ts";
 import { empty, json, onceThen } from "@/testing/stubApi.ts";
 
 import { AGENDA, HOLIDAY, OWN } from "./agendaFixtures.ts";
 import { bodies, errorOf, plain, press, rangeOf } from "./agendaHarness.ts";
 import {
   READ_AGENDA,
+  pinClock,
+  when,
   ADD_BLOCK,
   REMOVE_BLOCK,
-  WHEN,
   DAY_MS,
   show,
   panel,
@@ -21,8 +23,13 @@ import { TimeOff } from "./TimeOff.tsx";
 import { formatBlock } from "./timeOffForm.ts";
 
 describe(TimeOff, () => {
+  beforeEach(() => {
+    pinClock();
+  });
+
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -35,7 +42,8 @@ describe(TimeOff, () => {
 
     expect(within(list).getAllByRole("listitem")).toHaveLength(1);
     expect(within(list).getByText("Dentista")).toBeDefined();
-    expect(within(own).getByText(m.agenda_time_off_range())).toBeDefined();
+    // Asked up to 15 February at 10:00, so the 14th is the last whole day.
+    expect(within(own).getByText(m.agenda_time_off_until({ day: "14 de fevereiro de 2027" }))).toBeDefined();
 
     expect(rangeOf(seen.find(({ key }) => key === READ_AGENDA)?.query)).toBe(42 * DAY_MS);
   });
@@ -101,7 +109,7 @@ describe(TimeOff, () => {
       [READ_AGENDA]: onceThen(json(200, AGENDA), json(200, { ...AGENDA, busy: [] })),
       [REMOVE_BLOCK]: empty(),
     });
-    const name = m.agenda_time_off_remove_named({ when: WHEN });
+    const name = m.agenda_time_off_remove_named({ when: when() });
     fireEvent.click(await screen.findByRole("button", { name }));
 
     await expect(screen.findByText(m.agenda_time_off_empty())).resolves.toBeDefined();
@@ -118,11 +126,30 @@ describe(TimeOff, () => {
     expect.assertions(2);
 
     show("owner", { ...ONLY_OWN, [REMOVE_BLOCK]: json(status, { code, message: code }) });
-    const name = m.agenda_time_off_remove_named({ when: WHEN });
+    const name = m.agenda_time_off_remove_named({ when: when() });
     fireEvent.click(await screen.findByRole("button", { name }));
     const alert = await screen.findByRole("alert");
 
     expect(alert.textContent).toBe(message);
     expect(screen.getByRole("button", { name })).toBeDefined();
+  });
+
+  it("refuses last year's dates, on the end day, and saves nothing", async () => {
+    expect.hasAssertions();
+
+    const seen = show("owner", ONLY_OWN);
+    await screen.findByLabelText(m.agenda_time_off_start_day());
+    typeTimeOff();
+    typeDate(m.agenda_time_off_start_day(), "2026-01-11");
+    typeDate(m.agenda_time_off_end_day(), "2026-01-11");
+    press(m.agenda_time_off_add());
+
+    const endDay = screen.getByLabelText(m.agenda_time_off_end_day());
+
+    await waitFor(() => {
+      expect(errorOf(endDay)).toBe(m.agenda_error_time_off_past());
+    });
+
+    expect(bodies(seen, ADD_BLOCK)).toStrictEqual([]);
   });
 });

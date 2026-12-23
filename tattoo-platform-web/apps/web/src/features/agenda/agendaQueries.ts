@@ -1,9 +1,10 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import type { components } from "@tp/api-client";
 
 import { failureMessage } from "@/features/clients/clientQueries.ts";
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
+import { dayInStudio, toInstant } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
 type AgendaArtist = components["schemas"]["AgendaArtist"];
@@ -12,8 +13,10 @@ type AgendaSettings = components["schemas"]["AgendaSettings"];
 type BusyBlock = components["schemas"]["BusyBlock"];
 type BusyBlockInput = components["schemas"]["BusyBlockInput"];
 
-/** The longest range `GET /agenda` answers at once, and so how far ahead the time off is listed. */
+/** The longest range `GET /agenda` answers at once. */
 const SIX_WEEKS_MS = 3_628_800_000;
+/** Where the first window of time off starts: at the moment it is read, each time it is read. */
+const FROM_NOW = 0;
 
 /** What to say for the refusals only agenda operations get; the shared ones come from `failureMessage`. */
 const AGENDA_REFUSALS: Readonly<Record<string, () => string>> = {
@@ -70,27 +73,38 @@ async function saveArtist(userId: string, input: AgendaArtistInput): Promise<Age
   return data;
 }
 
-/** The time off entered by hand from now to six weeks on, of every artist, and the zone it is shown in. */
-interface TimeOff {
+/** The time off entered by hand, of every artist, in a window of whole days in the studio. */
+interface TimeOffPage {
   timeZone: string;
+  /** Midnight in the studio after the last day shown: where the next window starts. */
+  until: number;
   blocks: BusyBlock[];
 }
 
-async function fetchTimeOff(): Promise<TimeOff> {
-  const now = Date.now();
-  const query = { from: new Date(now).toISOString(), to: new Date(now + SIX_WEEKS_MS).toISOString() };
+/** The window from `from`, or from now when it is `FROM_NOW`. */
+async function fetchTimeOff(from: number): Promise<TimeOffPage> {
+  const start = from === FROM_NOW ? Date.now() : from;
+  const end = new Date(start + SIX_WEEKS_MS).toISOString();
+  const query = { from: new Date(start).toISOString(), to: end };
   const { data, error, response } = await apiClient.GET("/agenda", { params: { query } });
   if (data === undefined) {
     throw new ApiFailureError("GET /agenda", response, error);
   }
-  return { timeZone: data.timeZone, blocks: data.busy.filter(({ source }) => source === "manual") };
+  const { timeZone, busy } = data;
+  // The day `end` falls on is only partly there, so it waits, whole, for the next window.
+  const until = Date.parse(toInstant(dayInStudio(end, timeZone), "00:00", timeZone));
+  const blocks = busy.filter(({ source, startsAt }) => source === "manual" && Date.parse(startsAt) < until);
+  return { timeZone, until, blocks };
 }
 
+/** The time off from now on, a window at a time. There is always a next one: time off has no last day. */
 // oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- as above
-function timeOffQuery(studioSlug: string) {
-  return queryOptions({
+function timeOffPagesQuery(studioSlug: string) {
+  return infiniteQueryOptions({
     queryKey: [...agendaKey(studioSlug), "time-off"],
-    queryFn: fetchTimeOff,
+    queryFn: ({ pageParam }) => fetchTimeOff(pageParam),
+    initialPageParam: FROM_NOW,
+    getNextPageParam: ({ until }) => until,
     retry: retryOnlyFailures,
   });
 }
@@ -140,7 +154,7 @@ async function saveAgendaSettings(input: AgendaSettings): Promise<AgendaSettings
   return data;
 }
 
-export type { AgendaArtist, AgendaArtistInput, AgendaSettings, BusyBlock, BusyBlockInput, TimeOff };
+export type { AgendaArtist, AgendaArtistInput, AgendaSettings, BusyBlock, BusyBlockInput, TimeOffPage };
 export {
   addTimeOff,
   agendaFailureMessage,
@@ -150,5 +164,5 @@ export {
   removeTimeOff,
   saveAgendaSettings,
   saveArtist,
-  timeOffQuery,
+  timeOffPagesQuery,
 };

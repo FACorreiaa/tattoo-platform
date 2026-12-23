@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 
-import { formatInStudio, toInstant } from "./studioTime.ts";
+import { dayInStudio, formatInStudio, toInstant } from "./studioTime.ts";
 
 const LISBON = "Europe/Lisbon";
 const NEW_YORK = "America/New_York";
@@ -19,6 +19,13 @@ describe("studio time, on a device in New York", () => {
   });
 
   afterEach(restoreHostZone);
+
+  it("names the studio's day, not the device's nor UTC's", () => {
+    expect.assertions(2);
+
+    expect(dayInStudio("2027-07-01T23:30:00Z", LISBON)).toBe("2027-07-02");
+    expect(dayInStudio("2027-07-01T23:30:00Z", "Atlantic/Azores")).toBe("2027-07-01");
+  });
 
   it("shows the studio's own hour for a time typed there", () => {
     expect.assertions(3);

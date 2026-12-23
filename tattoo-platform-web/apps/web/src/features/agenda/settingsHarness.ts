@@ -1,12 +1,14 @@
 import { fireEvent, screen, within } from "@testing-library/react";
+import { vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 import { typeDate } from "@/testing/dateField.ts";
 import { renderAsMember } from "@/testing/session.tsx";
-import type { Routes, SeenRequest } from "@/testing/stubApi.ts";
+import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
 import { AGENDA, HOLIDAY, OTHER, OWN, SETTINGS } from "./agendaFixtures.ts";
+import type { BusyBlock } from "./agendaQueries.ts";
 import { AgendaSettingsPage } from "./AgendaSettingsPage.tsx";
 import { formatBlock } from "./timeOffForm.ts";
 
@@ -22,8 +24,29 @@ const ADD_BLOCK = "POST /agenda/busy-blocks";
 const REMOVE_BLOCK = `DELETE /agenda/busy-blocks/${HOLIDAY.id}`;
 const TUESDAY = "Terça-feira";
 const MONDAY = "Segunda-feira";
-const WHEN = formatBlock(HOLIDAY, AGENDA.timeZone);
+/** Ten in the morning in the studio, in the year of the fixtures: a week before `HOLIDAY`. */
+const NOW = new Date("2027-01-04T09:00:00Z");
 const DAY_MS = 86_400_000;
+
+/** Pins the clock to `NOW`, and only the clock. Undo with `vi.useRealTimers()`. */
+function pinClock(): void {
+  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+}
+
+/** When `HOLIDAY` is, as the page says it. */
+function when(): string {
+  return formatBlock(HOLIDAY, AGENDA.timeZone);
+}
+
+/** `GET /agenda` as the API answers it: the time off that overlaps the range asked for. */
+function agendaWith(blocks: readonly BusyBlock[]): Handler {
+  return ({ url }) => {
+    const { searchParams } = new URL(url);
+    const [from, to] = [Date.parse(searchParams.get("from") ?? ""), Date.parse(searchParams.get("to") ?? "")];
+    const busy = blocks.filter(({ startsAt, endsAt }) => Date.parse(startsAt) < to && Date.parse(endsAt) > from);
+    return Response.json({ ...AGENDA, busy });
+  };
+}
 
 function show(role: Parameters<typeof renderAsMember>[0], routes: Routes = {}): SeenRequest[] {
   const seen = stubApi({
@@ -83,7 +106,9 @@ export {
   REMOVE_BLOCK,
   TUESDAY,
   MONDAY,
-  WHEN,
+  agendaWith,
+  pinClock,
+  when,
   DAY_MS,
   show,
   panel,

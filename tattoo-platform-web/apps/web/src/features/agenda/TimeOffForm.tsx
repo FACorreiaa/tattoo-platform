@@ -58,7 +58,7 @@ function TimeOffForm(props: TimeOffFormProps): ReactElement {
     },
     [submit],
   );
-  // Said with its dates: past the six weeks listed, the list itself does not show that it was saved.
+  // Said with its dates: past the days listed, the list itself does not show that it was saved.
   const saved = savedValue === undefined ? "" : m.agenda_time_off_added({ when: formatBlock(savedValue, timeZone) });
   return (
     <form
