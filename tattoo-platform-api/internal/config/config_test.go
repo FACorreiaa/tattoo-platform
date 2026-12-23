@@ -179,3 +179,17 @@ func TestLoadWebTheme(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadReadsMetricsSecret(t *testing.T) {
+	t.Setenv("ENV", "dev")
+	t.Setenv("DATABASE_URL", "postgres://x")
+	t.Setenv("METRICS_SECRET", "")
+	cfg, err := config.Load()
+	if err != nil || cfg.MetricsSecret != "" {
+		t.Fatalf("unset: %q, %v, want no secret and no error", cfg.MetricsSecret, err)
+	}
+	t.Setenv("METRICS_SECRET", "s3cret")
+	if cfg, err = config.Load(); err != nil || cfg.MetricsSecret != "s3cret" {
+		t.Fatalf("set: %q, %v", cfg.MetricsSecret, err)
+	}
+}

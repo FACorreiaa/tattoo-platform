@@ -154,6 +154,7 @@ func run() error {
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
+		MetricsSecret:  cfg.MetricsSecret,
 	})
 	handler, err := rootHandler(e, cfg.WebDir, cfg.WebTheme, sharing.NewService(tenSvc, sharedPosts{portfolioSvc}, cfg.PublicBaseURL))
 	if err != nil {

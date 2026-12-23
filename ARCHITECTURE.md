@@ -749,6 +749,12 @@ Nothing deploys from this repo by itself. Manifests live in
   http would still be logged by the redirect to https, so links are https.
 - TLS is Traefik with letsencrypt-prod over HTTP-01. No wildcard certificates, hence
   path routing.
+- `GET /api/internal/metrics` answers `{"users": n}`, the number of accounts, to the board at
+  `facorreia.com/apps`, which sends `METRICS_SECRET` as a bearer token (one value shared by every
+  app on the board; `secrets/isis/README.md` in the infra repo). Without the secret the route does
+  not exist. The board calls it over the public address, through Traefik, and not pod to pod like
+  the other apps: this app believes `X-Forwarded-For` from any pod, so its network policy admits
+  Traefik alone, and a second peer could choose the address the sign-in limits count.
 - The Image workflow builds an image on every push to `main` and opens a promote PR that pins
   its SHA in the infra values files. Production runs whatever SHA is pinned there, so merging
   that PR is the deploy.

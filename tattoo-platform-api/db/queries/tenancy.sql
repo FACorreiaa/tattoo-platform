@@ -56,3 +56,7 @@ SELECT id, time_zone FROM tenants WHERE slug = lower(@slug::text);
 -- name: GetTenantTimeZone :one
 -- A studio's time zone by id (rls.Global; tenants is global).
 SELECT time_zone FROM tenants WHERE id = @id;
+
+-- name: CountUsers :one
+-- Everyone with an account, whatever their studios (rls.Global; users is global).
+SELECT count(*) FROM users;
