@@ -211,8 +211,11 @@ func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID
 
 // erase deletes a lead that has no client, whatever its status, with every image its sender
 // uploaded, in one transaction that holds the lead: a conversion at once either finds it
-// gone or makes the client that refuses the erasure. The images' files go in a job. Nothing
-// tells who the lead was, the log included.
+// gone or makes the client that refuses the erasure. The lock order (the artist's agenda,
+// then the lead) holds here only because a lead with a client is refused, and booking always
+// gives the lead one: deleting a lead that a session names would write that session without
+// its artist's agenda. The images' files go in a job. Nothing tells who the lead was, the log
+// included.
 func (s *Service) erase(ctx context.Context, p tenancy.Principal, id uuid.UUID) error {
 	images := 0
 	err := s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {

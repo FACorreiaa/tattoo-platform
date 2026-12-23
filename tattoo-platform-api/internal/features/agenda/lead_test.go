@@ -166,8 +166,8 @@ func TestLeadSecondSession(t *testing.T) {
 	if in.Status != "booked" || !in.StatusChangedAt.Equal(changed) {
 		t.Fatalf("%s since %v, want it booked since %v", in.Status, in.StatusChangedAt, changed)
 	}
-	if got := in.Appointment; got == nil || got.Id != later.Id || got.Status != "cancelled" {
-		t.Fatalf("the lead shows %+v, want the last session by start, though cancelled", got)
+	if got := in.Appointment; got == nil || got.Id != sooner.Id || got.Status != "confirmed" {
+		t.Fatalf("the lead shows %+v, want the session that was not cancelled, though it starts sooner", got)
 	}
 }
 

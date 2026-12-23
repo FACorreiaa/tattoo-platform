@@ -63,11 +63,13 @@ func TestBookIn(t *testing.T) {
 	}
 }
 
-// A lead shows its last session by start, whatever became of it, and none of another's.
+// A lead shows its last session by start, one that is not cancelled before any that is, and
+// none of another's.
 func TestIntakeAppointment(t *testing.T) {
 	s := newSite(t)
 	artist, client := s.userID(t, "artist@alpha.test"), s.newClient(t, s.a.ID, sqlc.CreateClientFromIntakeParams{})
 	mine, other, none := s.seedLead(t, sqlc.CreateIntakeParams{}), s.seedLead(t, sqlc.CreateIntakeParams{}), s.seedLead(t, sqlc.CreateIntakeParams{})
+	given := s.seedLead(t, sqlc.CreateIntakeParams{})
 	start := time.Date(2027, 1, 13, 9, 0, 0, 0, time.UTC)
 	seed := func(lead uuid.UUID, days int, status string) (id uuid.UUID) {
 		t.Helper()
@@ -84,12 +86,18 @@ func TestIntakeAppointment(t *testing.T) {
 		}
 		return id
 	}
-	last := seed(mine, 5, "cancelled")
-	seed(mine, 3, "confirmed") // stored later, starts sooner
+	seed(mine, 5, "cancelled")
+	live := seed(mine, 3, "confirmed") // booked again, for an earlier day
+	seed(mine, 1, "completed")
 	theirs := seed(other, 9, "no_show")
+	last := seed(given, 7, "cancelled")
+	seed(given, 2, "cancelled")
 
-	if got := s.intake(t, mine).Appointment; got == nil || got.Id != last || got.Status != "cancelled" || !got.StartsAt.Equal(start.AddDate(0, 0, 5)) {
-		t.Errorf("appointment %+v, want the cancelled one", got)
+	if got := s.intake(t, mine).Appointment; got == nil || got.Id != live || got.Status != "confirmed" || !got.StartsAt.Equal(start.AddDate(0, 0, 3)) {
+		t.Errorf("appointment %+v, want the last one that is not cancelled", got)
+	}
+	if got := s.intake(t, given).Appointment; got == nil || got.Id != last || got.Status != "cancelled" {
+		t.Errorf("appointment %+v, want the last of the two cancelled ones", got)
 	}
 	if got := s.intake(t, other).Appointment; got == nil || got.Id != theirs {
 		t.Errorf("the other lead's appointment %+v", got)

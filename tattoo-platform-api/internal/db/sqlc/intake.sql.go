@@ -354,7 +354,7 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 const getIntakeAppointment = `-- name: GetIntakeAppointment :one
 SELECT id, starts_at, status FROM appointments
 WHERE intake_id = $1::uuid
-ORDER BY starts_at DESC, id DESC
+ORDER BY (status = 'cancelled'), starts_at DESC, id DESC
 LIMIT 1
 `
 
@@ -364,7 +364,8 @@ type GetIntakeAppointmentRow struct {
 	Status   string
 }
 
-// A lead's session with the latest start, whatever its status. No row: it has none.
+// A lead's session: the one with the latest start among those not cancelled, for a lead can be
+// booked again for an earlier day; with none, the latest cancelled one. No row: it has none.
 func (q *Queries) GetIntakeAppointment(ctx context.Context, intakeID uuid.UUID) (GetIntakeAppointmentRow, error) {
 	row := q.db.QueryRow(ctx, getIntakeAppointment, intakeID)
 	var i GetIntakeAppointmentRow

@@ -3250,7 +3250,7 @@ export interface components {
             quote: components["schemas"]["IntakeQuote"];
             appointment?: components["schemas"]["IntakeAppointment"];
         };
-        /** @description The lead's session with the latest start, a cancelled one too. Absent when it has none. */
+        /** @description The lead's session with the latest start; a cancelled one only when all are. Absent when it has none. */
         IntakeAppointment: {
             /** Format: uuid */
             id: string;

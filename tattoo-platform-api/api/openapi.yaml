@@ -7910,7 +7910,8 @@ components:
     IntakeAppointment:
       type: object
       description: >-
-        The lead's session with the latest start, a cancelled one too. Absent when it has none.
+        The lead's session with the latest start; a cancelled one only when all are. Absent when
+        it has none.
       required: [id, startsAt, status]
       properties:
         id:
