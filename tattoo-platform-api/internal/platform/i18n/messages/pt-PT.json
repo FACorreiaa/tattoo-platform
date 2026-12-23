@@ -117,5 +117,13 @@
   "zone_for.thigh": "para a coxa",
   "zone_for.calf": "para a barriga da perna",
   "zone_for.ankle_foot": "para o tornozelo e o pé",
-  "zone_for.other": "para a zona que indicaste"
+  "zone_for.other": "para a zona que indicaste",
+  "share.studio.description": "Vê os trabalhos de %s.",
+  "share.post.untitled": "Um trabalho de %s",
+  "share.intake.title": "Pedir orçamento: %s",
+  "share.intake.description": "Conta a tua ideia a %s e pede um orçamento.",
+  "share.poll.title": "Uma sondagem de %s",
+  "share.poll.description": "Responde à sondagem e dá a tua opinião.",
+  "share.card.kind": "Estúdio de tatuagem",
+  "share.card.line": "Vê os trabalhos do estúdio"
 }

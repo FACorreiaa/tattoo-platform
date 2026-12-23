@@ -44,7 +44,7 @@ func TestRootHandler(t *testing.T) {
 		return rec
 	}
 
-	h, err := rootHandler(api, "", "")
+	h, err := rootHandler(api, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,13 +53,13 @@ func TestRootHandler(t *testing.T) {
 	}
 
 	dir := t.TempDir()
-	if _, err := rootHandler(api, dir, ""); err == nil {
+	if _, err := rootHandler(api, dir, "", nil); err == nil {
 		t.Error("a WEB_DIR with no build was accepted")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("shell"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if h, err = rootHandler(api, dir, ""); err != nil {
+	if h, err = rootHandler(api, dir, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := get(h, "/clients").Body.String(); got != "shell" {

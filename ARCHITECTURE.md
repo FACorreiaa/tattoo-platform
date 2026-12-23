@@ -79,6 +79,17 @@ does it itself: with `WEB_DIR` set, `internal/platform/webapp` sends `/api/...` 
 (optional, a theme name such as `cyberpunk`) replaces the shell's `data-theme` once at boot, so
 one image serves any theme (DESIGN.md section 3).
 
+**Shared links.** The apps that preview a link (WhatsApp, Instagram, iMessage) run no script, so
+`webapp` writes the title, the description and the `og:` tags into the shell of the public
+pages: `/{slug}`, `/{slug}/p/{id}`, `/{slug}/intake` and `/{slug}/poll/{id}`. What they say comes
+from `internal/features/sharing`, through the same public reads as the pages, so a draft shows
+nothing; every other path gets the shell as built, and so does any page whose lookup fails or
+takes over a second. The picture is the studio's cover, else its newest published photo, else
+`/{slug}/card.png`, a card with the studio's name drawn in Go. Photos are shared at the 800
+variant and PNGs at 400: WhatsApp drops a picture over 600 KB. There is no `og:url`, because apps would open it
+without the gallery filter of the link that was shared. The Vite dev server shows none of this;
+run `cmd/server` with `WEB_DIR` on a build.
+
 ## Tenancy and RLS
 
 No sibling app has RLS, so this is built from scratch and is the part to get right.
@@ -736,6 +747,10 @@ Nothing deploys from this repo by itself. Manifests live in
 - The Image workflow builds an image on every push to `main` and opens a promote PR that pins
   its SHA in the infra values files. Production runs whatever SHA is pinned there, so merging
   that PR is the deploy.
+- To release a fix while `main` holds work that cannot go out yet, branch from the commit that is
+  live, run the workflow by hand on that branch (`gh workflow run image.yml --ref <branch>`), and
+  open the promote PR with its SHA by hand. The branch must add no migration, and must be merged
+  into `main` too, or the next release drops the fix.
 
 The full checklist is in the spec under "Phase 4 deploy checklist".
 

@@ -117,5 +117,13 @@
   "zone_for.thigh": "para el muslo",
   "zone_for.calf": "para el gemelo",
   "zone_for.ankle_foot": "para el tobillo y el pie",
-  "zone_for.other": "para la zona que has indicado"
+  "zone_for.other": "para la zona que has indicado",
+  "share.studio.description": "Mira los trabajos de %s.",
+  "share.post.untitled": "Un trabajo de %s",
+  "share.intake.title": "Pedir presupuesto: %s",
+  "share.intake.description": "Cuéntale tu idea a %s y pide un presupuesto.",
+  "share.poll.title": "Una encuesta de %s",
+  "share.poll.description": "Responde a la encuesta y da tu opinión.",
+  "share.card.kind": "Estudio de tatuaje",
+  "share.card.line": "Mira los trabajos del estudio"
 }

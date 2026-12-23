@@ -117,5 +117,13 @@
   "zone_for.thigh": "for your thigh",
   "zone_for.calf": "for your calf",
   "zone_for.ankle_foot": "for your ankle and foot",
-  "zone_for.other": "for the area you described"
+  "zone_for.other": "for the area you described",
+  "share.studio.description": "See the work of %s.",
+  "share.post.untitled": "A piece by %s",
+  "share.intake.title": "Ask for a quote: %s",
+  "share.intake.description": "Tell %s about your idea and ask for a quote.",
+  "share.poll.title": "A poll by %s",
+  "share.poll.description": "Answer the poll and have your say.",
+  "share.card.kind": "Tattoo studio",
+  "share.card.line": "See the studio's work"
 }
