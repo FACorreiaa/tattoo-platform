@@ -594,11 +594,14 @@ func enqueueRecomputes(ctx context.Context, enq rls.Enqueuer, tenantID, clientID
 	return enq.Enqueue(ctx, RecomputeClientScoreArgs{TenantID: tenantID, ClientID: *referrer}, nil)
 }
 
-func userOf(p tenancy.Principal) *uuid.UUID {
-	if p.UserID == uuid.Nil {
+func userOf(p tenancy.Principal) *uuid.UUID { return author(p.UserID) }
+
+// author is who an event is recorded by, nil for no one.
+func author(id uuid.UUID) *uuid.UUID {
+	if id == uuid.Nil {
 		return nil
 	}
-	return &p.UserID
+	return &id
 }
 
 // wrap prefixes err with the operation; errors.Is still finds the sentinels. nil stays

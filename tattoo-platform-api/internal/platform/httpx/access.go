@@ -171,16 +171,24 @@ var operationAccess = map[string]access{
 	"GetPublicMedia":  accessOpen,
 	// The agenda (slice 1 is staff only). Services: staff read them, the owner changes
 	// them. An artist changes only their own hours and time off (agenda.Service).
-	"ListServices":         accessStaff,
-	"CreateService":        accessOwner,
-	"UpdateService":        accessOwner,
-	"ArchiveService":       accessOwner,
-	"ListAgendaArtists":    accessStaff,
-	"PutAgendaArtist":      accessStaff,
-	"CreateBusyBlock":      accessStaff,
-	"DeleteBusyBlock":      accessStaff,
-	"GetAgendaSettings":    accessOwner,
-	"UpdateAgendaSettings": accessOwner,
+	"ListServices":      accessStaff,
+	"CreateService":     accessOwner,
+	"UpdateService":     accessOwner,
+	"ArchiveService":    accessOwner,
+	"ListAgendaArtists": accessStaff,
+	"PutAgendaArtist":   accessStaff,
+	"CreateBusyBlock":   accessStaff,
+	"DeleteBusyBlock":   accessStaff,
+	// Sessions: any of the staff, for any artist.
+	"ListAgenda":            accessStaff,
+	"CreateAppointment":     accessStaff,
+	"GetAppointment":        accessStaff,
+	"UpdateAppointment":     accessStaff,
+	"MoveAppointment":       accessStaff,
+	"CancelAppointment":     accessStaff,
+	"SetAppointmentOutcome": accessStaff,
+	"GetAgendaSettings":     accessOwner,
+	"UpdateAgendaSettings":  accessOwner,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

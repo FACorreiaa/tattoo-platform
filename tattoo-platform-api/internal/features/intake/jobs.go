@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/contact"
 	"tt-platform-api/internal/platform/i18n"
 	"tt-platform-api/internal/platform/jobs"
 	"tt-platform-api/internal/platform/mailer"
@@ -177,7 +178,7 @@ func (s *Service) newIntakeMails(ctx context.Context, a NotifyNewIntakeArgs) ([]
 		}
 		data := i18n.NewIntakeData{
 			// A known client's lead has no name of its own.
-			FirstName: firstName(firstSet(row.Intake.Name, row.ClientName)),
+			FirstName: contact.FirstName(firstSet(row.Intake.Name, row.ClientName)),
 			Zone:      row.Intake.Zone,
 			URL:       strings.TrimSuffix(s.cfg.PublicBaseURL, "/") + "/app/intakes/" + a.IntakeID.String(),
 		}

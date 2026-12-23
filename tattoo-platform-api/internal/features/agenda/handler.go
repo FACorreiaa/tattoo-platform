@@ -8,9 +8,10 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 )
 
-// Handler serves the agenda's services, artists, time off and settings; httpx delegates to
+// Handler serves the agenda's services, artists, time off, sessions and settings; httpx delegates to
 // it. The access guard has already applied each operation's role rule and the stale-tab
 // rule. The tenant comes from the principal, never from the request.
 type Handler struct{ svc *Service }
@@ -23,6 +24,7 @@ var (
 	errNoActiveStudio  = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
 	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
 	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
 // The answers to this package's errors, by status.
@@ -31,6 +33,13 @@ var (
 		ErrServiceNotFound:   {Code: "service_not_found", Message: "no such service"},
 		ErrArtistNotFound:    {Code: "artist_not_found", Message: "no such artist"},
 		ErrBusyBlockNotFound: {Code: "busy_block_not_found", Message: "no such busy block"},
+
+		ErrAppointmentNotFound: {Code: "appointment_not_found", Message: "no such session"},
+		ErrClientNotFound:      {Code: "client_not_found", Message: "no such client"},
+	}
+	conflict = map[error]api.Error{
+		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
+		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
 	}
 	unprocessable = map[error]api.Error{
 		ErrInvalidName:        {Code: "invalid_name", Message: "a service name is 1 to 80 characters"},
@@ -44,6 +53,19 @@ var (
 		ErrInvalidNote:        {Code: "invalid_note", Message: "a note is at most 500 characters"},
 		ErrInvalidMinNotice:   {Code: "invalid_min_notice", Message: "the minimum notice is 0 to 336 hours"},
 		ErrInvalidHorizon:     {Code: "invalid_horizon", Message: "bookings open 7 to 90 days ahead"},
+
+		ErrInvalidStart:       {Code: "invalid_time", Message: "a session starts within two years of now, and a request more than 2 hours from now"},
+		ErrInvalidRange:       {Code: "invalid_range", Message: "to is after from and at most 42 days later"},
+		ErrServiceRequired:    {Code: "service_required", Message: "a session needs a serviceId or a serviceName"},
+		ErrContactRequired:    {Code: "contact_required", Message: "a session is for a clientId or a contact, not both, and a contact has a phone, an email or an Instagram handle"},
+		ErrInvalidContactName: {Code: "invalid_name", Message: "a contact's name is 1 to 80 characters"},
+		ErrInvalidPhone:       {Code: "invalid_phone", Message: "phone is not a number with its country code"},
+		ErrInvalidEmail:       {Code: "invalid_email", Message: "email is not an address"},
+		ErrInvalidInstagram:   {Code: "invalid_instagram", Message: "instagram is not a handle"},
+		ErrTooEarly:           {Code: "too_early", Message: "the session has not started"},
+		ErrInvalidValue:       {Code: "invalid_value", Message: "only a completed session has a value"},
+		// The ledger's own limit, which it keeps (Ledger).
+		vip.ErrBadValue: {Code: "invalid_value", Message: "a value is 0 to 1000000000 cents"},
 	}
 	errFromCalendar = api.Error{Code: "block_from_calendar", Message: "this time comes from a calendar; remove it there"}
 )
@@ -241,9 +263,7 @@ func (h *Handler) CreateBusyBlock(ctx context.Context, req api.CreateBusyBlockRe
 	b, err := h.svc.CreateBusyBlock(ctx, p, in)
 	switch {
 	case err == nil:
-		return api.CreateBusyBlock201JSONResponse{
-			Id: b.ID, ArtistId: b.ArtistID, StartsAt: b.StartsAt, EndsAt: b.EndsAt, Source: api.BusyBlockSource(b.Source), Note: b.Note,
-		}, nil
+		return api.CreateBusyBlock201JSONResponse(busyToAPI(b)), nil
 	case errors.Is(err, ErrOwnerOnly):
 		return api.CreateBusyBlock403JSONResponse(errOwnerOnly), nil
 	}
@@ -349,6 +369,12 @@ func artistToAPI(a Artist) api.AgendaArtist {
 		out.Rules = append(out.Rules, api.AgendaRule{Weekday: r.Weekday, StartMin: r.StartMin, EndMin: r.EndMin})
 	}
 	return out
+}
+
+func busyToAPI(b BusyBlock) api.BusyBlock {
+	return api.BusyBlock{
+		Id: b.ID, ArtistId: b.ArtistID, StartsAt: b.StartsAt, EndsAt: b.EndsAt, Source: api.BusyBlockSource(b.Source), Note: b.Note,
+	}
 }
 
 func settingsToAPI(s Settings) api.AgendaSettings {

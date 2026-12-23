@@ -12,6 +12,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/keyset"
 	"tt-platform-api/internal/platform/media"
@@ -200,31 +201,20 @@ func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID
 			out.ClientId = *lead.ClientID
 			return nil
 		}
-		contacts := sqlc.FindClientByContactParams{
-			Email: lead.Email, PhoneE164: lead.PhoneE164, InstagramHandle: lead.InstagramHandle,
-		}
-		client, err := q.FindClientByContact(ctx, contacts)
-		if errors.Is(err, pgx.ErrNoRows) {
-			client, err = q.CreateClientFromIntake(ctx, sqlc.CreateClientFromIntakeParams{
-				TenantID: p.TenantID, Name: firstSet(lead.Name, nil), Email: lead.Email, PhoneE164: lead.PhoneE164,
-				InstagramHandle: lead.InstagramHandle, Locale: &lead.Locale, Source: lead.Source,
-			})
-			switch {
-			case errors.Is(err, pgx.ErrNoRows):
-				// The email was taken since we looked: that client is the match.
-				client, err = q.FindClientByContact(ctx, contacts)
-			case err == nil:
-				out.Created = true
-				if p.Role != string(rls.RoleAssistant) {
-					err = q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: p.TenantID, ClientID: client.ID, UserID: p.UserID})
-				}
-			}
-		}
+		clientID, created, err := clients.MatchOrCreateIn(ctx, q, p.TenantID, clients.Contact{
+			Name: firstSet(lead.Name, nil), Email: firstSet(lead.Email, nil), Phone: firstSet(lead.PhoneE164, nil),
+			Instagram: firstSet(lead.InstagramHandle, nil), Locale: lead.Locale, Source: firstSet(lead.Source, nil),
+		})
 		if err != nil {
 			return err
 		}
-		out.ClientId = client.ID
-		_, err = q.SetIntakeClient(ctx, sqlc.SetIntakeClientParams{ClientID: client.ID, ID: id})
+		if created && p.Role != string(rls.RoleAssistant) {
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: p.TenantID, ClientID: clientID, UserID: p.UserID}); err != nil {
+				return err
+			}
+		}
+		out.ClientId, out.Created = clientID, created
+		_, err = q.SetIntakeClient(ctx, sqlc.SetIntakeClientParams{ClientID: clientID, ID: id})
 		return err
 	})
 	if err != nil {

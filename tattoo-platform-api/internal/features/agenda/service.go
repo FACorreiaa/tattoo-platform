@@ -76,12 +76,16 @@ var defaultSettings = Settings{MinNoticeHours: 24, HorizonDays: 60}
 
 // Service holds a studio's agenda.
 type Service struct {
-	db  *rls.Runner
-	now func() time.Time
+	db     *rls.Runner
+	now    func() time.Time
+	ledger Ledger
 }
 
-// NewService returns a Service on r. now is the clock; production passes time.Now.
-func NewService(r *rls.Runner, now func() time.Time) *Service { return &Service{db: r, now: now} }
+// NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
+// now is the clock; production passes time.Now. ledger takes what a finished session earns.
+func NewService(r *rls.Runner, now func() time.Time, ledger Ledger) *Service {
+	return &Service{db: r, now: now, ledger: ledger}
+}
 
 // Settings returns the studio's booking settings, as the owner. It writes nothing.
 func (s *Service) Settings(ctx context.Context, p tenancy.Principal) (Settings, error) {
@@ -148,15 +152,10 @@ func lines(s string, limit int) (string, bool) {
 	return s, utf8.RuneCountInString(s) <= limit && utf8.ValidString(s) && !strings.ContainsFunc(s, control)
 }
 
-// wrap adds the operation to an unexpected error; the refusals a transaction returns stay
-// as they are.
+// wrap adds the operation to an error; errors.Is still finds the refusals.
 func wrap(op string, err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
-	case errors.Is(err, ErrOwnerOnly), errors.Is(err, ErrServiceNotFound), errors.Is(err, ErrArtistNotFound),
-		errors.Is(err, ErrBusyBlockNotFound), errors.Is(err, ErrBlockFromCalendar):
-		return err
 	}
 	return fmt.Errorf("agenda: %s: %w", op, err)
 }

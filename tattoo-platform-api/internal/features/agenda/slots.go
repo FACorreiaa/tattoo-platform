@@ -100,5 +100,15 @@ func openingsOn(rules []Range, weekday time.Weekday) []Range {
 	return merged
 }
 
+// inOpening says whether s is wholly inside one of the openings of the day it starts on in
+// loc, overlapping and touching ones merged.
+func (s Span) inOpening(rules []Range, loc *time.Location) bool {
+	day := dateIn(s.Start, loc)
+	y, m, d := day.Date()
+	return slices.ContainsFunc(openingsOn(rules, day.Weekday()), func(r Range) bool {
+		return !s.Start.Before(WallTime(y, m, d, r.StartMin, loc)) && !s.End.After(WallTime(y, m, d, r.EndMin, loc))
+	})
+}
+
 // overlaps says whether b takes any of s; spans that only touch do not.
 func (s Span) overlaps(b Span) bool { return b.Start.Before(s.End) && b.End.After(s.Start) }

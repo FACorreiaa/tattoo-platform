@@ -63,38 +63,45 @@ type BusyInput struct {
 func (s *Service) Artists(ctx context.Context, p tenancy.Principal) ([]Artist, error) {
 	var out []Artist
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		members, err := artistMembers(ctx, q, p.TenantID)
-		if err != nil {
-			return err
-		}
-		saved, err := q.ListAgendaArtists(ctx)
-		if err != nil {
-			return err
-		}
-		rules, err := q.ListAvailabilityRules(ctx)
-		if err != nil {
-			return err
-		}
-		out = make([]Artist, 0, len(members))
-		at := map[uuid.UUID]int{}
-		for _, m := range members {
-			at[m.UserID] = len(out)
-			out = append(out, Artist{UserID: m.UserID, Email: m.Email, Rules: []Range{}})
-		}
-		// A row of someone who is no longer an artist here is left out.
-		for i := range saved {
-			if n, ok := at[saved[i].UserID]; ok {
-				out[n].DisplayName, out[n].BookableOnline = &saved[i].DisplayName, saved[i].BookableOnline
-			}
-		}
-		for _, r := range rules {
-			if n, ok := at[r.ArtistUserID]; ok {
-				out[n].Rules = append(out[n].Rules, Range{Weekday: int(r.Weekday), StartMin: int(r.StartsMin), EndMin: int(r.EndsMin)})
-			}
-		}
-		return nil
+		var err error
+		out, err = listArtists(ctx, q, p.TenantID)
+		return err
 	})
 	return out, wrap("artists", err)
+}
+
+// listArtists is every owner and artist of a studio, by email.
+func listArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) ([]Artist, error) {
+	members, err := artistMembers(ctx, q, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	saved, err := q.ListAgendaArtists(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rules, err := q.ListAvailabilityRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Artist, 0, len(members))
+	at := map[uuid.UUID]int{}
+	for _, m := range members {
+		at[m.UserID] = len(out)
+		out = append(out, Artist{UserID: m.UserID, Email: m.Email, Rules: []Range{}})
+	}
+	// A row of someone who is no longer an artist here is left out.
+	for i := range saved {
+		if n, ok := at[saved[i].UserID]; ok {
+			out[n].DisplayName, out[n].BookableOnline = &saved[i].DisplayName, saved[i].BookableOnline
+		}
+	}
+	for _, r := range rules {
+		if n, ok := at[r.ArtistUserID]; ok {
+			out[n].Rules = append(out[n].Rules, toRange(r))
+		}
+	}
+	return out, nil
 }
 
 // PutArtist replaces an artist's public name, booking switch and week in one transaction.
@@ -258,6 +265,10 @@ func cleanWeek(rules []Range) ([]Range, error) {
 		}
 	}
 	return week, nil
+}
+
+func toRange(r sqlc.AvailabilityRule) Range {
+	return Range{Weekday: int(r.Weekday), StartMin: int(r.StartsMin), EndMin: int(r.EndsMin)}
 }
 
 func toBusyBlock(r sqlc.BusyBlock) BusyBlock {

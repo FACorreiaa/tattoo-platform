@@ -204,3 +204,29 @@ func TestWallTimeMidnightGap(t *testing.T) {
 		t.Errorf("Lisbon 01:30 in the gap: got %v, want %v", got, want)
 	}
 }
+
+func TestInOpening(t *testing.T) {
+	loc := zone(t, "Europe/Lisbon")
+	at := func(month time.Month, day, hour, minute int) time.Time {
+		return time.Date(2027, month, day, hour, minute, 0, 0, loc)
+	}
+	week := []Range{{1, 540, 720}, {1, 720, 840}, {1, 1320, 1440}, {2, 0, 120}, {7, 0, 180}}
+	for _, c := range []struct {
+		name       string
+		start, end time.Time
+		want       bool
+	}{
+		{"the whole of two that touch", at(1, 11, 9, 0), at(1, 11, 14, 0), true},
+		{"a minute early", at(1, 11, 8, 59), at(1, 11, 10, 0), false},
+		{"a minute late", at(1, 11, 13, 0), at(1, 11, 14, 1), false},
+		{"until midnight", at(1, 11, 22, 0), at(1, 12, 0, 0), true},
+		{"past midnight, into the next day's opening", at(1, 11, 23, 0), at(1, 12, 1, 0), false},
+		{"a day with no opening", at(1, 13, 9, 0), at(1, 13, 10, 0), false},
+		{"until 03:00 the night the clocks go forward", at(3, 28, 0, 0), at(3, 28, 0, 0).Add(2 * time.Hour), true},
+		{"an hour more that night", at(3, 28, 0, 0), at(3, 28, 0, 0).Add(3 * time.Hour), false},
+	} {
+		if got := (Span{c.start, c.end}).inOpening(week, loc); got != c.want {
+			t.Errorf("%s: %t, want %t", c.name, got, c.want)
+		}
+	}
+}

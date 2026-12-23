@@ -88,52 +88,6 @@ func (q *Queries) CountRecentIntakes(ctx context.Context) (CountRecentIntakesRow
 	return i, err
 }
 
-const createClientFromIntake = `-- name: CreateClientFromIntake :one
-INSERT INTO clients (tenant_id, name, email, phone_e164, instagram_handle, locale, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (tenant_id, email) DO NOTHING
-RETURNING tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at
-`
-
-type CreateClientFromIntakeParams struct {
-	TenantID        uuid.UUID
-	Name            string
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-	Locale          *string
-	Source          *string
-}
-
-// No row: the studio has a client with this email, stored since FindClientByContact
-// looked; find it again.
-func (q *Queries) CreateClientFromIntake(ctx context.Context, arg CreateClientFromIntakeParams) (Client, error) {
-	row := q.db.QueryRow(ctx, createClientFromIntake,
-		arg.TenantID,
-		arg.Name,
-		arg.Email,
-		arg.PhoneE164,
-		arg.InstagramHandle,
-		arg.Locale,
-		arg.Source,
-	)
-	var i Client
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Name,
-		&i.Email,
-		&i.PhoneE164,
-		&i.InstagramHandle,
-		&i.CreatedAt,
-		&i.Locale,
-		&i.Source,
-		&i.ReferredByClientID,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const createIntake = `-- name: CreateIntake :one
 INSERT INTO intakes (
     tenant_id, client_id, name, phone_e164, instagram_handle, email, locale, source,
@@ -317,45 +271,6 @@ func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID)
 		return 0, err
 	}
 	return result.RowsAffected(), nil
-}
-
-const findClientByContact = `-- name: FindClientByContact :one
-SELECT tenant_id, id, name, email, phone_e164, instagram_handle, created_at, locale, source, referred_by_client_id, updated_at FROM clients
-WHERE email = $1::text
-   OR phone_e164 = $2::text
-   OR instagram_handle = $3::text
-ORDER BY coalesce(email = $1::text, false) DESC,
-         coalesce(phone_e164 = $2::text, false) DESC,
-         created_at, id
-LIMIT 1
-`
-
-type FindClientByContactParams struct {
-	Email           *string
-	PhoneE164       *string
-	InstagramHandle *string
-}
-
-// The client a lead's contacts belong to: by email, else by phone, else by Instagram
-// handle, each exact on the normalised value, the oldest client of the best match. A NULL
-// argument matches nobody.
-func (q *Queries) FindClientByContact(ctx context.Context, arg FindClientByContactParams) (Client, error) {
-	row := q.db.QueryRow(ctx, findClientByContact, arg.Email, arg.PhoneE164, arg.InstagramHandle)
-	var i Client
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Name,
-		&i.Email,
-		&i.PhoneE164,
-		&i.InstagramHandle,
-		&i.CreatedAt,
-		&i.Locale,
-		&i.Source,
-		&i.ReferredByClientID,
-		&i.UpdatedAt,
-	)
-	return i, err
 }
 
 const getIntake = `-- name: GetIntake :one

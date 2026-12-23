@@ -67,9 +67,10 @@ RETURNING *;
 DELETE FROM availability_rules WHERE artist_user_id = @artist_user_id;
 
 -- name: ListBusyBlocks :many
--- Every artist's blocks that overlap the span from_at to to_at.
+-- The blocks that overlap the span from_at to to_at, of one artist or, with NULL, of all.
 SELECT * FROM busy_blocks
 WHERE starts_at < sqlc.arg(to_at)::timestamptz AND ends_at > sqlc.arg(from_at)::timestamptz
+  AND (sqlc.narg(artist_user_id)::uuid IS NULL OR artist_user_id = sqlc.narg(artist_user_id)::uuid)
 ORDER BY starts_at, id;
 
 -- name: GetBusyBlock :one
@@ -126,6 +127,48 @@ RETURNING *;
 -- name: GetAppointment :one
 SELECT * FROM appointments WHERE id = @id;
 
+-- name: GetAppointmentView :one
+-- One session as the console shows it: with its client's name, phone and language, all NULL
+-- when it has none, and whether it is still open over a busy block of its artist.
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.id = @id;
+
+-- name: ListAppointmentViews :many
+-- As GetAppointmentView, the sessions that overlap the span from_at to to_at and were not
+-- called off, of one artist or, with NULL, of all.
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_at)::timestamptz
+  AND a.status IN ('requested', 'confirmed', 'completed', 'no_show')
+  AND (sqlc.narg(artist_user_id)::uuid IS NULL OR a.artist_user_id = sqlc.narg(artist_user_id)::uuid)
+ORDER BY a.starts_at, a.id;
+
+-- name: ListAppointmentsWithoutOutcome :many
+-- As GetAppointmentView, the confirmed sessions that are over at now, the 50 oldest, of one
+-- artist or, with NULL, of all.
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.status = 'confirmed' AND a.ends_at <= sqlc.arg(now)::timestamptz
+  AND (sqlc.narg(artist_user_id)::uuid IS NULL OR a.artist_user_id = sqlc.narg(artist_user_id)::uuid)
+ORDER BY a.starts_at, a.id
+LIMIT 50;
+
 -- name: LockAppointment :one
 -- One session, locked until the transaction ends, so that a transition reads the status it
 -- starts from.
@@ -142,10 +185,11 @@ RETURNING *;
 
 -- name: MoveAppointment :one
 -- A new time, and maybe another artist, on the same row. No row: it is over (or not
--- visible). Take LockArtistAgenda first, for both artists.
+-- visible). Take LockArtistAgenda first, for both artists. expires_at is the new one of a
+-- request and NULL for a confirmed session.
 UPDATE appointments
 SET artist_user_id = @artist_user_id, starts_at = @starts_at, ends_at = @ends_at,
-    time_set_at = @time_set_at, revision = revision + 1, updated_at = now()
+    expires_at = @expires_at, time_set_at = @time_set_at, revision = revision + 1, updated_at = now()
 WHERE id = @id AND status IN ('requested', 'confirmed')
 RETURNING *;
 
@@ -160,11 +204,12 @@ RETURNING *;
 -- name: SetAppointmentOutcome :one
 -- Closes a confirmed session as completed or no_show, or corrects one into the other, with
 -- the ledger events the new status recorded; nil is none. No row: the session is not in
--- from_status (or not visible). The allowed moves are the service's.
+-- one of those three statuses, or has this one already (or is not visible).
 UPDATE appointments
-SET status = @to_status, ledger_event_ids = coalesce(@ledger_event_ids::uuid[], '{}'::uuid[]),
+SET status = @to_status::text, ledger_event_ids = coalesce(@ledger_event_ids::uuid[], '{}'::uuid[]),
     revision = revision + 1, updated_at = now()
-WHERE id = @id AND status = @from_status
+WHERE id = @id AND status IN ('confirmed', 'completed', 'no_show')
+  AND @to_status::text IN ('completed', 'no_show') AND status <> @to_status::text
 RETURNING *;
 
 -- name: FutureAppointmentsExist :one

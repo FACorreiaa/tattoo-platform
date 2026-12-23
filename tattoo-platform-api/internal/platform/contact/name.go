@@ -1,4 +1,4 @@
-package intake
+package contact
 
 import (
 	"regexp"
@@ -10,9 +10,9 @@ import (
 // chat client finds nothing in it to link.
 var nameLike = regexp.MustCompile(`^\p{L}[\p{L}\p{M}'’-]*\.?$`)
 
-// firstName is the first word of full when it looks like a name, else "". An anonymous
-// visitor types their name, and it goes into the owners' mail and the studio's quote.
-func firstName(full string) string {
+// FirstName is the first word of full when it looks like a name, else "". An anonymous
+// visitor types their name, and it goes into the owners' mail and the studio's messages.
+func FirstName(full string) string {
 	if words := strings.Fields(full); len(words) > 0 && nameLike.MatchString(words[0]) {
 		return words[0]
 	}

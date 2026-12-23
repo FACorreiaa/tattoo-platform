@@ -10,12 +10,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/identity/identitytest"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/httpx"
 	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/mailer"
@@ -30,8 +32,13 @@ type member struct {
 	studio  uuid.UUID
 }
 
+// testNow is the agenda's and the ledger's clock: noon in Lisbon on a Tuesday.
+var testNow = time.Date(2027, 1, 12, 12, 0, 0, 0, time.UTC)
+
 type site struct {
 	server *echo.Echo
+	svc    *agenda.Service
+	jobs   *river.Workers // the ledger's
 	d      testdb.DB
 	a, b   sqlc.Tenant
 	// Of studio alpha.
@@ -47,9 +54,12 @@ func newSite(t *testing.T) site {
 	runtime := jobstest.Runner(t, d.Runtime)
 	outbox := mailer.NewOutbox()
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
-	s := site{d: d, server: httpx.NewServer(httpx.Deps{
-		Env: "dev", Tenancy: tenancy.NewService(runtime), Identity: idSvc, Outbox: outbox,
-		Agenda: agenda.NewHandler(agenda.NewService(runtime, time.Now)),
+	clock := func() time.Time { return testNow }
+	ledger := vip.NewService(runtime, clock)
+	svc, workers := agenda.NewService(runtime, clock, ledger), river.NewWorkers()
+	ledger.AddWorkers(workers)
+	s := site{d: d, svc: svc, jobs: workers, server: httpx.NewServer(httpx.Deps{
+		Env: "dev", Tenancy: tenancy.NewService(runtime), Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc),
 	})}
 	q := sqlc.New(d.Owner)
 	studio := func(slug string) sqlc.Tenant {

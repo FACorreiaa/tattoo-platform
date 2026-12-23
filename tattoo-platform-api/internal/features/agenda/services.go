@@ -144,13 +144,18 @@ func cleanService(in StudioService) (StudioService, error) {
 	if in.PriceCents < 0 || in.PriceCents > maxPriceCents {
 		return in, ErrInvalidPrice
 	}
-	if in.DurationMinutes < minDuration || in.DurationMinutes > maxDuration || in.DurationMinutes%durationStep != 0 {
+	if !validDuration(in.DurationMinutes) {
 		return in, ErrInvalidDuration
 	}
 	if in.DepositCents < 0 || in.DepositCents > in.PriceCents {
 		return in, ErrInvalidDeposit
 	}
 	return in, nil
+}
+
+// validDuration says a service or a session may last minutes.
+func validDuration(minutes int) bool {
+	return minutes >= minDuration && minutes <= maxDuration && minutes%durationStep == 0
 }
 
 func toStudioService(r sqlc.Service) StudioService {

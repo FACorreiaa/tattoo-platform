@@ -74,7 +74,7 @@ type Deps struct {
 	// media. Nil only in tests that do not
 	// reach it.
 	Portfolio *portfolio.Handler
-	// Agenda serves the services, the artists' hours, time off and the agenda settings;
+	// Agenda serves the services, the artists' hours, time off, sessions and the agenda settings;
 	// nil is for tests that do not call them.
 	Agenda *agenda.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
@@ -885,6 +885,34 @@ func (h *handlers) CreateBusyBlock(ctx context.Context, req api.CreateBusyBlockR
 
 func (h *handlers) DeleteBusyBlock(ctx context.Context, req api.DeleteBusyBlockRequestObject) (api.DeleteBusyBlockResponseObject, error) {
 	return h.agenda.DeleteBusyBlock(ctx, req)
+}
+
+func (h *handlers) ListAgenda(ctx context.Context, req api.ListAgendaRequestObject) (api.ListAgendaResponseObject, error) {
+	return h.agenda.ListAgenda(ctx, req)
+}
+
+func (h *handlers) CreateAppointment(ctx context.Context, req api.CreateAppointmentRequestObject) (api.CreateAppointmentResponseObject, error) {
+	return h.agenda.CreateAppointment(ctx, req)
+}
+
+func (h *handlers) GetAppointment(ctx context.Context, req api.GetAppointmentRequestObject) (api.GetAppointmentResponseObject, error) {
+	return h.agenda.GetAppointment(ctx, req)
+}
+
+func (h *handlers) UpdateAppointment(ctx context.Context, req api.UpdateAppointmentRequestObject) (api.UpdateAppointmentResponseObject, error) {
+	return h.agenda.UpdateAppointment(ctx, req)
+}
+
+func (h *handlers) MoveAppointment(ctx context.Context, req api.MoveAppointmentRequestObject) (api.MoveAppointmentResponseObject, error) {
+	return h.agenda.MoveAppointment(ctx, req)
+}
+
+func (h *handlers) CancelAppointment(ctx context.Context, req api.CancelAppointmentRequestObject) (api.CancelAppointmentResponseObject, error) {
+	return h.agenda.CancelAppointment(ctx, req)
+}
+
+func (h *handlers) SetAppointmentOutcome(ctx context.Context, req api.SetAppointmentOutcomeRequestObject) (api.SetAppointmentOutcomeResponseObject, error) {
+	return h.agenda.SetAppointmentOutcome(ctx, req)
 }
 
 func (h *handlers) GetAgendaSettings(ctx context.Context, req api.GetAgendaSettingsRequestObject) (api.GetAgendaSettingsResponseObject, error) {

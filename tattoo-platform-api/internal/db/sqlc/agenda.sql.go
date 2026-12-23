@@ -426,6 +426,68 @@ func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment
 	return i, err
 }
 
+const getAppointmentView = `-- name: GetAppointmentView :one
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.id = $1
+`
+
+type GetAppointmentViewRow struct {
+	Appointment     Appointment
+	ClientName      *string
+	ClientPhoneE164 *string
+	ClientLocale    *string
+	Conflict        bool
+}
+
+// One session as the console shows it: with its client's name, phone and language, all NULL
+// when it has none, and whether it is still open over a busy block of its artist.
+func (q *Queries) GetAppointmentView(ctx context.Context, id uuid.UUID) (GetAppointmentViewRow, error) {
+	row := q.db.QueryRow(ctx, getAppointmentView, id)
+	var i GetAppointmentViewRow
+	err := row.Scan(
+		&i.Appointment.TenantID,
+		&i.Appointment.ID,
+		&i.Appointment.ArtistUserID,
+		&i.Appointment.ClientID,
+		&i.Appointment.ServiceID,
+		&i.Appointment.ServiceName,
+		&i.Appointment.PriceCents,
+		&i.Appointment.PriceFrom,
+		&i.Appointment.DepositCents,
+		&i.Appointment.DepositPaidAt,
+		&i.Appointment.StartsAt,
+		&i.Appointment.EndsAt,
+		&i.Appointment.Status,
+		&i.Appointment.ExpiresAt,
+		&i.Appointment.ConfirmedAt,
+		&i.Appointment.TimeSetAt,
+		&i.Appointment.Revision,
+		&i.Appointment.IntakeID,
+		&i.Appointment.Name,
+		&i.Appointment.PhoneE164,
+		&i.Appointment.InstagramHandle,
+		&i.Appointment.Email,
+		&i.Appointment.Locale,
+		&i.Appointment.ClientNote,
+		&i.Appointment.InternalNote,
+		&i.Appointment.CancelledBy,
+		&i.Appointment.LedgerEventIds,
+		&i.Appointment.CreatedAt,
+		&i.Appointment.UpdatedAt,
+		&i.ClientName,
+		&i.ClientPhoneE164,
+		&i.ClientLocale,
+		&i.Conflict,
+	)
+	return i, err
+}
+
 const getBusyBlock = `-- name: GetBusyBlock :one
 SELECT tenant_id, id, artist_user_id, starts_at, ends_at, source, connection_id, note, created_at FROM busy_blocks WHERE id = $1
 `
@@ -503,6 +565,173 @@ func (q *Queries) ListAgendaArtists(ctx context.Context) ([]AgendaArtist, error)
 	return items, nil
 }
 
+const listAppointmentViews = `-- name: ListAppointmentViews :many
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.starts_at < $1::timestamptz AND a.ends_at > $2::timestamptz
+  AND a.status IN ('requested', 'confirmed', 'completed', 'no_show')
+  AND ($3::uuid IS NULL OR a.artist_user_id = $3::uuid)
+ORDER BY a.starts_at, a.id
+`
+
+type ListAppointmentViewsParams struct {
+	ToAt         time.Time
+	FromAt       time.Time
+	ArtistUserID *uuid.UUID
+}
+
+type ListAppointmentViewsRow struct {
+	Appointment     Appointment
+	ClientName      *string
+	ClientPhoneE164 *string
+	ClientLocale    *string
+	Conflict        bool
+}
+
+// As GetAppointmentView, the sessions that overlap the span from_at to to_at and were not
+// called off, of one artist or, with NULL, of all.
+func (q *Queries) ListAppointmentViews(ctx context.Context, arg ListAppointmentViewsParams) ([]ListAppointmentViewsRow, error) {
+	rows, err := q.db.Query(ctx, listAppointmentViews, arg.ToAt, arg.FromAt, arg.ArtistUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAppointmentViewsRow{}
+	for rows.Next() {
+		var i ListAppointmentViewsRow
+		if err := rows.Scan(
+			&i.Appointment.TenantID,
+			&i.Appointment.ID,
+			&i.Appointment.ArtistUserID,
+			&i.Appointment.ClientID,
+			&i.Appointment.ServiceID,
+			&i.Appointment.ServiceName,
+			&i.Appointment.PriceCents,
+			&i.Appointment.PriceFrom,
+			&i.Appointment.DepositCents,
+			&i.Appointment.DepositPaidAt,
+			&i.Appointment.StartsAt,
+			&i.Appointment.EndsAt,
+			&i.Appointment.Status,
+			&i.Appointment.ExpiresAt,
+			&i.Appointment.ConfirmedAt,
+			&i.Appointment.TimeSetAt,
+			&i.Appointment.Revision,
+			&i.Appointment.IntakeID,
+			&i.Appointment.Name,
+			&i.Appointment.PhoneE164,
+			&i.Appointment.InstagramHandle,
+			&i.Appointment.Email,
+			&i.Appointment.Locale,
+			&i.Appointment.ClientNote,
+			&i.Appointment.InternalNote,
+			&i.Appointment.CancelledBy,
+			&i.Appointment.LedgerEventIds,
+			&i.Appointment.CreatedAt,
+			&i.Appointment.UpdatedAt,
+			&i.ClientName,
+			&i.ClientPhoneE164,
+			&i.ClientLocale,
+			&i.Conflict,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAppointmentsWithoutOutcome = `-- name: ListAppointmentsWithoutOutcome :many
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.status = 'confirmed' AND a.ends_at <= $1::timestamptz
+  AND ($2::uuid IS NULL OR a.artist_user_id = $2::uuid)
+ORDER BY a.starts_at, a.id
+LIMIT 50
+`
+
+type ListAppointmentsWithoutOutcomeParams struct {
+	Now          time.Time
+	ArtistUserID *uuid.UUID
+}
+
+type ListAppointmentsWithoutOutcomeRow struct {
+	Appointment     Appointment
+	ClientName      *string
+	ClientPhoneE164 *string
+	ClientLocale    *string
+	Conflict        bool
+}
+
+// As GetAppointmentView, the confirmed sessions that are over at now, the 50 oldest, of one
+// artist or, with NULL, of all.
+func (q *Queries) ListAppointmentsWithoutOutcome(ctx context.Context, arg ListAppointmentsWithoutOutcomeParams) ([]ListAppointmentsWithoutOutcomeRow, error) {
+	rows, err := q.db.Query(ctx, listAppointmentsWithoutOutcome, arg.Now, arg.ArtistUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAppointmentsWithoutOutcomeRow{}
+	for rows.Next() {
+		var i ListAppointmentsWithoutOutcomeRow
+		if err := rows.Scan(
+			&i.Appointment.TenantID,
+			&i.Appointment.ID,
+			&i.Appointment.ArtistUserID,
+			&i.Appointment.ClientID,
+			&i.Appointment.ServiceID,
+			&i.Appointment.ServiceName,
+			&i.Appointment.PriceCents,
+			&i.Appointment.PriceFrom,
+			&i.Appointment.DepositCents,
+			&i.Appointment.DepositPaidAt,
+			&i.Appointment.StartsAt,
+			&i.Appointment.EndsAt,
+			&i.Appointment.Status,
+			&i.Appointment.ExpiresAt,
+			&i.Appointment.ConfirmedAt,
+			&i.Appointment.TimeSetAt,
+			&i.Appointment.Revision,
+			&i.Appointment.IntakeID,
+			&i.Appointment.Name,
+			&i.Appointment.PhoneE164,
+			&i.Appointment.InstagramHandle,
+			&i.Appointment.Email,
+			&i.Appointment.Locale,
+			&i.Appointment.ClientNote,
+			&i.Appointment.InternalNote,
+			&i.Appointment.CancelledBy,
+			&i.Appointment.LedgerEventIds,
+			&i.Appointment.CreatedAt,
+			&i.Appointment.UpdatedAt,
+			&i.ClientName,
+			&i.ClientPhoneE164,
+			&i.ClientLocale,
+			&i.Conflict,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAvailabilityRules = `-- name: ListAvailabilityRules :many
 SELECT tenant_id, id, artist_user_id, weekday, starts_min, ends_min FROM availability_rules ORDER BY artist_user_id, weekday, starts_min, id
 `
@@ -538,17 +767,19 @@ func (q *Queries) ListAvailabilityRules(ctx context.Context) ([]AvailabilityRule
 const listBusyBlocks = `-- name: ListBusyBlocks :many
 SELECT tenant_id, id, artist_user_id, starts_at, ends_at, source, connection_id, note, created_at FROM busy_blocks
 WHERE starts_at < $1::timestamptz AND ends_at > $2::timestamptz
+  AND ($3::uuid IS NULL OR artist_user_id = $3::uuid)
 ORDER BY starts_at, id
 `
 
 type ListBusyBlocksParams struct {
-	ToAt   time.Time
-	FromAt time.Time
+	ToAt         time.Time
+	FromAt       time.Time
+	ArtistUserID *uuid.UUID
 }
 
-// Every artist's blocks that overlap the span from_at to to_at.
+// The blocks that overlap the span from_at to to_at, of one artist or, with NULL, of all.
 func (q *Queries) ListBusyBlocks(ctx context.Context, arg ListBusyBlocksParams) ([]BusyBlock, error) {
-	rows, err := q.db.Query(ctx, listBusyBlocks, arg.ToAt, arg.FromAt)
+	rows, err := q.db.Query(ctx, listBusyBlocks, arg.ToAt, arg.FromAt, arg.ArtistUserID)
 	if err != nil {
 		return nil, err
 	}
@@ -686,8 +917,8 @@ func (q *Queries) LockArtistAgenda(ctx context.Context, arg LockArtistAgendaPara
 const moveAppointment = `-- name: MoveAppointment :one
 UPDATE appointments
 SET artist_user_id = $1, starts_at = $2, ends_at = $3,
-    time_set_at = $4, revision = revision + 1, updated_at = now()
-WHERE id = $5 AND status IN ('requested', 'confirmed')
+    expires_at = $4, time_set_at = $5, revision = revision + 1, updated_at = now()
+WHERE id = $6 AND status IN ('requested', 'confirmed')
 RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
 `
 
@@ -695,17 +926,20 @@ type MoveAppointmentParams struct {
 	ArtistUserID uuid.UUID
 	StartsAt     time.Time
 	EndsAt       time.Time
+	ExpiresAt    *time.Time
 	TimeSetAt    time.Time
 	ID           uuid.UUID
 }
 
 // A new time, and maybe another artist, on the same row. No row: it is over (or not
-// visible). Take LockArtistAgenda first, for both artists.
+// visible). Take LockArtistAgenda first, for both artists. expires_at is the new one of a
+// request and NULL for a confirmed session.
 func (q *Queries) MoveAppointment(ctx context.Context, arg MoveAppointmentParams) (Appointment, error) {
 	row := q.db.QueryRow(ctx, moveAppointment,
 		arg.ArtistUserID,
 		arg.StartsAt,
 		arg.EndsAt,
+		arg.ExpiresAt,
 		arg.TimeSetAt,
 		arg.ID,
 	)
@@ -746,9 +980,10 @@ func (q *Queries) MoveAppointment(ctx context.Context, arg MoveAppointmentParams
 
 const setAppointmentOutcome = `-- name: SetAppointmentOutcome :one
 UPDATE appointments
-SET status = $1, ledger_event_ids = coalesce($2::uuid[], '{}'::uuid[]),
+SET status = $1::text, ledger_event_ids = coalesce($2::uuid[], '{}'::uuid[]),
     revision = revision + 1, updated_at = now()
-WHERE id = $3 AND status = $4
+WHERE id = $3 AND status IN ('confirmed', 'completed', 'no_show')
+  AND $1::text IN ('completed', 'no_show') AND status <> $1::text
 RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
 `
 
@@ -756,19 +991,13 @@ type SetAppointmentOutcomeParams struct {
 	ToStatus       string
 	LedgerEventIds []uuid.UUID
 	ID             uuid.UUID
-	FromStatus     string
 }
 
 // Closes a confirmed session as completed or no_show, or corrects one into the other, with
 // the ledger events the new status recorded; nil is none. No row: the session is not in
-// from_status (or not visible). The allowed moves are the service's.
+// one of those three statuses, or has this one already (or is not visible).
 func (q *Queries) SetAppointmentOutcome(ctx context.Context, arg SetAppointmentOutcomeParams) (Appointment, error) {
-	row := q.db.QueryRow(ctx, setAppointmentOutcome,
-		arg.ToStatus,
-		arg.LedgerEventIds,
-		arg.ID,
-		arg.FromStatus,
-	)
+	row := q.db.QueryRow(ctx, setAppointmentOutcome, arg.ToStatus, arg.LedgerEventIds, arg.ID)
 	var i Appointment
 	err := row.Scan(
 		&i.TenantID,
