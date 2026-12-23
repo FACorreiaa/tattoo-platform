@@ -1,0 +1,8 @@
+{{tf "new_intake.body" .FirstName}}
+
+{{with .Style}}{{tf "new_intake.style" .}}
+{{end}}{{tf "new_intake.zone" (t (printf "zone.%s" .Zone))}}
+{{tf "new_intake.size" .Size}}
+
+{{t "new_intake.button"}}:
+{{.URL}}

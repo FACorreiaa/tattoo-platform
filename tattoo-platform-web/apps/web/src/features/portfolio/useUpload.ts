@@ -2,13 +2,15 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { codeOf } from "@/lib/apiFailure.ts";
+import type { PutFile } from "@/lib/storePut.ts";
+import { putWithProgress } from "@/lib/storePut.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { MediaKind } from "./portfolioQueries.ts";
 import { portfolioFailureMessage } from "./portfolioQueries.ts";
 import { displaced, planAdd, revoke, withAdded, withPatch } from "./uploadList.ts";
-import type { ItemPatch, PutFile, UploadItem, UploadState } from "./uploadSteps.ts";
-import { pollUntilSettled, putWithProgress, sendFile } from "./uploadSteps.ts";
+import type { ItemPatch, UploadItem, UploadState } from "./uploadSteps.ts";
+import { pollUntilSettled, sendFile } from "./uploadSteps.ts";
 
 interface UploadOptions {
   /** The images already there, such as a saved post's, in order. Any still processing is polled. */

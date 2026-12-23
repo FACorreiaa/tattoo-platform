@@ -21,6 +21,7 @@ import (
 	"tt-platform-api/internal/features/guests"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/insights"
+	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/styles"
@@ -50,6 +51,9 @@ type Deps struct {
 	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
 	// do not reach it.
 	VIP *vip.Handler
+	// Intake serves the intake rules and the public form. Nil only in tests that do not
+	// reach it.
+	Intake *intake.Handler
 	// Consent serves consent records and the public unsubscribe link. Nil only in tests
 	// that do not reach it.
 	Consent *consent.Handler
@@ -92,6 +96,7 @@ type handlers struct {
 	insights  *insights.Handler
 	polls     *polls.Handler
 	portfolio *portfolio.Handler
+	intake    *intake.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -99,6 +104,61 @@ var _ api.StrictServerInterface = (*handlers)(nil)
 // GetHealth is the liveness probe.
 func (h *handlers) GetHealth(_ context.Context, _ api.GetHealthRequestObject) (api.GetHealthResponseObject, error) {
 	return api.GetHealth200JSONResponse{Status: api.HealthStatusOk}, nil
+}
+
+// GetIntakeRules returns the studio's intake rules.
+func (h *handlers) GetIntakeRules(ctx context.Context, req api.GetIntakeRulesRequestObject) (api.GetIntakeRulesResponseObject, error) {
+	return h.intake.GetIntakeRules(ctx, req)
+}
+
+// UpdateIntakeRules replaces the studio's intake rules.
+func (h *handlers) UpdateIntakeRules(ctx context.Context, req api.UpdateIntakeRulesRequestObject) (api.UpdateIntakeRulesResponseObject, error) {
+	return h.intake.UpdateIntakeRules(ctx, req)
+}
+
+// GetPublicIntake returns what a studio's public form offers and refuses, by slug.
+func (h *handlers) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRequestObject) (api.GetPublicIntakeResponseObject, error) {
+	return h.intake.GetPublicIntake(ctx, req)
+}
+
+// ListIntakes lists the lead inbox.
+func (h *handlers) ListIntakes(ctx context.Context, req api.ListIntakesRequestObject) (api.ListIntakesResponseObject, error) {
+	return h.intake.ListIntakes(ctx, req)
+}
+
+// GetIntake returns one lead.
+func (h *handlers) GetIntake(ctx context.Context, req api.GetIntakeRequestObject) (api.GetIntakeResponseObject, error) {
+	return h.intake.GetIntake(ctx, req)
+}
+
+// SetIntakeStatus moves a lead to another status.
+func (h *handlers) SetIntakeStatus(ctx context.Context, req api.SetIntakeStatusRequestObject) (api.SetIntakeStatusResponseObject, error) {
+	return h.intake.SetIntakeStatus(ctx, req)
+}
+
+// ConvertIntake makes a lead's sender a client.
+func (h *handlers) ConvertIntake(ctx context.Context, req api.ConvertIntakeRequestObject) (api.ConvertIntakeResponseObject, error) {
+	return h.intake.ConvertIntake(ctx, req)
+}
+
+// StartIntakeSession starts a visitor's intake draft.
+func (h *handlers) StartIntakeSession(ctx context.Context, req api.StartIntakeSessionRequestObject) (api.StartIntakeSessionResponseObject, error) {
+	return h.intake.StartIntakeSession(ctx, req)
+}
+
+// CreateIntakeUpload starts a visitor's upload.
+func (h *handlers) CreateIntakeUpload(ctx context.Context, req api.CreateIntakeUploadRequestObject) (api.CreateIntakeUploadResponseObject, error) {
+	return h.intake.CreateIntakeUpload(ctx, req)
+}
+
+// SubmitIntake turns a visitor's draft into a lead.
+func (h *handlers) SubmitIntake(ctx context.Context, req api.SubmitIntakeRequestObject) (api.SubmitIntakeResponseObject, error) {
+	return h.intake.SubmitIntake(ctx, req)
+}
+
+// CompleteIntakeUpload checks a visitor's file arrived.
+func (h *handlers) CompleteIntakeUpload(ctx context.Context, req api.CompleteIntakeUploadRequestObject) (api.CompleteIntakeUploadResponseObject, error) {
+	return h.intake.CompleteIntakeUpload(ctx, req)
 }
 
 // GetPublicStudio is the public studio lookup.
@@ -450,6 +510,7 @@ func NewServer(deps Deps) *echo.Echo {
 		insights:  deps.Insights,
 		polls:     deps.Polls,
 		portfolio: deps.Portfolio,
+		intake:    deps.Intake,
 	}
 	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
 

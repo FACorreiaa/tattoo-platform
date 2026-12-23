@@ -3,10 +3,8 @@ package campaigns
 import (
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"tt-platform-api/internal/platform/i18n"
@@ -189,12 +187,6 @@ func renderPage(text, link string) string {
 		}
 		return m
 	})
-}
-
-// whatsAppLink is the wa.me link that opens a chat with phone (E.164) with text typed in.
-// Spaces are %20, not +, which WhatsApp would show.
-func whatsAppLink(phone, text string) string {
-	return "https://wa.me/" + strings.TrimPrefix(phone, "+") + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
 }
 
 // defaultTemplate is the starting text of a kind and channel in locale, from the Go

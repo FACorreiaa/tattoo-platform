@@ -1409,6 +1409,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/intake/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the studio's intake refuses (staff)
+         * @description A studio that never saved rules has the defaults: nothing excluded, cover-ups accepted, no minimum, no reply time, no budget amounts and no privacy text. excludedStyleIds holds active styles only, so an excluded style that was archived since is left out.
+         */
+        get: operations["getIntakeRules"];
+        /**
+         * Replace the intake rules (owner only)
+         * @description Replaces every rule. excludedStyleIds are active styles of the studio, minSessionCents is 0 to 1000000, and replyDays is 1 to 30 or left out for none. Repeated excluded styles and zones are saved once. budgetOptionsCents is empty or 2 to 4 amounts, each larger than the one before, from minSessionCents (at least 1) to 10000000. privacyText is at most 5000 characters; left out, or with nothing visible in it, for none. Send X-Tp-Tenant.
+         */
+        put: operations["updateIntakeRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lead inbox, newest first (staff)
+         * @description Newest createdAt first, ties by id. Pass nextCursor back as cursor, with the same status, for the next page; there is none after the last. counts are of all the studio's leads, whatever the status and page.
+         */
+        get: operations["listIntakes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intakes/{intakeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One lead, with the quote to answer it (staff) */
+        get: operations["getIntake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intakes/{intakeId}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a lead to another status (staff)
+         * @description new to replied, new or replied to booked, any but archived to archived, and archived back to new. The status the lead already has changes nothing and answers 200. Send X-Tp-Tenant.
+         */
+        post: operations["setIntakeStatus"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/intakes/{intakeId}/client": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make the lead's sender a client (staff)
+         * @description A lead that has a client answers it with created false. Otherwise it is linked to the client with its email, else its phone, else its Instagram handle, whose fields stay as they are; failing that a client is created from the lead, assigned to the caller unless they are an assistant. The lead's status does not change. Send X-Tp-Tenant.
+         */
+        post: operations["convertIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the public intake form of a studio offers and refuses
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. styles are the active styles the studio does not exclude, in catalogue order.
+         */
+        get: operations["getPublicIntake"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a visitor's intake draft
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The token lives for 7 days and is sent back as X-Tp-Intake, never in a URL. Only its hash is stored. At most 10 sessions an hour per caller.
+         */
+        post: operations["startIntakeSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a visitor's upload of a reference image or a croqui
+         * @description Public. Creates a pending media of the session and presigns a PUT of the original, valid for 15 minutes, that takes only the declared type and size. The browser PUTs the file there with uploadHeaders, then calls complete. A reference is a JPEG, PNG or WebP and a croqui a PNG, both of 1 byte to 10 MiB. A session may start 9 uploads of each kind, of which a submit takes at most 3 references and 1 croqui: the rest are for swaps and retries. A refused kind, type or size costs no upload; a presign that fails does.
+         */
+        post: operations["createIntakeUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intake/uploads/{mediaId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say a visitor's file has been sent
+         * @description Public. As completeMediaUpload, for an upload of this session: checks the original is stored at its declared size and queues the variants. Completing a media that is no longer pending changes nothing.
+         */
+        post: operations["completeIntakeUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/intakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit an intake as a lead
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limits (at most 5 stored submits an hour, and 30 attempts, refused ones included) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing, leaves the session usable and does not count against the 5. A stored one ends the session, and mails the studio's owners unless the studio had 5 other leads in the last hour or 20 in the last 24 hours. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client.
+         */
+        post: operations["submitIntake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1519,6 +1720,27 @@ export interface components {
             /** @description The order the list is in. */
             sort: string;
         };
+        IntakeSession: {
+            /** @description Sent back as X-Tp-Intake. */
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        CreateIntakeUploadRequest: {
+            /** @enum {string} */
+            kind: "reference" | "croqui";
+            /** @description image/jpeg, image/png or image/webp; a croqui is image/png. */
+            contentType: string;
+            /**
+             * Format: int64
+             * @description The file's exact size, 1 byte to 10 MiB.
+             */
+            bytes: number;
+        };
+        IntakeUploadState: {
+            /** @enum {string} */
+            state: "pending" | "processing" | "ready" | "failed";
+        };
         CreateMediaUploadRequest: {
             /** @enum {string} */
             kind: "post" | "logo" | "cover";
@@ -1554,8 +1776,11 @@ export interface components {
         Media: {
             /** Format: uuid */
             id: string;
-            /** @enum {string} */
-            kind: "post" | "logo" | "cover";
+            /**
+             * @description reference and croqui are a visitor's uploads, read by staff.
+             * @enum {string}
+             */
+            kind: "post" | "logo" | "cover" | "reference" | "croqui";
             /** @enum {string} */
             state: "pending" | "processing" | "ready" | "failed";
             /**
@@ -1804,7 +2029,7 @@ export interface components {
             logo?: components["schemas"]["MediaRef"];
             cover?: components["schemas"]["MediaRef"];
         };
-        /** @description A ready image the profile uses, with its console URLs. */
+        /** @description A ready image, with its console URLs. */
         MediaRef: {
             /** Format: uuid */
             mediaId: string;
@@ -2461,6 +2686,277 @@ export interface components {
             /** @description sent or skipped. A plain string, so that a bad one is a 422. */
             status: string;
         };
+        /**
+         * @description A place on the body.
+         * @enum {string}
+         */
+        Zone: "head_neck" | "chest" | "stomach" | "ribs" | "upper_back" | "lower_back" | "shoulder" | "upper_arm" | "forearm" | "hand" | "fingers" | "hip" | "thigh" | "calf" | "ankle_foot" | "other";
+        /** @enum {string} */
+        BodyView: "front" | "back" | "left" | "right";
+        /** @enum {string} */
+        BodySide: "left" | "right" | "center";
+        IntakeRules: {
+            excludedStyleIds: string[];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean;
+            /**
+             * Format: int32
+             * @description The smallest budget the studio takes, in EUR cents; 0 is no minimum.
+             */
+            minSessionCents: number;
+            /**
+             * Format: int16
+             * @description Days within which the studio replies; absent when it promises none.
+             */
+            replyDays?: number;
+            budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
+            privacyText?: components["schemas"]["IntakePrivacyText"];
+        };
+        /** @description IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are nullable only so that the server can tell a missing one from false or 0. */
+        IntakeRulesInput: {
+            excludedStyleIds: string[];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean | null;
+            /**
+             * Format: int32
+             * @description 0 to 1000000.
+             */
+            minSessionCents: number | null;
+            /**
+             * Format: int16
+             * @description 1 to 30; left out for none.
+             */
+            replyDays?: number;
+            /** @description Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from minSessionCents (at least 1) to 10000000. */
+            budgetOptionsCents: number[];
+            /** @description 1 to 5000 characters of plain text; left out, or with nothing visible in it, for none. Line breaks are kept, stored as "\n", and a tab becomes a space; other control characters are refused. */
+            privacyText?: string;
+        };
+        /** @description The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own. */
+        IntakeBudgetOptions: number[];
+        /** @description The studio's own words on what it does with the visitor's data. Plain text with "\n" line breaks, in whatever language the studio wrote it: never render it as HTML. Absent when it wrote none. */
+        IntakePrivacyText: string;
+        IntakeStyle: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The tag group the style is in; left out for an ungrouped one. */
+            groupName?: string;
+        };
+        PublicIntake: {
+            studioName: string;
+            /** @description The studio's default locale. */
+            locale: string;
+            styles: components["schemas"]["IntakeStyle"][];
+            excludedZones: components["schemas"]["Zone"][];
+            acceptsCoverUps: boolean;
+            /** Format: int32 */
+            minSessionCents: number;
+            /** @enum {string} */
+            currency: "EUR";
+            /** Format: int16 */
+            replyDays?: number;
+            budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
+            privacyText?: components["schemas"]["IntakePrivacyText"];
+            /** @description Whether step 1 can be a chat. */
+            chat: boolean;
+        };
+        SubmitIntake: {
+            /**
+             * Format: uuid
+             * @description A style the public intake offers; left out for none.
+             */
+            styleId?: string;
+            source: components["schemas"]["ClientSource"];
+            /** @description At most 80 characters. */
+            referrerName?: string;
+            firstTattoo?: boolean;
+            coverUp: boolean;
+            /** @description 1 to 1000 characters. Line breaks are kept, stored as "\n" (CRLF counts as one character); other control characters, tab included, are refused. */
+            idea: string;
+            placement: components["schemas"]["IntakePlacement"];
+            croqui?: components["schemas"]["IntakeCroqui"];
+            /**
+             * Format: uuid
+             * @description The exported drawing, a completed croqui upload of this session.
+             */
+            croquiMediaId?: string;
+            /**
+             * Format: double
+             * @description 1.0 to 200.0, one decimal.
+             */
+            widthCm: number;
+            /**
+             * Format: double
+             * @description As widthCm.
+             */
+            heightCm?: number;
+            /** @description Up to 3 completed reference uploads of this session, each once. */
+            referenceMediaIds: string[];
+            /**
+             * Format: int32
+             * @description In EUR cents, not negative; left out for "not sure yet".
+             */
+            budgetMaxCents?: number;
+            /** @description The visitor saw the studio's minimum; needed when there is one. */
+            budgetAcknowledged: boolean;
+            /** @description Submit as the client of the visitor's personal link. */
+            asKnownClient: boolean;
+            /** @description 1 to 80 characters. */
+            name?: string;
+            phone?: string;
+            instagram?: string;
+            email?: string;
+            preferredDays: components["schemas"]["Weekday"][];
+            /** @description At most 200 characters. */
+            availabilityNote?: string;
+            locale: components["schemas"]["ClientLocale"];
+            /** @enum {string} */
+            mode: "form" | "chat";
+        };
+        IntakePlacement: {
+            view: components["schemas"]["BodyView"];
+            zone: components["schemas"]["Zone"];
+            side: components["schemas"]["BodySide"];
+        };
+        /** @description Where one of the references sits on the body drawing. */
+        IntakeCroqui: {
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            x: number;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            y: number;
+            /**
+             * Format: double
+             * @description Over 0.
+             */
+            scale: number;
+            /**
+             * Format: double
+             * @description Degrees, from -180 up to but not 180.
+             */
+            rotation: number;
+            /**
+             * Format: double
+             * @description 0.1 to 1.
+             */
+            opacity: number;
+            flipped: boolean;
+            /**
+             * Format: uuid
+             * @description One of referenceMediaIds.
+             */
+            artworkMediaId: string;
+        };
+        IntakeSubmitted: {
+            /**
+             * Format: int16
+             * @description Days within which the studio replies; absent when it promises none.
+             */
+            replyDays?: number;
+        };
+        /** @enum {string} */
+        Weekday: "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+        /** @enum {string} */
+        IntakeStatus: "new" | "replied" | "booked" | "archived";
+        IntakeSummary: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["IntakeStatus"];
+            /** @description The name the visitor gave, or the client's for a lead sent as a known client. */
+            name: string;
+            styleName?: string;
+            zone: components["schemas"]["Zone"];
+            /** Format: double */
+            widthCm: number;
+            /** Format: date-time */
+            createdAt: string;
+            thumbnail?: components["schemas"]["MediaRef"];
+        };
+        IntakeCounts: {
+            new: number;
+            replied: number;
+            booked: number;
+            archived: number;
+        };
+        IntakeList: {
+            items: components["schemas"]["IntakeSummary"][];
+            counts: components["schemas"]["IntakeCounts"];
+            /** @description Absent after the last page. */
+            nextCursor?: string;
+        };
+        /** @description The first answer to a lead, ready to send from the studio's own phone or account. */
+        IntakeQuote: {
+            /** @description In the studio's default locale. */
+            text: string;
+            /** @description A wa.me link with the text typed in, when the lead or its client has a phone. */
+            whatsappUrl?: string;
+            /** @description The Instagram profile, when there is a handle and no phone; the text is copied by hand. */
+            instagramUrl?: string;
+        };
+        Intake: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["IntakeStatus"];
+            /** @description The name the visitor gave, or the client's for a lead sent as a known client. */
+            name: string;
+            /** @description What the visitor gave; a lead sent as a known client has no contacts of its own. */
+            phone?: string;
+            instagram?: string;
+            email?: string;
+            locale: components["schemas"]["ClientLocale"];
+            source?: components["schemas"]["ClientSource"];
+            referrerName?: string;
+            firstTattoo?: boolean;
+            coverUp: boolean;
+            /** Format: uuid */
+            styleId?: string;
+            styleName?: string;
+            idea: string;
+            placement: components["schemas"]["IntakePlacement"];
+            croquiPlacement?: components["schemas"]["IntakeCroqui"];
+            /** Format: double */
+            widthCm: number;
+            /** Format: double */
+            heightCm?: number;
+            /**
+             * Format: int32
+             * @description In EUR cents; absent when the visitor was not sure.
+             */
+            budgetMaxCents?: number;
+            budgetAcknowledged: boolean;
+            preferredDays: components["schemas"]["Weekday"][];
+            availabilityNote?: string;
+            /** @enum {string} */
+            mode: "form" | "chat";
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            statusChangedAt: string;
+            client?: components["schemas"]["ClientRef"];
+            /** @description The ready reference images, in the visitor's order. */
+            references: components["schemas"]["MediaRef"][];
+            /** @description How many more reference images are still being prepared. */
+            referencesProcessing: number;
+            /** @description How many reference images could not be read; they never become ready. */
+            referencesFailed: number;
+            croqui?: components["schemas"]["MediaRef"];
+            quote: components["schemas"]["IntakeQuote"];
+        };
+        IntakeStatusChange: {
+            status: components["schemas"]["IntakeStatus"];
+        };
+        IntakeConversion: {
+            /** Format: uuid */
+            clientId: string;
+            /** @description False when the lead had a client or one with its contacts was found. */
+            created: boolean;
+        };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
             code: string;
@@ -2471,6 +2967,9 @@ export interface components {
     parameters: {
         PostId: string;
         StudioSlug: string;
+        IntakeId: string;
+        /** @description The token startIntakeSession returned. */
+        IntakeToken: string;
         /** @description The visitor's personal link token, set by GET /c/{token}. */
         VisitorCookie: string;
         MediaId: string;
@@ -7584,6 +8083,664 @@ export interface operations {
             };
             /** @description Not a public image of this studio (code media_not_found). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getIntakeRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeRules"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateIntakeRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeRulesInput"];
+            };
+        };
+        responses: {
+            /** @description The saved rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeRules"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a body that does not bind, lacks excludedStyleIds, excludedZones, acceptsCoverUps or budgetOptionsCents, or names a zone outside the enum (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_style, invalid_zone, invalid_minimum, invalid_reply_days, invalid_budget_options or invalid_privacy_text. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listIntakes: {
+        parameters: {
+            query?: {
+                /** @description Only the leads in this status. Every status when left out. */
+                status?: components["schemas"]["IntakeStatus"];
+                cursor?: string;
+                /** @description Leads per page, 1 to 50 (more is taken as 50); 20 when left out. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of leads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeList"];
+                };
+            };
+            /** @description A status outside the enum or a limit that does not bind (code invalid_request), or a cursor that is not one of these (invalid_cursor). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intakeId: components["parameters"]["IntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Intake"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no such lead (code intake_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    setIntakeStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intakeId: components["parameters"]["IntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntakeStatusChange"];
+            };
+        };
+        responses: {
+            /** @description The lead in its new status. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Intake"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a status outside the enum (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no such lead (code intake_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The lead cannot move to this status from the one it has (code invalid_transition), or the active studio changed (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    convertIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intakeId: components["parameters"]["IntakeId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead's client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeConversion"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no such lead (code intake_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicIntake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The intake of the studio. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicIntake"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    startIntakeSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSession"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 10 sessions an hour from this caller (code too_many_sessions). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createIntakeUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateIntakeUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description The media id and where to send the file. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaUpload"];
+                };
+            };
+            /** @description A body that does not bind, or a kind other than reference or croqui (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live session of this studio (code intake_session_invalid). A missing or malformed header and an unknown, expired or foreign token all get one body. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The type is not one the kind takes (invalid_media_type), or the size is not 1 byte to 10 MiB (invalid_media_size). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session has used its 9 uploads of this kind (code too_many_uploads). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The deployment has no blob store configured (code uploads_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    completeIntakeUpload: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                mediaId: components["parameters"]["MediaId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The media's state, processing (or already further along). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeUploadState"];
+                };
+            };
+            /** @description No live session of this studio (code intake_session_invalid). A missing or malformed header and an unknown, expired or foreign token all get one body. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found), or the media is not an upload of this session (media_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The file has not been fully uploaded (code upload_incomplete). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitIntake: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The token startIntakeSession returned. */
+                "X-Tp-Intake"?: components["parameters"]["IntakeToken"];
+            };
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitIntake"];
+            };
+        };
+        responses: {
+            /** @description The studio has the lead. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntakeSubmitted"];
+                };
+            };
+            /** @description A body that does not bind, a source, locale, mode or preferred day that does not exist, or a referrerName over 80 or availabilityNote over 200 characters (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No live session of this studio, or one already submitted (code intake_session_invalid). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field the studio cannot take (invalid_style, invalid_idea, invalid_placement, invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, reference_not_found), a request it will not take (declined_style, declined_placement, declined_cover_up, declined_below_minimum), or a minimum not acknowledged (minimum_not_acknowledged). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This caller has stored 5 submits this hour, or sent 30 (code too_many_intakes, the same for both). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

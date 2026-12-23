@@ -112,7 +112,7 @@ func (s site) media(t *testing.T, kind string, ready bool) uuid.UUID {
 	var id uuid.UUID
 	if err := s.sys.WithTenant(ctx, rls.System(s.tenant), func(q *sqlc.Queries) error {
 		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
-			TenantID: s.tenant, Kind: kind, ContentType: "image/jpeg", Bytes: 1000, CreatedBy: s.ownerID,
+			TenantID: s.tenant, Kind: kind, ContentType: "image/jpeg", Bytes: 1000, CreatedBy: &s.ownerID,
 		})
 		if err != nil {
 			return err

@@ -42,7 +42,7 @@ function StudioPage({
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <main id={MAIN_ID} className="flex-1">
         <section aria-labelledby="studio-name">
-          <StudioHero name={studio.name} cover={cover} logo={logo} />
+          <StudioHero slug={studio.slug} name={studio.name} cover={cover} logo={logo} />
           <div className="mx-auto flex w-full max-w-page flex-col gap-12 px-4 pt-6 sm:px-6">
             {(bio !== "" || links.length > 0) && (
               <div className="flex max-w-(--container-prose) flex-col gap-4">

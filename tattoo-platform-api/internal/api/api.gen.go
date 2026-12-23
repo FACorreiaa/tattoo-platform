@@ -24,6 +24,51 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for BodySide.
+const (
+	BodySideCenter BodySide = "center"
+	BodySideLeft   BodySide = "left"
+	BodySideRight  BodySide = "right"
+)
+
+// Valid indicates whether the value is a known member of the BodySide enum.
+func (e BodySide) Valid() bool {
+	switch e {
+	case BodySideCenter:
+		return true
+	case BodySideLeft:
+		return true
+	case BodySideRight:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BodyView.
+const (
+	BodyViewBack  BodyView = "back"
+	BodyViewFront BodyView = "front"
+	BodyViewLeft  BodyView = "left"
+	BodyViewRight BodyView = "right"
+)
+
+// Valid indicates whether the value is a known member of the BodyView enum.
+func (e BodyView) Valid() bool {
+	switch e {
+	case BodyViewBack:
+		return true
+	case BodyViewFront:
+		return true
+	case BodyViewLeft:
+		return true
+	case BodyViewRight:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CampaignChannel.
 const (
 	CampaignChannelEmail    CampaignChannel = "email"
@@ -240,6 +285,24 @@ func (e ConsentStatus) Valid() bool {
 	}
 }
 
+// Defines values for CreateIntakeUploadRequestKind.
+const (
+	CreateIntakeUploadRequestKindCroqui    CreateIntakeUploadRequestKind = "croqui"
+	CreateIntakeUploadRequestKindReference CreateIntakeUploadRequestKind = "reference"
+)
+
+// Valid indicates whether the value is a known member of the CreateIntakeUploadRequestKind enum.
+func (e CreateIntakeUploadRequestKind) Valid() bool {
+	switch e {
+	case CreateIntakeUploadRequestKindCroqui:
+		return true
+	case CreateIntakeUploadRequestKindReference:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateMediaUploadRequestKind.
 const (
 	CreateMediaUploadRequestKindCover CreateMediaUploadRequestKind = "cover"
@@ -393,6 +456,72 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IntakeMode.
+const (
+	IntakeModeChat IntakeMode = "chat"
+	IntakeModeForm IntakeMode = "form"
+)
+
+// Valid indicates whether the value is a known member of the IntakeMode enum.
+func (e IntakeMode) Valid() bool {
+	switch e {
+	case IntakeModeChat:
+		return true
+	case IntakeModeForm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IntakeStatus.
+const (
+	IntakeStatusArchived IntakeStatus = "archived"
+	IntakeStatusBooked   IntakeStatus = "booked"
+	IntakeStatusNew      IntakeStatus = "new"
+	IntakeStatusReplied  IntakeStatus = "replied"
+)
+
+// Valid indicates whether the value is a known member of the IntakeStatus enum.
+func (e IntakeStatus) Valid() bool {
+	switch e {
+	case IntakeStatusArchived:
+		return true
+	case IntakeStatusBooked:
+		return true
+	case IntakeStatusNew:
+		return true
+	case IntakeStatusReplied:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IntakeUploadStateState.
+const (
+	IntakeUploadStateStateFailed     IntakeUploadStateState = "failed"
+	IntakeUploadStateStatePending    IntakeUploadStateState = "pending"
+	IntakeUploadStateStateProcessing IntakeUploadStateState = "processing"
+	IntakeUploadStateStateReady      IntakeUploadStateState = "ready"
+)
+
+// Valid indicates whether the value is a known member of the IntakeUploadStateState enum.
+func (e IntakeUploadStateState) Valid() bool {
+	switch e {
+	case IntakeUploadStateStateFailed:
+		return true
+	case IntakeUploadStateStatePending:
+		return true
+	case IntakeUploadStateStateProcessing:
+		return true
+	case IntakeUploadStateStateReady:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MediaFailureReason.
 const (
 	MediaFailureReasonProcessingFailed MediaFailureReason = "processing_failed"
@@ -419,9 +548,11 @@ func (e MediaFailureReason) Valid() bool {
 
 // Defines values for MediaKind.
 const (
-	MediaKindCover MediaKind = "cover"
-	MediaKindLogo  MediaKind = "logo"
-	MediaKindPost  MediaKind = "post"
+	MediaKindCover     MediaKind = "cover"
+	MediaKindCroqui    MediaKind = "croqui"
+	MediaKindLogo      MediaKind = "logo"
+	MediaKindPost      MediaKind = "post"
+	MediaKindReference MediaKind = "reference"
 )
 
 // Valid indicates whether the value is a known member of the MediaKind enum.
@@ -429,9 +560,13 @@ func (e MediaKind) Valid() bool {
 	switch e {
 	case MediaKindCover:
 		return true
+	case MediaKindCroqui:
+		return true
 	case MediaKindLogo:
 		return true
 	case MediaKindPost:
+		return true
+	case MediaKindReference:
 		return true
 	default:
 		return false
@@ -552,6 +687,21 @@ func (e PostMediaState) Valid() bool {
 	}
 }
 
+// Defines values for PublicIntakeCurrency.
+const (
+	PublicIntakeCurrencyEUR PublicIntakeCurrency = "EUR"
+)
+
+// Valid indicates whether the value is a known member of the PublicIntakeCurrency enum.
+func (e PublicIntakeCurrency) Valid() bool {
+	switch e {
+	case PublicIntakeCurrencyEUR:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublicPollState.
 const (
 	PublicPollStateClosed PublicPollState = "closed"
@@ -654,6 +804,24 @@ func (e StyleGroupTarget) Valid() bool {
 	}
 }
 
+// Defines values for SubmitIntakeMode.
+const (
+	SubmitIntakeModeChat SubmitIntakeMode = "chat"
+	SubmitIntakeModeForm SubmitIntakeMode = "form"
+)
+
+// Valid indicates whether the value is a known member of the SubmitIntakeMode enum.
+func (e SubmitIntakeMode) Valid() bool {
+	switch e {
+	case SubmitIntakeModeChat:
+		return true
+	case SubmitIntakeModeForm:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for VisitorConsent.
 const (
 	VisitorConsentGranted   VisitorConsent = "granted"
@@ -669,6 +837,99 @@ func (e VisitorConsent) Valid() bool {
 	case VisitorConsentUnasked:
 		return true
 	case VisitorConsentWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Weekday.
+const (
+	WeekdayFri Weekday = "fri"
+	WeekdayMon Weekday = "mon"
+	WeekdaySat Weekday = "sat"
+	WeekdaySun Weekday = "sun"
+	WeekdayThu Weekday = "thu"
+	WeekdayTue Weekday = "tue"
+	WeekdayWed Weekday = "wed"
+)
+
+// Valid indicates whether the value is a known member of the Weekday enum.
+func (e Weekday) Valid() bool {
+	switch e {
+	case WeekdayFri:
+		return true
+	case WeekdayMon:
+		return true
+	case WeekdaySat:
+		return true
+	case WeekdaySun:
+		return true
+	case WeekdayThu:
+		return true
+	case WeekdayTue:
+		return true
+	case WeekdayWed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Zone.
+const (
+	ZoneAnkleFoot Zone = "ankle_foot"
+	ZoneCalf      Zone = "calf"
+	ZoneChest     Zone = "chest"
+	ZoneFingers   Zone = "fingers"
+	ZoneForearm   Zone = "forearm"
+	ZoneHand      Zone = "hand"
+	ZoneHeadNeck  Zone = "head_neck"
+	ZoneHip       Zone = "hip"
+	ZoneLowerBack Zone = "lower_back"
+	ZoneOther     Zone = "other"
+	ZoneRibs      Zone = "ribs"
+	ZoneShoulder  Zone = "shoulder"
+	ZoneStomach   Zone = "stomach"
+	ZoneThigh     Zone = "thigh"
+	ZoneUpperArm  Zone = "upper_arm"
+	ZoneUpperBack Zone = "upper_back"
+)
+
+// Valid indicates whether the value is a known member of the Zone enum.
+func (e Zone) Valid() bool {
+	switch e {
+	case ZoneAnkleFoot:
+		return true
+	case ZoneCalf:
+		return true
+	case ZoneChest:
+		return true
+	case ZoneFingers:
+		return true
+	case ZoneForearm:
+		return true
+	case ZoneHand:
+		return true
+	case ZoneHeadNeck:
+		return true
+	case ZoneHip:
+		return true
+	case ZoneLowerBack:
+		return true
+	case ZoneOther:
+		return true
+	case ZoneRibs:
+		return true
+	case ZoneShoulder:
+		return true
+	case ZoneStomach:
+		return true
+	case ZoneThigh:
+		return true
+	case ZoneUpperArm:
+		return true
+	case ZoneUpperBack:
 		return true
 	default:
 		return false
@@ -728,6 +989,12 @@ func (e GetVipRankingParamsView) Valid() bool {
 		return false
 	}
 }
+
+// BodySide defines model for BodySide.
+type BodySide string
+
+// BodyView defines model for BodyView.
+type BodyView string
 
 // Campaign defines model for Campaign.
 type Campaign struct {
@@ -1117,6 +1384,19 @@ type ConsentRecordList struct {
 // ConsentStatus defines model for ConsentStatus.
 type ConsentStatus string
 
+// CreateIntakeUploadRequest defines model for CreateIntakeUploadRequest.
+type CreateIntakeUploadRequest struct {
+	// Bytes The file's exact size, 1 byte to 10 MiB.
+	Bytes int64 `json:"bytes"`
+
+	// ContentType image/jpeg, image/png or image/webp; a croqui is image/png.
+	ContentType string                        `json:"contentType"`
+	Kind        CreateIntakeUploadRequestKind `json:"kind"`
+}
+
+// CreateIntakeUploadRequestKind defines model for CreateIntakeUploadRequest.Kind.
+type CreateIntakeUploadRequestKind string
+
 // CreateMediaUploadRequest defines model for CreateMediaUploadRequest.
 type CreateMediaUploadRequest struct {
 	// Bytes The file's exact size, 1 byte to 20 MiB.
@@ -1277,6 +1557,236 @@ type InsightsOverview struct {
 	TopStyles []TopStyle `json:"topStyles"`
 }
 
+// Intake defines model for Intake.
+type Intake struct {
+	AvailabilityNote   *string `json:"availabilityNote,omitempty"`
+	BudgetAcknowledged bool    `json:"budgetAcknowledged"`
+
+	// BudgetMaxCents In EUR cents; absent when the visitor was not sure.
+	BudgetMaxCents *int32 `json:"budgetMaxCents,omitempty"`
+
+	// Client A client by id and name. As ClientDetail.referredBy it is absent when there is no referrer, or when the caller cannot see it.
+	Client    *ClientRef `json:"client,omitempty"`
+	CoverUp   bool       `json:"coverUp"`
+	CreatedAt time.Time  `json:"createdAt"`
+
+	// Croqui A ready image, with its console URLs.
+	Croqui *MediaRef `json:"croqui,omitempty"`
+
+	// CroquiPlacement Where one of the references sits on the body drawing.
+	CroquiPlacement *IntakeCroqui      `json:"croquiPlacement,omitempty"`
+	Email           *string            `json:"email,omitempty"`
+	FirstTattoo     *bool              `json:"firstTattoo,omitempty"`
+	HeightCm        *float64           `json:"heightCm,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
+	Idea            string             `json:"idea"`
+	Instagram       *string            `json:"instagram,omitempty"`
+
+	// Locale The language to write to the client in.
+	Locale ClientLocale `json:"locale"`
+	Mode   IntakeMode   `json:"mode"`
+
+	// Name The name the visitor gave, or the client's for a lead sent as a known client.
+	Name string `json:"name"`
+
+	// Phone What the visitor gave; a lead sent as a known client has no contacts of its own.
+	Phone         *string         `json:"phone,omitempty"`
+	Placement     IntakePlacement `json:"placement"`
+	PreferredDays []Weekday       `json:"preferredDays"`
+
+	// Quote The first answer to a lead, ready to send from the studio's own phone or account.
+	Quote IntakeQuote `json:"quote"`
+
+	// References The ready reference images, in the visitor's order.
+	References []MediaRef `json:"references"`
+
+	// ReferencesFailed How many reference images could not be read; they never become ready.
+	ReferencesFailed int `json:"referencesFailed"`
+
+	// ReferencesProcessing How many more reference images are still being prepared.
+	ReferencesProcessing int     `json:"referencesProcessing"`
+	ReferrerName         *string `json:"referrerName,omitempty"`
+
+	// Source How the client found the studio.
+	Source          *ClientSource       `json:"source,omitempty"`
+	Status          IntakeStatus        `json:"status"`
+	StatusChangedAt time.Time           `json:"statusChangedAt"`
+	StyleId         *openapi_types.UUID `json:"styleId,omitempty"`
+	StyleName       *string             `json:"styleName,omitempty"`
+	WidthCm         float64             `json:"widthCm"`
+}
+
+// IntakeMode defines model for Intake.Mode.
+type IntakeMode string
+
+// IntakeBudgetOptions The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own.
+type IntakeBudgetOptions = []int32
+
+// IntakeConversion defines model for IntakeConversion.
+type IntakeConversion struct {
+	ClientId openapi_types.UUID `json:"clientId"`
+
+	// Created False when the lead had a client or one with its contacts was found.
+	Created bool `json:"created"`
+}
+
+// IntakeCounts defines model for IntakeCounts.
+type IntakeCounts struct {
+	Archived int `json:"archived"`
+	Booked   int `json:"booked"`
+	New      int `json:"new"`
+	Replied  int `json:"replied"`
+}
+
+// IntakeCroqui Where one of the references sits on the body drawing.
+type IntakeCroqui struct {
+	// ArtworkMediaId One of referenceMediaIds.
+	ArtworkMediaId openapi_types.UUID `json:"artworkMediaId"`
+	Flipped        bool               `json:"flipped"`
+
+	// Opacity 0.1 to 1.
+	Opacity float64 `json:"opacity"`
+
+	// Rotation Degrees, from -180 up to but not 180.
+	Rotation float64 `json:"rotation"`
+
+	// Scale Over 0.
+	Scale float64 `json:"scale"`
+
+	// X 0 to 1.
+	X float64 `json:"x"`
+
+	// Y 0 to 1.
+	Y float64 `json:"y"`
+}
+
+// IntakeList defines model for IntakeList.
+type IntakeList struct {
+	Counts IntakeCounts    `json:"counts"`
+	Items  []IntakeSummary `json:"items"`
+
+	// NextCursor Absent after the last page.
+	NextCursor *string `json:"nextCursor,omitempty"`
+}
+
+// IntakePlacement defines model for IntakePlacement.
+type IntakePlacement struct {
+	Side BodySide `json:"side"`
+	View BodyView `json:"view"`
+
+	// Zone A place on the body.
+	Zone Zone `json:"zone"`
+}
+
+// IntakePrivacyText The studio's own words on what it does with the visitor's data. Plain text with "\n" line breaks, in whatever language the studio wrote it: never render it as HTML. Absent when it wrote none.
+type IntakePrivacyText = string
+
+// IntakeQuote The first answer to a lead, ready to send from the studio's own phone or account.
+type IntakeQuote struct {
+	// InstagramUrl The Instagram profile, when there is a handle and no phone; the text is copied by hand.
+	InstagramUrl *string `json:"instagramUrl,omitempty"`
+
+	// Text In the studio's default locale.
+	Text string `json:"text"`
+
+	// WhatsappUrl A wa.me link with the text typed in, when the lead or its client has a phone.
+	WhatsappUrl *string `json:"whatsappUrl,omitempty"`
+}
+
+// IntakeRules defines model for IntakeRules.
+type IntakeRules struct {
+	AcceptsCoverUps bool `json:"acceptsCoverUps"`
+
+	// BudgetOptionsCents The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own.
+	BudgetOptionsCents IntakeBudgetOptions  `json:"budgetOptionsCents"`
+	ExcludedStyleIds   []openapi_types.UUID `json:"excludedStyleIds"`
+	ExcludedZones      []Zone               `json:"excludedZones"`
+
+	// MinSessionCents The smallest budget the studio takes, in EUR cents; 0 is no minimum.
+	MinSessionCents int32 `json:"minSessionCents"`
+
+	// PrivacyText The studio's own words on what it does with the visitor's data. Plain text with "\n" line breaks, in whatever language the studio wrote it: never render it as HTML. Absent when it wrote none.
+	PrivacyText *IntakePrivacyText `json:"privacyText,omitempty"`
+
+	// ReplyDays Days within which the studio replies; absent when it promises none.
+	ReplyDays *int16 `json:"replyDays,omitempty"`
+}
+
+// IntakeRulesInput IntakeRules as sent to PUT /intake/rules. acceptsCoverUps and minSessionCents are nullable only so that the server can tell a missing one from false or 0.
+type IntakeRulesInput struct {
+	AcceptsCoverUps *bool `json:"acceptsCoverUps"`
+
+	// BudgetOptionsCents Empty, or 2 to 4 amounts in EUR cents, each larger than the one before, from minSessionCents (at least 1) to 10000000.
+	BudgetOptionsCents []int32              `json:"budgetOptionsCents"`
+	ExcludedStyleIds   []openapi_types.UUID `json:"excludedStyleIds"`
+	ExcludedZones      []Zone               `json:"excludedZones"`
+
+	// MinSessionCents 0 to 1000000.
+	MinSessionCents *int32 `json:"minSessionCents"`
+
+	// PrivacyText 1 to 5000 characters of plain text; left out, or with nothing visible in it, for none. Line breaks are kept, stored as "\n", and a tab becomes a space; other control characters are refused.
+	PrivacyText *string `json:"privacyText,omitempty"`
+
+	// ReplyDays 1 to 30; left out for none.
+	ReplyDays *int16 `json:"replyDays,omitempty"`
+}
+
+// IntakeSession defines model for IntakeSession.
+type IntakeSession struct {
+	ExpiresAt time.Time `json:"expiresAt"`
+
+	// Token Sent back as X-Tp-Intake.
+	Token string `json:"token"`
+}
+
+// IntakeStatus defines model for IntakeStatus.
+type IntakeStatus string
+
+// IntakeStatusChange defines model for IntakeStatusChange.
+type IntakeStatusChange struct {
+	Status IntakeStatus `json:"status"`
+}
+
+// IntakeStyle defines model for IntakeStyle.
+type IntakeStyle struct {
+	// GroupName The tag group the style is in; left out for an ungrouped one.
+	GroupName *string            `json:"groupName,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+}
+
+// IntakeSubmitted defines model for IntakeSubmitted.
+type IntakeSubmitted struct {
+	// ReplyDays Days within which the studio replies; absent when it promises none.
+	ReplyDays *int16 `json:"replyDays,omitempty"`
+}
+
+// IntakeSummary defines model for IntakeSummary.
+type IntakeSummary struct {
+	CreatedAt time.Time          `json:"createdAt"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Name The name the visitor gave, or the client's for a lead sent as a known client.
+	Name      string       `json:"name"`
+	Status    IntakeStatus `json:"status"`
+	StyleName *string      `json:"styleName,omitempty"`
+
+	// Thumbnail A ready image, with its console URLs.
+	Thumbnail *MediaRef `json:"thumbnail,omitempty"`
+	WidthCm   float64   `json:"widthCm"`
+
+	// Zone A place on the body.
+	Zone Zone `json:"zone"`
+}
+
+// IntakeUploadState defines model for IntakeUploadState.
+type IntakeUploadState struct {
+	State IntakeUploadStateState `json:"state"`
+}
+
+// IntakeUploadStateState defines model for IntakeUploadState.State.
+type IntakeUploadStateState string
+
 // InviteGuestRequest defines model for InviteGuestRequest.
 type InviteGuestRequest struct {
 	// Announce Show the spot on the studio's public page.
@@ -1326,7 +1836,9 @@ type Media struct {
 	FailureReason *MediaFailureReason `json:"failureReason,omitempty"`
 	Height        *int                `json:"height,omitempty"`
 	Id            openapi_types.UUID  `json:"id"`
-	Kind          MediaKind           `json:"kind"`
+
+	// Kind reference and croqui are a visitor's uploads, read by staff.
+	Kind MediaKind `json:"kind"`
 
 	// Sources The console URLs of the variants, smallest first; empty until ready.
 	Sources []MediaSource `json:"sources"`
@@ -1339,13 +1851,13 @@ type Media struct {
 // MediaFailureReason Why the media failed: the file is not the declared type, not an image this accepts, too large to decode, or the variants could not be made (try again).
 type MediaFailureReason string
 
-// MediaKind defines model for Media.Kind.
+// MediaKind reference and croqui are a visitor's uploads, read by staff.
 type MediaKind string
 
 // MediaState defines model for Media.State.
 type MediaState string
 
-// MediaRef A ready image the profile uses, with its console URLs.
+// MediaRef A ready image, with its console URLs.
 type MediaRef struct {
 	Height  int                `json:"height"`
 	MediaId openapi_types.UUID `json:"mediaId"`
@@ -1568,6 +2080,32 @@ type PublicImage struct {
 	Width   int           `json:"width"`
 }
 
+// PublicIntake defines model for PublicIntake.
+type PublicIntake struct {
+	AcceptsCoverUps bool `json:"acceptsCoverUps"`
+
+	// BudgetOptionsCents The budgets the studio offers to choose from, in EUR cents, smallest first; empty when it set none, and the form then offers its own.
+	BudgetOptionsCents IntakeBudgetOptions `json:"budgetOptionsCents"`
+
+	// Chat Whether step 1 can be a chat.
+	Chat          bool                 `json:"chat"`
+	Currency      PublicIntakeCurrency `json:"currency"`
+	ExcludedZones []Zone               `json:"excludedZones"`
+
+	// Locale The studio's default locale.
+	Locale          string `json:"locale"`
+	MinSessionCents int32  `json:"minSessionCents"`
+
+	// PrivacyText The studio's own words on what it does with the visitor's data. Plain text with "\n" line breaks, in whatever language the studio wrote it: never render it as HTML. Absent when it wrote none.
+	PrivacyText *IntakePrivacyText `json:"privacyText,omitempty"`
+	ReplyDays   *int16             `json:"replyDays,omitempty"`
+	StudioName  string             `json:"studioName"`
+	Styles      []IntakeStyle      `json:"styles"`
+}
+
+// PublicIntakeCurrency defines model for PublicIntake.Currency.
+type PublicIntakeCurrency string
+
 // PublicPoll defines model for PublicPoll.
 type PublicPoll struct {
 	ClosesAt *time.Time         `json:"closesAt,omitempty"`
@@ -1742,11 +2280,11 @@ type StudioMemberList struct {
 type StudioProfile struct {
 	Bio string `json:"bio"`
 
-	// Cover A ready image the profile uses, with its console URLs.
+	// Cover A ready image, with its console URLs.
 	Cover *MediaRef    `json:"cover,omitempty"`
 	Links []StudioLink `json:"links"`
 
-	// Logo A ready image the profile uses, with its console URLs.
+	// Logo A ready image, with its console URLs.
 	Logo *MediaRef `json:"logo,omitempty"`
 }
 
@@ -1870,6 +2408,65 @@ type StyleUpdate struct {
 	// Position 0 or more.
 	Position *int `json:"position,omitempty"`
 }
+
+// SubmitIntake defines model for SubmitIntake.
+type SubmitIntake struct {
+	// AsKnownClient Submit as the client of the visitor's personal link.
+	AsKnownClient bool `json:"asKnownClient"`
+
+	// AvailabilityNote At most 200 characters.
+	AvailabilityNote *string `json:"availabilityNote,omitempty"`
+
+	// BudgetAcknowledged The visitor saw the studio's minimum; needed when there is one.
+	BudgetAcknowledged bool `json:"budgetAcknowledged"`
+
+	// BudgetMaxCents In EUR cents, not negative; left out for "not sure yet".
+	BudgetMaxCents *int32 `json:"budgetMaxCents,omitempty"`
+	CoverUp        bool   `json:"coverUp"`
+
+	// Croqui Where one of the references sits on the body drawing.
+	Croqui *IntakeCroqui `json:"croqui,omitempty"`
+
+	// CroquiMediaId The exported drawing, a completed croqui upload of this session.
+	CroquiMediaId *openapi_types.UUID `json:"croquiMediaId,omitempty"`
+	Email         *string             `json:"email,omitempty"`
+	FirstTattoo   *bool               `json:"firstTattoo,omitempty"`
+
+	// HeightCm As widthCm.
+	HeightCm *float64 `json:"heightCm,omitempty"`
+
+	// Idea 1 to 1000 characters. Line breaks are kept, stored as "\n" (CRLF counts as one character); other control characters, tab included, are refused.
+	Idea      string  `json:"idea"`
+	Instagram *string `json:"instagram,omitempty"`
+
+	// Locale The language to write to the client in.
+	Locale ClientLocale     `json:"locale"`
+	Mode   SubmitIntakeMode `json:"mode"`
+
+	// Name 1 to 80 characters.
+	Name          *string         `json:"name,omitempty"`
+	Phone         *string         `json:"phone,omitempty"`
+	Placement     IntakePlacement `json:"placement"`
+	PreferredDays []Weekday       `json:"preferredDays"`
+
+	// ReferenceMediaIds Up to 3 completed reference uploads of this session, each once.
+	ReferenceMediaIds []openapi_types.UUID `json:"referenceMediaIds"`
+
+	// ReferrerName At most 80 characters.
+	ReferrerName *string `json:"referrerName,omitempty"`
+
+	// Source How the client found the studio.
+	Source ClientSource `json:"source"`
+
+	// StyleId A style the public intake offers; left out for none.
+	StyleId *openapi_types.UUID `json:"styleId,omitempty"`
+
+	// WidthCm 1.0 to 200.0, one decimal.
+	WidthCm float64 `json:"widthCm"`
+}
+
+// SubmitIntakeMode defines model for SubmitIntake.Mode.
+type SubmitIntakeMode string
 
 // TierRef A VIP tier by rank and name. Ranks run 1 to 4, lowest first; the web colours a tier by its rank. Null on a client with no tier, and always null for a guest.
 type TierRef struct {
@@ -2028,6 +2625,12 @@ type Visitor struct {
 // VisitorConsent defines model for Visitor.Consent.
 type VisitorConsent string
 
+// Weekday defines model for Weekday.
+type Weekday string
+
+// Zone A place on the body.
+type Zone string
+
 // CampaignId defines model for CampaignId.
 type CampaignId = openapi_types.UUID
 
@@ -2036,6 +2639,12 @@ type ClientId = openapi_types.UUID
 
 // EventId defines model for EventId.
 type EventId = openapi_types.UUID
+
+// IntakeId defines model for IntakeId.
+type IntakeId = openapi_types.UUID
+
+// IntakeToken defines model for IntakeToken.
+type IntakeToken = string
 
 // MediaId defines model for MediaId.
 type MediaId = openapi_types.UUID
@@ -2096,6 +2705,16 @@ type ListEngagementParams struct {
 	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListIntakesParams defines parameters for ListIntakes.
+type ListIntakesParams struct {
+	// Status Only the leads in this status. Every status when left out.
+	Status *IntakeStatus `form:"status,omitempty" json:"status,omitempty"`
+	Cursor *string       `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Leads per page, 1 to 50 (more is taken as 50); 20 when left out.
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListPostsParams defines parameters for ListPosts.
 type ListPostsParams struct {
 	State *ListPostsParamsState `form:"state,omitempty" json:"state,omitempty"`
@@ -2107,6 +2726,27 @@ type ListPostsParamsState string
 // GetPublicMediaParams defines parameters for GetPublicMedia.
 type GetPublicMediaParams struct {
 	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
+// CreateIntakeUploadParams defines parameters for CreateIntakeUpload.
+type CreateIntakeUploadParams struct {
+	// XTpIntake The token startIntakeSession returned.
+	XTpIntake *IntakeToken `json:"X-Tp-Intake,omitempty"`
+}
+
+// CompleteIntakeUploadParams defines parameters for CompleteIntakeUpload.
+type CompleteIntakeUploadParams struct {
+	// XTpIntake The token startIntakeSession returned.
+	XTpIntake *IntakeToken `json:"X-Tp-Intake,omitempty"`
+}
+
+// SubmitIntakeParams defines parameters for SubmitIntake.
+type SubmitIntakeParams struct {
+	// XTpIntake The token startIntakeSession returned.
+	XTpIntake *IntakeToken `json:"X-Tp-Intake,omitempty"`
+
+	// TpC The visitor's personal link token, set by GET /c/{token}.
+	TpC *VisitorCookie `form:"tp_c,omitempty" json:"tp_c,omitempty"`
 }
 
 // GetPublicPollParams defines parameters for GetPublicPoll.
@@ -2204,6 +2844,12 @@ type RecordClientEventJSONRequestBody = ClientEventInput
 // InviteGuestJSONRequestBody defines body for InviteGuest for application/json ContentType.
 type InviteGuestJSONRequestBody = InviteGuestRequest
 
+// UpdateIntakeRulesJSONRequestBody defines body for UpdateIntakeRules for application/json ContentType.
+type UpdateIntakeRulesJSONRequestBody = IntakeRulesInput
+
+// SetIntakeStatusJSONRequestBody defines body for SetIntakeStatus for application/json ContentType.
+type SetIntakeStatusJSONRequestBody = IntakeStatusChange
+
 // SetActiveTenantJSONRequestBody defines body for SetActiveTenant for application/json ContentType.
 type SetActiveTenantJSONRequestBody = SetActiveTenantRequest
 
@@ -2221,6 +2867,12 @@ type CreatePostJSONRequestBody = CreatePostRequest
 
 // UpdatePostJSONRequestBody defines body for UpdatePost for application/json ContentType.
 type UpdatePostJSONRequestBody = UpdatePostRequest
+
+// CreateIntakeUploadJSONRequestBody defines body for CreateIntakeUpload for application/json ContentType.
+type CreateIntakeUploadJSONRequestBody = CreateIntakeUploadRequest
+
+// SubmitIntakeJSONRequestBody defines body for SubmitIntake for application/json ContentType.
+type SubmitIntakeJSONRequestBody = SubmitIntake
 
 // VotePublicPollJSONRequestBody defines body for VotePublicPoll for application/json ContentType.
 type VotePublicPollJSONRequestBody = PollVoteInput
@@ -2365,6 +3017,24 @@ type ServerInterface interface {
 	// GetInsightsOverview The studio's engagement by month and its most viewed styles (staff only)
 	// (GET /insights/overview)
 	GetInsightsOverview(ctx *echo.Context) error
+	// GetIntakeRules What the studio's intake refuses (staff)
+	// (GET /intake/rules)
+	GetIntakeRules(ctx *echo.Context) error
+	// UpdateIntakeRules Replace the intake rules (owner only)
+	// (PUT /intake/rules)
+	UpdateIntakeRules(ctx *echo.Context) error
+	// ListIntakes The lead inbox, newest first (staff)
+	// (GET /intakes)
+	ListIntakes(ctx *echo.Context, params ListIntakesParams) error
+	// GetIntake One lead, with the quote to answer it (staff)
+	// (GET /intakes/{intakeId})
+	GetIntake(ctx *echo.Context, intakeId IntakeId) error
+	// ConvertIntake Make the lead's sender a client (staff)
+	// (POST /intakes/{intakeId}/client)
+	ConvertIntake(ctx *echo.Context, intakeId IntakeId) error
+	// SetIntakeStatus Move a lead to another status (staff)
+	// (POST /intakes/{intakeId}/status)
+	SetIntakeStatus(ctx *echo.Context, intakeId IntakeId) error
 	// GetMe The signed-in user, their active studio and memberships
 	// (GET /me)
 	GetMe(ctx *echo.Context) error
@@ -2431,6 +3101,21 @@ type ServerInterface interface {
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx *echo.Context, slug string) error
+	// GetPublicIntake What the public intake form of a studio offers and refuses
+	// (GET /public/studios/{slug}/intake)
+	GetPublicIntake(ctx *echo.Context, slug StudioSlug) error
+	// StartIntakeSession Start a visitor's intake draft
+	// (POST /public/studios/{slug}/intake/sessions)
+	StartIntakeSession(ctx *echo.Context, slug StudioSlug) error
+	// CreateIntakeUpload Start a visitor's upload of a reference image or a croqui
+	// (POST /public/studios/{slug}/intake/uploads)
+	CreateIntakeUpload(ctx *echo.Context, slug StudioSlug, params CreateIntakeUploadParams) error
+	// CompleteIntakeUpload Say a visitor's file has been sent
+	// (POST /public/studios/{slug}/intake/uploads/{mediaId}/complete)
+	CompleteIntakeUpload(ctx *echo.Context, slug StudioSlug, mediaId MediaId, params CompleteIntakeUploadParams) error
+	// SubmitIntake Submit an intake as a lead
+	// (POST /public/studios/{slug}/intakes)
+	SubmitIntake(ctx *echo.Context, slug StudioSlug, params SubmitIntakeParams) error
 	// GetPublicPoll A poll, for the public page
 	// (GET /public/studios/{slug}/polls/{pollId})
 	GetPublicPoll(ctx *echo.Context, slug StudioSlug, pollId PollId, params GetPublicPollParams) error
@@ -3090,6 +3775,104 @@ func (w *ServerInterfaceWrapper) GetInsightsOverview(ctx *echo.Context) error {
 	return err
 }
 
+// GetIntakeRules converts echo context to params.
+func (w *ServerInterfaceWrapper) GetIntakeRules(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetIntakeRules(ctx)
+	return err
+}
+
+// UpdateIntakeRules converts echo context to params.
+func (w *ServerInterfaceWrapper) UpdateIntakeRules(ctx *echo.Context) error {
+	var err error
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.UpdateIntakeRules(ctx)
+	return err
+}
+
+// ListIntakes converts echo context to params.
+func (w *ServerInterfaceWrapper) ListIntakes(ctx *echo.Context) error {
+	var err error
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListIntakesParams
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", ctx.QueryParams(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter status: %s", err))
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", ctx.QueryParams(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter cursor: %s", err))
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", ctx.QueryParams(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter limit: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ListIntakes(ctx, params)
+	return err
+}
+
+// GetIntake converts echo context to params.
+func (w *ServerInterfaceWrapper) GetIntake(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "intakeId" -------------
+	var intakeId IntakeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "intakeId", ctx.Param("intakeId"), &intakeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter intakeId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetIntake(ctx, intakeId)
+	return err
+}
+
+// ConvertIntake converts echo context to params.
+func (w *ServerInterfaceWrapper) ConvertIntake(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "intakeId" -------------
+	var intakeId IntakeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "intakeId", ctx.Param("intakeId"), &intakeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter intakeId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.ConvertIntake(ctx, intakeId)
+	return err
+}
+
+// SetIntakeStatus converts echo context to params.
+func (w *ServerInterfaceWrapper) SetIntakeStatus(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "intakeId" -------------
+	var intakeId IntakeId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "intakeId", ctx.Param("intakeId"), &intakeId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter intakeId: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.SetIntakeStatus(ctx, intakeId)
+	return err
+}
+
 // GetMe converts echo context to params.
 func (w *ServerInterfaceWrapper) GetMe(ctx *echo.Context) error {
 	var err error
@@ -3451,6 +4234,165 @@ func (w *ServerInterfaceWrapper) GetPublicStudio(ctx *echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetPublicStudio(ctx, slug)
+	return err
+}
+
+// GetPublicIntake converts echo context to params.
+func (w *ServerInterfaceWrapper) GetPublicIntake(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug StudioSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetPublicIntake(ctx, slug)
+	return err
+}
+
+// StartIntakeSession converts echo context to params.
+func (w *ServerInterfaceWrapper) StartIntakeSession(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug StudioSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.StartIntakeSession(ctx, slug)
+	return err
+}
+
+// CreateIntakeUpload converts echo context to params.
+func (w *ServerInterfaceWrapper) CreateIntakeUpload(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug StudioSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateIntakeUploadParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "X-Tp-Intake" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tp-Intake")]; found {
+		var XTpIntake IntakeToken
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for X-Tp-Intake, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tp-Intake", valueList[0], &XTpIntake, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter X-Tp-Intake: %s", err))
+		}
+
+		params.XTpIntake = &XTpIntake
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CreateIntakeUpload(ctx, slug, params)
+	return err
+}
+
+// CompleteIntakeUpload converts echo context to params.
+func (w *ServerInterfaceWrapper) CompleteIntakeUpload(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug StudioSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// ------------- Path parameter "mediaId" -------------
+	var mediaId MediaId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "mediaId", ctx.Param("mediaId"), &mediaId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter mediaId: %s", err))
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CompleteIntakeUploadParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "X-Tp-Intake" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tp-Intake")]; found {
+		var XTpIntake IntakeToken
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for X-Tp-Intake, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tp-Intake", valueList[0], &XTpIntake, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter X-Tp-Intake: %s", err))
+		}
+
+		params.XTpIntake = &XTpIntake
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CompleteIntakeUpload(ctx, slug, mediaId, params)
+	return err
+}
+
+// SubmitIntake converts echo context to params.
+func (w *ServerInterfaceWrapper) SubmitIntake(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "slug" -------------
+	var slug StudioSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", ctx.Param("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter slug: %s", err))
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SubmitIntakeParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "X-Tp-Intake" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tp-Intake")]; found {
+		var XTpIntake IntakeToken
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for X-Tp-Intake, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tp-Intake", valueList[0], &XTpIntake, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter X-Tp-Intake: %s", err))
+		}
+
+		params.XTpIntake = &XTpIntake
+	}
+
+	if cookie, err := ctx.Cookie("tp_c"); err == nil {
+
+		var value VisitorCookie
+		err = runtime.BindStyledParameterWithOptions("simple", "tp_c", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter tp_c: %s", err))
+		}
+		params.TpC = &value
+
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.SubmitIntake(ctx, slug, params)
 	return err
 }
 
@@ -4128,6 +5070,17 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/public/studios/:slug/tags", wrapper.ListPublicTags, options.OperationMiddlewares["listPublicTags"]...)
 	router.GET(options.BaseURL+"/public/studios/:slug/posts/:postId", wrapper.GetPublicPost, options.OperationMiddlewares["getPublicPost"]...)
 	router.GET(options.BaseURL+"/public/media/:slug/:mediaId/:file", wrapper.GetPublicMedia, options.OperationMiddlewares["getPublicMedia"]...)
+	router.GET(options.BaseURL+"/intake/rules", wrapper.GetIntakeRules, options.OperationMiddlewares["getIntakeRules"]...)
+	router.PUT(options.BaseURL+"/intake/rules", wrapper.UpdateIntakeRules, options.OperationMiddlewares["updateIntakeRules"]...)
+	router.GET(options.BaseURL+"/intakes", wrapper.ListIntakes, options.OperationMiddlewares["listIntakes"]...)
+	router.GET(options.BaseURL+"/intakes/:intakeId", wrapper.GetIntake, options.OperationMiddlewares["getIntake"]...)
+	router.POST(options.BaseURL+"/intakes/:intakeId/status", wrapper.SetIntakeStatus, options.OperationMiddlewares["setIntakeStatus"]...)
+	router.POST(options.BaseURL+"/intakes/:intakeId/client", wrapper.ConvertIntake, options.OperationMiddlewares["convertIntake"]...)
+	router.GET(options.BaseURL+"/public/studios/:slug/intake", wrapper.GetPublicIntake, options.OperationMiddlewares["getPublicIntake"]...)
+	router.POST(options.BaseURL+"/public/studios/:slug/intake/sessions", wrapper.StartIntakeSession, options.OperationMiddlewares["startIntakeSession"]...)
+	router.POST(options.BaseURL+"/public/studios/:slug/intake/uploads", wrapper.CreateIntakeUpload, options.OperationMiddlewares["createIntakeUpload"]...)
+	router.POST(options.BaseURL+"/public/studios/:slug/intake/uploads/:mediaId/complete", wrapper.CompleteIntakeUpload, options.OperationMiddlewares["completeIntakeUpload"]...)
+	router.POST(options.BaseURL+"/public/studios/:slug/intakes", wrapper.SubmitIntake, options.OperationMiddlewares["submitIntake"]...)
 
 }
 
@@ -6966,6 +7919,502 @@ func (response GetInsightsOverview409JSONResponse) VisitGetInsightsOverviewRespo
 	return err
 }
 
+type GetIntakeRulesRequestObject struct {
+}
+
+type GetIntakeRulesResponseObject interface {
+	VisitGetIntakeRulesResponse(w http.ResponseWriter) error
+}
+
+type GetIntakeRules200JSONResponse IntakeRules
+
+func (response GetIntakeRules200JSONResponse) VisitGetIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntakeRules401JSONResponse Error
+
+func (response GetIntakeRules401JSONResponse) VisitGetIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntakeRules403JSONResponse Error
+
+func (response GetIntakeRules403JSONResponse) VisitGetIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntakeRules409JSONResponse Error
+
+func (response GetIntakeRules409JSONResponse) VisitGetIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRulesRequestObject struct {
+	Body *UpdateIntakeRulesJSONRequestBody
+}
+
+type UpdateIntakeRulesResponseObject interface {
+	VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error
+}
+
+type UpdateIntakeRules200JSONResponse IntakeRules
+
+func (response UpdateIntakeRules200JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRules400JSONResponse Error
+
+func (response UpdateIntakeRules400JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRules401JSONResponse Error
+
+func (response UpdateIntakeRules401JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRules403JSONResponse Error
+
+func (response UpdateIntakeRules403JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRules409JSONResponse Error
+
+func (response UpdateIntakeRules409JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateIntakeRules422JSONResponse Error
+
+func (response UpdateIntakeRules422JSONResponse) VisitUpdateIntakeRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIntakesRequestObject struct {
+	Params ListIntakesParams
+}
+
+type ListIntakesResponseObject interface {
+	VisitListIntakesResponse(w http.ResponseWriter) error
+}
+
+type ListIntakes200JSONResponse IntakeList
+
+func (response ListIntakes200JSONResponse) VisitListIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIntakes400JSONResponse Error
+
+func (response ListIntakes400JSONResponse) VisitListIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIntakes401JSONResponse Error
+
+func (response ListIntakes401JSONResponse) VisitListIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIntakes403JSONResponse Error
+
+func (response ListIntakes403JSONResponse) VisitListIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIntakes409JSONResponse Error
+
+func (response ListIntakes409JSONResponse) VisitListIntakesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntakeRequestObject struct {
+	IntakeId IntakeId `json:"intakeId"`
+}
+
+type GetIntakeResponseObject interface {
+	VisitGetIntakeResponse(w http.ResponseWriter) error
+}
+
+type GetIntake200JSONResponse Intake
+
+func (response GetIntake200JSONResponse) VisitGetIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntake401JSONResponse Error
+
+func (response GetIntake401JSONResponse) VisitGetIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntake403JSONResponse Error
+
+func (response GetIntake403JSONResponse) VisitGetIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntake404JSONResponse Error
+
+func (response GetIntake404JSONResponse) VisitGetIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIntake409JSONResponse Error
+
+func (response GetIntake409JSONResponse) VisitGetIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntakeRequestObject struct {
+	IntakeId IntakeId `json:"intakeId"`
+}
+
+type ConvertIntakeResponseObject interface {
+	VisitConvertIntakeResponse(w http.ResponseWriter) error
+}
+
+type ConvertIntake200JSONResponse IntakeConversion
+
+func (response ConvertIntake200JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntake400JSONResponse Error
+
+func (response ConvertIntake400JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntake401JSONResponse Error
+
+func (response ConvertIntake401JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntake403JSONResponse Error
+
+func (response ConvertIntake403JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntake404JSONResponse Error
+
+func (response ConvertIntake404JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ConvertIntake409JSONResponse Error
+
+func (response ConvertIntake409JSONResponse) VisitConvertIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatusRequestObject struct {
+	IntakeId IntakeId `json:"intakeId"`
+	Body     *SetIntakeStatusJSONRequestBody
+}
+
+type SetIntakeStatusResponseObject interface {
+	VisitSetIntakeStatusResponse(w http.ResponseWriter) error
+}
+
+type SetIntakeStatus200JSONResponse Intake
+
+func (response SetIntakeStatus200JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatus400JSONResponse Error
+
+func (response SetIntakeStatus400JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatus401JSONResponse Error
+
+func (response SetIntakeStatus401JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatus403JSONResponse Error
+
+func (response SetIntakeStatus403JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatus404JSONResponse Error
+
+func (response SetIntakeStatus404JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetIntakeStatus409JSONResponse Error
+
+func (response SetIntakeStatus409JSONResponse) VisitSetIntakeStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -8858,6 +10307,360 @@ func (response GetPublicStudio404JSONResponse) VisitGetPublicStudioResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicIntakeRequestObject struct {
+	Slug StudioSlug `json:"slug"`
+}
+
+type GetPublicIntakeResponseObject interface {
+	VisitGetPublicIntakeResponse(w http.ResponseWriter) error
+}
+
+type GetPublicIntake200JSONResponse PublicIntake
+
+func (response GetPublicIntake200JSONResponse) VisitGetPublicIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPublicIntake404JSONResponse Error
+
+func (response GetPublicIntake404JSONResponse) VisitGetPublicIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIntakeSessionRequestObject struct {
+	Slug StudioSlug `json:"slug"`
+}
+
+type StartIntakeSessionResponseObject interface {
+	VisitStartIntakeSessionResponse(w http.ResponseWriter) error
+}
+
+type StartIntakeSession201JSONResponse IntakeSession
+
+func (response StartIntakeSession201JSONResponse) VisitStartIntakeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIntakeSession404JSONResponse Error
+
+func (response StartIntakeSession404JSONResponse) VisitStartIntakeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartIntakeSession429JSONResponse Error
+
+func (response StartIntakeSession429JSONResponse) VisitStartIntakeSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUploadRequestObject struct {
+	Slug   StudioSlug `json:"slug"`
+	Params CreateIntakeUploadParams
+	Body   *CreateIntakeUploadJSONRequestBody
+}
+
+type CreateIntakeUploadResponseObject interface {
+	VisitCreateIntakeUploadResponse(w http.ResponseWriter) error
+}
+
+type CreateIntakeUpload201JSONResponse MediaUpload
+
+func (response CreateIntakeUpload201JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload400JSONResponse Error
+
+func (response CreateIntakeUpload400JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload401JSONResponse Error
+
+func (response CreateIntakeUpload401JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload404JSONResponse Error
+
+func (response CreateIntakeUpload404JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload422JSONResponse Error
+
+func (response CreateIntakeUpload422JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload429JSONResponse Error
+
+func (response CreateIntakeUpload429JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateIntakeUpload503JSONResponse Error
+
+func (response CreateIntakeUpload503JSONResponse) VisitCreateIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteIntakeUploadRequestObject struct {
+	Slug    StudioSlug `json:"slug"`
+	MediaId MediaId    `json:"mediaId"`
+	Params  CompleteIntakeUploadParams
+}
+
+type CompleteIntakeUploadResponseObject interface {
+	VisitCompleteIntakeUploadResponse(w http.ResponseWriter) error
+}
+
+type CompleteIntakeUpload202JSONResponse IntakeUploadState
+
+func (response CompleteIntakeUpload202JSONResponse) VisitCompleteIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteIntakeUpload401JSONResponse Error
+
+func (response CompleteIntakeUpload401JSONResponse) VisitCompleteIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteIntakeUpload404JSONResponse Error
+
+func (response CompleteIntakeUpload404JSONResponse) VisitCompleteIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CompleteIntakeUpload422JSONResponse Error
+
+func (response CompleteIntakeUpload422JSONResponse) VisitCompleteIntakeUploadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntakeRequestObject struct {
+	Slug   StudioSlug `json:"slug"`
+	Params SubmitIntakeParams
+	Body   *SubmitIntakeJSONRequestBody
+}
+
+type SubmitIntakeResponseObject interface {
+	VisitSubmitIntakeResponse(w http.ResponseWriter) error
+}
+
+type SubmitIntake201JSONResponse IntakeSubmitted
+
+func (response SubmitIntake201JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntake400JSONResponse Error
+
+func (response SubmitIntake400JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntake401JSONResponse Error
+
+func (response SubmitIntake401JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntake404JSONResponse Error
+
+func (response SubmitIntake404JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntake422JSONResponse Error
+
+func (response SubmitIntake422JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SubmitIntake429JSONResponse Error
+
+func (response SubmitIntake429JSONResponse) VisitSubmitIntakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -11028,6 +12831,24 @@ type StrictServerInterface interface {
 	// GetInsightsOverview The studio's engagement by month and its most viewed styles (staff only)
 	// (GET /insights/overview)
 	GetInsightsOverview(ctx context.Context, request GetInsightsOverviewRequestObject) (GetInsightsOverviewResponseObject, error)
+	// GetIntakeRules What the studio's intake refuses (staff)
+	// (GET /intake/rules)
+	GetIntakeRules(ctx context.Context, request GetIntakeRulesRequestObject) (GetIntakeRulesResponseObject, error)
+	// UpdateIntakeRules Replace the intake rules (owner only)
+	// (PUT /intake/rules)
+	UpdateIntakeRules(ctx context.Context, request UpdateIntakeRulesRequestObject) (UpdateIntakeRulesResponseObject, error)
+	// ListIntakes The lead inbox, newest first (staff)
+	// (GET /intakes)
+	ListIntakes(ctx context.Context, request ListIntakesRequestObject) (ListIntakesResponseObject, error)
+	// GetIntake One lead, with the quote to answer it (staff)
+	// (GET /intakes/{intakeId})
+	GetIntake(ctx context.Context, request GetIntakeRequestObject) (GetIntakeResponseObject, error)
+	// ConvertIntake Make the lead's sender a client (staff)
+	// (POST /intakes/{intakeId}/client)
+	ConvertIntake(ctx context.Context, request ConvertIntakeRequestObject) (ConvertIntakeResponseObject, error)
+	// SetIntakeStatus Move a lead to another status (staff)
+	// (POST /intakes/{intakeId}/status)
+	SetIntakeStatus(ctx context.Context, request SetIntakeStatusRequestObject) (SetIntakeStatusResponseObject, error)
 	// GetMe The signed-in user, their active studio and memberships
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -11094,6 +12915,21 @@ type StrictServerInterface interface {
 	// GetPublicStudio Public studio profile by slug (case-insensitive)
 	// (GET /public/studios/{slug})
 	GetPublicStudio(ctx context.Context, request GetPublicStudioRequestObject) (GetPublicStudioResponseObject, error)
+	// GetPublicIntake What the public intake form of a studio offers and refuses
+	// (GET /public/studios/{slug}/intake)
+	GetPublicIntake(ctx context.Context, request GetPublicIntakeRequestObject) (GetPublicIntakeResponseObject, error)
+	// StartIntakeSession Start a visitor's intake draft
+	// (POST /public/studios/{slug}/intake/sessions)
+	StartIntakeSession(ctx context.Context, request StartIntakeSessionRequestObject) (StartIntakeSessionResponseObject, error)
+	// CreateIntakeUpload Start a visitor's upload of a reference image or a croqui
+	// (POST /public/studios/{slug}/intake/uploads)
+	CreateIntakeUpload(ctx context.Context, request CreateIntakeUploadRequestObject) (CreateIntakeUploadResponseObject, error)
+	// CompleteIntakeUpload Say a visitor's file has been sent
+	// (POST /public/studios/{slug}/intake/uploads/{mediaId}/complete)
+	CompleteIntakeUpload(ctx context.Context, request CompleteIntakeUploadRequestObject) (CompleteIntakeUploadResponseObject, error)
+	// SubmitIntake Submit an intake as a lead
+	// (POST /public/studios/{slug}/intakes)
+	SubmitIntake(ctx context.Context, request SubmitIntakeRequestObject) (SubmitIntakeResponseObject, error)
 	// GetPublicPoll A poll, for the public page
 	// (GET /public/studios/{slug}/polls/{pollId})
 	GetPublicPoll(ctx context.Context, request GetPublicPollRequestObject) (GetPublicPollResponseObject, error)
@@ -12289,6 +14125,198 @@ func (sh *strictHandler) GetInsightsOverview(ctx *echo.Context) error {
 	return nil
 }
 
+// GetIntakeRules operation middleware
+func (sh *strictHandler) GetIntakeRules(ctx *echo.Context) error {
+	var request GetIntakeRulesRequestObject
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIntakeRules(ctx.Request().Context(), request.(GetIntakeRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIntakeRules")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetIntakeRulesResponseObject); ok {
+		return validResponse.VisitGetIntakeRulesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// UpdateIntakeRules operation middleware
+func (sh *strictHandler) UpdateIntakeRules(ctx *echo.Context) error {
+	var request UpdateIntakeRulesRequestObject
+
+	var body UpdateIntakeRulesJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateIntakeRules(ctx.Request().Context(), request.(UpdateIntakeRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateIntakeRules")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(UpdateIntakeRulesResponseObject); ok {
+		return validResponse.VisitUpdateIntakeRulesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ListIntakes operation middleware
+func (sh *strictHandler) ListIntakes(ctx *echo.Context, params ListIntakesParams) error {
+	var request ListIntakesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ListIntakes(ctx.Request().Context(), request.(ListIntakesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIntakes")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ListIntakesResponseObject); ok {
+		return validResponse.VisitListIntakesResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetIntake operation middleware
+func (sh *strictHandler) GetIntake(ctx *echo.Context, intakeId IntakeId) error {
+	var request GetIntakeRequestObject
+
+	request.IntakeId = intakeId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetIntake(ctx.Request().Context(), request.(GetIntakeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIntake")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetIntakeResponseObject); ok {
+		return validResponse.VisitGetIntakeResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// ConvertIntake operation middleware
+func (sh *strictHandler) ConvertIntake(ctx *echo.Context, intakeId IntakeId) error {
+	var request ConvertIntakeRequestObject
+
+	request.IntakeId = intakeId
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.ConvertIntake(ctx.Request().Context(), request.(ConvertIntakeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ConvertIntake")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(ConvertIntakeResponseObject); ok {
+		return validResponse.VisitConvertIntakeResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// SetIntakeStatus operation middleware
+func (sh *strictHandler) SetIntakeStatus(ctx *echo.Context, intakeId IntakeId) error {
+	var request SetIntakeStatusRequestObject
+
+	request.IntakeId = intakeId
+
+	var body SetIntakeStatusJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SetIntakeStatus(ctx.Request().Context(), request.(SetIntakeStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetIntakeStatus")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(SetIntakeStatusResponseObject); ok {
+		return validResponse.VisitSetIntakeStatusResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(ctx *echo.Context) error {
 	var request GetMeRequestObject
@@ -12964,6 +14992,181 @@ func (sh *strictHandler) GetPublicStudio(ctx *echo.Context, slug string) error {
 		return err
 	} else if validResponse, ok := response.(GetPublicStudioResponseObject); ok {
 		return validResponse.VisitGetPublicStudioResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// GetPublicIntake operation middleware
+func (sh *strictHandler) GetPublicIntake(ctx *echo.Context, slug StudioSlug) error {
+	var request GetPublicIntakeRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.GetPublicIntake(ctx.Request().Context(), request.(GetPublicIntakeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPublicIntake")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(GetPublicIntakeResponseObject); ok {
+		return validResponse.VisitGetPublicIntakeResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// StartIntakeSession operation middleware
+func (sh *strictHandler) StartIntakeSession(ctx *echo.Context, slug StudioSlug) error {
+	var request StartIntakeSessionRequestObject
+
+	request.Slug = slug
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.StartIntakeSession(ctx.Request().Context(), request.(StartIntakeSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartIntakeSession")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(StartIntakeSessionResponseObject); ok {
+		return validResponse.VisitStartIntakeSessionResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// CreateIntakeUpload operation middleware
+func (sh *strictHandler) CreateIntakeUpload(ctx *echo.Context, slug StudioSlug, params CreateIntakeUploadParams) error {
+	var request CreateIntakeUploadRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	var body CreateIntakeUploadJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CreateIntakeUpload(ctx.Request().Context(), request.(CreateIntakeUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateIntakeUpload")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(CreateIntakeUploadResponseObject); ok {
+		return validResponse.VisitCreateIntakeUploadResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// CompleteIntakeUpload operation middleware
+func (sh *strictHandler) CompleteIntakeUpload(ctx *echo.Context, slug StudioSlug, mediaId MediaId, params CompleteIntakeUploadParams) error {
+	var request CompleteIntakeUploadRequestObject
+
+	request.Slug = slug
+	request.MediaId = mediaId
+	request.Params = params
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.CompleteIntakeUpload(ctx.Request().Context(), request.(CompleteIntakeUploadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CompleteIntakeUpload")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(CompleteIntakeUploadResponseObject); ok {
+		return validResponse.VisitCompleteIntakeUploadResponse(ctx.Response())
+	} else if response != nil {
+		return fmt.Errorf("unexpected response type: %T", response)
+	}
+	return nil
+}
+
+// SubmitIntake operation middleware
+func (sh *strictHandler) SubmitIntake(ctx *echo.Context, slug StudioSlug, params SubmitIntakeParams) error {
+	var request SubmitIntakeRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	var body SubmitIntakeJSONRequestBody
+	var err error
+	if _, ok := ctx.Echo().Binder.(*echo.DefaultBinder); ok {
+		// A request validator built on kin-openapi's openapi3filter with
+		// KeepValidatedValue leaves the value it validated on the body. Bind
+		// that value, matching member names exactly, so the handler receives
+		// what was validated instead of a second, case-insensitive decode.
+		// Otherwise bind only the request body, so that path and query
+		// parameters are not also bound into the body struct.
+		if vb, ok := ctx.Request().Body.(interface{ ValidatedValue() any }); !ok || runtime.BindJSONValue(vb.ValidatedValue(), &body) != nil {
+			err = echo.BindBody(ctx, &body)
+		}
+	} else {
+		// A custom binder is installed on the Echo instance; defer to it
+		// entirely, since echo.Binder does not expose body-only binding and
+		// the binder may do more than decode (for example call ctx.Validate).
+		err = ctx.Bind(&body)
+	}
+	if err != nil {
+		return err
+	}
+	request.Body = &body
+
+	handler := func(ctx *echo.Context, request interface{}) (interface{}, error) {
+		return sh.ssi.SubmitIntake(ctx.Request().Context(), request.(SubmitIntakeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SubmitIntake")
+	}
+
+	response, err := handler(ctx, request)
+
+	if err != nil {
+		return err
+	} else if validResponse, ok := response.(SubmitIntakeResponseObject); ok {
+		return validResponse.VisitSubmitIntakeResponse(ctx.Response())
 	} else if response != nil {
 		return fmt.Errorf("unexpected response type: %T", response)
 	}
@@ -13962,383 +16165,460 @@ func (sh *strictHandler) ReplaceVipTiers(ctx *echo.Context) error {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

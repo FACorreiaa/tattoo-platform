@@ -12,6 +12,8 @@ interface ModalDialogProps {
   trigger?: ReactElement | undefined;
   /** The corner close button's accessible name, from Paraglide. Without it there is no close button. */
   closeLabel?: string | undefined;
+  /** The content has a part that scrolls by itself (`min-h-0 overflow-y-auto`), so the title and the close button stay. */
+  hasScrollingPart?: boolean | undefined;
   /** Controlled: open state and its changes. Leave both out to let the trigger open it. */
   isOpen?: boolean | undefined;
   onOpenChange?: ((isOpen: boolean) => void) | undefined;
@@ -32,6 +34,7 @@ function ModalDialog({
   children,
   trigger,
   closeLabel,
+  hasScrollingPart = false,
   isOpen,
   onOpenChange,
   returnFocusRef,
@@ -64,6 +67,8 @@ function ModalDialog({
       <DialogContent
         aria-describedby={undefined}
         closeLabel={closeLabel}
+        // A grid's rows are as tall as their content; a column's parts give way to its height.
+        className={hasScrollingPart ? "flex flex-col" : undefined}
         onCloseAutoFocus={returnFocusRef === undefined ? undefined : giveFocusBack}
       >
         <DialogHeader>

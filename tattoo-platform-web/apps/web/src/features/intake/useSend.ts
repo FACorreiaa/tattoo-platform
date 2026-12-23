@@ -1,0 +1,75 @@
+import type { DeclineCode } from "./decline.ts";
+import type { FormOnPage } from "./formOnPage.ts";
+import { beginSend, draftOnPage, endSend, nextForm, useIsSending, useOnPage } from "./formOnPage.ts";
+import type { IntakeFormProps, IntakeFormState } from "./formState.ts";
+import { heldBackBy, sendIntake } from "./sendIntake.ts";
+import { keepSent } from "./sentIntakes.ts";
+import type { FormPlace } from "./useFormPlace.ts";
+import type { IntakeWork } from "./useIntakeWork.ts";
+import type { Refusals } from "./useRefusals.ts";
+
+interface SendState {
+  isSending: boolean;
+  /** "Enviar": once at a time, and not while an image is on its way or did not arrive. */
+  send: () => void;
+}
+
+interface UseSendOptions
+  extends Pick<IntakeFormProps, "intake" | "onGone" | "refreshRules" | "slug">, Pick<IntakeFormState, "client"> {
+  place: FormPlace;
+  work: IntakeWork;
+  refusals: Refusals;
+  /** The studio's rules say no to it. */
+  decline: (code: DeclineCode) => void;
+}
+
+/** Sending the draft. What was sent is in `useSent`: this page may have been remounted by then. */
+function useSend(options: UseSendOptions): SendState {
+  const { slug, place, intake, refreshRules, work, client, refusals } = options;
+  const { store, session, uploads } = work;
+  const { visit } = place;
+  const refused: FormOnPage["refused"] = (outcome) => {
+    if (outcome.kind === "gone") {
+      options.onGone();
+    } else if (outcome.kind === "declined") {
+      options.decline(outcome.code);
+    } else {
+      refusals.refuse(outcome.refusal);
+      place.backTo(outcome.refusal.screen);
+    }
+  };
+  const known = client !== undefined;
+  const deps = { visit, slug, draft: store, session, uploads, intake, known, refreshRules };
+  useOnPage(visit, { deps, refused });
+  const run = async (): Promise<void> => {
+    const answers = store.current();
+    const references = uploads.items.map(({ preview: _preview, ...image }) => image);
+    const outcome = await sendIntake(answers, deps).finally(() => {
+      endSend(visit);
+    });
+    if (outcome.kind === "sent") {
+      const { already, replyDays } = outcome;
+      keepSent(
+        visit,
+        already ? { already, missed: 0, replyDays } : { already, answers, references, client, replyDays },
+      );
+      draftOnPage(visit, store).clear();
+    } else {
+      const form = await nextForm(visit);
+      form.refused(outcome);
+    }
+  };
+  const send = (): void => {
+    const note = heldBackBy(uploads);
+    if (note !== undefined) {
+      refusals.refuse({ screen: "summary", errors: {}, note });
+    } else if (beginSend(visit)) {
+      refusals.forget();
+      void run();
+    }
+  };
+  return { isSending: useIsSending(visit), send };
+}
+
+export type { SendState };
+export { useSend };

@@ -63,6 +63,7 @@ test("the owner's navigation leads with Início and Portfólio, and ends with Es
   await page.goto("/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
+    say("nav_intakes"),
     say("nav_portfolio"),
     say("nav_clients"),
     say("nav_vip"),

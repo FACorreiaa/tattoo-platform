@@ -226,7 +226,7 @@ test("on a desktop, the studio's bio, an Instagram link and a cover set in /app/
   await page.getByLabel(say("profile_bio_label")).fill(`Linha fina em Lisboa ${RUN}.`);
   await page.getByRole("button", { name: say("profile_link_add") }).click();
   await page.getByLabel(say("profile_link_value_label", { number: "1" }), { exact: true }).fill(handle);
-  const save = page.getByRole("button", { name: say("profile_save") });
+  const save = page.getByRole("button", { name: say("profile_save"), exact: true });
   await expect(save).toBeEnabled({ timeout: 20_000 });
   await save.click();
   await expect(page.getByText(say("profile_saved"))).toBeVisible();

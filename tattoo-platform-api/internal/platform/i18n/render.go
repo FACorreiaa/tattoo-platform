@@ -35,6 +35,17 @@ type GuestInviteData struct {
 	URL        string
 }
 
+// NewIntakeData is the data for the "new_intake" template, the mail to a studio's owners
+// about a new lead. Zone is a body zone's code; Style is empty when none was chosen. It
+// holds no contact details and nothing the visitor wrote but a first name.
+type NewIntakeData struct {
+	FirstName string
+	Style     string
+	Zone      string
+	Size      string
+	URL       string
+}
+
 // CampaignEmailData is the data for the "campaign_email" template, which has no subject
 // in the catalogs: the subject is the campaign message's, rendered already. Body is the
 // message as the text part shows it; Paragraphs is the same body split into paragraphs of

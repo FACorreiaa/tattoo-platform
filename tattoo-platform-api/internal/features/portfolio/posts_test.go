@@ -68,7 +68,7 @@ func (s studio) mediaRow(t *testing.T, tenant, user uuid.UUID, kind, state strin
 	var id uuid.UUID
 	if err := s.sys.WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
 		m, err := q.CreateMedia(ctx, sqlc.CreateMediaParams{
-			TenantID: tenant, Kind: kind, ContentType: "image/jpeg", Bytes: 1000, CreatedBy: user,
+			TenantID: tenant, Kind: kind, ContentType: "image/jpeg", Bytes: 1000, CreatedBy: &user,
 		})
 		if err != nil {
 			return err

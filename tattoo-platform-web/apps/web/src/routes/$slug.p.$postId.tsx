@@ -2,7 +2,7 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { loadPostPage } from "@/features/studio/loadStudio.ts";
-import { PostRoute } from "@/features/studio/PostPage.tsx";
+import { PostRoute } from "@/features/studio/PostRoute.tsx";
 
 const postRoute = getRouteApi("/$slug/p/$postId");
 
