@@ -83,6 +83,26 @@ describe("moving and cancelling a session", () => {
     },
   );
 
+  it("keeps the hour it has when only its length changes, the second time the clocks read it", async () => {
+    expect.hasAssertions();
+
+    // 02:30 in Madrid, an hour after the first 02:30 of the night the clocks go back.
+    const twice = { startsAt: "2027-10-31T01:30:00Z", endsAt: "2027-10-31T02:30:00Z" };
+    const { seen } = await openSession(
+      changing(twice, twice, { [MOVE]: { appointment: session(twice), warnings: [] } }),
+    );
+    press(m.session_move());
+
+    expect(screen.getByLabelText(m.session_time())).toHaveProperty("value", "02:30");
+
+    typeField(m.services_duration_label(), "90");
+    press(m.agenda_artist_save());
+
+    await waitFor(() => {
+      expect(bodies(seen, MOVE)).toMatchObject([{ startsAt: "2027-10-31T01:30:00.000Z", durationMinutes: 90 }]);
+    });
+  });
+
   it("says on the hour that it is taken, and goes back to where it was", async () => {
     expect.hasAssertions();
 

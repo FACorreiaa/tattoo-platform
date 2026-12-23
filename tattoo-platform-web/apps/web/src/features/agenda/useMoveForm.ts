@@ -31,6 +31,11 @@ function draftOf({ artistId, startsAt, endsAt }: Appointment, timeZone: string):
   };
 }
 
+/** The same day and hour as `other` says. The night the clocks go back they can stand for two instants. */
+function isSameHour({ day, time }: TimeDraft, other: TimeDraft): boolean {
+  return time === other.time && day?.toString() === other.day?.toString();
+}
+
 /** What was changed in the form, and nothing else. */
 type Changes = Partial<TimeDraft>;
 
@@ -53,7 +58,8 @@ function useMoveForm({ session, agenda, desk }: Moving): MoveFormState {
       const draft = { ...current, ...changes };
       const { errors, ...typed } = checkTime(draft, timeZone);
       const artist = draft.artist === session.artistId ? {} : { artistId: draft.artist };
-      return "when" in typed ? { errors, input: { ...typed.when, ...artist } } : { errors };
+      const start = isSameHour(draft, current) ? { startsAt: new Date(session.startsAt).toISOString() } : {};
+      return "when" in typed ? { errors, input: { ...typed.when, ...start, ...artist } } : { errors };
     },
     send: (input) => moveSession(session.id, input),
     // With one artist there is no field to say it on.
