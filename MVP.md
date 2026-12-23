@@ -49,10 +49,12 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 - [x] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
 
 **Feature 4: agenda**
-- [ ] Availability rules, appointments, public booking request confirmed by the artist
+- [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1)
+- [ ] Public booking request confirmed by the artist
 - [ ] Google Calendar: push events, free/busy job into `busy_blocks`
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
-- [ ] *(feedback)* Services with price, duration and deposit; a booking request names a service (concept page)
+- [x] *(feedback)* Services with price, duration and deposit (2c slice 1)
+- [ ] *(feedback)* A booking request names a service (concept page)
 - [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
 - [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
 
@@ -102,7 +104,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
 - [ ] Live Stripe
-- [ ] GDPR export and erase per client
+- [ ] GDPR export and erase per client. Once Google Calendar is in (2c slice 6), the erase must delete the client's Google events before the cascade takes the sessions. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
 - [ ] Load test and accessibility pass
 - [ ] One real artist live in production
 - [x] Second beta studio, `hugorochabeta`, created on 2026-12-23

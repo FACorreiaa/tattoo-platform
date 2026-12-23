@@ -429,10 +429,73 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
+**Phase 2c (migration 00022, agenda):**
+
+| Table | Scope | Notes |
+|---|---|---|
+| `services` | tenant, denied | What the studio sells: `name` (1 to 80 characters), `description` (≤ 500), `price_cents` (0 to 1000000), `price_from` (a starting price), `duration_minutes` (15 to 720, in steps of 15), `deposit_cents` (at most the price), `bookable_online`, `position`, `archived_at`. Archived, never deleted (`app_runtime` has no `DELETE`): sessions point at them |
+| `agenda_artists` | tenant, denied | pk `(tenant_id, user_id)`: an artist's public `display_name` (1 to 60; `users` has only an email, which is never public) and `bookable_online`. An owner or artist with no row can still have sessions and time off |
+| `availability_rules` | tenant, scoped (`artist_user_id`) | An artist's weekly hours: `weekday` 1 (Monday) to 7, `starts_min` and `ends_min` in minutes from local midnight (an end of 1440 is the end of the day). At most 4 ranges a weekday (the API's rule). Saved as a whole week; cascades with the `agenda_artists` row |
+| `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`); only manual ones are written so far |
+| `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three; nothing acts on any of them, nor on `bookable_online`, until public booking and the health form exist |
+| `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). Never deleted by the app (`app_runtime` has no `DELETE`) |
+
+Slice 1 is for staff: no agenda operation is open to a guest yet, so the scoped policies only hold
+the line in the database.
+
+- **Statuses.** `requested` becomes `confirmed`, `declined`, `expired` or `cancelled`; `confirmed`
+  becomes `completed`, `no_show` or `cancelled`; `completed` and `no_show` can be corrected into
+  each other. Staff book straight to `confirmed`, which needs a client (`CHECK`), and nothing
+  writes `requested`, `declined` or `expired` yet. `revision` goes up in the same `UPDATE` as a
+  change of status, time or artist: a move, a cancellation, an outcome. The note, the price and the
+  deposit leave it alone, and so does a move to the time and artist the session already has. A
+  query that comes to change the service name or the client must raise it too.
+- **No double bookings.** `appointments_no_overlap` is an exclusion constraint on studio, artist and
+  `tstzrange(starts_at, ends_at)`, over `requested` and `confirmed` rows. A range is open at its end,
+  so sessions may touch. A refused write is 409 `slot_taken`. It needs `btree_gist`, for `=` on a
+  uuid in a GiST index.
+- **The lock before it.** Two writes at once under an exclusion constraint can deadlock instead of
+  one failing. So every write `agenda.Service` makes to a session first takes `pg_advisory_xact_lock` on (studio, artist),
+  before any row lock, and two artists in id order (`lockArtists`). `agenda.Service.change` does it
+  even when no time changes, because Postgres may check the constraint again on any `UPDATE` of an
+  open session. It learns the artist from an unlocked read, so when the session changed artist
+  meanwhile it starts over. Booking from a lead locks the artist's agenda, then the lead; nothing
+  that holds a lead waits for an agenda. Erasing a lead keeps to that only because it refuses one with
+  a client, and booking always gives the lead one: deleting a lead that a session points at would
+  write that session without the lock.
+- **Hours and time off advise.** Staff may book outside them. The answer then carries the warning
+  `outside_hours` (only for an artist who has hours) or `over_busy`, and an open session over a busy
+  block has `conflict` true wherever it is read.
+- **Guest write guard.** A foreign key check does not go through RLS, so the policy alone would let a
+  guest put any client id in their session. The trigger `appointments_guest_guard` (`SECURITY
+  INVOKER`, as those of 00007) lets a guest set only a client they can see, and never another
+  artist; anything else is SQLSTATE 42501. A client that does not change is not checked, so a guest
+  can still move a session that staff matched with a client they do not see.
+- **Time.** Weekly hours are wall-clock minutes in `tenants.time_zone`; sessions and time off are
+  instants. `agenda.WallTime` turns the first into the second, and `toInstant` in
+  `apps/web/src/lib/studioTime.ts` is its twin for what staff type: keep them in step. A time the
+  clocks skip is the instant of the jump, and one that happens twice is the first (the guest
+  window's midnight takes the later one, as Postgres does). The API sends instants and the zone's
+  name, and the web formats in that zone. The zone cannot change while a request or a confirmed
+  session is not over (422 `time_zone_in_use`). Go (embedded in the server, `time/tzdata`), Postgres
+  and the browser each carry their own zone data, so for a zone whose rules changed recently they can
+  disagree until all are updated. The agenda's queries compare instants only; Postgres's copy
+  decides the guest window.
+- **The ledger.** Closing a session as `completed` records `booking_kept` and `session` (worth the
+  amount paid, else the price, else 0) on the client's ledger, in the same transaction, and keeps
+  their ids in `ledger_event_ids`. Correcting it to `no_show` voids them. `agenda` reaches the
+  ledger through its `Ledger` port, which `vip.Service` implements, and the leads through `Leads`,
+  which `intake.Service` implements.
+- **For the GDPR erase, which is not built.** Deleting a client takes their sessions, by the foreign
+  key's cascade; a session that only points at a deleted lead loses `intake_id` and stays. The
+  schema allows a request with no client: its contact is on the row, so erasing a client does not
+  reach it, and it needs a purge rule when public booking starts writing them (slice 2).
+  `clients_referred_by_fkey` (00008) refuses to delete a client who referred someone.
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
 - Intake: `llm_usage`
-- Agenda: `availability_rules`, `appointments`, `calendar_connections`, `busy_blocks`
+- Agenda: `calendar_connections` (`availability_rules`, `appointments` and `busy_blocks` arrived in Phase 2c)
 - Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
 - Global: `oauth_states`, `stripe_events`, `passkeys` (Phase 4)
@@ -737,6 +800,10 @@ Nothing deploys from this repo by itself. Manifests live in
   `pg_dump`, and nothing uses the superuser. The dump needs its own role with `BYPASSRLS`:
   as `app_owner` it fails on the first FORCE RLS table. The app's pod holds only
   `app_runtime`'s password; the migrate hook has a secret of its own.
+- **Restoring a dump** needs the `btree_gist` extension (migration 00022): the dump creates it, before
+  the tables. It is a trusted extension, so a role that may create objects in the database
+  (`app_owner` when it owns it) needs no superuser, but the Postgres image must ship the contrib
+  modules, as the official one does.
 - `horus` is default-deny ingress: the app needs its own `allow-web-ingress-<app>` and
   `allow-<app>-postgres` entries in `cluster/network-policies/horus.yaml`.
 - Migrations run as an ArgoCD PreSync step after a `pg_dump`, before new pods start, so
@@ -802,3 +869,6 @@ None open.
 | 24 | Storage is a port with a disabled adapter (ruling 3) | Production has no R2 bucket yet, and the mailer's refuse-to-start check already caused a 503 loop on a first deploy. With none of the four `R2_*` settings set, the store is `disabled`: uploads answer 503 `uploads_unavailable`, public media answers 404, the rest of the product works, and boot logs `blob_store=disabled`. A half-set configuration is still a startup error. | Failing at startup like the mailer; an in-memory store in production. |
 | 25 | Media is served from the same origin, through the API (ruling 4) | `/api/public/media/{slug}/{id}/{box}.{ext}` and `/api/media/{id}/{box}.{ext}`. R2 custom domains need the zone on Cloudflare and `facorreia.com` is on Namecheap; `r2.dev` URLs are rate-limited and not for production; presigned GETs expire and defeat caching. Same origin keeps the CSP unchanged and lets the server decide visibility on every request. The cost is that image bytes pass through the one API pod; a CDN can come later without changing URLs. | A public bucket on `r2.dev`; presigned GETs; a custom domain. |
 | 26 | Phase 2 is split into 2a, 2b and 2c (ruling 1) | Storage, profile, portfolio and public gallery need no third-party review and everything later reuses the store (2a); intake, plain form first (2b); agenda, Google Calendar and Instagram cross-post, gated on Meta and Google review (2c). Insights and polls from the pilot feedback are 2d. | One Phase 2 plan; waiting for Meta and Google before shipping the portfolio. |
+| 27 | A booking request is an appointment (Phase 2c ruling 1) | One row from the request to the outcome, with a `status`; a move changes the times on the same row. `revision` will tell a stale mail or calendar sync from a current one. | A table of requests beside the sessions. |
+| 28 | Postgres stops double bookings (ruling 2) | An exclusion constraint per artist holds whatever the code does, and the per-artist advisory lock before it turns a possible deadlock into a clean `slot_taken`. | The constraint alone: two writes at once can deadlock. |
+| 29 | Weekly hours are wall-clock minutes, and they advise (rulings 3, 4 and 6) | "10:00 on Mondays" stays 10:00 when the clocks change. Staff who book outside them get a warning, never a refusal. Time off is a manual busy block, and turnover is part of the service's duration. | A table of exceptions to the week; buffers between sessions. |

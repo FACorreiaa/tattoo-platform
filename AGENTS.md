@@ -69,6 +69,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - Performance budget: public studio page (`/$slug`) first-load JS ≤ 100 KiB gz, `/app` initial ≤ 200 KiB gz, enforced in CI by `tools/check-bundle.ts`. The spec's target is 90; React and TanStack Router alone measure 91.5 KiB, so the gate is the measured 99.3 rounded up. Lower it when the stack allows; never raise it without a decision.
   *Phase 1b (ruling C25): raised to 102 KiB by that decision, in its own commit: every route adds its stub to the shared entry, and the five Phase 1b routes pushed `/$slug` past 100 KiB. `/u/$token` is gated too, at 130 KiB (measured 125.0, rounded up to the next 5).*
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
+  *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -241,7 +242,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio, intake
+                                     styles, insights, polls, portfolio, intake, agenda
                                      (one package per feature), and sharing (what a shared link
                                      shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
@@ -250,7 +251,10 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      send_campaign_email job, insights the signals and the
                                      engagement job, polls the polls and their votes (it reaches
                                      insights only through its small `Visitors` port, wired in
-                                     `httpx`/`cmd/server`); identity/identitytest signs users
+                                     `httpx`/`cmd/server`), agenda the services, the artists' hours
+                                     and time off, and the sessions (it reaches the ledger and the
+                                     leads through its `Ledger` and `Leads` ports, wired in
+                                     `cmd/server`); identity/identitytest signs users
                                      in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -261,6 +265,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      of the public pages), polls/public (the public poll page),
                                      intake (the public `/$slug/intake` form), intakes (the console's
                                      inbox, lead card and intake rules),
+                                     agenda (`/app/agenda`, `/app/services`, today's sessions on
+                                     the home and the session on the lead card),
                                      styles (`/app/styles`), insights (a client's interest and
                                      personal link on the client page; `screen/` is `/app/insights`,
                                      the only code that may import Recharts))
@@ -277,7 +283,9 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 
 `internal/platform/` knows nothing about features, except `httpx`, which wires them
 into the server through `httpx.Deps`. Features may import platform packages
-and `tenancy` (for the principal); they do not import each other's internals. Later
+and `tenancy` (for the principal); they do not import each other's internals, only what
+another package exports for them: `intake` and `agenda` import `clients` (`MatchOrCreateIn`),
+and `agenda` imports `vip` and `intake` for the errors its ports return, nothing else. Later
 phases add `internal/adapters/` for vendor code and more platform packages (storage,
 llm, imaging); do not create them before a task needs them.
 
@@ -371,6 +379,16 @@ llm, imaging); do not create them before a task needs them.
   `PublicMediaVisible` says that variant of a ready image is in a published post or is the
   studio's logo or cover. Everything else is the same 404. Anything new that reads a
   media's blobs goes through those checks, never straight to the store.
+- **Reading or typing a session's time in the browser's zone.** An `Intl` format with no
+  `timeZone`, or `new Date("2027-03-28T10:00")`, uses the device's zone and looks right until
+  someone opens the console from another one. The API sends instants and the studio's `timeZone`:
+  show one with `formatInStudio`, take its day with `dayInStudio`, and turn a typed day and hour
+  into an instant with `toInstant` (`apps/web/src/lib/studioTime.ts`). `toInstant` and Go's
+  `agenda.WallTime` follow the same clock-change rules; change them together.
+- **Writing a session without its artist's agenda lock.** Every write of `appointments` takes it
+  before any row lock: `agenda.Service.change` for a session that exists, `lockArtists` for a new
+  one, with all the artists in one call, so they are sorted. Without it nothing fails until two
+  writes meet: Postgres can then end one as a deadlock (40P01), a 500 instead of `slot_taken`.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.
