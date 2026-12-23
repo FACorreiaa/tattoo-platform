@@ -121,6 +121,35 @@ func TestExpireTakesTheAgendaFirst(t *testing.T) {
 	want[api.BookingRequested](t, answer(t, rec), http.StatusCreated)
 }
 
+// A request whose time to be answered ends while a change of it waits for its artist's agenda
+// is over for that change too, whoever makes it.
+func TestExpiresWhileAChangeWaits(t *testing.T) {
+	s := newSite(t)
+	for i, c := range []struct {
+		name   string
+		change func(t *testing.T, id uuid.UUID, raw string) *httptest.ResponseRecorder
+	}{
+		{"the client cancels", func(t *testing.T, _ uuid.UUID, raw string) *httptest.ResponseRecorder { return s.callOff(t, raw) }},
+		{"staff move it", func(t *testing.T, id uuid.UUID, _ string) *httptest.ResponseRecorder {
+			return s.post(t, "/"+id.String()+"/move", moveTo(on(21, 10), nil))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s.offset.Store(0)
+			id := s.stale(t, s.artist, on(20, 10+i), testNow.Add(time.Minute))
+			raw := s.link(t, id)
+			release := s.hold(t, `SELECT pg_advisory_xact_lock(hashtextextended('agenda.artist:' || $1::text || ':' || $2::text, 0))`,
+				s.a.ID.String(), s.artist.id.String())
+			rec := later(func() *httptest.ResponseRecorder { return c.change(t, id, raw) })
+			s.blocked(t, 1)
+			s.offset.Store(int64(time.Minute))
+			release()
+			wantError(t, answer(t, rec), http.StatusConflict, "invalid_transition")
+			s.isExpired(t, id)
+		})
+	}
+}
+
 // Writes for two artists at once, while old requests of one of them expire under them. Two of
 // the writes have a clock a minute behind, as one that began just before the expiry has: they
 // take agendas while another write is expiring the requests on them. None may end in a

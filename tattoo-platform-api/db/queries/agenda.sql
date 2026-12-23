@@ -121,15 +121,16 @@ SELECT pg_advisory_xact_lock(hashtextextended('agenda.artist:' || CAST(@tenant_i
 
 -- name: CreateAppointment :one
 -- A request has an expires_at and any other status none; a confirmed session has a client.
+-- requested_at is set exactly for what a visitor asks for.
 INSERT INTO appointments (
     tenant_id, artist_user_id, client_id, service_id, service_name, price_cents, price_from,
     deposit_cents, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, intake_id,
-    name, phone_e164, instagram_handle, email, locale, client_note, internal_note
+    name, phone_e164, instagram_handle, email, locale, client_note, internal_note, requested_at
 )
 VALUES (
     @tenant_id, @artist_user_id, @client_id, @service_id, @service_name, @price_cents, @price_from,
     @deposit_cents, @starts_at, @ends_at, @status, @expires_at, @confirmed_at, @time_set_at, @intake_id,
-    @name, @phone_e164, @instagram_handle, @email, @locale, @client_note, @internal_note
+    @name, @phone_e164, @instagram_handle, @email, @locale, @client_note, @internal_note, @requested_at
 )
 RETURNING *;
 
@@ -222,9 +223,11 @@ WHERE id = @id AND status IN ('confirmed', 'completed', 'no_show')
 RETURNING *;
 
 -- name: FutureAppointmentsExist :one
--- Whether the studio has a request or a confirmed session that is not over at now, one
--- running right now included: its time zone cannot change while it does.
+-- Whether the studio has a confirmed session that is not over at now, one running right now
+-- included, or a request still open then: its time zone cannot change while it does. A request
+-- past its expiry is over, whether or not it is marked expired yet.
 SELECT EXISTS (
     SELECT 1 FROM appointments
     WHERE status IN ('requested', 'confirmed') AND ends_at > sqlc.arg(now)::timestamptz
+      AND (status = 'confirmed' OR expires_at > sqlc.arg(now)::timestamptz)
 );

@@ -362,10 +362,17 @@ func TestKnownVisitorBooks(t *testing.T) {
 	s.booked(t, raw, s.asked(flash, on(14, 14), as))
 	wantError(t, s.ask(t, raw, s.asked(flash, on(15, 10), as)), http.StatusConflict, "too_many_open_requests")
 
-	// The link is another studio's stranger's, and after it is revoked no one's.
+	// A link that is no one's, or of another studio's client, is no client's here; and after it
+	// is revoked, neither is theirs.
 	bare := map[string]any{"asKnownClient": true, "name": nil, "phone": nil}
 	unknown, _ := token.New()
-	wantError(t, s.ask(t, unknown, s.asked(flash, on(15, 10), bare)), http.StatusUnprocessableEntity, "contact_required")
+	theirs, err := s.visitors.MintLink(context.Background(), rls.System(s.b.ID), s.client(t, s.b.ID, sqlc.CreateClientWithIDParams{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, link := range []string{unknown, theirs} {
+		wantError(t, s.ask(t, link, s.asked(flash, on(15, 10), bare)), http.StatusUnprocessableEntity, "contact_required")
+	}
 	if err := s.visitors.RevokeLinks(context.Background(), rls.System(s.a.ID), client); err != nil {
 		t.Fatal(err)
 	}
@@ -443,6 +450,57 @@ func TestOpenRequestCaps(t *testing.T) {
 	wantError(t, s.ask(t, "", taken), http.StatusConflict, "slot_taken") // the time comes first
 	s.hold(t, `UPDATE appointments SET status = 'declined', expires_at = NULL WHERE id = (SELECT id FROM appointments WHERE status = 'requested' LIMIT 1)`)()
 	s.booked(t, "", s.asked(flash, next(), nil))
+}
+
+// A contact asks at most 4 times in 24 hours, whatever became of the requests: each one mails
+// the address on it, which may be a stranger's.
+func TestRequestsPerDay(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	phone := "+351913333333"
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{PhoneE164: &phone})
+	raw, err := s.visitors.MintLink(context.Background(), rls.System(s.a.ID), client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		cookie string
+		change map[string]any
+	}{
+		"an email":  {"", map[string]any{"email": "eva@example.pt", "phone": nil}},
+		"a phone":   {"", map[string]any{"phone": "+351914444444"}},
+		"a handle":  {"", map[string]any{"instagram": "eva.sol", "phone": nil}},
+		"by a link": {raw, map[string]any{"asKnownClient": true}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s.offset.Store(0)
+			ask := func() *httptest.ResponseRecorder { return s.ask(t, c.cookie, s.asked(flash, on(20, 10), c.change)) }
+			// The first one is a second older than the others.
+			for range 4 {
+				got := want[api.BookingRequested](t, ask(), http.StatusCreated)
+				want[api.PublicAppointment](t, s.callOff(t, got.Token), http.StatusOK)
+				s.offset.Store(int64(time.Second))
+			}
+			wantError(t, ask(), http.StatusConflict, "too_many_open_requests")
+			s.booked(t, "", s.asked(flash, on(20, 12), nil)) // someone else
+			s.clear(t)
+			s.offset.Store(int64(24*time.Hour - time.Second))
+			wantError(t, ask(), http.StatusConflict, "too_many_open_requests")
+			s.offset.Store(int64(24 * time.Hour))
+			want[api.BookingRequested](t, ask(), http.StatusCreated)
+			wantError(t, s.ask(t, c.cookie, s.asked(flash, on(20, 14), c.change)), http.StatusConflict, "too_many_open_requests")
+			s.clear(t)
+		})
+	}
+
+	// What staff book is no request, so four sessions of a client's do not tell a stranger
+	// that the studio knows the phone.
+	s.offset.Store(0)
+	contact := map[string]any{"contact": map[string]any{"name": "Rui", "phone": "+351915555555"}}
+	for hour := range 4 {
+		want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(22, 10+hour), contact)), http.StatusCreated)
+	}
+	s.booked(t, "", s.asked(flash, on(23, 10), map[string]any{"phone": "+351915555555"}))
 }
 
 // One person asks two artists at once with one request open: the second counts the first.
@@ -597,6 +655,27 @@ func TestCancelByLink(t *testing.T) {
 		wantError(t, s.visit(t, path), http.StatusNotFound, code)
 		wantError(t, s.postFrom(t, address(), path+"/cancel", "", nil), http.StatusNotFound, code)
 	}
+}
+
+// A session cancelled already is answered from the first reading of it: with its artist's
+// agenda taken, and at most 10 times a minute for one address.
+func TestCancelByLinkAgain(t *testing.T) {
+	s := newSite(t)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
+	raw := s.link(t, s.seed(t, s.artist, client, "cancelled", on(20, 9)))
+	s.hold(t, `SELECT pg_advisory_xact_lock(hashtextextended('agenda.artist:' || $1::text || ':' || $2::text, 0))`,
+		s.a.ID.String(), s.artist.id.String())
+	remote, path := address(), bookings+"/"+raw+"/cancel"
+	for range 10 {
+		rec := later(func() *httptest.ResponseRecorder { return s.postFrom(t, remote, path, "", nil) })
+		if seen := want[api.PublicAppointment](t, answer(t, rec), http.StatusOK); seen.Status != "cancelled" {
+			t.Fatalf("answered %+v", seen)
+		}
+	}
+	wantError(t, s.postFrom(t, remote, path, "", nil), http.StatusTooManyRequests, "too_many_requests")
+	want[api.PublicAppointment](t, s.callOff(t, raw), http.StatusOK) // from another address
+	s.offset.Store(int64(time.Minute))
+	want[api.PublicAppointment](t, s.postFrom(t, remote, path, "", nil), http.StatusOK)
 }
 
 // link mints one more private link to alpha's session id.

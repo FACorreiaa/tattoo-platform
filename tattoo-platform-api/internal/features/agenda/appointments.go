@@ -87,6 +87,9 @@ var (
 	// errArtistChanged means someone gave the session to another artist while this
 	// transaction waited for the first one's agenda.
 	errArtistChanged = errors.New("agenda: the session changed artist")
+	// errJustExpired means a request whose time to be answered ended after this transaction's
+	// expireDue.
+	errJustExpired = errors.New("agenda: the request has just expired")
 )
 
 // Ledger is a client's activity ledger, which a finished session adds to (planning ruling
@@ -557,7 +560,8 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 
 // change runs fn on one session in a transaction that holds, in this order, the agendas of
 // its artist and of the artist to, if any, and then the session's row. The studio's old
-// requests are marked expired first, so fn never sees one of them as open.
+// requests are marked expired first, so fn never sees one of them as open: a request that
+// expires after that, while this waits for an agenda, starts it over, and is marked then.
 //
 // The order is the same for every write, so no two of them can wait for each other: a write
 // that sets a slot meets the others at the agenda, before it holds a row. It is taken even
@@ -567,12 +571,13 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 // The artist comes from the row, so it is read first without a lock. If the session was
 // given to another artist before the row was locked, the agenda held is the wrong one.
 // Taking the right one now would break the order, so the transaction is given up and a new
-// one starts over. Each try again means that another move was committed, so this ends.
+// one starts over. Each try again means that another move was committed, or that the one
+// request has expired, so this ends.
 func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to *uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error) error {
-	if err := s.expireDue(ctx, scope.TenantID); err != nil {
-		return err
-	}
 	for {
+		if err := s.expireDue(ctx, scope.TenantID); err != nil {
+			return err
+		}
 		err := s.db.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error {
 			seen, err := q.GetAppointment(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -598,9 +603,12 @@ func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to 
 			if row.ArtistUserID != seen.ArtistUserID {
 				return errArtistChanged
 			}
+			if row.Status == statusRequested && !row.ExpiresAt.After(s.now()) {
+				return errJustExpired
+			}
 			return fn(q, enq, &row)
 		})
-		if !errors.Is(err, errArtistChanged) {
+		if !errors.Is(err, errArtistChanged) && !errors.Is(err, errJustExpired) {
 			return err
 		}
 	}

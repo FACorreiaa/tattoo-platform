@@ -46,7 +46,7 @@ UPDATE appointments
 SET status = 'cancelled', cancelled_by = $1::text, expires_at = NULL,
     revision = revision + 1, updated_at = now()
 WHERE id = $2 AND status IN ('requested', 'confirmed')
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at
 `
 
 type CancelAppointmentParams struct {
@@ -88,6 +88,7 @@ func (q *Queries) CancelAppointment(ctx context.Context, arg CancelAppointmentPa
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
@@ -96,14 +97,14 @@ const createAppointment = `-- name: CreateAppointment :one
 INSERT INTO appointments (
     tenant_id, artist_user_id, client_id, service_id, service_name, price_cents, price_from,
     deposit_cents, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, intake_id,
-    name, phone_e164, instagram_handle, email, locale, client_note, internal_note
+    name, phone_e164, instagram_handle, email, locale, client_note, internal_note, requested_at
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15,
-    $16, $17, $18, $19, $20, $21, $22
+    $16, $17, $18, $19, $20, $21, $22, $23
 )
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at
 `
 
 type CreateAppointmentParams struct {
@@ -129,9 +130,11 @@ type CreateAppointmentParams struct {
 	Locale          *string
 	ClientNote      *string
 	InternalNote    *string
+	RequestedAt     *time.Time
 }
 
 // A request has an expires_at and any other status none; a confirmed session has a client.
+// requested_at is set exactly for what a visitor asks for.
 func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentParams) (Appointment, error) {
 	row := q.db.QueryRow(ctx, createAppointment,
 		arg.TenantID,
@@ -156,6 +159,7 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 		arg.Locale,
 		arg.ClientNote,
 		arg.InternalNote,
+		arg.RequestedAt,
 	)
 	var i Appointment
 	err := row.Scan(
@@ -188,6 +192,7 @@ func (q *Queries) CreateAppointment(ctx context.Context, arg CreateAppointmentPa
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
@@ -351,11 +356,13 @@ const futureAppointmentsExist = `-- name: FutureAppointmentsExist :one
 SELECT EXISTS (
     SELECT 1 FROM appointments
     WHERE status IN ('requested', 'confirmed') AND ends_at > $1::timestamptz
+      AND (status = 'confirmed' OR expires_at > $1::timestamptz)
 )
 `
 
-// Whether the studio has a request or a confirmed session that is not over at now, one
-// running right now included: its time zone cannot change while it does.
+// Whether the studio has a confirmed session that is not over at now, one running right now
+// included, or a request still open then: its time zone cannot change while it does. A request
+// past its expiry is over, whether or not it is marked expired yet.
 func (q *Queries) FutureAppointmentsExist(ctx context.Context, now time.Time) (bool, error) {
 	row := q.db.QueryRow(ctx, futureAppointmentsExist, now)
 	var exists bool
@@ -404,7 +411,7 @@ func (q *Queries) GetAgendaSettings(ctx context.Context, tenantID uuid.UUID) (Ag
 }
 
 const getAppointment = `-- name: GetAppointment :one
-SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at FROM appointments WHERE id = $1
+SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at FROM appointments WHERE id = $1
 `
 
 func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment, error) {
@@ -440,12 +447,13 @@ func (q *Queries) GetAppointment(ctx context.Context, id uuid.UUID) (Appointment
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
 
 const getAppointmentView = `-- name: GetAppointmentView :one
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -498,6 +506,7 @@ func (q *Queries) GetAppointmentView(ctx context.Context, id uuid.UUID) (GetAppo
 		&i.Appointment.LedgerEventIds,
 		&i.Appointment.CreatedAt,
 		&i.Appointment.UpdatedAt,
+		&i.Appointment.RequestedAt,
 		&i.ClientName,
 		&i.ClientPhoneE164,
 		&i.ClientLocale,
@@ -584,7 +593,7 @@ func (q *Queries) ListAgendaArtists(ctx context.Context) ([]AgendaArtist, error)
 }
 
 const listAppointmentViews = `-- name: ListAppointmentViews :many
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -652,6 +661,7 @@ func (q *Queries) ListAppointmentViews(ctx context.Context, arg ListAppointmentV
 			&i.Appointment.LedgerEventIds,
 			&i.Appointment.CreatedAt,
 			&i.Appointment.UpdatedAt,
+			&i.Appointment.RequestedAt,
 			&i.ClientName,
 			&i.ClientPhoneE164,
 			&i.ClientLocale,
@@ -668,7 +678,7 @@ func (q *Queries) ListAppointmentViews(ctx context.Context, arg ListAppointmentV
 }
 
 const listAppointmentsWithoutOutcome = `-- name: ListAppointmentsWithoutOutcome :many
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -735,6 +745,7 @@ func (q *Queries) ListAppointmentsWithoutOutcome(ctx context.Context, arg ListAp
 			&i.Appointment.LedgerEventIds,
 			&i.Appointment.CreatedAt,
 			&i.Appointment.UpdatedAt,
+			&i.Appointment.RequestedAt,
 			&i.ClientName,
 			&i.ClientPhoneE164,
 			&i.ClientLocale,
@@ -879,7 +890,7 @@ func (q *Queries) ListServices(ctx context.Context) ([]Service, error) {
 }
 
 const lockAppointment = `-- name: LockAppointment :one
-SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at FROM appointments WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at FROM appointments WHERE id = $1 FOR UPDATE
 `
 
 // One session, locked until the transaction ends, so that a transition reads the status it
@@ -917,6 +928,7 @@ func (q *Queries) LockAppointment(ctx context.Context, id uuid.UUID) (Appointmen
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
@@ -943,7 +955,7 @@ UPDATE appointments
 SET artist_user_id = $1, starts_at = $2, ends_at = $3,
     expires_at = $4, time_set_at = $5, revision = revision + 1, updated_at = now()
 WHERE id = $6 AND status IN ('requested', 'confirmed')
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at
 `
 
 type MoveAppointmentParams struct {
@@ -998,6 +1010,7 @@ func (q *Queries) MoveAppointment(ctx context.Context, arg MoveAppointmentParams
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
@@ -1008,7 +1021,7 @@ SET status = $1::text, ledger_event_ids = coalesce($2::uuid[], '{}'::uuid[]),
     revision = revision + 1, updated_at = now()
 WHERE id = $3 AND status IN ('confirmed', 'completed', 'no_show')
   AND $1::text IN ('completed', 'no_show') AND status <> $1::text
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at
 `
 
 type SetAppointmentOutcomeParams struct {
@@ -1053,6 +1066,7 @@ func (q *Queries) SetAppointmentOutcome(ctx context.Context, arg SetAppointmentO
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }
@@ -1062,7 +1076,7 @@ UPDATE appointments
 SET internal_note = $1, price_cents = $2, price_from = $3,
     deposit_cents = $4, deposit_paid_at = $5, updated_at = now()
 WHERE id = $6
-RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at
+RETURNING tenant_id, id, artist_user_id, client_id, service_id, service_name, price_cents, price_from, deposit_cents, deposit_paid_at, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, revision, intake_id, name, phone_e164, instagram_handle, email, locale, client_note, internal_note, cancelled_by, ledger_event_ids, created_at, updated_at, requested_at
 `
 
 type UpdateAppointmentDetailsParams struct {
@@ -1116,6 +1130,7 @@ func (q *Queries) UpdateAppointmentDetails(ctx context.Context, arg UpdateAppoin
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }

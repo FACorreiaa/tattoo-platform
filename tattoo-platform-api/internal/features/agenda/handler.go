@@ -10,7 +10,6 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
-	"tt-platform-api/internal/platform/clientip"
 )
 
 // Handler serves the agenda's services, artists, time off, sessions, settings, policies and
@@ -56,7 +55,7 @@ var (
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
 		// Of a visitor's request.
 		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio has too many requests to answer, try again later"},
-		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer already"},
+		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer, or made 4 in 24 hours"},
 
 		intake.ErrLeadArchived: {Code: "invalid_transition", Message: "the request is archived"},
 	}
@@ -119,14 +118,6 @@ func orInvalid(n *int) int {
 		return -1
 	}
 	return *n
-}
-
-// callerBucket is the caller's rate-limit key; callers whose address is unknown share one.
-func callerBucket(ctx context.Context) string {
-	if bucket := clientip.Bucket(clientip.From(ctx)); bucket != "" {
-		return bucket
-	}
-	return clientip.From(ctx)
 }
 
 // ListServices lists the studio's services, as staff.

@@ -20,11 +20,17 @@
 -- Erasing a client still takes their sessions, whoever does it: a foreign key's cascade runs
 -- as the table's owner, outside row-level security.
 --
--- Two indexes: an artist's time off, which every reading of their free slots needs, and the
--- sessions still waiting for an outcome, which the agenda lists with no range of days.
+-- And it gets one column. requested_at is when a visitor asked for the session, by the API's
+-- clock, and NULL for one that staff booked: a contact may ask only so often (ruling R36), and
+-- what staff book must not count, or the refusal would say that the studio knows the contact.
 --
--- Additive for the image that is still running: two new tables, two indexes, and a
--- privilege it does not use.
+-- Three indexes: an artist's time off, which every reading of their free slots needs; the
+-- sessions still waiting for an outcome, which the agenda lists with no range of days; and what
+-- visitors asked for by when, or counting a contact's requests of the last day would read all
+-- the studio's sessions. The requests still open need none: appointments_no_overlap finds them.
+--
+-- Additive for the image that is still running: two new tables, three indexes, a nullable
+-- column it never reads, and a privilege it does not use.
 
 -- +goose Up
 CREATE TABLE studio_policies (
@@ -95,12 +101,17 @@ CREATE POLICY appointments_delete ON appointments
     USING (app_current_role() = 'system');
 GRANT DELETE ON appointments TO app_runtime;
 
+ALTER TABLE appointments ADD COLUMN requested_at timestamptz;
+
 CREATE INDEX busy_blocks_artist ON busy_blocks (tenant_id, artist_user_id, starts_at);
 CREATE INDEX appointments_without_outcome ON appointments (tenant_id, ends_at) WHERE status = 'confirmed';
+CREATE INDEX appointments_requested ON appointments (tenant_id, requested_at) WHERE requested_at IS NOT NULL;
 
 -- +goose Down
+DROP INDEX appointments_requested;
 DROP INDEX appointments_without_outcome;
 DROP INDEX busy_blocks_artist;
+ALTER TABLE appointments DROP COLUMN requested_at;
 REVOKE DELETE ON appointments FROM app_runtime;
 DROP POLICY appointments_delete ON appointments;
 DROP TABLE appointment_links;

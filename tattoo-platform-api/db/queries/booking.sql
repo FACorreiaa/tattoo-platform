@@ -71,11 +71,17 @@ WHERE status = 'requested' AND expires_at <= sqlc.arg(now)::timestamptz
 SELECT pg_advisory_xact_lock(hashtextextended('agenda.requests:' || CAST(@tenant_id::uuid AS text), 0));
 
 -- name: CountOpenRequests :one
--- The studio's requests still open at now, and how many of them have one of the contacts
--- given or are of the client given; NULL matches none. It reads what the requests say and
--- never clients, so the answer cannot tell whether a contact is a client's.
-SELECT count(*) AS studio,
-       count(*) FILTER (WHERE phone_e164 = sqlc.narg(phone_e164)::text OR email = sqlc.narg(email)::text
-           OR instagram_handle = sqlc.narg(instagram_handle)::text OR client_id = sqlc.narg(client_id)::uuid) AS contact
-FROM appointments
-WHERE status = 'requested' AND expires_at > sqlc.arg(now)::timestamptz;
+-- The studio's requests still open at now, how many of them have one of the contacts given or
+-- are of the client given, and how many of those were made after since, whatever became of
+-- them. A NULL contact matches none. It reads what the requests say and never clients, nor the
+-- sessions staff booked, so the answer cannot tell whether a contact is a client's.
+SELECT count(*) FILTER (WHERE r.open) AS studio,
+       count(*) FILTER (WHERE r.open AND r.theirs) AS contact,
+       count(*) FILTER (WHERE r.requested_at > sqlc.arg(since)::timestamptz AND r.theirs) AS contact_recent
+FROM (
+    SELECT requested_at, status = 'requested' AND expires_at > sqlc.arg(now)::timestamptz AS open,
+           (phone_e164 = sqlc.narg(phone_e164)::text OR email = sqlc.narg(email)::text
+            OR instagram_handle = sqlc.narg(instagram_handle)::text OR client_id = sqlc.narg(client_id)::uuid) AS theirs
+    FROM appointments
+    WHERE status = 'requested' OR requested_at > sqlc.arg(since)::timestamptz
+) r;

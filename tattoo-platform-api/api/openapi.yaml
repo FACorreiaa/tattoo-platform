@@ -5645,14 +5645,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots.
+            No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots. A serviceId or artistId left out is answered as a wrong one.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client.
+            slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them.
           content:
             application/json:
               schema:
@@ -5700,7 +5700,7 @@ paths:
       operationId: cancelPublicAppointment
       summary: Cancel a session through its private link
       description: >-
-        Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is.
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is. At most 10 calls a minute from one address.
       parameters:
         - $ref: "#/components/parameters/StudioSlug"
         - $ref: "#/components/parameters/BookingToken"
@@ -5722,6 +5722,13 @@ paths:
         "409":
           description: >-
             The session has started, or was declined, expired, completed or a no-show (code invalid_transition).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            Over 10 calls this minute from this address (code too_many_requests).
           content:
             application/json:
               schema:

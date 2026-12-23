@@ -84,7 +84,7 @@ type Service struct {
 	leads    Leads
 	visitors Visitors
 	// The limits of the public routes, by clientip.Bucket.
-	slotReads, bookings, attempts *ratelimit.Limiter
+	slotReads, bookings, attempts, cancels *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
@@ -96,6 +96,7 @@ func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads,
 		slotReads: ratelimit.New(slotReadsPerMinute, time.Minute, now),
 		bookings:  ratelimit.New(bookingsPerHour, time.Hour, now),
 		attempts:  ratelimit.New(attemptsPerHour, time.Hour, now),
+		cancels:   ratelimit.New(cancelsPerMinute, time.Minute, now),
 	}
 }
 

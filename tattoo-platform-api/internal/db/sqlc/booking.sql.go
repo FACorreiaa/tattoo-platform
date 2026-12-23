@@ -13,39 +13,48 @@ import (
 )
 
 const countOpenRequests = `-- name: CountOpenRequests :one
-SELECT count(*) AS studio,
-       count(*) FILTER (WHERE phone_e164 = $1::text OR email = $2::text
-           OR instagram_handle = $3::text OR client_id = $4::uuid) AS contact
-FROM appointments
-WHERE status = 'requested' AND expires_at > $5::timestamptz
+SELECT count(*) FILTER (WHERE r.open) AS studio,
+       count(*) FILTER (WHERE r.open AND r.theirs) AS contact,
+       count(*) FILTER (WHERE r.requested_at > $1::timestamptz AND r.theirs) AS contact_recent
+FROM (
+    SELECT requested_at, status = 'requested' AND expires_at > $2::timestamptz AS open,
+           (phone_e164 = $3::text OR email = $4::text
+            OR instagram_handle = $5::text OR client_id = $6::uuid) AS theirs
+    FROM appointments
+    WHERE status = 'requested' OR requested_at > $1::timestamptz
+) r
 `
 
 type CountOpenRequestsParams struct {
+	Since           time.Time
+	Now             time.Time
 	PhoneE164       *string
 	Email           *string
 	InstagramHandle *string
 	ClientID        *uuid.UUID
-	Now             time.Time
 }
 
 type CountOpenRequestsRow struct {
-	Studio  int64
-	Contact int64
+	Studio        int64
+	Contact       int64
+	ContactRecent int64
 }
 
-// The studio's requests still open at now, and how many of them have one of the contacts
-// given or are of the client given; NULL matches none. It reads what the requests say and
-// never clients, so the answer cannot tell whether a contact is a client's.
+// The studio's requests still open at now, how many of them have one of the contacts given or
+// are of the client given, and how many of those were made after since, whatever became of
+// them. A NULL contact matches none. It reads what the requests say and never clients, nor the
+// sessions staff booked, so the answer cannot tell whether a contact is a client's.
 func (q *Queries) CountOpenRequests(ctx context.Context, arg CountOpenRequestsParams) (CountOpenRequestsRow, error) {
 	row := q.db.QueryRow(ctx, countOpenRequests,
+		arg.Since,
+		arg.Now,
 		arg.PhoneE164,
 		arg.Email,
 		arg.InstagramHandle,
 		arg.ClientID,
-		arg.Now,
 	)
 	var i CountOpenRequestsRow
-	err := row.Scan(&i.Studio, &i.Contact)
+	err := row.Scan(&i.Studio, &i.Contact, &i.ContactRecent)
 	return i, err
 }
 
@@ -131,7 +140,7 @@ func (q *Queries) ExpireRequests(ctx context.Context, arg ExpireRequestsParams) 
 }
 
 const getAppointmentByLink = `-- name: GetAppointmentByLink :one
-SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at FROM appointment_links l
+SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at FROM appointment_links l
 JOIN appointments a ON a.tenant_id = l.tenant_id AND a.id = l.appointment_id
 WHERE l.token_hash = $1 AND a.ends_at > $2::timestamptz
 `
@@ -175,6 +184,7 @@ func (q *Queries) GetAppointmentByLink(ctx context.Context, arg GetAppointmentBy
 		&i.LedgerEventIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RequestedAt,
 	)
 	return i, err
 }

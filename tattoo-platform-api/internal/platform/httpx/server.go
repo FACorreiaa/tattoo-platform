@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -32,7 +33,6 @@ import (
 	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/storage"
-	"tt-platform-api/internal/platform/token"
 )
 
 // Deps are the server's dependencies. It grows per task.
@@ -698,16 +698,21 @@ var secretParams = map[string]bool{"token": true}
 // redacted replaces a secret path segment in a logged path.
 const redacted = "[redacted]"
 
+// tokenRun is what a token looks like inside a path segment, with whatever is stuck to it: 41
+// or more of its characters in a row. A token has 43 (internal/platform/token); a slug has at
+// most 40 and an id 36, so neither is ever hidden.
+var tokenRun = regexp.MustCompile(`[A-Za-z0-9_-]{41}`)
+
 // redactPath returns path with every segment that route binds to a secret parameter
 // replaced by [redacted]. If route has a secret parameter but the two do not line up
 // segment for segment (a wildcard, an encoded slash), the whole path is redacted rather
 // than risk logging the secret. A path that no route has says nothing about its segments, so
-// the ones that could be a token are replaced: a link typed with a slash too many has one.
+// the ones with a tokenRun are replaced: a link typed with a slash too many has one.
 func redactPath(route, path string) string {
 	if route == "" {
 		segs := strings.Split(path, "/")
 		for i, seg := range segs {
-			if token.WellFormed(seg) {
+			if tokenRun.MatchString(seg) {
 				segs[i] = redacted
 			}
 		}

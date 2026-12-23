@@ -13,8 +13,13 @@ import (
 	"tt-platform-api/internal/platform/token"
 )
 
-// linkLife is how long after a session's end its private links still open (planning ruling 8).
-const linkLife = 30 * 24 * time.Hour
+const (
+	// linkLife is how long after a session's end its private links still open (planning ruling 8).
+	linkLife = 30 * 24 * time.Hour
+	// cancelsPerMinute is how often one address (clientip.Caller) may call a session off by its
+	// link. Each waits for the artist's agenda.
+	cancelsPerMinute = 10
+)
 
 // MintLinkIn gives a session of the studio one more private link, in the caller's
 // transaction, and returns its token. The raw one goes to the client and is never stored or
@@ -79,15 +84,22 @@ func (s *Service) PublicAppointment(ctx context.Context, studioID uuid.UUID, raw
 func (s *Service) CancelByLink(ctx context.Context, studioID uuid.UUID, raw string) (PublicAppointment, error) {
 	system := rls.System(studioID)
 	var id uuid.UUID
+	var out PublicAppointment
+	already := false
 	err := s.db.WithTenant(ctx, system, func(q *sqlc.Queries) error {
 		row, err := s.resolveLinkIn(ctx, q, raw)
+		if err != nil {
+			return err
+		}
 		id = row.ID
+		if already = row.Status == statusCancelled; already {
+			out, err = publicView(ctx, q, s.now(), &row)
+		}
 		return err
 	})
-	if err != nil {
-		return PublicAppointment{}, wrap("cancel by link", err)
+	if err != nil || already {
+		return out, wrap("cancel by link", err)
 	}
-	var out PublicAppointment
 	err = s.change(ctx, system, id, nil, func(q *sqlc.Queries, _ rls.Enqueuer, row *sqlc.Appointment) error {
 		now, current := s.now(), *row
 		if row.Status != statusCancelled {

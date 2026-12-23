@@ -23,8 +23,8 @@ import (
 // something the other needs.
 //
 // A request that is past its expiry is so whether or not the write goes through, so nothing is
-// lost when it does not. One that expires between the two still has its time: the write is
-// ErrSlotTaken, and the next try gets it.
+// lost when it does not. One that expires between the two still has its time: a booking is then
+// ErrSlotTaken, and the next try gets it. A change of that very request starts over (change).
 func (s *Service) expireDue(ctx context.Context, tenantID uuid.UUID) error {
 	return s.db.WithTenantJobs(ctx, rls.System(tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		return s.expireDueIn(ctx, q, enq, tenantID)

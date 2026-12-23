@@ -2006,7 +2006,7 @@ export interface paths {
         put?: never;
         /**
          * Cancel a session through its private link
-         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is.
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is. At most 10 calls a minute from one address.
          */
         post: operations["cancelPublicAppointment"];
         delete?: never;
@@ -10971,7 +10971,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots. */
+            /** @description No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots. A serviceId or artistId left out is answered as a wrong one. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10980,7 +10980,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client. */
+            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11075,6 +11075,15 @@ export interface operations {
             };
             /** @description The session has started, or was declined, expired, completed or a no-show (code invalid_transition). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 10 calls this minute from this address (code too_many_requests). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

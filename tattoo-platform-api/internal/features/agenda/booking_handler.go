@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/platform/clientip"
 )
 
 // GetPolicies returns the studio's policies in force, as staff.
@@ -92,7 +93,7 @@ func (h *Handler) GetPublicBooking(ctx context.Context, req api.GetPublicBooking
 
 // ListPublicSlots returns the free starts of a service with an artist, by slug.
 func (h *Handler) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRequestObject) (api.ListPublicSlotsResponseObject, error) {
-	if !h.svc.slotReads.Allow(callerBucket(ctx)) {
+	if !h.svc.slotReads.Allow(clientip.Caller(ctx)) {
 		return api.ListPublicSlots429JSONResponse(errTooManyRequests), nil
 	}
 	st, err := h.ten.PublicStudio(ctx, req.Slug)
@@ -136,7 +137,7 @@ func (h *Handler) RequestBooking(ctx context.Context, req api.RequestBookingRequ
 	if !b.Locale.Valid() {
 		return api.RequestBooking400JSONResponse(errBadLocale), nil
 	}
-	out, err := h.svc.RequestBooking(ctx, st.ID, callerBucket(ctx), orEmpty(req.Params.TpC), BookingRequest{
+	out, err := h.svc.RequestBooking(ctx, st.ID, clientip.Caller(ctx), orEmpty(req.Params.TpC), BookingRequest{
 		ServiceID: b.ServiceId, ArtistID: b.ArtistId, StartsAt: b.StartsAt, AsKnownClient: b.AsKnownClient,
 		Contact: Contact{Name: orEmpty(b.Name), Phone: b.Phone, Email: b.Email, Instagram: b.Instagram},
 		Note:    b.Note, Locale: string(b.Locale), Website: orEmpty(b.Website),
@@ -183,6 +184,9 @@ func (h *Handler) GetPublicAppointment(ctx context.Context, req api.GetPublicApp
 
 // CancelPublicAppointment calls off the session a private link opens.
 func (h *Handler) CancelPublicAppointment(ctx context.Context, req api.CancelPublicAppointmentRequestObject) (api.CancelPublicAppointmentResponseObject, error) {
+	if !h.svc.cancels.Allow(clientip.Caller(ctx)) {
+		return api.CancelPublicAppointment429JSONResponse(errTooManyRequests), nil
+	}
 	st, err := h.ten.PublicStudio(ctx, req.Slug)
 	if answer, ok := refusal(notFound, err); ok {
 		return api.CancelPublicAppointment404JSONResponse(answer), nil

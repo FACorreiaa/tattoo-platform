@@ -61,6 +61,7 @@ type Appointment struct {
 	LedgerEventIds  []uuid.UUID
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	RequestedAt     *time.Time
 }
 
 type AvailabilityRule struct {
