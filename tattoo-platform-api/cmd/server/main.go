@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/config"
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
@@ -31,6 +32,7 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/sharing"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -155,7 +157,7 @@ func run() error {
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
 	})
-	handler, err := rootHandler(e, cfg.WebDir, cfg.WebTheme)
+	handler, err := rootHandler(e, cfg.WebDir, cfg.WebTheme, sharing.NewService(tenSvc, sharedPosts{portfolioSvc}, cfg.PublicBaseURL))
 	if err != nil {
 		return err
 	}
@@ -175,12 +177,13 @@ func run() error {
 	return sc.Start(ctx, handler)
 }
 
-// rootHandler is api alone, or, with a web build in webDir, the web app with api under /api/.
-func rootHandler(api http.Handler, webDir, theme string) (http.Handler, error) {
+// rootHandler is api alone, or, with a web build in webDir, the web app with api under /api/
+// and the public pages described by pages.
+func rootHandler(api http.Handler, webDir, theme string, pages webapp.Pages) (http.Handler, error) {
 	if webDir == "" {
 		return api, nil
 	}
-	return webapp.New(api, os.DirFS(webDir), theme)
+	return webapp.New(api, os.DirFS(webDir), theme, pages)
 }
 
 // campaignConfig is the campaign settings of cfg. Emails are paced unless they go to the dev
@@ -213,6 +216,11 @@ func (u intakeUploads) Complete(ctx context.Context, tenantID, sessionID, mediaI
 		return "", intakeUploadError(err)
 	}
 	return m.State, nil
+}
+
+// Erase implements intake.Uploads.
+func (u intakeUploads) Erase(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error {
+	return u.portfolio.EraseMedia(ctx, q, enq, tenantID, mediaIDs)
 }
 
 // intakeUploadError is err as the intake names it, so its handler can answer each code.

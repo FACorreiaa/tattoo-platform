@@ -112,16 +112,18 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Production database collation is not `C`: checked on 2026-12-22, `en_US.utf8` (libc), and `lower('ÉÁÇ')` folds, so client search ignores case on accented names (#25)
 - [x] Client search ignores accents in names: `jose` finds `José`, and `josé` finds `Jose` (#27)
 - [x] Vet River v0.51.2 and tidwall gjson v1.20.0, match v1.2.0, pretty v1.2.1, sjson v1.2.5: on 2026-12-22 no known vulnerabilities (govulncheck, Go vulnerability database, GitHub advisories), MPL-2.0 and MIT, all maintained, no upgrade needed (#25); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
-- [ ] Bump `getkin/kin-openapi` (v0.142.0; its advisories are fixed by v0.149.0) and `golang.org/x/net` (v0.63.0; fixed in v0.64.0). Found by the same scan; not reachable in production, since only a test loads the spec
+- [x] Bump `getkin/kin-openapi` to v0.149.0 and `golang.org/x/net` to v0.64.0, past their known advisories; neither was reachable in production (#31)
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
+- [x] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28). Done for `loulopesbeta` on 2026-12-22, right after the promotion of `f5069d5`: Estilo 8, Assunto 3, Tipo 4, nothing skipped, nothing ungrouped
+- [ ] Try the gallery filter on a real iPhone, opened from Instagram: it is tested in Chromium only, and that in-app browser is WebKit. The live studio needs a published, tagged post first
 - [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
 - [ ] Promoting the intake release, if it must be undone: once leads are a week old, the previous image cannot finish that studio's nightly media sweep, until rolling forward again. No image is lost (2b slice 1)
-- [ ] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images). The app cannot delete a lead today (2b slice 1)
-- [ ] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28)
+- [x] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
+- [x] A shared link shows the studio's or the post's title, text and picture (ARCHITECTURE.md, Shared links)
 
 ## Minor findings (Phase 2d reviews, not blocking)
 
@@ -140,6 +142,40 @@ the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] The top-10 styles are cut in Go (`read.go`, `rows[:topStylesCount]`), not with a `LIMIT` in `TopStyles`
 - [ ] The overview builds each client's status for each of 12 months in memory (clients × 12 × activities): fine at pilot size, slow for a large studio
 - [ ] Link previews: the generic `bot` substring in `preview.go` also matches some Cubot phones' in-app browsers, so their link opens are not counted (2 points each)
+
+## Minor findings (gallery tags reviews, not blocking)
+
+Left by the task reviews and the final review of #28, and still true at `f5069d5` (2026-12-22). None
+blocks the pilot. Fix one with a test, then tick it here with its PR.
+
+**Public gallery** (`apps/web/src/features/studio`)
+- [ ] Back from a post more than 5 minutes after the gallery loaded waits on the post page with no sign of loading; with no network it then shows no tiles
+- [ ] Back to the gallery drops the pages added with "Ver mais"
+- [ ] A chip pressed while a tapped post is still loading removes every filter, not one
+- [ ] `/Demo` (capitals): Back from a post waits silently and the first filter shows nothing pending, because the paths are compared by case (`$slug.index.tsx`, `useGalleryUrl.ts`)
+- [ ] The anonymous tag counts include tags switched on in the sheet and never applied
+- [ ] `studio_gallery_filter_failed` says "com estes filtros" also when no filter is on
+- [ ] A gallery link hovered outside the post pages is fetched twice, on the hover and on the click
+- [ ] `/tags` is not cached and `?sort=popular` silently gives recent (until the sorts of Task 11)
+- [ ] First-load room: `/u/$token` is at 118.7 of 120 KiB
+
+**Post editor and Etiquetas** (`features/portfolio`, `features/styles`)
+- [ ] Two people editing one post: the last save wins, so a tag the other added is dropped
+- [ ] "Tipo da foto {number}" does not follow a renamed photo group
+- [ ] A move fails without a message when its group or tag has gone in the meantime; "Mover" shows an empty select when there is no other group
+- [ ] A failed refetch replaces the loaded Etiquetas screen; restoring, archiving and moving are not announced to a screen reader
+- [ ] `invalid_style_group`, `style_group_not_found` and `invalid_style_position` show the general error
+
+**Polls**
+- [ ] "(arquivada)" does not agree with the label "Estilo" in pt-PT and es
+- [ ] The `invalid_style` note does not say which option it is about, and an archived style is offered in every option's row
+- [ ] While the style list loads, or after it fails, an option that holds a style shows "Sem estilo" (the style is kept on save)
+
+**API and tests**
+- [ ] The caps (10 groups, 40 values) and positions are checked without a lock, so two requests at once can pass them
+- [ ] `create-studio` says "run this again" before the hint to rename a group when both "Tipo" and "Tipo da foto" are taken
+- [ ] No HTTP test for the 41st value, `restoreStyleGroup`, or the 422s of `updateStyleGroup`; none for a poll with two options whose styles are gone
+- [ ] E2E on a busy machine: two local runs each lost one request that never got an answer (`login.spec.ts:102`, then `vip.spec.ts:115`). Not reproduced in 14,800 requests, and CI was clean. If it comes back, start from the trace
 
 ## Intake follow-ups (Phase 2b slice 1 final review, not blocking)
 

@@ -813,7 +813,7 @@ const listServices = `-- name: ListServices :many
 SELECT tenant_id, id, name, description, price_cents, price_from, duration_minutes, deposit_cents, bookable_online, position, archived_at, created_at, updated_at FROM services ORDER BY archived_at IS NOT NULL, position, lower(name), id
 `
 
-// Queries for the agenda (00021_agenda.sql). Tenant tables: call these inside
+// Queries for the agenda (00022_agenda.sql). Tenant tables: call these inside
 // rls.WithTenant. Guests see only their own availability_rules, busy_blocks and
 // appointments, and none of the other three.
 //

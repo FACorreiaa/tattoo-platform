@@ -78,6 +78,18 @@ async function convertIntake(intakeId: string): Promise<IntakeConversion> {
   return data;
 }
 
+/** Erases a request that has no client, with its images. One that is not there any more is as good as erased. */
+async function deleteIntake(intakeId: string): Promise<void> {
+  const { error, response } = await apiClient.DELETE("/intakes/{intakeId}", { params: { path: { intakeId } } });
+  if (response.ok) {
+    return;
+  }
+  const failure = new ApiFailureError("DELETE /intakes/{intakeId}", response, error);
+  if (!isIntakeGone(failure)) {
+    throw failure;
+  }
+}
+
 /** Every list of the studio's requests starts with these: the badge's, the home's and the inbox's. */
 function intakeListsKey(studioSlug: string): readonly ["intakes", string, "lists"] {
   return ["intakes", studioSlug, "lists"];
@@ -123,6 +135,7 @@ function refreshLists(queryClient: QueryClient, studioSlug: string): Promise<voi
 export type { Intake, IntakeCounts, IntakeList, IntakeStatus, IntakeSummary, MediaRef };
 export {
   convertIntake,
+  deleteIntake,
   intakeFailureMessage,
   intakePagesQuery,
   intakeQuery,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/google/uuid"
@@ -54,6 +55,8 @@ var (
 	ErrIntakeNotFound = errors.New("intake: no such lead")
 	// ErrInvalidTransition is a status the lead cannot move to from the one it has.
 	ErrInvalidTransition = errors.New("intake: invalid status transition")
+	// ErrIntakeHasClient is a lead that is not erased by itself: it belongs to a client.
+	ErrIntakeHasClient = errors.New("intake: the lead has a client")
 	// ErrInvalidCursor is a cursor that is not one of the inbox's.
 	ErrInvalidCursor = errors.New("intake: invalid cursor")
 )
@@ -221,6 +224,47 @@ func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID
 		return api.IntakeConversion{}, fmt.Errorf("intake: convert: %w", err)
 	}
 	return out, nil
+}
+
+// erase deletes a lead that has no client, whatever its status, with every image its sender
+// uploaded, in one transaction that holds the lead: a conversion at once either finds it
+// gone or makes the client that refuses the erasure. The images' files go in a job. Nothing
+// tells who the lead was, the log included.
+func (s *Service) erase(ctx context.Context, p tenancy.Principal, id uuid.UUID) error {
+	images := 0
+	err := s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		lead, err := q.LockIntake(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrIntakeNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if lead.ClientID != nil {
+			return ErrIntakeHasClient
+		}
+		uploads, err := q.ListIntakeUploads(ctx, id)
+		if err != nil {
+			return err
+		}
+		n, err := q.DeleteIntake(ctx, id)
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return fmt.Errorf("deleted %d rows of a locked lead", n)
+		}
+		images = len(uploads)
+		if images == 0 {
+			return nil
+		}
+		return s.uploads.Erase(ctx, q, enq, p.TenantID, uploads)
+	})
+	if err != nil {
+		return fmt.Errorf("intake: erase: %w", err)
+	}
+	slog.InfoContext(ctx, "intake erased", "tenant_id", p.TenantID, "intake_id", id, "user_id", p.UserID, "images", images)
+	return nil
 }
 
 // getIntake is the lead's row, or ErrIntakeNotFound.

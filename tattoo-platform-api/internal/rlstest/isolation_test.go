@@ -458,9 +458,8 @@ var fixtures = []fixture{
 		},
 	},
 	{
-		table:    "intakes",
-		stance:   denied, // leads carry visitors' contacts; guests see none
-		noDelete: true,   // archived, never deleted by the app
+		table:  "intakes",
+		stance: denied, // leads carry visitors' contacts; guests see none
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
 			return fixtureIntake(ctx, q, tenantID)
 		},

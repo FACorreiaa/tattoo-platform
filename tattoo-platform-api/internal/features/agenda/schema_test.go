@@ -16,7 +16,7 @@ import (
 	"tt-platform-api/internal/platform/testdb"
 )
 
-// These tests prove what db/migrations/00021_agenda.sql holds on its own, as app_runtime
+// These tests prove what db/migrations/00022_agenda.sql holds on its own, as app_runtime
 // and in raw SQL, so no service or query can be what refuses a write.
 
 // at is the given hour of the day the tests' sessions are on.

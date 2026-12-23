@@ -46,10 +46,17 @@ type file struct {
 // The files are read once, here: a request can only name something already in memory. A
 // theme, when given, replaces the build's own on the shell's <html data-theme> (config
 // checks that it is a slug); a shell without that attribute is refused.
-func New(api http.Handler, files fs.FS, theme string) (http.Handler, error) {
+//
+// pages, when not nil, writes what a public page is about into its shell, and draws cards.
+func New(api http.Handler, files fs.FS, theme string, pages Pages) (http.Handler, error) {
 	site, err := load(files, theme)
 	if err != nil {
 		return nil, err
+	}
+	if pages != nil {
+		if err := checkTitle(site[indexFile].plain); err != nil {
+			return nil, err
+		}
 	}
 	stripped := http.StripPrefix(apiPrefix, api)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +70,7 @@ func New(api http.Handler, files fs.FS, theme string) (http.Handler, error) {
 		case strings.HasPrefix(r.URL.Path, apiPrefix+"/"):
 			stripped.ServeHTTP(w, r)
 		default:
-			site.serve(w, r)
+			site.serve(w, r, pages)
 		}
 	}), nil
 }
@@ -110,8 +117,7 @@ func withTheme(shell []byte, theme string) ([]byte, error) {
 }
 
 func newFile(name string, b []byte) (file, error) {
-	sum := sha256.Sum256(b)
-	f := file{plain: b, contentType: contentType(name), etag: hex.EncodeToString(sum[:12]), cacheControl: "no-cache"}
+	f := file{plain: b, contentType: contentType(name), etag: etagOf(b), cacheControl: "no-cache"}
 	if strings.HasPrefix(name, assetsPrefix) {
 		f.cacheControl = "public, max-age=31536000, immutable"
 	}
@@ -131,6 +137,11 @@ func newFile(name string, b []byte) (file, error) {
 		f.gzipped = buf.Bytes()
 	}
 	return f, nil
+}
+
+func etagOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:12])
 }
 
 // contentType does not rely on the system's MIME table: the runtime image has none, and a
@@ -153,7 +164,7 @@ func contentType(name string) string {
 	}
 }
 
-func (s site) serve(w http.ResponseWriter, r *http.Request) {
+func (s site) serve(w http.ResponseWriter, r *http.Request, pages Pages) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -168,9 +179,21 @@ func (s site) serve(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r)
 			return
 		}
+		if pages != nil {
+			if strings.HasSuffix(r.URL.Path, cardFile) {
+				serveCard(w, r, pages)
+				return
+			}
+			if s.servePage(w, r, pages) {
+				return
+			}
+		}
 		f = s[indexFile]
 	}
+	f.serve(w, r)
+}
 
+func (f file) serve(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", f.contentType)
 	h.Set("Cache-Control", f.cacheControl)

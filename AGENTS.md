@@ -238,10 +238,12 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      media (upload limits, blob keys, media URL paths),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
-                                     webapp (the web build and /api/ on one origin; WEB_DIR)
+                                     webapp (the web build and /api/ on one origin; WEB_DIR; link
+                                     previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
                                      styles, insights, polls, portfolio, intake
-                                     (one package per feature); portfolio owns posts, media,
+                                     (one package per feature), and sharing (what a shared link
+                                     shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
                                      (the studio profile lives in tenancy); vip owns the ledger, tiers and
                                      scores and the recompute jobs, campaigns the

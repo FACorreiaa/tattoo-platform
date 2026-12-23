@@ -117,6 +117,7 @@ var operationAccess = map[string]access{
 	"GetIntake":       accessStaff,
 	"SetIntakeStatus": accessStaff,
 	"ConvertIntake":   accessStaff,
+	"DeleteIntake":    accessStaff,
 	// A visitor's draft and uploads: the slug names the studio and X-Tp-Intake the
 	// session, so they are not in staleTabOps.
 	"StartIntakeSession":   accessOpen,

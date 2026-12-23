@@ -79,6 +79,17 @@ does it itself: with `WEB_DIR` set, `internal/platform/webapp` sends `/api/...` 
 (optional, a theme name such as `cyberpunk`) replaces the shell's `data-theme` once at boot, so
 one image serves any theme (DESIGN.md section 3).
 
+**Shared links.** The apps that preview a link (WhatsApp, Instagram, iMessage) run no script, so
+`webapp` writes the title, the description and the `og:` tags into the shell of the public
+pages: `/{slug}`, `/{slug}/p/{id}`, `/{slug}/intake` and `/{slug}/poll/{id}`. What they say comes
+from `internal/features/sharing`, through the same public reads as the pages, so a draft shows
+nothing; every other path gets the shell as built, and so does any page whose lookup fails or
+takes over a second. The picture is the studio's cover, else its newest published photo, else
+`/{slug}/card.png`, a card with the studio's name drawn in Go. Photos are shared at the 800
+variant and PNGs at 400: WhatsApp drops a picture over 600 KB. There is no `og:url`, because apps would open it
+without the gallery filter of the link that was shared. The Vite dev server shows none of this;
+run `cmd/server` with `WEB_DIR` on a build.
+
 ## Tenancy and RLS
 
 No sibling app has RLS, so this is built from scratch and is the part to get right.
@@ -415,8 +426,8 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 |---|---|---|
 | `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable), `budget_options_cents` (empty, or 2 to 4 ascending amounts from the minimum to 10000000), `privacy_text` (1 to 5000 characters, nullable). No row means the column defaults. Never deleted |
 | `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (uploads started, at most 9 each and never given back; a lead takes at most 3 references and 1 croqui), `expires_at`. Deleted on submit and once expired |
-| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Archived, never deleted by the app; erasing a client removes their leads |
-| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead |
+| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
+| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
@@ -637,7 +648,8 @@ is configuration plus a `main`.
   transaction open, then marks the media `ready`. A bad image fails the media for good
   (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
   declared type) and the job succeeds; a storage error is returned, and River retries
-  (3 attempts, 5 minutes each). The daily `sweep_media_all_tenants` (03:00 UTC) fans out
+  (3 attempts, 5 minutes each). A job that finds its media deleted removes the
+  variants an earlier attempt may have stored. The daily `sweep_media_all_tenants` (03:00 UTC) fans out
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
   attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
@@ -652,6 +664,19 @@ is configuration plus a `main`.
 - **Intake sessions** (`intake/jobs.go`, queue `default`). The daily
   `sweep_intake_sessions_all_tenants` (03:30 UTC) fans out one `sweep_intake_sessions` per
   studio, which deletes its expired sessions. Their uploads are media, swept as above.
+- **Erasing a lead** (`DELETE /intakes/{intakeId}`, `intake.Service.erase`; any staff
+  member). For a visitor who asks to be forgotten, spam, or images nobody may keep. In one
+  transaction that holds the lead it deletes the lead, the media its sender uploaded (the
+  ones they swapped out too) and enqueues `delete_media_objects` twice, now and an hour
+  later: a presigned upload URL works for 15 minutes and cannot be revoked, so the file
+  could be sent again after the first. A lead with a client is
+  refused (409 `intake_has_client`): it is part of the client's record. A lead sent without
+  images does not know its session, so images uploaded and all removed before sending go
+  with the 8-day sweep instead. What it does not reach: the owners' new-lead mail already
+  sent (a first name, never contacts or the idea), the database backups until they expire, and an image that a staff
+  browser cached (`private`, an hour at most). One rare file can stay in the store, with no
+  row and no URL: the variant of an image under 400 px wide whose job was killed between
+  storing it and marking the media ready, because its label is the image's own width.
 - **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
   enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
   the session, unless the studio is over its mail cap (Intake limits, above). It mails each
@@ -722,6 +747,10 @@ Nothing deploys from this repo by itself. Manifests live in
 - The Image workflow builds an image on every push to `main` and opens a promote PR that pins
   its SHA in the infra values files. Production runs whatever SHA is pinned there, so merging
   that PR is the deploy.
+- To release a fix while `main` holds work that cannot go out yet, branch from the commit that is
+  live, run the workflow by hand on that branch (`gh workflow run image.yml --ref <branch>`), and
+  open the promote PR with its SHA by hand. The branch must add no migration, and must be merged
+  into `main` too, or the next release drops the fix.
 
 The full checklist is in the spec under "Phase 4 deploy checklist".
 

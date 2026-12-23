@@ -17,19 +17,19 @@
 
 **Depends on:** gallery tags (`00019`) and Phase 2b slice 1 (`00020`) on `main`, and nothing else. 2b's chat slice is built after 2c and takes the next free number then: nothing here uses it. This plan was checked against 2b's final code at `ae34bfe` (PR #29) on 2026-12-23.
 
-**Migrations:** `00021` to `00027`, one per slice. Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
+**Migrations:** `00022` to `00028`, one per slice. `00021` went to erasing a lead (PR #33). Goose refuses out-of-order files: check the last number on `main` before each slice, and renumber if slices change order.
 
 ## Slices
 
 | Slice | Tasks | Migration | Ships alone? |
 |---|---|---|---|
-| **1. Services and appointments** | 1–6 | `00021_agenda` | Yes. The artist runs the agenda by hand. |
-| **2. Public booking and policies** | 7–10 | `00022_booking` | Yes, after 1. |
-| **3. Reminders** | 11–12 | `00023_reminders` | Yes, after 2. |
-| **4. Guests** | 13–14 | `00024_agenda_guests` | Yes, after 2. Move it later if no guest is due. |
-| **5. Pre-appointment form** | 15–17 | `00025_appointment_forms` | Yes, after 2. Health questions stay off. |
-| **6. Google Calendar** | 18–20 | `00026_calendar` | Yes, after 2 and Task 15's step 1. |
-| **7. Instagram cross-post** | 21–23 | `00027_social` | Yes, after Task 15's step 1. Needs nothing from the agenda. |
+| **1. Services and appointments** | 1–6 | `00022_agenda` | Yes. The artist runs the agenda by hand. |
+| **2. Public booking and policies** | 7–10 | `00023_booking` | Yes, after 1. |
+| **3. Reminders** | 11–12 | `00024_reminders` | Yes, after 2. |
+| **4. Guests** | 13–14 | `00025_agenda_guests` | Yes, after 2. Move it later if no guest is due. |
+| **5. Pre-appointment form** | 15–17 | `00026_appointment_forms` | Yes, after 2. Health questions stay off. |
+| **6. Google Calendar** | 18–20 | `00027_calendar` | Yes, after 2 and Task 15's step 1. |
+| **7. Instagram cross-post** | 21–23 | `00028_social` | Yes, after Task 15's step 1. Needs nothing from the agenda. |
 | Docs | 24 | none | A part with each slice. |
 
 Task 15's step 1 is one commit with what slices 5, 6 and 7 share: `secretbox`, the `integrations` queue and the vendor error kinds. Whichever slice goes first takes it.
@@ -90,7 +90,7 @@ Sources: https://support.google.com/cloud/answer/15549945, https://support.googl
     - *Cost if wrong:* around a clock change a reminder is an hour off.
 14. **A finished session feeds the VIP ledger** through a port: `completed` records `booking_kept` and `session` (with the amount paid) in the same transaction; switching to `no_show` voids both. The agenda lists past sessions with no outcome, since an unmarked one gives no points.
 15. **Guests.**
-    - `appointments`, `availability_rules` and `busy_blocks` are guest-**scoped** to their own from `00021`; the operations open to guests in slice 4.
+    - `appointments`, `availability_rules` and `busy_blocks` are guest-**scoped** to their own from `00022`; the operations open to guests in slice 4.
     - A guest cannot assign themselves to an existing client (`00007`), and must not learn that one exists. So a guest's confirm or outcome checks ownership in the guest's own scope, then runs as `rls.System`. It gives the guest access to a client **only if that client was created by this confirmation, or came through their personal link**. A typed email that matches an existing client gives none; staff assign by hand.
     - Everyone else's sessions come from a System-scope query that selects artist and times only.
     - Slots with a guest exist only on days of a confirmed spot. Staff see and can confirm guest requests, because a guest outside their window sees nothing.
@@ -134,7 +134,7 @@ Sources: https://support.google.com/cloud/answer/15549945, https://support.googl
 
 ```
 tattoo-platform-api/
-  db/migrations/00021…00027      db/queries/{agenda,booking,reminders,forms,calendar,social}.sql
+  db/migrations/00022…00028      db/queries/{agenda,booking,reminders,forms,calendar,social}.sql
   internal/platform/secretbox/   # ported from Postitheka
   internal/platform/vendorapi/   # shared error kinds
   internal/features/agenda/      # slots.go services.go availability.go appointments.go booking.go
@@ -164,7 +164,7 @@ API paths below are relative to `tattoo-platform-api/`, web paths to `tattoo-pla
 
 ### Task 1: Migration, queries and isolation
 
-**Files:** Create `db/migrations/00021_agenda.sql`, `db/queries/agenda.sql`, `internal/features/agenda/schema_test.go`. Modify `internal/rlstest/isolation_test.go`.
+**Files:** Create `db/migrations/00022_agenda.sql`, `db/queries/agenda.sql`, `internal/features/agenda/schema_test.go`. Modify `internal/rlstest/isolation_test.go`.
 
 **Interfaces: Produces** tables, all PK `(tenant_id, id)` unless said, with `ENABLE` + `FORCE` RLS and both policies:
 - `services(name, description, price_cents, price_from, duration_minutes, deposit_cents, bookable_online default false, position, archived_at)`.
@@ -345,7 +345,7 @@ export function toInstant(day: string, time: string, zone: string): string;
 
 ### Task 7: Policies, private links and the public offer
 
-**Files:** Create `db/migrations/00022_booking.sql`, `db/queries/booking.sql`, `internal/features/agenda/{policies.go,links.go,booking.go}` and tests. Modify `internal/rlstest/isolation_test.go`.
+**Files:** Create `db/migrations/00023_booking.sql`, `db/queries/booking.sql`, `internal/features/agenda/{policies.go,links.go,booking.go}` and tests. Modify `internal/rlstest/isolation_test.go`.
 
 **Interfaces: Produces**
 - `studio_policies(version int, deposit, cancellation, min_age, pre_care, aftercare, created_by, created_at)`, PK `(tenant_id, version)`, `SELECT, INSERT` only.
@@ -437,7 +437,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 ### Task 11: Reminder ledger and job
 
-**Files:** Create `db/migrations/00023_reminders.sql`, `db/queries/reminders.sql`, `internal/features/agenda/{reminders.go,reminders_test.go}`. Modify `internal/features/agenda/{jobs.go,mail.go}`, i18n messages, `internal/rlstest/isolation_test.go`.
+**Files:** Create `db/migrations/00024_reminders.sql`, `db/queries/reminders.sql`, `internal/features/agenda/{reminders.go,reminders_test.go}`. Modify `internal/features/agenda/{jobs.go,mail.go}`, i18n messages, `internal/rlstest/isolation_test.go`.
 
 **Interfaces: Produces**
 - `appointment_reminders(appointment_id, kind 'h48'|'h24'|'aftercare', starts_at, state 'queued'|'sent'|'skipped'|'to_send'|'done', updated_at)`, PK `(tenant_id, appointment_id, kind, starts_at)`.
@@ -469,7 +469,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 ### Task 13: Guest agenda, guest booking and routed intakes
 
-**Files:** Create `db/migrations/00024_agenda_guests.sql`, `internal/features/agenda/{guests.go,guests_test.go}`. Modify `internal/features/intake/{inbox.go,submit.go}`, `internal/rlstest/isolation_test.go`, `internal/platform/httpx/access.go`.
+**Files:** Create `db/migrations/00025_agenda_guests.sql`, `internal/features/agenda/{guests.go,guests_test.go}`. Modify `internal/features/intake/{inbox.go,submit.go}`, `internal/rlstest/isolation_test.go`, `internal/platform/httpx/access.go`.
 
 **Interfaces: Produces**
 - `intakes.artist_user_id uuid NULL` with an index; `intakes_guest` scoped by it; `intake_assets_guest` scoped by `EXISTS` on the intake.
@@ -510,7 +510,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 ### Task 15: Shared vendor plumbing, form tables and the health service
 
-**Files:** Create `internal/platform/secretbox/{secretbox.go,secretbox_test.go}`, `internal/platform/vendorapi/errors.go`, `db/migrations/00025_appointment_forms.sql`, `db/queries/forms.sql`, `internal/features/forms/{health.go,details.go,jobs.go}` and tests. Modify `internal/config/config.go`, `internal/rlstest/isolation_test.go`.
+**Files:** Create `internal/platform/secretbox/{secretbox.go,secretbox_test.go}`, `internal/platform/vendorapi/errors.go`, `db/migrations/00026_appointment_forms.sql`, `db/queries/forms.sql`, `internal/features/forms/{health.go,details.go,jobs.go}` and tests. Modify `internal/config/config.go`, `internal/rlstest/isolation_test.go`.
 
 **Interfaces: Produces**
 
@@ -589,7 +589,7 @@ func (s *Service) ExportClient(ctx context.Context, scope rls.Scope, clientID uu
 
 ### Task 18: Port, fake, adapter and connecting
 
-**Files:** Create `db/migrations/00026_calendar.sql`, `db/queries/calendar.sql`, `internal/features/calendars/{port.go,fake.go,contract_test.go,connect.go,handler.go}`, `internal/adapters/googlecalendar/{client.go,client_test.go}`. Modify `internal/config/config.go`, `internal/rlstest/isolation_test.go`.
+**Files:** Create `db/migrations/00027_calendar.sql`, `db/queries/calendar.sql`, `internal/features/calendars/{port.go,fake.go,contract_test.go,connect.go,handler.go}`, `internal/adapters/googlecalendar/{client.go,client_test.go}`. Modify `internal/config/config.go`, `internal/rlstest/isolation_test.go`.
 
 **Interfaces: Produces**
 
@@ -671,7 +671,7 @@ Three steps, because `calendar_connections` is under RLS and a job with no studi
 
 ### Task 21: The Instagram rendition
 
-**Files:** Create `internal/platform/imaging/{instagram.go,instagram_test.go}`, `internal/features/portfolio/{rendition.go,rendition_test.go}`, `db/migrations/00027_social.sql` (the whole slice's tables, so a merged migration is never edited). Modify `internal/rlstest/isolation_test.go` (fixtures for both tables), `internal/platform/media/media.go`, `db/queries/media.sql`, `internal/features/portfolio/{handler.go,public.go}`.
+**Files:** Create `internal/platform/imaging/{instagram.go,instagram_test.go}`, `internal/features/portfolio/{rendition.go,rendition_test.go}`, `db/migrations/00028_social.sql` (the whole slice's tables, so a merged migration is never edited). Modify `internal/rlstest/isolation_test.go` (fixtures for both tables), `internal/platform/media/media.go`, `db/queries/media.sql`, `internal/features/portfolio/{handler.go,public.go}`.
 
 **Interfaces: Produces**
 

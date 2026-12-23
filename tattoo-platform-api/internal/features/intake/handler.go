@@ -49,6 +49,7 @@ var (
 	errNotSent         = api.Error{Code: "upload_incomplete", Message: "the file has not been fully uploaded"}
 
 	errIntakeNotFound    = api.Error{Code: "intake_not_found", Message: "no such request"}
+	errIntakeHasClient   = api.Error{Code: "intake_has_client", Message: "the request belongs to a client"}
 	errInvalidTransition = api.Error{Code: "invalid_transition", Message: "the request cannot move to this status"}
 	errInvalidCursor     = api.Error{Code: "invalid_cursor", Message: "start again from the first page"}
 	errUnknownStatus     = api.Error{Code: "invalid_request", Message: "status is new, replied, booked or archived"}
@@ -383,6 +384,27 @@ func (h *Handler) ConvertIntake(ctx context.Context, req api.ConvertIntakeReques
 		return nil, err
 	}
 	return api.ConvertIntake200JSONResponse(out), nil
+}
+
+// DeleteIntake erases a lead that has no client, as staff.
+func (h *Handler) DeleteIntake(ctx context.Context, req api.DeleteIntakeRequestObject) (api.DeleteIntakeResponseObject, error) {
+	p, signedIn, hasStudio := principal(ctx)
+	if !signedIn {
+		return api.DeleteIntake401JSONResponse(errUnauthenticated), nil
+	}
+	if !hasStudio {
+		return api.DeleteIntake403JSONResponse(errNoActiveStudio), nil
+	}
+	err := h.svc.erase(ctx, p, req.IntakeId)
+	switch {
+	case err == nil:
+		return api.DeleteIntake204Response{}, nil
+	case errors.Is(err, ErrIntakeNotFound):
+		return api.DeleteIntake404JSONResponse(errIntakeNotFound), nil
+	case errors.Is(err, ErrIntakeHasClient):
+		return api.DeleteIntake409JSONResponse(errIntakeHasClient), nil
+	}
+	return nil, err
 }
 
 // callerBucket is the caller's rate-limit key; callers whose address is unknown share one.

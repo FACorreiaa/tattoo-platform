@@ -67,9 +67,10 @@ WHERE state = 'processing' AND updated_at < sqlc.arg(now)::timestamptz - interva
 --     draft plus a day, whatever its state. None of the clauses above applies to it.
 -- Media in a post, a draft included, or in a lead is never offered, whatever its state: a
 -- draft may hold media that is not ready, the foreign key would refuse its delete and roll
--- back the whole sweep. A post's media goes when the post is deleted. A lead's does not go
--- with it: erasing a client cascades to the lead's intake_assets rows only, and the media
--- and objects stay until this sweep finds them in no lead and over 8 days old. Run it as
+-- back the whole sweep. A post's media goes when the post is deleted, and a lead's when
+-- the lead is erased by itself. Erasing a client is different: it cascades to their leads'
+-- intake_assets rows only, and the media and objects stay until this sweep finds them in no
+-- lead and over 8 days old. Run it as
 -- rls.System: a narrower scope cannot see every post, lead or the profile, and would offer
 -- media that is in use.
 SELECT m.id, m.state, m.widths, m.variant_format
@@ -98,7 +99,7 @@ ORDER BY m.created_at, m.id;
 -- (or its post_media rows) first. A deleted logo or cover clears the profile's column.
 DELETE FROM media
 WHERE id = ANY (@ids::uuid[])
-RETURNING id, widths, variant_format;
+RETURNING id, state, widths, variant_format;
 
 -- name: PublicMediaVisible :one
 -- Whether the public may fetch variant width.ext of a media of tenant_id (the studio the

@@ -163,7 +163,7 @@ func (s *Service) newIntakeMails(ctx context.Context, a NotifyNewIntakeArgs) ([]
 	err := s.db.WithTenant(ctx, rls.System(a.TenantID), func(q *sqlc.Queries) error {
 		row, err := q.GetIntake(ctx, a.IntakeID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil // erased with its client
+			return nil // erased, by itself or with its client
 		}
 		if err != nil {
 			return err

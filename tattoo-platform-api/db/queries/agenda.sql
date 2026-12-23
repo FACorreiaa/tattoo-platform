@@ -1,4 +1,4 @@
--- Queries for the agenda (00021_agenda.sql). Tenant tables: call these inside
+-- Queries for the agenda (00022_agenda.sql). Tenant tables: call these inside
 -- rls.WithTenant. Guests see only their own availability_rules, busy_blocks and
 -- appointments, and none of the other three.
 --
