@@ -69,6 +69,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
 - Performance budget: public studio page (`/$slug`) first-load JS ≤ 100 KiB gz, `/app` initial ≤ 200 KiB gz, enforced in CI by `tools/check-bundle.ts`. The spec's target is 90; React and TanStack Router alone measure 91.5 KiB, so the gate is the measured 99.3 rounded up. Lower it when the stack allows; never raise it without a decision.
   *Phase 1b (ruling C25): raised to 102 KiB by that decision, in its own commit: every route adds its stub to the shared entry, and the five Phase 1b routes pushed `/$slug` past 100 KiB. `/u/$token` is gated too, at 130 KiB (measured 125.0, rounded up to the next 5).*
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
+  *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -231,7 +232,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   internal/db/sqlc/                  generated queries (committed)
   internal/config/                   env config
   internal/platform/                 db, rls, testdb, i18n, mailer, storage (BlobStore port: disk, R2, disabled), httpx, clientip, requestid,
-                                     ratelimit, contact (email, phone, Instagram normalisers),
+                                     ratelimit, contact (email, phone, Instagram normalisers; `wa.me` links), keyset (list cursors),
                                      guestwindow (the guest access-window rule),
                                      imaging (pure-Go variants and EXIF orientation),
                                      media (upload limits, blob keys, media URL paths),
@@ -239,7 +240,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      token (raw token and its SHA-256),
                                      webapp (the web build and /api/ on one origin; WEB_DIR)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio
+                                     styles, insights, polls, portfolio, intake
                                      (one package per feature); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
                                      (the studio profile lives in tenancy); vip owns the ledger, tiers and
@@ -256,6 +257,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      campaigns, unsubscribe, i18n, theme, portfolio, profile, home,
                                      studio, public, visitor (the consent notice and view beacons
                                      of the public pages), polls/public (the public poll page),
+                                     intake (the public `/$slug/intake` form), intakes (the console's
+                                     inbox, lead card and intake rules),
                                      styles (`/app/styles`), insights (a client's interest and
                                      personal link on the client page; `screen/` is `/app/insights`,
                                      the only code that may import Recharts))

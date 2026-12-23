@@ -42,7 +42,7 @@ The artist then gets a lead card in the console with the references and the croq
 - `ratelimit.New` and `clientip.Bucket`;
 - `tenancy.Service.PublicStudio`, `identitytest.SignIn` and `jobstest`.
 
-**Migrations:** `00018` (post styles) and `00019` (gallery tags) come first. Slice 1 takes `00020_intake.sql` and slice 2 `00021_llm_usage.sql`. Slice 3 adds no migration. Goose runs without allow-missing, so slice 1 merges only after `00019_gallery_tags.sql` is on `main`. *(Renumbered 2026-12-22; the branch is stacked on `feat/gallery-tags`.)*
+**Migrations:** `00018` (post styles) and `00019` (gallery tags) come first. Slice 1 takes `00020_intake.sql` and slice 2 the next free number when it is built (Phase 2c is built first and takes `00021` to `00027`). Slice 3 adds no migration. Goose runs without allow-missing, so slice 1 merges only after `00019_gallery_tags.sql` is on `main`. *(Renumbered 2026-12-22; the branch is stacked on `feat/gallery-tags`.)*
 
 **Parallel work:** session A edits `api/openapi.yaml`, `messages/*.json` and the posts and styles code on `feat/phase-2d-screens`. Rebase onto `main` before each PR. A conflict in a generated file is resolved by running `task gen` again, never by hand.
 
@@ -255,7 +255,7 @@ Each has a default that this plan builds unless you say otherwise.
 
 ```
 tattoo-platform-api/
-  db/migrations/00020_intake.sql  00021_llm_usage.sql
+  db/migrations/00020_intake.sql  000NN_llm_usage.sql
   db/queries/{intake.sql,llm.sql}  db/queries/media.sql (sweep)
   internal/features/intake/
     rules.go decline.go sessions.go uploads.go submit.go inbox.go quote.go
@@ -686,6 +686,34 @@ platform/infra (separate repo, Task 12):
 - [ ] **Step 4: Run** `vp run ready` and `vp run web#e2e -- intake`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(web): intake style step behind fetchStyleWork`.
 
+### Task 7b: Each studio's own budget buttons and privacy text
+
+Owner, 2026-12-22, on the budget buttons and the contact step's privacy line: "this should be individual per client". Read as: per studio (the platform's client). Not in the original plan; runs after Task 7 and before Task 8, whose IntakeRulesForm edits both.
+
+**Data** (`00020_intake.sql`, unreleased; apply the same change by hand to the local tattoo_intake database), on `intake_rules`:
+- `budget_options_cents int[] NOT NULL DEFAULT '{}'`: empty, or 2 to 4 amounts.
+- `privacy_text text`: NULL, or 1 to 5000 runes; line breaks allowed (normalised to LF), other control characters refused.
+
+**API**
+- `IntakeRules`, `IntakeRulesInput` and `PublicIntake` gain `budgetOptionsCents: int[]` and `privacyText?`.
+- `updateIntakeRules` stays owner only. New 422 codes:
+  - `invalid_budget_options`: not empty and not 2 to 4 values, not strictly ascending, a value <= 0 or over 10 000 000, or one below `minSessionCents`;
+  - `invalid_privacy_text`.
+- Submitting is unchanged: `budgetMaxCents` is any amount, and `declined_below_minimum` still guards the minimum.
+
+**Public form**
+- Budget chips: the studio's own amounts when set; otherwise today's defaults (minimum x1, x2, x4; or 100, 200 and 400 EUR with no minimum). "Mais" and "Ainda nao sei" always follow.
+- Contact step: the line already names the studio ("{studio} recebe estes dados para responder ao teu pedido.", fixed in 87a209e; do not add "O estúdio" back). When `privacyText` is set, a "Privacidade" button beside it opens the studio's text in the existing dialog primitive: plain text, line breaks kept, never HTML. When it is not set, there is no button. No new route.
+- A known visitor, who has no contact fields, sees the line and the button too.
+
+**Seed:** the demo studio gets its own amounts (80, 150, 300 and 600 EUR) and a short demo privacy text, through the service.
+
+**Tests**
+- Go: defaults without a row; each invalid case; raising the minimum above an option is `invalid_budget_options`; studio A's text and amounts never appear on studio B's `getPublicIntake`; CRLF normalised; NULL slices as in TestIntakeNilSlices.
+- Web: chips from the studio's amounts and from both defaults; the dialog shows text holding `<b>` literally; no button without a text; e2e with axe in both modes.
+
+Commit: `feat: each studio's own budget amounts and privacy text in the intake`.
+
 ### Task 8: The console inbox, the lead card and the intake rules
 
 **Files:**
@@ -728,12 +756,12 @@ platform/infra (separate repo, Task 12):
 ### Task 9: `llm_usage`, budgets and the Messages API adapter
 
 **Files:**
-- Create: `db/migrations/00021_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
+- Create: `db/migrations/000NN_llm_usage.sql`, `db/queries/llm.sql`, `internal/platform/llm/{llm.go,llmtest/contract.go}`, `internal/adapters/messagesapi/{client.go,client_test.go}`, `internal/features/intake/{budget.go,budget_test.go,fakechat.go,fakechat_test.go}`
 - Modify: `internal/config/config.go`, `README.md` (env table), `go.mod`, `internal/rlstest/isolation_test.go` (privileges test), `AGENTS.md` (§3 global-table list gains `llm_usage`; §4 gains `llm` and `adapters/messagesapi`)
 
 **Interfaces:**
 - Produces:
-  - `00021_llm_usage.sql`:
+  - `000NN_llm_usage.sql`:
     - `llm_usage(id uuid PK, studio_id uuid NOT NULL REFERENCES tenants, day date NOT NULL, model text NOT NULL, input_tokens int NOT NULL, output_tokens int NOT NULL, cost_micros bigint NOT NULL, outcome text NOT NULL CHECK (IN ('ok','refusal','empty','error','out_of_credits','timeout')), created_at)`, with an index `(day, studio_id)`, `REVOKE ALL`, then `GRANT SELECT, INSERT` to `app_runtime`;
     - `ALTER TABLE intake_sessions ADD COLUMN messages jsonb, ADD COLUMN turns smallint NOT NULL DEFAULT 0 CHECK (turns <= 12), ADD COLUMN last_turn_at timestamptz`.
   - Queries: `InsertLLMUsage`, `SumLLMCostForStudioDay`, `SumLLMCostForDay` (both through `Global`), `TakeChatTurn` (conditional `UPDATE … turns = turns + 1 WHERE turns < 12 RETURNING messages`), `SaveChatMessages`, `ClearChatMessages`, `ClearStaleChatMessages` (`last_turn_at` older than 24 h).
