@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json, onceThen } from "@/testing/stubApi.ts";
+import { held, json, onceThen } from "@/testing/stubApi.ts";
 
 import { FLASH, LONG, OTHER, OWN, SETTINGS } from "./agendaFixtures.ts";
 import { bodies, errorOf, hintOf, press } from "./agendaHarness.ts";
@@ -42,16 +42,41 @@ describe(BookingSettings, () => {
   it("opens online booking, over what another tab saved meanwhile", async () => {
     expect.assertions(3);
 
-    // The horizon changed in another tab after this page was read.
-    const read = onceThen(json(200, CLOSED), json(200, { ...CLOSED, horizonDays: 30 }));
+    let current = CLOSED;
     const stored = { ...SETTINGS, horizonDays: 30 };
-    const seen = show("owner", { [READ_LIMITS]: read, [SAVE_LIMITS]: json(200, stored) });
+    const seen = show("owner", { [READ_LIMITS]: () => Response.json(current), [SAVE_LIMITS]: json(200, stored) });
     fireEvent.click(await openBox());
+    // In another tab, after this page was read.
+    current = { ...CLOSED, horizonDays: 30 };
     press(m.agenda_booking_save());
 
     await expect(screen.findByText(m.agenda_booking_saved())).resolves.toBeDefined();
     expect(bodies(seen, SAVE_LIMITS)).toStrictEqual([stored]);
     expect(screen.getByLabelText(m.agenda_horizon_label())).toHaveProperty("value", "30");
+  });
+
+  it("does not send back another tab's old limit, when typing went on while a save was on its way", async () => {
+    expect.hasAssertions();
+
+    const first = { ...SETTINGS, horizonDays: 30, minNoticeHours: 48 };
+    const waiting = held();
+    let current = SETTINGS;
+    const seen = show("owner", {
+      [READ_LIMITS]: () => Response.json(current),
+      [SAVE_LIMITS]: onceThen(waiting.handler, json(200, { ...first, bookingEnabled: false })),
+    });
+    fireEvent.change(await screen.findByLabelText(m.agenda_notice_label()), { target: { value: "48" } });
+    press(m.agenda_booking_save());
+    fireEvent.click(await openBox());
+    current = first;
+    waiting.release(Response.json(first));
+    await waitFor(() => {
+      expect(screen.getByLabelText(m.agenda_horizon_label())).toHaveProperty("value", "30");
+    });
+    press(m.agenda_booking_save());
+    await screen.findByText(m.agenda_booking_saved());
+
+    expect(bodies(seen, SAVE_LIMITS)[1]).toStrictEqual({ ...first, bookingEnabled: false });
   });
 
   it("says that a notice under 3 hours counts as 3", async () => {

@@ -77,6 +77,17 @@ function useFocusFault(errors: object): RefObject<HTMLDivElement | null> {
 }
 
 /**
+ * `next`, with what was typed since `sent` over it. A field that nobody touched takes what is stored: another tab
+ * may have changed it, and the next save would send the old one back.
+ */
+function withTyped<Draft extends object>(next: Draft, sent: Draft, current: Draft): Draft {
+  const before = new Map<string, unknown>(Object.entries(sent));
+  const typed = Object.entries(current).filter(([field, value]) => value !== before.get(field));
+  // `next` itself when there is none: that is how the form knows that it is saved.
+  return typed.length === 0 ? next : { ...next, ...Object.fromEntries(typed) };
+}
+
+/**
  * What is typed in a form, checked here and then sent. It stays as typed when the save fails, and when it is
  * changed while a save is on its way.
  */
@@ -92,7 +103,7 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
     mutationFn: ({ input }: { input: Input; sent: Draft }) => send(input),
     onSuccess: (saved, { sent }) => {
       const next = onSaved(saved, sent);
-      setDraft((current) => (current === sent ? next : current));
+      setDraft((current) => withTyped(next, sent, current));
       setSavedDraft(next);
     },
     onError: (failure) => {

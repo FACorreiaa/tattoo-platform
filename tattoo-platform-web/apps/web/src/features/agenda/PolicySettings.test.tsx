@@ -2,14 +2,15 @@ import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json, onceThen } from "@/testing/stubApi.ts";
+import { held, json, onceThen } from "@/testing/stubApi.ts";
 
 import { POLICIES } from "./agendaFixtures.ts";
 import { bodies, errorOf, press } from "./agendaHarness.ts";
+import type { Policies } from "./policyQueries.ts";
 import { PolicySettings } from "./PolicySettings.tsx";
 import { pinClock, READ_POLICIES, SAVE_POLICIES, show } from "./settingsHarness.ts";
 
-const { version: _version, ...SENT } = POLICIES;
+const { version: _read, ...SENT } = POLICIES;
 const NEVER_SAVED = { version: 0, deposit: "", cancellation: "", minAge: 0, preCare: "", aftercare: "" };
 
 async function type(label: string, value: string): Promise<HTMLElement> {
@@ -45,15 +46,20 @@ describe(PolicySettings, () => {
   });
 
   it("saves what changed over what another tab saved meanwhile", async () => {
-    expect.assertions(3);
+    expect.assertions(4);
 
     const elsewhere = { ...POLICIES, version: 4, aftercare: "Usa creme sem perfume." };
     const stored = { ...elsewhere, version: 5, cancellation: "Avisa 48 horas antes." };
+    let current: Policies = POLICIES;
     const seen = show("owner", {
-      [READ_POLICIES]: onceThen(json(200, POLICIES), json(200, elsewhere)),
+      [READ_POLICIES]: () => Response.json(current),
       [SAVE_POLICIES]: json(200, stored),
     });
     await type(m.policy_cancellation(), "  Avisa 48 horas antes. ");
+
+    expect(screen.getByLabelText(m.policy_aftercare())).toHaveProperty("value", POLICIES.aftercare);
+
+    current = elsewhere;
     press(m.policy_save());
 
     await expect(screen.findByText(m.policy_saved())).resolves.toBeDefined();
@@ -61,6 +67,34 @@ describe(PolicySettings, () => {
       { ...SENT, aftercare: elsewhere.aftercare, cancellation: "Avisa 48 horas antes." },
     ]);
     expect(screen.getByLabelText(m.policy_aftercare())).toHaveProperty("value", elsewhere.aftercare);
+  });
+
+  it("does not send back another tab's old text, when typing went on while a save was on its way", async () => {
+    expect.hasAssertions();
+
+    const first = { ...POLICIES, version: 5, aftercare: "Usa creme sem perfume.", cancellation: "Avisa antes." };
+    const waiting = held();
+    let current: Policies = POLICIES;
+    const seen = show("owner", {
+      [READ_POLICIES]: () => Response.json(current),
+      [SAVE_POLICIES]: onceThen(waiting.handler, json(200, { ...first, version: 6, preCare: "Come antes." })),
+    });
+    await type(m.policy_cancellation(), "Avisa antes.");
+    press(m.policy_save());
+    await type(m.policy_pre_care(), "Come antes.");
+    current = first;
+    waiting.release(Response.json(first));
+    await waitFor(() => {
+      expect(screen.getByLabelText(m.policy_aftercare())).toHaveProperty("value", first.aftercare);
+    });
+
+    expect(screen.getByLabelText(m.policy_pre_care())).toHaveProperty("value", "Come antes.");
+
+    press(m.policy_save());
+    await screen.findByText(m.policy_saved());
+    const { version: _version, ...kept } = first;
+
+    expect(bodies(seen, SAVE_POLICIES)[1]).toStrictEqual({ ...kept, preCare: "Come antes." });
   });
 
   it("makes no new version of the same policies", async () => {
