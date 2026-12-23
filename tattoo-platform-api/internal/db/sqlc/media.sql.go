@@ -112,11 +112,12 @@ func (q *Queries) CreateMedia(ctx context.Context, arg CreateMediaParams) (Media
 const deleteMedia = `-- name: DeleteMedia :many
 DELETE FROM media
 WHERE id = ANY ($1::uuid[])
-RETURNING id, widths, variant_format
+RETURNING id, state, widths, variant_format
 `
 
 type DeleteMediaRow struct {
 	ID            uuid.UUID
+	State         string
 	Widths        []int32
 	VariantFormat *string
 }
@@ -133,7 +134,12 @@ func (q *Queries) DeleteMedia(ctx context.Context, ids []uuid.UUID) ([]DeleteMed
 	items := []DeleteMediaRow{}
 	for rows.Next() {
 		var i DeleteMediaRow
-		if err := rows.Scan(&i.ID, &i.Widths, &i.VariantFormat); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.State,
+			&i.Widths,
+			&i.VariantFormat,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

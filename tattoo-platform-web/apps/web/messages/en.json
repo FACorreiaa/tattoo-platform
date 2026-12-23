@@ -959,6 +959,7 @@
   "inbox_delete_body": "{name}'s request is deleted for good, with the contact details and images. This cannot be undone.",
   "inbox_delete_confirm": "Delete",
   "inbox_delete_failed": "The request could not be deleted. Try again.",
+  "inbox_deleted": "Request deleted.",
   "inbox_client_matched": "This client was already in the studio. The request is now linked to them.",
   "inbox_idea_title": "Idea",
   "inbox_refs_title": "Images",

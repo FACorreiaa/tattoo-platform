@@ -637,8 +637,8 @@ is configuration plus a `main`.
   transaction open, then marks the media `ready`. A bad image fails the media for good
   (`too_large`, `unsupported`, or `upload_mismatch` when the decoded format is not the
   declared type) and the job succeeds; a storage error is returned, and River retries
-  (3 attempts, 5 minutes each). A job that finds its media deleted removes any file an
-  earlier attempt had stored. The daily `sweep_media_all_tenants` (03:00 UTC) fans out
+  (3 attempts, 5 minutes each). A job that finds its media deleted removes the
+  variants an earlier attempt may have stored. The daily `sweep_media_all_tenants` (03:00 UTC) fans out
   one `sweep_media` per studio. In one transaction it fails as `processing_failed` any
   media still `processing` an hour after its upload completed (its job ran out of
   attempts, or was killed), deletes abandoned media (`ListSweepableMedia`: pending over
@@ -656,11 +656,14 @@ is configuration plus a `main`.
 - **Erasing a lead** (`DELETE /intakes/{intakeId}`, `intake.Service.erase`; any staff
   member). For a visitor who asks to be forgotten, spam, or images nobody may keep. In one
   transaction that holds the lead it deletes the lead, the media its sender uploaded (the
-  ones they swapped out too) and enqueues `delete_media_objects`. A lead with a client is
+  ones they swapped out too) and enqueues `delete_media_objects` twice, now and an hour
+  later: a presigned upload URL works for 15 minutes and cannot be revoked, so the file
+  could be sent again after the first. A lead with a client is
   refused (409 `intake_has_client`): it is part of the client's record. A lead sent without
   images does not know its session, so images uploaded and all removed before sending go
   with the 8-day sweep instead. What it does not reach: the owners' new-lead mail already
-  sent (a first name, never contacts or the idea) and the database backups, until they expire.
+  sent (a first name, never contacts or the idea), the database backups until they expire, and an image that a staff
+  browser cached (`private`, an hour at most).
 - **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
   enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
   the session, unless the studio is over its mail cap (Intake limits, above). It mails each

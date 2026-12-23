@@ -268,7 +268,7 @@ func (s *Service) erase(ctx context.Context, p tenancy.Principal, id uuid.UUID) 
 		if images == 0 {
 			return nil
 		}
-		return s.uploads.Delete(ctx, q, enq, p.TenantID, uploads)
+		return s.uploads.Erase(ctx, q, enq, p.TenantID, uploads)
 	})
 	if err != nil {
 		return fmt.Errorf("intake: erase: %w", err)

@@ -310,7 +310,7 @@ func TestSweepSparesMediaInDraft(t *testing.T) {
 func TestVariantsJobDeletedMediaLeavesNothing(t *testing.T) {
 	s := newStudio(t)
 	ctx := context.Background()
-	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", photo(t, 64, 64))
+	id := s.upload(t, s.artist, portfolio.KindPost, "image/jpeg", photo(t, 900, 600))
 	s.asSystem(t, s.a.ID, `DELETE FROM media WHERE id = $1`, id)
 	key := media.VariantKey(s.a.ID, id, 400, "jpg")
 	if err := s.store.Put(ctx, key, strings.NewReader("early"), 5, "image/jpeg"); err != nil {

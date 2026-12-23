@@ -54,6 +54,21 @@ func (s site) keysOf(t *testing.T, id uuid.UUID) []string {
 	return out
 }
 
+// wantSecondDeletion fails unless one deletion waits for about an hour from now, and makes
+// it due.
+func (s site) wantSecondDeletion(t *testing.T) {
+	t.Helper()
+	var wait float64
+	if err := s.d.Owner.QueryRow(context.Background(), `UPDATE river_job j SET state = 'available', scheduled_at = now()
+		FROM river_job old WHERE old.id = j.id AND old.kind = 'delete_media_objects' AND old.state = 'scheduled'
+		RETURNING extract(epoch FROM old.scheduled_at - now())`).Scan(&wait); err != nil {
+		t.Fatal(err)
+	}
+	if wait < 3000 || wait > 3700 {
+		t.Errorf("the second deletion is %.0f s away, want an hour", wait)
+	}
+}
+
 func (s site) isStored(t *testing.T, key string) bool {
 	t.Helper()
 	_, err := s.store.Stat(context.Background(), key)
@@ -109,6 +124,19 @@ func TestEraseIntake(t *testing.T) {
 	}
 	if n := len(s.leads(t)); n != 1 {
 		t.Errorf("%d leads left, want the other one", n)
+	}
+
+	// Its sender still holds the upload URL, and sends the file once more: the second
+	// deletion, an hour later, takes it.
+	again := media.OriginalKey(s.a.ID, reference)
+	if err := s.store.Put(context.Background(), again, bytes.NewReader([]byte("again")), 5, "image/jpeg"); err != nil {
+		t.Fatal(err)
+	}
+	s.work(t, 0)
+	s.wantSecondDeletion(t)
+	s.work(t, 1)
+	if s.isStored(t, again) {
+		t.Errorf("%s came back and stayed", again)
 	}
 
 	// Twice is the same as never having had it.

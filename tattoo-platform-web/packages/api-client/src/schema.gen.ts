@@ -1466,7 +1466,7 @@ export interface paths {
         post?: never;
         /**
          * Erase a lead that has no client, with its images (staff)
-         * @description For good, whatever the lead's status: its answers, its images and every other image its sender uploaded with it. The images' files are deleted in the background. A lead that has a client is part of that client's record and is refused. Send X-Tp-Tenant.
+         * @description For good, whatever the lead's status: its answers, its images and the ones its sender uploaded and swapped out for them. The images' files are deleted in the background. A lead that has a client is part of that client's record and is refused. Send X-Tp-Tenant.
          */
         delete: operations["deleteIntake"];
         options?: never;

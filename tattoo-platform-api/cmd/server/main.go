@@ -214,10 +214,9 @@ func (u intakeUploads) Complete(ctx context.Context, tenantID, sessionID, mediaI
 	return m.State, nil
 }
 
-// Delete implements intake.Uploads.
-func (u intakeUploads) Delete(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error {
-	_, err := u.portfolio.DeleteMedia(ctx, q, enq, tenantID, mediaIDs)
-	return err
+// Erase implements intake.Uploads.
+func (u intakeUploads) Erase(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, mediaIDs []uuid.UUID) error {
+	return u.portfolio.EraseMedia(ctx, q, enq, tenantID, mediaIDs)
 }
 
 // intakeUploadError is err as the intake names it, so its handler can answer each code.

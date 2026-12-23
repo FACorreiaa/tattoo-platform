@@ -106,6 +106,7 @@ async function erase(page: Page, lead: Lead): Promise<void> {
   expect(await seriousViolations(page), "axe on the delete dialog").toStrictEqual([]);
   await dialog.getByRole("button", { name: say("inbox_delete_confirm") }).click();
   await page.waitForURL("**/app/intakes?status=replied");
+  await expect(page.getByText(say("inbox_deleted"))).toBeFocused();
   await expect(filter(page, "inbox_filter_replied")).toBeChecked();
   await expect(page.locator("main [aria-busy]")).toHaveCount(0);
   await expect(row(page, lead)).toHaveCount(0);

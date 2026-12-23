@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import type { SingleFlight } from "@/lib/useSingleFlight.ts";
 
+import { rememberErased } from "./erasedNote.ts";
 import { deleteIntake, intakeQuery, refreshLists } from "./intakeQueries.ts";
 import { searchFor, useStatusFilter } from "./statusFilter.ts";
 import type { Outcome } from "./writeOutcome.ts";
@@ -24,6 +25,18 @@ interface EraseParts {
   refused: (error: Error, why: (error: Error) => Outcome | undefined) => Promise<void>;
 }
 
+/** Whether the card that asked is still there: a change of language, or leaving, takes it away before the answer. */
+function useIsThere(): { readonly current: boolean } {
+  const isThere = useRef(true);
+  useEffect(() => {
+    isThere.current = true;
+    return () => {
+      isThere.current = false;
+    };
+  }, []);
+  return isThere;
+}
+
 /** Erases the request for good, then goes back to the inbox, to the filter that the card was opened from. */
 function useIntakeErase(
   studioSlug: string,
@@ -33,13 +46,18 @@ function useIntakeErase(
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const filter = useStatusFilter();
+  const isThere = useIsThere();
   const { queryKey } = intakeQuery(studioSlug, intakeId);
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => deleteIntake(intakeId),
     onMutate: () => queryClient.cancelQueries({ queryKey }),
     onSuccess: () => {
-      // For a card that was left meanwhile; the one on screen would ask for the request again.
-      queryClient.removeQueries({ queryKey, type: "inactive" });
+      // The card that asked goes to the inbox (below), and asks for nothing on its way. Another one, opened or drawn
+      // again meanwhile, finds out that the request is gone; what nobody shows is dropped.
+      if (!isThere.current) {
+        queryClient.removeQueries({ queryKey, type: "inactive" });
+        void queryClient.invalidateQueries({ queryKey });
+      }
     },
     onError: (why) => refused(why, eraseFailed),
     onSettled: () => {
@@ -54,6 +72,7 @@ function useIntakeErase(
     }
     setOutcome(undefined);
     const leave = async (): Promise<void> => {
+      rememberErased();
       // In the card's place, so that the browser's way back is not to a request that is gone.
       await navigate({ to: "/app/intakes", search: searchFor(filter), replace: true });
       queryClient.removeQueries({ queryKey: intakeQuery(studioSlug, intakeId).queryKey });

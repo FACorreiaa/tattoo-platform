@@ -32,6 +32,9 @@ const (
 	// giveUpTimeout bounds recording that the last attempt failed. It runs on a context
 	// detached from the job's, which a timeout has already cancelled.
 	giveUpTimeout = 10 * time.Second
+	// eraseAgainAfter is when EraseMedia deletes the objects a second time: well after the
+	// presigned upload URLs have expired (media.UploadTTL) and any variants job is over.
+	eraseAgainAfter = time.Hour
 	// sweepHour is when the daily sweep runs, in UTC: a quiet hour in Europe.
 	sweepHour = 3
 )
@@ -341,40 +344,72 @@ func (s *Service) SweepMedia(ctx context.Context, tenantID uuid.UUID) error {
 // the rows do. It returns how many rows went. A media still in a post or a lead fails it
 // on the foreign key.
 func (s *Service) DeleteMedia(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, ids []uuid.UUID) (int, error) {
+	n, keys, err := deleteMediaRows(ctx, q, tenantID, ids)
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	return n, enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: tenantID, Keys: keys}, nil)
+}
+
+// EraseMedia is DeleteMedia for images that must not come back. It queues a second
+// deletion for later: a presigned URL cannot be revoked, so whoever holds one could send
+// the file again after the first, and no sweep would find an object that has no row.
+func (s *Service) EraseMedia(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, ids []uuid.UUID) error {
+	n, keys, err := deleteMediaRows(ctx, q, tenantID, ids)
+	if err != nil || n == 0 {
+		return err
+	}
+	args := DeleteObjectsArgs{TenantID: tenantID, Keys: keys}
+	if err := enq.Enqueue(ctx, args, nil); err != nil {
+		return err
+	}
+	return enq.Enqueue(ctx, args, &river.InsertOpts{ScheduledAt: s.now().Add(eraseAgainAfter)})
+}
+
+// deleteMediaRows deletes the media rows of ids that q's scope sees, and returns how many
+// went and the keys of their objects.
+func deleteMediaRows(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, ids []uuid.UUID) (int, []string, error) {
 	deleted, err := q.DeleteMedia(ctx, ids)
 	if err != nil {
-		return 0, fmt.Errorf("portfolio: delete media: %w", err)
-	}
-	if len(deleted) == 0 {
-		return 0, nil
+		return 0, nil, fmt.Errorf("portfolio: delete media: %w", err)
 	}
 	var keys []string
 	for _, d := range deleted {
 		keys = append(keys, objectKeys(tenantID, d.ID, d.Widths, d.VariantFormat)...)
+		if d.State == stateProcessing || d.State == stateFailed {
+			keys = append(keys, unknownVariantKeys(tenantID, d.ID)...)
+		}
 	}
-	return len(deleted), enq.Enqueue(ctx, DeleteObjectsArgs{TenantID: tenantID, Keys: keys}, nil)
+	return len(deleted), keys, nil
 }
 
 // deleteLeftovers deletes the objects of a media whose row is gone. A store that is
 // switched off has none.
 func (s *Service) deleteLeftovers(ctx context.Context, tenantID, mediaID uuid.UUID) error {
-	err := s.store.Delete(ctx, objectKeys(tenantID, mediaID, nil, nil)...)
+	keys := append(objectKeys(tenantID, mediaID, nil, nil), unknownVariantKeys(tenantID, mediaID)...)
+	err := s.store.Delete(ctx, keys...)
 	if err != nil && !errors.Is(err, storage.ErrUnavailable) {
 		return fmt.Errorf("portfolio: delete leftover objects: %w", err)
 	}
 	return nil
 }
 
-// objectKeys are every blob of a media: its original and its variants. A media that never
-// became ready has no variants on its row (format is nil), but a job that was cut short may
-// have stored some, so every label of media.Widths is included. That leaves out only the
-// variant of an image smaller than all of them, which is labelled with its own width.
+// unknownVariantKeys are the variants that a job cut short before it marked its media
+// ready may have stored: every label of media.Widths. They leave out the one variant of an
+// image that fits in the smallest box, which is labelled with its own width.
+func unknownVariantKeys(tenantID, mediaID uuid.UUID) []string {
+	var keys []string
+	for _, w := range media.Widths {
+		keys = append(keys, media.VariantKey(tenantID, mediaID, w, "jpg"), media.VariantKey(tenantID, mediaID, w, "png"))
+	}
+	return keys
+}
+
+// objectKeys are the blobs a media's row knows: its original and, once it is ready, its
+// variants.
 func objectKeys(tenantID, mediaID uuid.UUID, widths []int32, format *string) []string {
 	keys := []string{media.OriginalKey(tenantID, mediaID)}
 	if format == nil {
-		for _, w := range media.Widths {
-			keys = append(keys, media.VariantKey(tenantID, mediaID, w, "jpg"), media.VariantKey(tenantID, mediaID, w, "png"))
-		}
 		return keys
 	}
 	for _, w := range widths {

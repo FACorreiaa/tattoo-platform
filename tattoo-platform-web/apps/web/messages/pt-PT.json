@@ -959,6 +959,7 @@
   "inbox_delete_body": "O pedido de {name} é apagado de vez, com os contactos e as imagens. Não dá para desfazer.",
   "inbox_delete_confirm": "Eliminar",
   "inbox_delete_failed": "Não foi possível eliminar o pedido. Tenta outra vez.",
+  "inbox_deleted": "Pedido eliminado.",
   "inbox_client_matched": "Este cliente já existia no estúdio. O pedido ficou ligado a ele.",
   "inbox_idea_title": "Ideia",
   "inbox_refs_title": "Imagens",

@@ -87,7 +87,12 @@ function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Int
             <Button isPending={isConverting} onPress={convert}>
               {m.client_create()}
             </Button>
-            <DeleteIntakeDialog name={intake.name} isPending={isErasing} onConfirm={erase} />
+            <DeleteIntakeDialog
+              name={intake.name}
+              isPending={isErasing}
+              isDisabled={moving !== undefined || isConverting}
+              onConfirm={erase}
+            />
           </>
         ) : (
           <ClientLink clientId={client.id} />

@@ -99,7 +99,7 @@ ORDER BY m.created_at, m.id;
 -- (or its post_media rows) first. A deleted logo or cover clears the profile's column.
 DELETE FROM media
 WHERE id = ANY (@ids::uuid[])
-RETURNING id, widths, variant_format;
+RETURNING id, state, widths, variant_format;
 
 -- name: PublicMediaVisible :one
 -- Whether the public may fetch variant width.ext of a media of tenant_id (the studio the

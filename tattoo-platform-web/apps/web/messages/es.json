@@ -959,6 +959,7 @@
   "inbox_delete_body": "La solicitud de {name} se borra para siempre, con los contactos y las imágenes. No se puede deshacer.",
   "inbox_delete_confirm": "Eliminar",
   "inbox_delete_failed": "No se pudo eliminar la solicitud. Vuelve a intentarlo.",
+  "inbox_deleted": "Solicitud eliminada.",
   "inbox_client_matched": "Este cliente ya estaba en el estudio. La solicitud ha quedado vinculada a él.",
   "inbox_idea_title": "Idea",
   "inbox_refs_title": "Imágenes",

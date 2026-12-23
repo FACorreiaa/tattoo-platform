@@ -193,7 +193,7 @@ describe("erasing the lead", () => {
     ["erased now", empty()],
     ["gone already", json(404, { code: "intake_not_found", message: "" })],
   ])("goes back to the inbox it was opened from, without asking for it again (%s)", async (_what, answer) => {
-    expect.assertions(4);
+    expect.assertions(5);
 
     const seen = stubApi({
       [READ]: json(200, lead({ status: "replied" })),
@@ -206,8 +206,46 @@ describe("erasing the lead", () => {
     await expect(screen.findByText(m.inbox_empty_filter())).resolves.toBeDefined();
 
     expect(pathname()).toBe("/app/intakes");
+    expect(document.activeElement?.textContent).toBe(m.inbox_deleted());
     expect(seen.filter(({ key }) => key === ERASE)).toHaveLength(1);
     expect(seen.filter(({ key }) => key === READ)).toHaveLength(1);
+  });
+
+  it("shows that the request is gone on a card drawn again before the answer", async () => {
+    expect.assertions(2);
+
+    const answer = held();
+    const gone = json(404, { code: "intake_not_found", message: "" });
+    const read = { answer: json(200, lead()) };
+    stubApi({
+      [READ]: (request) => read.answer(request),
+      [ERASE]: answer.handler,
+      [LISTS]: json(200, page([], { new: 1 })),
+    });
+    const { history } = openIntakes(PATH);
+    await confirmErase();
+    history.push("/app/intakes");
+    await screen.findByText(m.inbox_empty_filter());
+    history.push(PATH);
+    await screen.findByRole("heading", { level: 1, name: "Rita Visitante" });
+    read.answer = gone;
+    answer.release(new Response(undefined, { status: 204 }));
+
+    await expect(screen.findByText(m.inbox_not_found())).resolves.toBeDefined();
+
+    expect(screen.queryByRole("heading", { level: 1, name: "Rita Visitante" })).toBeNull();
+  });
+
+  it("cannot be asked for while another change is on its way", async () => {
+    expect.assertions(1);
+
+    stubApi({ [READ]: json(200, lead()), [STATUS]: held().handler });
+    openIntakes(PATH);
+    fireEvent.click(await screen.findByRole("button", { name: m.inbox_archive() }));
+
+    await screen.findByRole("button", { name: m.inbox_archive(), busy: true });
+
+    expect(button(m.inbox_delete())).toHaveProperty("disabled", true);
   });
 
   it("is not offered once the lead has a client, and says so when it got one meanwhile", async () => {
