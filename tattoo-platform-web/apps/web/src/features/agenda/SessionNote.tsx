@@ -5,9 +5,11 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import type { AppointmentWarning } from "./sessionQueries.ts";
 import { takeFocus } from "./takeFocus.ts";
+import { TellClient } from "./TellClient.tsx";
 import type { Said } from "./useSessionDesk.ts";
 
-const BOX = "flex max-w-(--container-prose) flex-col gap-1 rounded-md bg-card p-4 text-base";
+const BOX = "flex max-w-(--container-prose) flex-col gap-4 rounded-md bg-card p-4 text-base";
+const WORDS = "flex flex-col gap-1";
 
 const WARNINGS: Readonly<Record<AppointmentWarning, () => string>> = {
   outside_hours: () => m.session_warning_hours(),
@@ -15,11 +17,11 @@ const WARNINGS: Readonly<Record<AppointmentWarning, () => string>> = {
 };
 
 /**
- * What was just done to the session, and what the API warned about its time, which stopped nothing. After a change
- * made here the button that was pressed may be gone, so the words take focus.
+ * What was just done to the session, what the API warned about its time, which stopped nothing, and what the client
+ * still has to be told. After a change made here the button that was pressed may be gone, so the words take focus.
  */
 function SessionNote({ said }: { said: Said }): ReactElement {
-  const { text, warnings = [], isError = false, turn } = said;
+  const { text, warnings = [], news, isError = false, turn } = said;
   const words = (
     <>
       <span className="font-semibold">{text}</span>
@@ -28,8 +30,14 @@ function SessionNote({ said }: { said: Said }): ReactElement {
       ))}
     </>
   );
+  const tell = news === undefined ? undefined : <TellClient news={news} />;
   if (turn === 0) {
-    return <output className={BOX}>{words}</output>;
+    return (
+      <div className={BOX}>
+        <output className={WORDS}>{words}</output>
+        {tell}
+      </div>
+    );
   }
   return isError ? (
     <div ref={takeFocus} tabIndex={-1}>
@@ -37,7 +45,8 @@ function SessionNote({ said }: { said: Said }): ReactElement {
     </div>
   ) : (
     <div ref={takeFocus} tabIndex={-1} className={BOX}>
-      {words}
+      <p className={WORDS}>{words}</p>
+      {tell}
     </div>
   );
 }

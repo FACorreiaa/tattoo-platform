@@ -37,7 +37,9 @@ describe("moving and cancelling a session", () => {
 
     await expect(screen.findByText(m.session_warning_busy())).resolves.toBeDefined();
     expect(screen.getByText(/terça-feira, 5 de janeiro/u)).toBeDefined();
-    expect(bodies(seen, MOVE)).toStrictEqual([{ startsAt: "2027-01-05T10:00:00.000Z", durationMinutes: 60 }]);
+    expect(bodies(seen, MOVE)).toStrictEqual([
+      { startsAt: "2027-01-05T10:00:00.000Z", durationMinutes: 60, notifyClient: true },
+    ]);
   });
 
   it("can change the artist when there are several", async () => {
@@ -78,7 +80,7 @@ describe("moving and cancelling a session", () => {
       press(m.agenda_artist_save());
 
       await waitFor(() => {
-        expect(bodies(seen, MOVE)).toStrictEqual([{ ...sent, durationMinutes: 120 }]);
+        expect(bodies(seen, MOVE)).toStrictEqual([{ ...sent, durationMinutes: 120, notifyClient: true }]);
       });
     },
   );

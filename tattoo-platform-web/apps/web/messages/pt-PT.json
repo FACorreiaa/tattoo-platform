@@ -1193,7 +1193,7 @@
   "session_moved": "Hora guardada.",
   "session_cancel": "Cancelar sessão",
   "session_cancel_title": "Cancelar esta sessão?",
-  "session_cancel_body": "A sessão de {name}, {when}, sai da agenda e a hora fica livre. O cliente não recebe aviso: avisa-o tu. Não dá para desfazer.",
+  "session_cancel_body": "A sessão de {name}, {when}, sai da agenda e a hora fica livre. Não dá para desfazer.",
   "session_cancel_back": "Voltar",
   "session_cancelled": "Sessão cancelada.",
   "session_outcome_title": "Como correu?",
@@ -1221,5 +1221,15 @@
   "agenda_status_declined": "Recusado",
   "agenda_status_expired": "Expirado",
   "session_price_agreed": "Preço combinado",
-  "session_price_agreed_hint": "Marca se já combinaste este valor com o cliente. Deixa de aparecer «desde»."
+  "session_price_agreed_hint": "Marca se já combinaste este valor com o cliente. Deixa de aparecer «desde».",
+  "session_tell": "Avisar o cliente",
+  "session_tell_mail": "Recebe um email.",
+  "session_tell_maybe": "Recebe um email, se o estúdio já o tiver. Se não, a seguir podes preparar uma mensagem para lhe enviares.",
+  "session_tell_hand": "O cliente não tem email. A seguir podes preparar uma mensagem para lhe enviares.",
+  "session_message_lead": "O cliente não tem email, por isso ainda não foi avisado.",
+  "session_message_prepare": "Preparar mensagem",
+  "session_message_link": "A mensagem leva um link privado para a marcação. Envia-a só a este cliente.",
+  "session_message_no_phone": "O estúdio não tem o telemóvel desta pessoa: copia o texto e envia-o por onde costumam falar.",
+  "session_message_failed": "Não foi possível preparar a mensagem. Tenta outra vez.",
+  "session_message_outdated": "A sessão mudou entretanto, por isso esta mensagem já não serve."
 }

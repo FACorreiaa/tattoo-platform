@@ -1193,7 +1193,7 @@
   "session_moved": "Hora guardada.",
   "session_cancel": "Cancelar sesión",
   "session_cancel_title": "¿Cancelar esta sesión?",
-  "session_cancel_body": "La sesión de {name}, {when}, sale de la agenda y la hora queda libre. El cliente no recibe aviso: avísale tú. No se puede deshacer.",
+  "session_cancel_body": "La sesión de {name}, {when}, sale de la agenda y la hora queda libre. No se puede deshacer.",
   "session_cancel_back": "Volver",
   "session_cancelled": "Sesión cancelada.",
   "session_outcome_title": "¿Cómo fue?",
@@ -1221,5 +1221,15 @@
   "agenda_status_declined": "Rechazada",
   "agenda_status_expired": "Caducada",
   "session_price_agreed": "Precio acordado",
-  "session_price_agreed_hint": "Márcalo si ya has acordado este importe con el cliente. Deja de aparecer «desde»."
+  "session_price_agreed_hint": "Márcalo si ya has acordado este importe con el cliente. Deja de aparecer «desde».",
+  "session_tell": "Avisar al cliente",
+  "session_tell_mail": "Recibe un email.",
+  "session_tell_maybe": "Recibe un email, si el estudio ya lo tiene. Si no, después puedes preparar un mensaje para enviárselo.",
+  "session_tell_hand": "El cliente no tiene email. Después puedes preparar un mensaje para enviárselo.",
+  "session_message_lead": "El cliente no tiene email, así que todavía no está avisado.",
+  "session_message_prepare": "Preparar mensaje",
+  "session_message_link": "El mensaje lleva un enlace privado a la reserva. Envíalo solo a este cliente.",
+  "session_message_no_phone": "El estudio no tiene el móvil de esta persona: copia el texto y envíalo por donde soléis hablar.",
+  "session_message_failed": "No se ha podido preparar el mensaje. Inténtalo de nuevo.",
+  "session_message_outdated": "La sesión ha cambiado mientras tanto, así que este mensaje ya no sirve."
 }

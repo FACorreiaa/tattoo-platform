@@ -34,6 +34,9 @@ const UPDATE = `PATCH /agenda/appointments/${session().id}`;
 const MOVE = `POST /agenda/appointments/${session().id}/move`;
 const CANCEL = `POST /agenda/appointments/${session().id}/cancel`;
 const OUTCOME = `POST /agenda/appointments/${session().id}/outcome`;
+const CONFIRM = `POST /agenda/appointments/${session().id}/confirm`;
+const DECLINE = `POST /agenda/appointments/${session().id}/decline`;
+const MESSAGE = `POST /agenda/appointments/${session().id}/message`;
 const SESSION_PATH = `/app/agenda/${session().id}`;
 
 const TWO_ARTISTS = { artists: [OWN, OTHER] };
@@ -84,6 +87,9 @@ export {
   answering,
   BOOK,
   CANCEL,
+  CONFIRM,
+  DECLINE,
+  MESSAGE,
   MOVE,
   openAgenda,
   OUTCOME,

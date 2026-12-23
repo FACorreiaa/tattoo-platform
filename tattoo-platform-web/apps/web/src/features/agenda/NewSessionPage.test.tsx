@@ -76,7 +76,14 @@ describe(NewSessionPage, () => {
     await expect(screen.findByText(m.session_booked())).resolves.toBeDefined();
     expect(pathname()).toBe(SESSION_PATH);
     expect(bodies(seen, BOOK)).toStrictEqual([
-      { artistId: OWN.userId, clientId: ANA.id, serviceId: LONG.id, ...START, durationMinutes: 150 },
+      {
+        artistId: OWN.userId,
+        clientId: ANA.id,
+        serviceId: LONG.id,
+        ...START,
+        durationMinutes: 150,
+        notifyClient: true,
+      },
     ]);
   });
 

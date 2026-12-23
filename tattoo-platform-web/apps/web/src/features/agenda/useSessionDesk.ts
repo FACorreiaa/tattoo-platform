@@ -6,6 +6,8 @@ import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
 import { agendaFailureMessage } from "./agendaQueries.ts";
+import type { Booked } from "./bookedNote.ts";
+import type { News } from "./clientNews.ts";
 import type { AppointmentWarning } from "./sessionQueries.ts";
 import { isSessionGone, sessionQuery } from "./sessionQueries.ts";
 import { useRefreshSessions } from "./useRefreshSessions.ts";
@@ -14,6 +16,8 @@ import { useRefreshSessions } from "./useRefreshSessions.ts";
 interface Said {
   text: string;
   warnings?: readonly AppointmentWarning[];
+  /** What the client still has to be told by hand. */
+  news?: News | undefined;
   isError?: boolean;
   /** Counts up, so words said twice are new ones; 0 for the booking that led to the page. */
   turn: number;
@@ -32,7 +36,7 @@ interface SessionDesk {
   /** Shows a session as the API stored it, with every other page out of date. */
   store: (session: Appointment) => void;
   /** After a change: closes the form and says what was done. */
-  finish: (text: string, warnings?: readonly AppointmentWarning[]) => void;
+  finish: (text: string, more?: Pick<Said, "news" | "warnings">) => void;
   /** After a refusal: when someone else changed the session first, reads it again and says so. */
   recheck: (error: Error) => void;
   /** The same, for a change that has no form to say why it failed. */
@@ -48,10 +52,10 @@ interface SaidState {
   say: (said: Omit<Said, "turn"> | undefined) => void;
 }
 
-function useSaid(booked: readonly AppointmentWarning[] | undefined): SaidState {
+function useSaid(booked: Booked | undefined): SaidState {
   const turns = useRef(0);
   const [said, setSaid] = useState<Said | undefined>(
-    booked === undefined ? undefined : { text: m.session_booked(), warnings: booked, turn: 0 },
+    booked === undefined ? undefined : { text: m.session_booked(), ...booked, turn: 0 },
   );
   const say = useCallback((next: Omit<Said, "turn"> | undefined) => {
     turns.current += 1;
@@ -64,7 +68,7 @@ function useSaid(booked: readonly AppointmentWarning[] | undefined): SaidState {
 function useSessionDesk(
   studioSlug: string,
   { id, intakeId }: Pick<Appointment, "id" | "intakeId">,
-  booked: readonly AppointmentWarning[] | undefined,
+  booked: Booked | undefined,
 ): SessionDesk {
   const queryClient = useQueryClient();
   const refresh = useRefreshSessions(studioSlug, intakeId);
@@ -103,9 +107,9 @@ function useSessionDesk(
       }));
       refresh();
     },
-    finish: (text, warnings = []) => {
+    finish: (text, more = {}) => {
       setPlace({});
-      say({ text, warnings });
+      say({ text, ...more });
     },
     recheck: (error) => {
       void recheck(error);

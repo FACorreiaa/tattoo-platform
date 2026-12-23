@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { m } from "@/paraglide/messages.js";
 import { TextField } from "@/ui/TextField.tsx";
 
-import type { BookDraft, BookErrors } from "./bookSession.ts";
+import type { BookDraft, BookErrors } from "./bookDraft.ts";
 import type { ChangeField } from "./useDraftForm.ts";
 import { useSetField } from "./useDraftForm.ts";
 

@@ -1,14 +1,16 @@
 import { parseDate } from "@internationalized/date";
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 
 import { FLASH, LONG, OWN } from "./agendaFixtures.ts";
-import type { BookDraft } from "./bookSession.ts";
-import { checkBooking, startBooking } from "./bookSession.ts";
+import type { BookDraft } from "./bookDraft.ts";
+import { startBooking } from "./bookDraft.ts";
+import { checkBooking } from "./bookSession.ts";
 import { priceError } from "./serviceForm.ts";
+import { pinClock } from "./settingsHarness.ts";
 
-const ANA = { id: "00000000-0000-4000-8000-000000000009", name: "Ana Sousa" };
+const ANA = { id: "00000000-0000-4000-8000-000000000009", name: "Ana Sousa", hasEmail: true };
 const STUDIO = { timeZone: "Europe/Lisbon", services: [FLASH, LONG] };
 
 /** What choosing the long session leaves in the draft, besides the price that is shown. */
@@ -21,6 +23,12 @@ function draft(patch: Partial<BookDraft> = {}): BookDraft {
 }
 
 describe(checkBooking, () => {
+  beforeEach(pinClock);
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("sends who, what and when, and nothing that was not typed", () => {
     expect(checkBooking(draft(), STUDIO).input).toStrictEqual({
       artistId: OWN.userId,
@@ -28,6 +36,7 @@ describe(checkBooking, () => {
       serviceName: "Retoque",
       startsAt: "2027-01-14T10:00:00.000Z",
       durationMinutes: 60,
+      notifyClient: true,
     });
   });
 
@@ -69,7 +78,7 @@ describe(checkBooking, () => {
   });
 
   it("books a lead instead of whoever is typed", () => {
-    const { input } = checkBooking(draft({ client: undefined }), { ...STUDIO, intakeId: "lead" });
+    const { input } = checkBooking(draft({ client: undefined }), { ...STUDIO, lead: { id: "lead" } });
 
     expect(input).toMatchObject({ intakeId: "lead" });
     expect(input).not.toHaveProperty("clientId");

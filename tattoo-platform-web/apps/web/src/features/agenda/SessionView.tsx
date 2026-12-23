@@ -4,9 +4,9 @@ import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 
 import type { AgendaDays } from "./agendaDays.ts";
 import type { Appointment } from "./agendaQueries.ts";
+import type { Booked } from "./bookedNote.ts";
 import { SessionHeader } from "./SessionHeader.tsx";
 import { SessionNote } from "./SessionNote.tsx";
-import type { AppointmentWarning } from "./sessionQueries.ts";
 import { SessionTerms } from "./SessionTerms.tsx";
 import { SessionWork } from "./SessionWork.tsx";
 import { useSessionDesk } from "./useSessionDesk.ts";
@@ -17,8 +17,8 @@ interface SessionViewProps {
   studio: ActiveSession["studio"];
   session: Appointment;
   agenda: AgendaDays;
-  /** The warnings of the booking that led here; undefined when none did. */
-  booked: readonly AppointmentWarning[] | undefined;
+  /** What the booking that led here left to say; undefined when none did. */
+  booked: Booked | undefined;
 }
 
 /** One session: who it is for, how it stands, what can be done with it, and what was agreed. */

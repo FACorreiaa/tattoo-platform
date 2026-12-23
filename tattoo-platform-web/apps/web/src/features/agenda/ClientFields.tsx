@@ -8,7 +8,7 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { Combobox } from "@/ui/Combobox.tsx";
 
-import type { BookDraft, BookErrors } from "./bookSession.ts";
+import type { BookDraft, BookErrors } from "./bookDraft.ts";
 import { ContactFields } from "./ContactFields.tsx";
 import type { ChangeField } from "./useDraftForm.ts";
 
@@ -20,10 +20,18 @@ interface ClientFieldsProps {
   errors: BookErrors;
 }
 
+interface ClientOption {
+  id: string;
+  /** What the list shows. */
+  name: string;
+  client: NonNullable<BookDraft["client"]>;
+}
+
 /** The name and one contact: two clients can have the same name. */
-function optionOf({ id, name, email, phone, instagramHandle }: Client): { id: string; name: string; client: string } {
+function optionOf({ id, name, email, phone, instagramHandle }: Client): ClientOption {
   const contact = email ?? phone ?? (instagramHandle === undefined ? undefined : atHandle(instagramHandle));
-  return { id, name: contact === undefined ? name : `${name} · ${contact}`, client: name };
+  const client = { id, name, hasEmail: email !== undefined };
+  return { id, name: contact === undefined ? name : `${name} · ${contact}`, client };
 }
 
 /** The studio's clients, searched as their name is typed. Typing on forgets the one picked. */
@@ -37,8 +45,8 @@ function ClientPicker({ studioSlug, draft, patch, errors }: Omit<ClientFieldsPro
     [patch],
   );
   const pick = useCallback(
-    ({ id, client }: { id: string; client: string }) => {
-      patch({ client: { id, name: client }, clientText: client });
+    ({ client }: ClientOption) => {
+      patch({ client, clientText: client.name });
     },
     [patch],
   );

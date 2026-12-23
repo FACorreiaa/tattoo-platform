@@ -5,7 +5,6 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { personOf } from "./agendaText.ts";
 import { CancelSession } from "./CancelSession.tsx";
 import { takeFocus } from "./takeFocus.ts";
 import type { SessionDesk } from "./useSessionDesk.ts";
@@ -31,7 +30,7 @@ function ChangeButtons({ session, when, desk, writes }: ChangeButtonsProps): Rea
       <Button ref={left === "move" ? takeFocus : undefined} onPress={move}>
         {m.session_move()}
       </Button>
-      <CancelSession name={personOf(session)} when={when} isPending={pending === "cancel"} onConfirm={cancel} />
+      <CancelSession session={session} when={when} isPending={pending === "cancel"} onConfirm={cancel} />
     </>
   );
 }
