@@ -170,7 +170,7 @@ for (const [device, use] of Object.entries(DEVICES)) {
       const moved = say("inbox_moved", { status: say("inbox_filter_replied") });
       await page.getByRole("button", { name: say("inbox_mark_replied") }).click();
       await expect(page.getByText(moved)).toBeFocused();
-      expect(await navLinks(page, say)).toContain(navText(before));
+      await expect.poll(() => navLinks(page, say)).toContain(navText(before));
       await page.getByRole("link", { name: say("inbox_back") }).click();
       await page.waitForURL("**/app/intakes");
       await expect(filter(page, "inbox_filter_new")).toBeChecked();
