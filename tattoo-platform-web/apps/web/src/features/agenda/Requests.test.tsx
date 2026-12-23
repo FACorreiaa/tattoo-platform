@@ -95,6 +95,15 @@ describe("the requests in the agenda", () => {
     expect(requestList(TITLE) === null).toBe(count === 0);
   });
 
+  it("marks the one that falls on the artist's time off, and only that one", async () => {
+    expect.hasAssertions();
+
+    const { section } = await open(byArtist([ASKED, { ...TOMAS, conflict: true }]));
+    const rows = within(section).getAllByRole("listitem");
+
+    expect(rows.map((row) => within(row).queryAllByText(m.agenda_conflict()).length)).toStrictEqual([0, 1]);
+  });
+
   it("shows one artist's when only theirs is asked for", async () => {
     expect.hasAssertions();
 
