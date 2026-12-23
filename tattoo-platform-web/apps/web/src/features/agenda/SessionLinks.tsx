@@ -1,17 +1,17 @@
 import { Link } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useMemo } from "react";
 
 import { m } from "@/paraglide/messages.js";
 
 import { PAGE_LINK } from "./pageLink.ts";
 
-/** The client's own page, by their name. */
-function SessionClient({ id, name }: { id: string; name: string }): ReactElement {
+/** The client's own page. */
+function SessionClient({ id, children }: { id: string; children: ReactNode }): ReactElement {
   const params = useMemo(() => ({ clientId: id }), [id]);
   return (
     <Link to="/app/clients/$clientId" params={params} className={PAGE_LINK}>
-      {name}
+      {children}
     </Link>
   );
 }

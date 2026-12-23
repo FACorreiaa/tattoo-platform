@@ -35,10 +35,10 @@ function useSessionWrites({ id, status }: Appointment, desk: SessionDesk): Sessi
     onSuccess: (session, write) => {
       desk.store(session);
       if (write.kind === "cancel") {
-        desk.finish(m.session_cancelled(), { news: newsByHand(session, "cancelled_by_studio") });
+        desk.finish({ text: m.session_cancelled(), news: newsByHand(session, "cancelled_by_studio") });
         return;
       }
-      desk.finish(status === "completed" ? m.session_missed_undone() : m.session_missed());
+      desk.finish({ text: status === "completed" ? m.session_missed_undone() : m.session_missed() });
     },
     onError: desk.fail,
     onSettled: flight.end,

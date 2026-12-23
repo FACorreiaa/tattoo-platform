@@ -4,6 +4,7 @@ import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
 import { clockTime, dayTitle } from "./agendaText.ts";
+import { isClosed } from "./sessionActions.ts";
 
 /** "segunda-feira, 4 de janeiro, 11:00", in the studio's zone. */
 function startText(startsAt: string, timeZone: string, today: string): string {
@@ -34,4 +35,13 @@ function priceText({ priceCents, priceFrom }: Appointment): string {
   return priceFrom ? m.services_price_from({ amount }) : amount;
 }
 
-export { dayText, hoursText, priceText, startText, whenText };
+/** The deposit; where there is no box to say that it is paid, with that. */
+function depositText(session: Appointment): string | undefined {
+  if (session.depositCents === 0) {
+    return undefined;
+  }
+  const amount = formatCents(session.depositCents);
+  return isClosed(session) && session.depositPaid ? m.session_deposit_paid_fact({ amount }) : amount;
+}
+
+export { dayText, depositText, hoursText, priceText, startText, whenText };

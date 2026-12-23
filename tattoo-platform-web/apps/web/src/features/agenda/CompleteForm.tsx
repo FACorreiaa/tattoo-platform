@@ -37,7 +37,7 @@ function CompleteForm({ session, desk }: { session: Appointment; desk: SessionDe
     onSaved: (saved, sent) => {
       desk.store(saved);
       const amount = formatCents(parseCents(sent.paid) ?? 0);
-      desk.finish(m.session_completed({ amount }));
+      desk.finish({ text: m.session_completed({ amount }) });
       return sent;
     },
     onFailed: desk.recheck,

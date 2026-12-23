@@ -6,9 +6,15 @@ import { todayQuery } from "./agendaDays.ts";
 import type { Appointment } from "./agendaQueries.ts";
 import { isSessionGone, sessionQuery } from "./sessionQueries.ts";
 
+/** A session, and the studio's zone, artists and today, which its times need. */
+interface OneSession {
+  session: Appointment;
+  agenda: AgendaDays;
+}
+
 interface SessionRead {
-  /** Both or neither: the session's times need the studio's zone. */
-  read: { session: Appointment; agenda: AgendaDays } | undefined;
+  /** Both or neither. */
+  read: OneSession | undefined;
   isGone: boolean;
   /** Why one of them could not be read, or null. */
   error: unknown;
@@ -28,4 +34,5 @@ function useSession(studioSlug: string, appointmentId: string): SessionRead {
   };
 }
 
+export type { OneSession };
 export { useSession };

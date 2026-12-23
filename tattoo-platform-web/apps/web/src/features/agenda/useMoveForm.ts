@@ -77,14 +77,19 @@ function useMoveForm({ session, agenda, desk }: Moving): MoveFormState {
       return { errors, input: { ...typed.when, startsAt, ...artist, ...notify } };
     },
     send: (input) => moveSession(session.id, input),
-    // With one artist there is no field to say it on.
-    refused: (code) =>
-      code === "artist_not_found" && artists.length === 1 ? undefined : TIME_REFUSALS[code ?? ""]?.(),
+    refused: (code) => {
+      // A request also has to leave the client time to hear of the answer.
+      if (code === "invalid_time" && session.status === "requested") {
+        return { day: m.request_error_time() };
+      }
+      // With one artist there is no field to say it on.
+      return code === "artist_not_found" && artists.length === 1 ? undefined : TIME_REFUSALS[code ?? ""]?.();
+    },
     onSaved: ({ appointment, warnings }, sent) => {
       desk.store(appointment);
       // Moved to where it was already, it did not change, and there is nothing to tell.
       const news = appointment.revision === session.revision ? undefined : newsByHand(appointment, "moved");
-      desk.finish(m.session_moved(), { warnings, news });
+      desk.finish({ text: m.session_moved(), warnings, news });
       return sent;
     },
     onFailed: desk.recheck,

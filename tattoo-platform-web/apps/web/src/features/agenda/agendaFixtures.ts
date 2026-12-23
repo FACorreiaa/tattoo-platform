@@ -75,9 +75,12 @@ const FROM_CALENDAR: BusyBlock = {
 
 const SETTINGS: AgendaSettings = { bookingEnabled: true, minNoticeHours: 24, horizonDays: 60 };
 
+/** What a session has instead; undefined takes a field away, as it is not in the JSON. */
+type SessionPatch = { [Field in keyof Appointment]?: Appointment[Field] | undefined };
+
 /** Monday 4 January 2027 from 11:00 to 12:00 in the studio, an hour after `pinClock`'s now. */
-function session(patch: Partial<Appointment> = {}): Appointment {
-  return {
+function session(patch: SessionPatch = {}): Appointment {
+  const all: SessionPatch = {
     id: "60000000-0000-4000-8000-000000000001",
     artistId: OWN.userId,
     client: { id: "00000000-0000-4000-8000-000000000009", name: "Rita Visitante" },
@@ -95,6 +98,8 @@ function session(patch: Partial<Appointment> = {}): Appointment {
     contactByHand: false,
     ...patch,
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fields above are all there unless a test took one away
+  return all as Appointment;
 }
 
 /** The studio is an hour ahead of UTC in January. */
@@ -113,4 +118,5 @@ function agenda(patch: Partial<Agenda> = {}): Agenda {
   return { ...AGENDA, artists: [OWN], busy: [], ...patch };
 }
 
+export type { SessionPatch };
 export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };

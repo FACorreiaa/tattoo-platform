@@ -1,0 +1,39 @@
+import { atHandle } from "@/features/clients/clientQueries.ts";
+import { m } from "@/paraglide/messages.js";
+
+import type { Appointment } from "./agendaQueries.ts";
+import { formatDuration } from "./serviceForm.ts";
+
+/** The time left to answer, in words: "5 h 20 min". */
+function timeLeftText(minutes: number): string {
+  return minutes <= 1 ? m.request_time_under_minute() : formatDuration(minutes);
+}
+
+/** Why a request could not be answered, by how it stands now; undefined when that could not be read. */
+function overtakenText(status: Appointment["status"] | undefined): string {
+  // Still a request, says a read that must have been older than the refusal.
+  if (status === undefined || status === "requested") {
+    return m.request_was_closed();
+  }
+  if (status === "expired") {
+    return m.request_was_expired();
+  }
+  return status === "cancelled" ? m.request_was_cancelled() : m.request_was_answered();
+}
+
+/** Why a request was not there to be answered, or a session to be changed; `now` is it as it was read since. */
+function outdatedText(before: Appointment["status"], now: Appointment | undefined): string {
+  if (before === "requested") {
+    return overtakenText(now?.status);
+  }
+  return now === undefined ? m.session_changed_reload() : m.session_changed_elsewhere();
+}
+
+/** How to reach whoever asked, as they typed it; undefined for a client who has only their record. */
+function contactText({ contact }: Pick<Appointment, "contact">): string | undefined {
+  const { phone, email, instagram } = contact ?? {};
+  const ways = [phone, email, instagram === undefined ? undefined : atHandle(instagram)];
+  return ways.filter((way) => way !== undefined).join(" · ") || undefined;
+}
+
+export { contactText, outdatedText, overtakenText, timeLeftText };
