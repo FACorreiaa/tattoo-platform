@@ -36,4 +36,9 @@ function contactText({ contact }: Pick<Appointment, "contact">): string | undefi
   return ways.filter((way) => way !== undefined).join(" · ") || undefined;
 }
 
-export { contactText, outdatedText, overtakenText, timeLeftText };
+/** The id of the button in a request's row that opens the dialog, which gives focus back to it. */
+function declineButtonId(requestId: string): string {
+  return `request-${requestId}-decline`;
+}
+
+export { contactText, declineButtonId, outdatedText, overtakenText, timeLeftText };

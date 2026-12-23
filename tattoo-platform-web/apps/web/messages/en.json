@@ -1256,5 +1256,11 @@
   "request_was_closed": "This request no longer needs an answer. Reload the page to see how it stands now.",
   "request_end_declined": "The studio declined this request, and its time is free again.",
   "request_end_expired": "Nobody answered in time: the request expired and its time is free again.",
-  "request_error_time": "A request waiting for an answer can only move to a time over 2 hours and under two years from now."
+  "request_error_time": "A request waiting for an answer can only move to a time over 2 hours and under two years from now.",
+  "requests_title": "Requests to answer",
+  "requests_lead": "Each request holds its time until you answer or the time runs out.",
+  "requests_paused": "Online booking is paused: there are 20 requests to answer. Answer some to receive new ones again.",
+  "request_confirm_named": "Confirm {name}’s request",
+  "request_decline_named": "Decline {name}’s request",
+  "request_lapsed": "The time to answer has run out."
 }

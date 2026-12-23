@@ -3,18 +3,21 @@ import { codeOf } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
+import { declinedNote } from "./answerNotes.ts";
 import type { BookingDecline } from "./requestQueries.ts";
 import { declineRequest } from "./requestQueries.ts";
 import { isSessionGone } from "./sessionQueries.ts";
 import type { Checked, DraftForm } from "./useDraftForm.ts";
 import { useDraftForm } from "./useDraftForm.ts";
+import type { Note } from "./useSaid.ts";
 
 /** The API's limit (`internal/features/agenda/requests.go`). */
 const MAX_MESSAGE = 500;
 
 interface Declining {
   request: Appointment;
-  onDeclined: (declined: Appointment) => void;
+  /** The request as it is now, and what to say of it. */
+  onDeclined: (declined: Appointment, note: Note) => void;
   /** It no longer waits for an answer, or is not there. */
   onOvertaken: (error: Error) => void;
   /** Closes the dialog, declined or too late. */
@@ -53,7 +56,7 @@ function useDeclineForm({
     refused: (code) => (code === "invalid_message" ? tooLong() : undefined),
     onSaved: (declined, sent) => {
       close();
-      onDeclined(declined);
+      onDeclined(declined, declinedNote(declined));
       return sent;
     },
     onFailed: (error) => {

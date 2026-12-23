@@ -16,7 +16,10 @@ function confirmedNote({ appointment, client }: BookingConfirmed): Note {
 }
 
 function declinedNote(appointment: Appointment): Note {
-  return { text: m.request_declined({ name: personOf(appointment) }) };
+  return {
+    text: m.request_declined({ name: personOf(appointment) }),
+    news: newsByHand(appointment, "declined"),
+  };
 }
 
 export { confirmedNote, declinedNote };

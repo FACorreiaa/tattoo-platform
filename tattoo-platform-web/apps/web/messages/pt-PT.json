@@ -1256,5 +1256,11 @@
   "request_was_closed": "Este pedido já não espera resposta. Recarrega a página para veres o estado atual.",
   "request_end_declined": "O estúdio recusou este pedido, e a hora voltou a ficar livre.",
   "request_end_expired": "Ninguém respondeu a tempo: o pedido expirou e a hora voltou a ficar livre.",
-  "request_error_time": "Um pedido por confirmar só pode ir para daqui a mais de 2 horas e a menos de dois anos."
+  "request_error_time": "Um pedido por confirmar só pode ir para daqui a mais de 2 horas e a menos de dois anos.",
+  "requests_title": "Pedidos por responder",
+  "requests_lead": "Cada pedido guarda a hora até responderes ou o tempo acabar.",
+  "requests_paused": "A marcação online está em pausa: há 20 pedidos por responder. Responde a alguns para voltares a receber novos.",
+  "request_confirm_named": "Confirmar o pedido de {name}",
+  "request_decline_named": "Recusar o pedido de {name}",
+  "request_lapsed": "O tempo para responder acabou."
 }

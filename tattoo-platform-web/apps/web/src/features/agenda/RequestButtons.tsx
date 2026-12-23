@@ -5,10 +5,10 @@ import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { confirmedNote, declinedNote } from "./answerNotes.ts";
 import { DeclineRequest } from "./DeclineRequest.tsx";
 import { MoveButton } from "./MoveButton.tsx";
 import { useConfirmRequest } from "./useConfirmRequest.ts";
+import type { Note } from "./useSaid.ts";
 import type { SessionDesk } from "./useSessionDesk.ts";
 import { WhatsAppLink } from "./WhatsAppLink.tsx";
 
@@ -23,16 +23,17 @@ interface RequestButtonsProps {
 function RequestButtons({ session, when, desk }: RequestButtonsProps): ReactElement {
   const { store, finish, fail } = desk;
   const { confirm, isPending } = useConfirmRequest(session.id, {
-    onConfirmed: (answer) => {
-      store(answer.appointment);
-      finish(confirmedNote(answer));
+    onConfirmed: (after, note) => {
+      store(after);
+      finish(note);
     },
     onFailed: fail,
   });
   const declined = useCallback(
-    (after: Appointment) => {
+    (after: Appointment, note: Note) => {
       store(after);
-      finish(declinedNote(after));
+      // The page itself has the message to send by hand, for as long as it is a declined request.
+      finish({ ...note, news: undefined });
     },
     [finish, store],
   );

@@ -4,11 +4,14 @@ import { useCallback } from "react";
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 
-import type { BookingConfirmed } from "./requestQueries.ts";
+import type { Appointment } from "./agendaQueries.ts";
+import { confirmedNote } from "./answerNotes.ts";
 import { confirmRequest } from "./requestQueries.ts";
+import type { Note } from "./useSaid.ts";
 
 interface Confirming {
-  onConfirmed: (answer: BookingConfirmed) => void;
+  /** The session it became, and what to say of it. */
+  onConfirmed: (session: Appointment, note: Note) => void;
   onFailed: (error: Error) => void;
 }
 
@@ -20,7 +23,9 @@ function useConfirmRequest(
   const flight = useSingleFlight();
   const { mutate, isPending, error } = useMutation({
     mutationFn: () => confirmRequest(requestId),
-    onSuccess: onConfirmed,
+    onSuccess: (answer) => {
+      onConfirmed(answer.appointment, confirmedNote(answer));
+    },
     onError: onFailed,
     onSettled: flight.end,
   });

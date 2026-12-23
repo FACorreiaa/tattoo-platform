@@ -1256,5 +1256,11 @@
   "request_was_closed": "Esta solicitud ya no espera respuesta. Recarga la página para ver el estado actual.",
   "request_end_declined": "El estudio rechazó esta solicitud, y la hora vuelve a estar libre.",
   "request_end_expired": "Nadie respondió a tiempo: la solicitud caducó y la hora vuelve a estar libre.",
-  "request_error_time": "Una solicitud por confirmar solo puede pasar a una hora de aquí a más de 2 horas y menos de dos años."
+  "request_error_time": "Una solicitud por confirmar solo puede pasar a una hora de aquí a más de 2 horas y menos de dos años.",
+  "requests_title": "Solicitudes por responder",
+  "requests_lead": "Cada solicitud reserva su hora hasta que respondas o se acabe el tiempo.",
+  "requests_paused": "La reserva online está en pausa: hay 20 solicitudes por responder. Responde a algunas para volver a recibir nuevas.",
+  "request_confirm_named": "Confirmar la solicitud de {name}",
+  "request_decline_named": "Rechazar la solicitud de {name}",
+  "request_lapsed": "Se ha acabado el tiempo para responder."
 }
