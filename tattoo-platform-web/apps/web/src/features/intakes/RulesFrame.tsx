@@ -8,7 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import type { RulesForm } from "./useRulesForm.ts";
 
-/** What the section is for, and the way to see the form it is about. */
+/** What the section is for, and the way to see the form it is about: in a new tab, so that rules not saved yet stay. */
 function RulesHeader({ studioSlug }: { studioSlug: string }): ReactElement {
   const params = useMemo(() => ({ slug: studioSlug }), [studioSlug]);
   return (
@@ -20,9 +20,11 @@ function RulesHeader({ studioSlug }: { studioSlug: string }): ReactElement {
         <Link
           to="/$slug/intake"
           params={params}
+          target="_blank"
+          rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center font-medium text-primary-text underline underline-offset-4"
         >
-          {m.inbox_form_link()}
+          {m.inbox_form_link()} <span className="sr-only">{m.inbox_form_new_tab()}</span>
         </Link>
       </div>
       <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.rules_lead()}</p>

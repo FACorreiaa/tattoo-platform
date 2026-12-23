@@ -9,7 +9,7 @@ import { reseed } from "./global-setup.ts";
 import { copy, navLinks, signIn } from "./support.ts";
 
 // The studio's side of the intake (Phase 2b): the inbox, a request's card and the owner's rules, on a phone and on
-// a desktop. Each journey sends one request, so the file spends two of the hour's five; intake.spec.ts spends two.
+// a desktop. Each journey sends one request, so the file spends two of the five an hour that are stored; intake.spec.ts spends two.
 const say = copy("pt-PT");
 const RUN = Date.now().toString(36);
 const DEVICES = {

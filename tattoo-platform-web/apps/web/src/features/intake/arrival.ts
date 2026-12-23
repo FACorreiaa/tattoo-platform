@@ -4,8 +4,9 @@ import { FAILED } from "./intakeApi.ts";
 /** The API's word for a session that is over: past its end, or gone with the lead it stored. */
 const SESSION_OVER = "intake_session_invalid";
 /**
- * The answers to a submit given before its session is looked at: the hour's limit, no such studio, and any
- * answer that is not the API's own word (a server error, a proxy). They say nothing about an earlier submit.
+ * The answers to a submit that say nothing about an earlier one: those given before its session is looked at (the
+ * hour's limit, no such studio), a server error of the API's, and a refusal by a proxy. A proxy's server error is
+ * no answer at all (`submitIntake`).
  */
 const SAYS_NOTHING: ReadonlySet<string> = new Set(["too_many_intakes", "studio_not_found", FAILED]);
 

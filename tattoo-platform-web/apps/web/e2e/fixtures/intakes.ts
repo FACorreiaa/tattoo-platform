@@ -2,8 +2,8 @@ import type { APIRequestContext, APIResponse } from "@playwright/test";
 
 import type { Studio } from "./images.ts";
 
-// A visitor's request, sent through the public API as the form does. The API takes five an hour from one
-// address, refused ones included: count what every spec sends (`intake.spec.ts` sends two).
+// A visitor's request, sent through the public API as the form does. The API stores five an hour from one
+// address and takes thirty, refused ones included: count what every spec sends (`intake.spec.ts` sends two).
 
 const TOKEN_HEADER = "X-Tp-Intake";
 const PUBLIC = "/api/public/studios/demo";

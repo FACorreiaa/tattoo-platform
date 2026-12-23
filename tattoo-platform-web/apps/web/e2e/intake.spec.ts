@@ -7,8 +7,8 @@ import { reseed } from "./global-setup.ts";
 import { clientIdByName, contextOptions, copy, signIn } from "./support.ts";
 
 // The public intake form (Phase 2b), on a phone, against the seeded demo studio: no fingers, and a minimum
-// of 60 €. The reseed before each test empties the studio's inbox and puts those rules back. The API takes
-// five submits an hour from one address, refused ones included, so only two of these tests send anything.
+// of 60 €. The reseed before each test empties the studio's inbox and puts those rules back. The API stores
+// five submits an hour from one address, and takes thirty, so only two of these tests send anything.
 const say = copy("pt-PT");
 const FORM = "/demo/intake";
 const STUDIO_NAME = "Estúdio Tinta Demo";
@@ -227,7 +227,7 @@ test("a client on their personal link is greeted, gives no contact, and the lead
 });
 
 test("a refused send shows why, on the screen the visitor is looking at", async ({ page }) => {
-  // Refused here, not by the API: a refusal of its own would count towards the hour's limit.
+  // Refused here, not by the API: a refusal of its own would count towards the hour's attempts.
   let answer = { status: 429, code: "too_many_intakes" };
   await page.route("**/api/public/studios/demo/intakes", (route) =>
     route.fulfill({ status: answer.status, json: { code: answer.code, message: "x" } }),

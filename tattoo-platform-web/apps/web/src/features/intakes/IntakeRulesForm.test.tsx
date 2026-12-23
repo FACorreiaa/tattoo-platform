@@ -123,8 +123,18 @@ describe(IntakeRulesForm, () => {
     await expect(screen.findByRole("button", { name: m.rules_save() })).resolves.toBeDefined();
   });
 
-  it("offers the active post styles under their groups, and links to the form", async () => {
-    expect.assertions(3);
+  it("opens the form in a new tab, and says so, so that rules not saved yet stay", async () => {
+    expect.assertions(2);
+
+    await open();
+    const link = screen.getByRole("link", { name: `${m.inbox_form_link()} ${m.inbox_form_new_tab()}` });
+
+    expect(link.getAttribute("href")).toBe("/demo/intake");
+    expect(link.getAttribute("target")).toBe("_blank");
+  });
+
+  it("offers the active post styles under their groups", async () => {
+    expect.assertions(2);
 
     await open();
     const styles = screen.getByRole("group", { name: m.rules_styles() });
@@ -135,7 +145,6 @@ describe(IntakeRulesForm, () => {
         .map((box) => box.closest("label")?.textContent),
     ).toStrictEqual(["Fineline", "Blackwork", "Sem casa"]);
     expect(within(styles).getByRole("group", { name: "Grupo estilo" })).toBeDefined();
-    expect(screen.getByRole("link", { name: m.inbox_form_link() }).getAttribute("href")).toBe("/demo/intake");
   });
 
   it("sends every rule, the changed and the untouched, and says that they are saved", async () => {

@@ -63,6 +63,26 @@ describe("an intake whose answer was lost", () => {
     expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
   });
 
+  // The lead may be stored: whoever answered is not the studio's server, and does not know.
+  it.each([
+    ["a proxy's own page", (): Response => new Response("<html>502 Bad Gateway</html>", { status: 502 })],
+    ["nothing in it", (): Response => new Response(undefined, { status: 504 })],
+    ["JSON that is not the API's", json(503, { message: "no healthy upstream" })],
+  ])("is recognised after a server error with %s", async (_name, first) => {
+    expect.assertions(4);
+
+    await open(onceThen(first, GONE));
+    await send();
+
+    expect(screen.getByRole("alert").textContent).toBe(m.intake_error_failed());
+    expect(readDraft("demo").unanswered).toBe(true);
+
+    await send();
+
+    expect(alreadyThere()).not.toBeNull();
+    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+  });
+
   it("is still recognised with a little over a day left", async () => {
     expect.assertions(1);
 

@@ -18,6 +18,7 @@ import {
   settle,
   SETTLE_MS,
   stubPreviews,
+  uploads,
   UPLOADS,
   working,
 } from "./uploadsHarness.ts";
@@ -83,6 +84,24 @@ describe(useReferenceUploads, () => {
     expect(form.uploads().items).toHaveLength(3);
     expect(form.uploads().refusal).toBe(m.intake_refs_error_count({ max: "3" }));
     expect(form.seen.filter(({ key }) => key === UPLOADS)).toHaveLength(3);
+  });
+
+  it("swaps one of three images, in the same session, and keeps the other two", async () => {
+    expect.assertions(4);
+
+    const form = open({
+      ...working(),
+      [UPLOADS]: uploads("m1", "m2", "m3", "m4"),
+      [complete("m4")]: json(202, { state: "processing" }),
+    });
+    await add(form, image("1.jpg"), image("2.jpg"), image("3.jpg"));
+    await letGoOf(form, 1);
+    await add(form, image("4.jpg"));
+
+    expect(form.uploads().items.map(({ mediaId }) => mediaId)).toStrictEqual(["m1", "m3", "m4"]);
+    expect(form.uploads().refusal).toBeUndefined();
+    expect(readDraft("demo").references).toStrictEqual(["m1", "m3", "m4"]);
+    expect(form.seen.filter(({ key }) => key === SESSIONS)).toHaveLength(1);
   });
 
   it.each([

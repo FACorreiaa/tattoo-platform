@@ -129,7 +129,7 @@ async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promi
   return refused(answer.code, token, shown);
 }
 
-/** Sends `answers`, the draft as it was at "Enviar", once. A refused submit counts towards the hour's limit, so nothing here tries again. */
+/** Sends `answers`, the draft as it was at "Enviar", once. The hour's attempts are limited, so nothing here tries again. */
 async function sendIntake(answers: IntakeDraftStore["draft"], deps: SendDeps): Promise<SendOutcome> {
   const { visit, session, intake, known } = deps;
   let token = "";

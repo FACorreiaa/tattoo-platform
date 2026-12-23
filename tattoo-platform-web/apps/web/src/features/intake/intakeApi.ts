@@ -14,7 +14,8 @@ type IntakeAnswer = { found: true; intake: PublicIntake; visitor: Visitor } | { 
 type IntakeSessionStart = components["schemas"]["IntakeSession"];
 /**
  * The studio has the lead, or the API's error `code`; "failed" says nothing about whether it was stored.
- * `unanswered` is a submit with no answer at all, which a server error is not.
+ * `unanswered` is a submit the API said nothing about: no answer at all, or a server error that is a proxy's
+ * and not the API's own, which has a code.
  */
 type SubmitAnswer = { ok: true; replyDays: number | undefined } | { ok: false; code: string; unanswered: boolean };
 
@@ -64,7 +65,7 @@ async function startSession(slug: string): Promise<IntakeSessionStart> {
   return data;
 }
 
-/** `POST /public/studios/{slug}/intakes`. Never sent twice by itself: a refused submit counts too. */
+/** `POST /public/studios/{slug}/intakes`. Never sent twice by itself: the hour's attempts are limited. */
 async function submitIntake(slug: string, token: string, body: SubmitIntake): Promise<SubmitAnswer> {
   try {
     const { data, error, response } = await apiClient.POST("/public/studios/{slug}/intakes", {
@@ -75,7 +76,10 @@ async function submitIntake(slug: string, token: string, body: SubmitIntake): Pr
     if (data !== undefined) {
       return { ok: true, replyDays: data.replyDays };
     }
-    return { ok: false, code: response.status >= SERVER_ERROR ? FAILED : (error?.code ?? FAILED), unanswered: false };
+    if (response.status >= SERVER_ERROR) {
+      return { ok: false, code: FAILED, unanswered: error?.code === undefined };
+    }
+    return { ok: false, code: error?.code ?? FAILED, unanswered: false };
   } catch {
     return { ok: false, code: FAILED, unanswered: true };
   }
