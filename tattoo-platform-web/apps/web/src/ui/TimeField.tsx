@@ -18,6 +18,8 @@ interface TimeFieldProps {
   error?: string | undefined;
   /** The id of a message shown elsewhere, for fields that share one (a start and its end): marks the field invalid too. */
   errorId?: string | undefined;
+  /** Help text below the field; the error takes its place while there is one. */
+  description?: string | undefined;
   className?: string | undefined;
   /** The `input` itself, for moving focus to the field. */
   inputRef?: Ref<HTMLInputElement> | undefined;
@@ -27,9 +29,18 @@ interface TimeFieldProps {
  * A labelled native time input on the shadcn Input, as `DateField`: the browser draws its parts, in 12 or 24
  * hours as the visitor's locale has it, and a phone opens its own time wheel.
  */
-function TimeField({ label, value, onChange, error, errorId, className, inputRef }: TimeFieldProps): ReactElement {
+function TimeField({
+  label,
+  value,
+  onChange,
+  error,
+  errorId,
+  description,
+  className,
+  inputRef,
+}: TimeFieldProps): ReactElement {
   const message = errorText(error);
-  const ids = useFieldMessageIds(message, undefined);
+  const ids = useFieldMessageIds(message, description);
   const change = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       onChange(event.target.value);
@@ -46,10 +57,10 @@ function TimeField({ label, value, onChange, error, errorId, className, inputRef
         value={value}
         onChange={change}
         aria-invalid={message === undefined && errorId === undefined ? undefined : true}
-        aria-describedby={ids.describedBy ?? errorId}
+        aria-describedby={errorId === undefined || message !== undefined ? ids.describedBy : errorId}
         className="tabular-nums"
       />
-      <FieldMessage ids={ids} error={message} description={undefined} />
+      <FieldMessage ids={ids} error={message} description={description} />
     </div>
   );
 }

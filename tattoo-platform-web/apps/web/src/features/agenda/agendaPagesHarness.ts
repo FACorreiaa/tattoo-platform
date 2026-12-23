@@ -1,16 +1,17 @@
 import type { ReactElement } from "react";
 import { createElement } from "react";
 
-import type { MemberRole } from "@/lib/members.ts";
+import { setLocale } from "@/features/i18n/locale.ts";
 import type { RenderedRoutes } from "@/testing/renderRoutes.tsx";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { asMember } from "@/testing/session.tsx";
 import type { Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
-import { AGENDA, OTHER, OWN } from "./agendaFixtures.ts";
+import { agenda, FLASH, LONG, OLD, OTHER, OWN, session } from "./agendaFixtures.ts";
 import { AgendaPage } from "./AgendaPage.tsx";
-import type { Agenda } from "./agendaQueries.ts";
+import { NewSessionPage } from "./NewSessionPage.tsx";
+import { SessionPage } from "./SessionPage.tsx";
 import { TodaySessions } from "./TodaySessions.tsx";
 
 const OK = 200;
@@ -22,19 +23,19 @@ interface OpenPage extends RenderedRoutes {
 }
 
 interface OpenOptions {
-  role?: MemberRole;
+  role?: Parameters<typeof asMember>[0];
   routes?: Routes;
 }
 
-/** An answer of `GET /agenda` with nothing in it but `patch`, for a studio with one artist. */
-function agenda(patch: Partial<Agenda> = {}): Agenda {
-  return { ...AGENDA, artists: [OWN], busy: [], ...patch };
-}
+const READ_SERVICES = "GET /agenda/services";
+const BOOK = "POST /agenda/appointments";
+const READ_SESSION = `GET /agenda/appointments/${session().id}`;
+const SESSION_PATH = `/app/agenda/${session().id}`;
 
 const TWO_ARTISTS = { artists: [OWN, OTHER] };
 
 /** `GET /agenda` answering that. */
-function answering(patch: Partial<Agenda>): Routes {
+function answering(patch: Parameters<typeof agenda>[0]): Routes {
   return { [READ_AGENDA]: json(OK, agenda(patch)) };
 }
 
@@ -43,11 +44,36 @@ function today(): ReactElement {
   return createElement(TodaySessions, { studioSlug: "demo" });
 }
 
+function sessionPage(): ReactElement {
+  return createElement(SessionPage, { appointmentId: session().id });
+}
+
+/** `GET` of the session answering `session(patch)`. */
+function reading(patch: Parameters<typeof session>[0] = {}): Routes {
+  return { [READ_SESSION]: json(OK, session(patch)) };
+}
+
 /** The agenda's pages, opened at `path` signed in as `role`. A route in `routes` replaces the default answer. */
 function openAgenda(path: string, { role = "owner", routes = {} }: OpenOptions = {}): OpenPage {
-  const seen = stubApi({ [READ_AGENDA]: json(OK, agenda()), "GET /me": json(SERVER_ERROR, {}), ...routes });
-  const pages = renderRoutes({ "/app": asMember(role, today), "/app/agenda": asMember(role, AgendaPage) }, path);
+  // The tests read dates, prices and hours as pt-PT writes them.
+  setLocale("pt-PT");
+  const seen = stubApi({
+    [READ_AGENDA]: json(OK, agenda()),
+    [READ_SERVICES]: json(OK, { items: [FLASH, LONG, OLD] }),
+    ...reading(),
+    "GET /me": json(SERVER_ERROR, {}),
+    ...routes,
+  });
+  const pages = renderRoutes(
+    {
+      "/app": asMember(role, today),
+      "/app/agenda": asMember(role, AgendaPage),
+      "/app/agenda/new": asMember(role, NewSessionPage),
+      "/app/agenda/$appointmentId": asMember(role, sessionPage),
+    },
+    path,
+  );
   return { ...pages, seen };
 }
 
-export { agenda, answering, openAgenda, READ_AGENDA, TWO_ARTISTS };
+export { answering, BOOK, openAgenda, READ_AGENDA, reading, READ_SERVICES, READ_SESSION, SESSION_PATH, TWO_ARTISTS };

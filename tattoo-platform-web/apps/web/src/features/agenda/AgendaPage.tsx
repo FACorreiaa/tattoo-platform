@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 
 import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 import { m } from "@/paraglide/messages.js";
+import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { PAGE_LINK } from "./pageLink.ts";
@@ -15,9 +16,14 @@ function renderWeek({ studio }: ActiveSession): ReactElement {
   return (
     <section aria-labelledby={HEADING_ID} className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
-        <h1 id={HEADING_ID} className={CONSOLE_TITLE}>
-          {m.nav_agenda()}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 id={HEADING_ID} className={CONSOLE_TITLE}>
+            {m.nav_agenda()}
+          </h1>
+          <Link to="/app/agenda/new" className={linkButtonStyles("primary")}>
+            {m.session_new()}
+          </Link>
+        </div>
         <div className="flex flex-wrap gap-x-6">
           <Link to="/app/services" className={PAGE_LINK}>
             {m.services_title()}

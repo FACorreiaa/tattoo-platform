@@ -21,10 +21,10 @@ interface DraftFormOptions<Draft, Errors, Input, Saved> {
   send: (input: Input) => Promise<Saved>;
   /** The refusals that are about a field, in words, on that field. */
   refused: (code: string | undefined) => Errors | undefined;
-  /** Keeps what the API stored, and gives the draft to go on from. */
-  onSaved: (saved: Saved) => Draft;
-  /** What to say for a failure no refusal code explains. */
-  failed: () => string;
+  /** Keeps what the API stored, and gives the draft to go on from; `sent` leaves the form as it was sent. */
+  onSaved: (saved: Saved, sent: Draft) => Draft;
+  /** What to say for a failure that `refused` and the agenda's own refusals do not explain. */
+  failed: (error: unknown) => string;
 }
 
 /** Sets one field of a draft, whatever else is typed meanwhile. */
@@ -33,6 +33,8 @@ type ChangeField<Draft> = <Field extends keyof Draft>(field: Field, value: Draft
 interface DraftForm<Draft, Errors, Saved> {
   draft: Draft;
   change: ChangeField<Draft>;
+  /** Sets several at once. Fields shared by two forms take this: it fits any draft that has them. */
+  patch: (fields: Partial<Draft>) => void;
   /** A new object after every save that was refused, here or by the API. */
   errors: Partial<Errors>;
   /** Why the save failed, when no field is at fault. */
@@ -87,7 +89,7 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
   const { data, error, isPending, mutate, reset } = useMutation({
     mutationFn: ({ input }: { input: Input; sent: Draft }) => send(input),
     onSuccess: (saved, { sent }) => {
-      const next = onSaved(saved);
+      const next = onSaved(saved, sent);
       setDraft((current) => (current === sent ? next : current));
       setSavedDraft(next);
     },
@@ -99,6 +101,9 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
   useRecheckWhenLost(error);
   const change: ChangeField<Draft> = useCallback((field, value) => {
     setDraft((current) => ({ ...current, [field]: value }));
+  }, []);
+  const patch = useCallback((fields: Partial<Draft>) => {
+    setDraft((current) => ({ ...current, ...fields }));
   }, []);
   const submit = (event: SubmitEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -120,8 +125,9 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
   return {
     draft,
     change,
+    patch,
     errors,
-    formError: isElsewhere ? undefined : agendaFailureMessage(error, failed),
+    formError: isElsewhere ? undefined : agendaFailureMessage(error, () => failed(error)),
     saved: !isPending && draft === savedDraft,
     savedValue: data,
     isPending,

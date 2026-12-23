@@ -1,11 +1,13 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
+import { useMemo } from "react";
 
 import { dayInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { clockTime, dayTitle, personOf, STATUS_LABELS } from "./agendaText.ts";
+import { clockTime, dayTitle, personOf } from "./agendaText.ts";
+import { SessionBadges } from "./SessionBadges.tsx";
 import type { BlockOfDay } from "./weekRows.ts";
 
 /** Read between the two hours; the eye has the column. */
@@ -38,28 +40,35 @@ interface SessionRowProps {
   today?: string | undefined;
 }
 
-/** One session: its hours, the client, the service, and how it stands. */
+/** One session: its hours, the client, the service, and how it stands. The whole row opens it. */
 function SessionRow({ session, timeZone, names, today }: SessionRowProps): ReactElement {
-  const { artistId, conflict, endsAt, serviceName, startsAt, status } = session;
+  const { artistId, endsAt, id, serviceName, startsAt } = session;
   const facts = [
     today === undefined ? undefined : dayTitle(dayInStudio(startsAt, timeZone), today, true),
     serviceName,
     names?.get(artistId),
   ];
-  const label = STATUS_LABELS[status];
+  const params = useMemo(() => ({ appointmentId: id }), [id]);
   return (
-    <li className={ROW}>
-      <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
-        <span className="text-base font-semibold wrap-anywhere text-foreground">{personOf(session)}</span>
-        <span className="text-sm wrap-anywhere text-muted-foreground">
-          {facts.filter((fact) => fact !== undefined).join(" · ")}
+    <li>
+      <Link
+        to="/app/agenda/$appointmentId"
+        params={params}
+        className={`group transition-colors duration-fast ease-out hover:bg-card ${ROW}`}
+      >
+        <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="text-base font-semibold wrap-anywhere text-foreground group-hover:text-primary-text">
+            {personOf(session)}
+          </span>
+          <span className="text-sm wrap-anywhere text-muted-foreground">
+            {facts.filter((fact) => fact !== undefined).join(" · ")}
+          </span>
         </span>
-      </span>
-      <span className="flex shrink-0 flex-col items-end gap-1">
-        {label === undefined ? undefined : <Badge>{label()}</Badge>}
-        {conflict ? <Badge>{m.agenda_conflict()}</Badge> : undefined}
-      </span>
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <SessionBadges session={session} />
+        </span>
+      </Link>
     </li>
   );
 }

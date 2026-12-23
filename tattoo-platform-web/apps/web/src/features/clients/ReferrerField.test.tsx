@@ -40,6 +40,9 @@ describe(ReferrerField, () => {
     });
     fireEvent.change(input, { target: { value: "bea" } });
     await screen.findByRole("option", { name: BEA.name });
+
+    expect(screen.getByRole("dialog", { name: m.client_referrer_label() })).toBeDefined();
+
     fireEvent.keyDown(input, { key: "ArrowDown" });
 
     // Focus stays in the field (cmdk); the option the keyboard is on is aria-selected and carries the ring.

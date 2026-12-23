@@ -107,4 +107,4 @@ function formatBlock({ startsAt, endsAt }: BusyBlock, timeZone: string): string 
 }
 
 export type { TimeOffDraft, TimeOffErrors };
-export { checkTimeOff, formatBlock, formatLastDay, NO_TIME_OFF, timeOffErrorsOf };
+export { checkTimeOff, formatBlock, formatLastDay, MAX_NOTE, NO_TIME_OFF, timeOffErrorsOf };

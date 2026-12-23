@@ -10,6 +10,7 @@ const STATUS_LABELS: Readonly<Partial<Record<Appointment["status"], () => string
   confirmed: () => m.agenda_status_confirmed(),
   completed: () => m.agenda_status_completed(),
   no_show: () => m.agenda_status_no_show(),
+  cancelled: () => m.agenda_status_cancelled(),
 };
 
 /** The hour in the studio. */

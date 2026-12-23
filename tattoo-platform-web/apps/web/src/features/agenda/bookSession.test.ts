@@ -1,0 +1,78 @@
+import { parseDate } from "@internationalized/date";
+import { describe, expect, it } from "vite-plus/test";
+
+import { m } from "@/paraglide/messages.js";
+
+import { FLASH, LONG, OWN } from "./agendaFixtures.ts";
+import type { BookDraft } from "./bookSession.ts";
+import { checkBooking, startBooking } from "./bookSession.ts";
+import { priceError } from "./serviceForm.ts";
+
+const ANA = { id: "00000000-0000-4000-8000-000000000009", name: "Ana Sousa" };
+const STUDIO = { timeZone: "Europe/Lisbon", services: [FLASH, LONG] };
+
+/** A draft that can be sent: Ana, for a name with no price, on 14 January 2027 at 10:00. */
+function draft(patch: Partial<BookDraft> = {}): BookDraft {
+  const day = parseDate("2027-01-14");
+  return { ...startBooking(OWN.userId), client: ANA, serviceName: " Retoque ", day, time: "10:00", ...patch };
+}
+
+describe(checkBooking, () => {
+  it("sends who, what and when, and nothing that was not typed", () => {
+    expect(checkBooking(draft(), STUDIO).input).toStrictEqual({
+      artistId: OWN.userId,
+      clientId: ANA.id,
+      serviceName: "Retoque",
+      startsAt: "2027-01-14T10:00:00.000Z",
+      durationMinutes: 60,
+    });
+  });
+
+  it.each([
+    ["left as the service has it", "450", undefined],
+    ["changed", "400", 40_000],
+    ["agreed at nothing", "0", 0],
+  ])("sends the price only when it is an agreed one: %s", (_what, price, priceCents) => {
+    const { input } = checkBooking(draft({ service: LONG.id, price }), STUDIO);
+
+    expect([input?.serviceId, input?.serviceName, input?.priceCents]).toStrictEqual([LONG.id, undefined, priceCents]);
+  });
+
+  it("sends a contact with what was given, and not the country code alone", () => {
+    const contact = { isNewContact: true, name: " Rui ", phone: "+351 ", instagram: "@rui" };
+
+    expect(checkBooking(draft(contact), STUDIO).input).toMatchObject({ contact: { name: "Rui", instagram: "@rui" } });
+    expect(checkBooking(draft(contact), STUDIO).input).not.toHaveProperty("clientId");
+  });
+
+  it("books a lead instead of whoever is typed", () => {
+    const { input } = checkBooking(draft({ client: undefined }), { ...STUDIO, intakeId: "lead" });
+
+    expect(input).toMatchObject({ intakeId: "lead" });
+    expect(input).not.toHaveProperty("clientId");
+  });
+
+  it.each([
+    ["nobody", { client: undefined }, { client: m.session_client_error() }],
+    [
+      "a contact with nothing",
+      { isNewContact: true, name: "", phone: "+351 " },
+      { name: m.services_error_name(), phone: m.session_contact_required() },
+    ],
+    ["no service and no name", { serviceName: " " }, { serviceName: m.services_error_name() }],
+    // oxlint-disable-next-line unicorn/no-null -- DateField's "no day"
+    ["no day and no time", { day: null, time: "" }, { day: m.agenda_error_day(), time: m.agenda_error_time() }],
+    ["a service without a price", { service: FLASH.id, price: "" }, { price: priceError() }],
+    [
+      "a price under the service's deposit",
+      { service: FLASH.id, price: "20" },
+      { price: m.session_error_price_deposit() },
+    ],
+    ["a service that is gone", { service: "gone" }, { service: m.services_not_found() }],
+    ["a long note", { note: "a".repeat(501) }, { note: m.agenda_error_note() }],
+  ])("refuses %s, on its field", (_what, patch, errors) => {
+    const checked = checkBooking(draft(patch), STUDIO);
+
+    expect(checked).toStrictEqual({ errors });
+  });
+});

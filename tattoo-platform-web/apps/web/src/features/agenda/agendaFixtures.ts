@@ -1,6 +1,6 @@
 // `displayName` and `note` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import type { AgendaArtist, AgendaSettings, Appointment, BusyBlock } from "./agendaQueries.ts";
+import type { Agenda, AgendaArtist, AgendaSettings, Appointment, BusyBlock } from "./agendaQueries.ts";
 import type { Service } from "./serviceQueries.ts";
 
 const FLASH: Service = {
@@ -105,4 +105,9 @@ const AGENDA = {
   needsOutcome: [],
 };
 
-export { AGENDA, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };
+/** An answer of `GET /agenda` with nothing in it but `patch`, for a studio with one artist. */
+function agenda(patch: Partial<Agenda> = {}): Agenda {
+  return { ...AGENDA, artists: [OWN], busy: [], ...patch };
+}
+
+export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };

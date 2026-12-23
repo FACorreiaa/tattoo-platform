@@ -119,4 +119,14 @@ function serviceErrorsOf(code: string | undefined): ServiceErrors | undefined {
 }
 
 export type { ServiceDraft, ServiceErrors };
-export { checkService, draftOfService, durationOptions, formatDuration, NEW_SERVICE, serviceErrorsOf };
+export {
+  checkService,
+  draftOfService,
+  durationOptions,
+  formatDuration,
+  MAX_NAME,
+  NEW_SERVICE,
+  priceError,
+  priceOf,
+  serviceErrorsOf,
+};

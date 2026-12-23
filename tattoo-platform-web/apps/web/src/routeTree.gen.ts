@@ -26,6 +26,8 @@ import { Route as UTokenRouteImport } from './routes/u.$token'
 import { Route as SlugPPostIdRouteImport } from './routes/$slug.p.$postId'
 import { Route as SlugPollPollIdRouteImport } from './routes/$slug.poll.$pollId'
 import { Route as AppAgendaIndexRouteImport } from './routes/app.agenda.index'
+import { Route as AppAgendaAppointmentIdRouteImport } from './routes/app.agenda.$appointmentId'
+import { Route as AppAgendaNewRouteImport } from './routes/app.agenda.new'
 import { Route as AppAgendaSettingsRouteImport } from './routes/app.agenda.settings'
 import { Route as AppCampaignsIndexRouteImport } from './routes/app.campaigns.index'
 import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
@@ -127,6 +129,16 @@ const AppAgendaIndexRoute = AppAgendaIndexRouteImport.update({
   path: '/agenda/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAgendaAppointmentIdRoute = AppAgendaAppointmentIdRouteImport.update({
+  id: '/agenda/$appointmentId',
+  path: '/agenda/$appointmentId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppAgendaNewRoute = AppAgendaNewRouteImport.update({
+  id: '/agenda/new',
+  path: '/agenda/new',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAgendaSettingsRoute = AppAgendaSettingsRouteImport.update({
   id: '/agenda/settings',
   path: '/agenda/settings',
@@ -222,6 +234,8 @@ export interface FileRoutesByFullPath {
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/$appointmentId': typeof AppAgendaAppointmentIdRoute
+  '/app/agenda/new': typeof AppAgendaNewRoute
   '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
@@ -255,6 +269,8 @@ export interface FileRoutesByTo {
   '/app': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/$appointmentId': typeof AppAgendaAppointmentIdRoute
+  '/app/agenda/new': typeof AppAgendaNewRoute
   '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
@@ -290,6 +306,8 @@ export interface FileRoutesById {
   '/app/': typeof AppIndexRoute
   '/$slug/p/$postId': typeof SlugPPostIdRoute
   '/$slug/poll/$pollId': typeof SlugPollPollIdRoute
+  '/app/agenda/$appointmentId': typeof AppAgendaAppointmentIdRoute
+  '/app/agenda/new': typeof AppAgendaNewRoute
   '/app/agenda/settings': typeof AppAgendaSettingsRoute
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
@@ -326,6 +344,8 @@ export interface FileRouteTypes {
     | '/app/'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/$appointmentId'
+    | '/app/agenda/new'
     | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
@@ -359,6 +379,8 @@ export interface FileRouteTypes {
     | '/app'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/$appointmentId'
+    | '/app/agenda/new'
     | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
@@ -393,6 +415,8 @@ export interface FileRouteTypes {
     | '/app/'
     | '/$slug/p/$postId'
     | '/$slug/poll/$pollId'
+    | '/app/agenda/$appointmentId'
+    | '/app/agenda/new'
     | '/app/agenda/settings'
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
@@ -544,6 +568,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAgendaIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/agenda/$appointmentId': {
+      id: '/app/agenda/$appointmentId'
+      path: '/agenda/$appointmentId'
+      fullPath: '/app/agenda/$appointmentId'
+      preLoaderRoute: typeof AppAgendaAppointmentIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/agenda/new': {
+      id: '/app/agenda/new'
+      path: '/agenda/new'
+      fullPath: '/app/agenda/new'
+      preLoaderRoute: typeof AppAgendaNewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/agenda/settings': {
       id: '/app/agenda/settings'
       path: '/agenda/settings'
@@ -660,6 +698,8 @@ interface AppRouteChildren {
   AppStylesRoute: typeof AppStylesRoute
   AppVipRoute: typeof AppVipRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppAgendaAppointmentIdRoute: typeof AppAgendaAppointmentIdRoute
+  AppAgendaNewRoute: typeof AppAgendaNewRoute
   AppAgendaSettingsRoute: typeof AppAgendaSettingsRoute
   AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
@@ -686,6 +726,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppStylesRoute: AppStylesRoute,
   AppVipRoute: AppVipRoute,
   AppIndexRoute: AppIndexRoute,
+  AppAgendaAppointmentIdRoute: AppAgendaAppointmentIdRoute,
+  AppAgendaNewRoute: AppAgendaNewRoute,
   AppAgendaSettingsRoute: AppAgendaSettingsRoute,
   AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,

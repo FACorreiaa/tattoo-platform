@@ -6,10 +6,10 @@ import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import type { SeenRequest } from "@/testing/stubApi.ts";
 import { held, json, onceThen } from "@/testing/stubApi.ts";
 
-import { HOLIDAY, OTHER, session } from "./agendaFixtures.ts";
+import { agenda, HOLIDAY, OTHER, session } from "./agendaFixtures.ts";
 import { plain } from "./agendaHarness.ts";
 import { AgendaPage } from "./AgendaPage.tsx";
-import { agenda, answering, openAgenda, READ_AGENDA, TWO_ARTISTS } from "./agendaPagesHarness.ts";
+import { answering, openAgenda, READ_AGENDA, SESSION_PATH, TWO_ARTISTS } from "./agendaPagesHarness.ts";
 import { pinClock } from "./settingsHarness.ts";
 
 const THIS_WEEK = "4–10 de janeiro";
@@ -168,6 +168,16 @@ describe(AgendaPage, () => {
 
     await expect(screen.findByText(m.agenda_week_empty())).resolves.toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("opens a session from its row, and a new one from the page's main action", async () => {
+    expect.assertions(2);
+
+    openAgenda("/app/agenda", { routes: answering({ appointments: [session()] }) });
+    const row = await screen.findByRole("link", { name: /Rita Visitante/u });
+
+    expect(row.getAttribute("href")).toBe(SESSION_PATH);
+    expect(screen.getByRole("link", { name: m.session_new() }).getAttribute("href")).toBe("/app/agenda/new");
   });
 
   it("links to the services and the settings", async () => {
