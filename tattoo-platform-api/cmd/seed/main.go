@@ -93,8 +93,8 @@ var studios = []studio{
 }
 
 // Run upserts both studios, their owners and their clients, the guest, every studio's
-// default tiers, the demo studio's VIP and campaign state (seedDemoActivity) and its
-// bio and links (seedDemoProfile), then
+// default tiers, the demo studio's VIP and campaign state (seedDemoActivity), its
+// bio and links (seedDemoProfile) and its intake rules, with no leads (seedDemoIntake), then
 // deletes the seeded users' magic links. It is safe to run any number of times: tenants
 // upsert on slug, users on email, memberships do nothing on conflict, clients upsert on
 // (tenant_id, email), tiers are added only to a studio with none, and seed events are
@@ -133,6 +133,9 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return err
 	}
 	if err := seedDemoProfile(ctx, runner); err != nil {
+		return err
+	}
+	if err := seedDemoIntake(ctx, runner); err != nil {
 		return err
 	}
 	owners := make([]string, 0, len(studios)+1)

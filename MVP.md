@@ -40,13 +40,13 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 ## Phase 2: intake, agenda, portfolio, studio profile
 
 **Feature 3: AI intake and croqui**
-- [ ] Public `/{slug}/intake` chat (Haiku 5.5, AI disclosure), quick-reply chips, four steps
-- [ ] Hard no's (`intake_rules`) and minimum session price, checked by the server too
-- [ ] Reference uploads to R2 (presigned, max 3 × 10 MB) and sweep job
+- [ ] Public `/{slug}/intake` chat (Haiku 5.5, AI disclosure), quick-reply chips, four steps *(the plain form is in, 2b slice 1; the chat comes after 2c)*
+- [x] Hard no's (`intake_rules`) and minimum session price, checked by the server too; each studio sets its own budget amounts and privacy text (2b slice 1)
+- [x] Reference uploads to R2 (presigned, max 3 × 10 MB) and sweep job
 - [ ] Croqui canvas: body views, zones, move/scale/rotate, size estimate in cm, own chunk and budget
 - [ ] Cost and abuse limits, budget from `llm_usage`; plain-form fallback with the same fields
-- [ ] Lead card with prefilled `wa.me` quote; inbox new → replied → booked → archived; lead → client
-- [ ] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
+- [x] Lead card with prefilled `wa.me` quote; inbox new → replied → booked → archived; lead → client
+- [x] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
 
 **Feature 4: agenda**
 - [ ] Availability rules, appointments, public booking request confirmed by the artist
@@ -116,6 +116,9 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
+- [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
+- [ ] Promoting the intake release, if it must be undone: once leads are a week old, the previous image cannot finish that studio's nightly media sweep, until rolling forward again. No image is lost (2b slice 1)
+- [ ] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images). The app cannot delete a lead today (2b slice 1)
 - [ ] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
@@ -137,6 +140,15 @@ the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] The top-10 styles are cut in Go (`read.go`, `rows[:topStylesCount]`), not with a `LIMIT` in `TopStyles`
 - [ ] The overview builds each client's status for each of 12 months in memory (clients × 12 × activities): fine at pilot size, slow for a large studio
 - [ ] Link previews: the generic `bot` substring in `preview.go` also matches some Cubot phones' in-app browsers, so their link opens are not counted (2 points each)
+
+## Intake follow-ups (Phase 2b slice 1 final review, not blocking)
+
+- [ ] The confirmation survives a reload
+- [ ] A second tab cannot send the request twice
+- [ ] One store per visit in `features/intake`, before the chat slice
+- [ ] A phone number without a prefix takes the studio's country
+- [ ] The stuck-media sweep skips media whose job is still queued
+- [ ] Undo a wrong client link on a lead
 
 ## Not in the MVP
 

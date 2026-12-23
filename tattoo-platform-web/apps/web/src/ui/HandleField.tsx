@@ -3,28 +3,32 @@ import { useCallback } from "react";
 
 import { Input } from "@/components/ui/input.tsx";
 import { Label } from "@/components/ui/label.tsx";
-import { m } from "@/paraglide/messages.js";
-import { useFieldMessageIds } from "@/ui/fieldMessage.ts";
-import { FieldMessage } from "@/ui/FieldMessage.tsx";
+
+import { errorText, useFieldMessageIds } from "./fieldMessage.ts";
+import { FieldMessage } from "./FieldMessage.tsx";
 
 /** The sign every Instagram handle starts with: the same in every language, so not a message. */
 const AT = "@";
 
-/**
- * The Instagram handle, with the `@` shown in the field so nobody wonders whether to type it (the API
- * ignores one typed anyway). Below it, always, who sees the vote.
- */
-function HandleField({
-  value,
-  onChange,
-  error,
-}: {
+interface HandleFieldProps {
+  /** Always visible above the field. */
+  label: string;
+  name: string;
   value: string;
   onChange: (value: string) => void;
-  error: string | undefined;
-}): ReactElement {
-  const description = m.public_poll_handle_hint();
-  const ids = useFieldMessageIds(error, description);
+  /** Marks the field invalid and shows this message below it, linked with `aria-describedby`. */
+  error?: string | undefined;
+  /** Help text below the field; the error takes its place while there is one. */
+  description?: string | undefined;
+}
+
+/**
+ * An Instagram handle on a public page, with the `@` shown in the field so nobody wonders whether to type it
+ * (the API ignores one typed anyway).
+ */
+function HandleField({ label, name, value, onChange, error, description }: HandleFieldProps): ReactElement {
+  const message = errorText(error);
+  const ids = useFieldMessageIds(message, description);
   const change = useCallback(
     (event: ChangeEvent<HTMLInputElement>) => {
       onChange(event.target.value);
@@ -33,7 +37,7 @@ function HandleField({
   );
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor={ids.control}>{m.public_poll_handle_label()}</Label>
+      <Label htmlFor={ids.control}>{label}</Label>
       <div className="relative">
         <span
           aria-hidden="true"
@@ -43,7 +47,7 @@ function HandleField({
         </span>
         <Input
           id={ids.control}
-          name="handle"
+          name={name}
           className="pl-8"
           autoCapitalize="none"
           autoComplete="off"
@@ -51,13 +55,14 @@ function HandleField({
           spellCheck={false}
           value={value}
           onChange={change}
-          aria-invalid={error === undefined ? undefined : true}
+          aria-invalid={message === undefined ? undefined : true}
           aria-describedby={ids.describedBy}
         />
       </div>
-      <FieldMessage ids={ids} error={error} description={description} />
+      <FieldMessage ids={ids} error={message} description={description} />
     </div>
   );
 }
 
+export type { HandleFieldProps };
 export { HandleField };

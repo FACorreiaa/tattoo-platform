@@ -7,6 +7,12 @@ INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
 VALUES (@tenant_id, @kind, @content_type, @bytes, @created_by)
 RETURNING *;
 
+-- name: CreateIntakeMedia :one
+-- A visitor's upload (kind reference or croqui): no user made it, an intake session did.
+INSERT INTO media (tenant_id, kind, content_type, bytes, intake_session_id)
+VALUES (@tenant_id, @kind, @content_type, @bytes, @intake_session_id::uuid)
+RETURNING *;
+
 -- name: GetMedia :one
 SELECT * FROM media WHERE id = @id;
 
@@ -52,25 +58,38 @@ SET state = 'failed', failure_reason = 'processing_failed', updated_at = now()
 WHERE state = 'processing' AND updated_at < sqlc.arg(now)::timestamptz - interval '1 hour';
 
 -- name: ListSweepableMedia :many
--- The media the daily sweep deletes, with their objects, as of now: pending for over
--- 24 hours (never uploaded), failed for over 7 days, and ready for over 7 days but neither
--- the studio's logo nor its cover. Ages count from created_at. Media in a post, a draft
--- included, is never offered, whatever its state: a draft may hold media that is not
--- ready, the foreign key would refuse its delete and roll back the whole sweep, and the
--- media goes when its post is deleted. Run it as rls.System: a narrower scope cannot see
--- every post or the profile, and would offer media that is in use.
+-- The media the daily sweep deletes, with their objects, as of now. Ages count from
+-- created_at.
+--   * A studio's own media (post, logo, cover): pending for over 24 hours (never
+--     uploaded), failed for over 7 days, and ready for over 7 days but neither the
+--     studio's logo nor its cover.
+--   * A visitor's media (reference, croqui): in no lead and over 8 days old, the 7-day
+--     draft plus a day, whatever its state. None of the clauses above applies to it.
+-- Media in a post, a draft included, or in a lead is never offered, whatever its state: a
+-- draft may hold media that is not ready, the foreign key would refuse its delete and roll
+-- back the whole sweep. A post's media goes when the post is deleted. A lead's does not go
+-- with it: erasing a client cascades to the lead's intake_assets rows only, and the media
+-- and objects stay until this sweep finds them in no lead and over 8 days old. Run it as
+-- rls.System: a narrower scope cannot see every post, lead or the profile, and would offer
+-- media that is in use.
 SELECT m.id, m.state, m.widths, m.variant_format
 FROM media m
-WHERE ((m.state = 'pending' AND m.created_at < sqlc.arg(now)::timestamptz - interval '24 hours')
-       OR (m.state = 'failed' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days')
-       OR (m.state = 'ready' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days'
-           AND NOT EXISTS (
-               SELECT 1 FROM studio_profiles sp
-               WHERE sp.tenant_id = m.tenant_id
-                 AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id))))
+WHERE ((m.kind NOT IN ('reference', 'croqui')
+        AND ((m.state = 'pending' AND m.created_at < sqlc.arg(now)::timestamptz - interval '24 hours')
+             OR (m.state = 'failed' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days')
+             OR (m.state = 'ready' AND m.created_at < sqlc.arg(now)::timestamptz - interval '7 days'
+                 AND NOT EXISTS (
+                     SELECT 1 FROM studio_profiles sp
+                     WHERE sp.tenant_id = m.tenant_id
+                       AND (sp.logo_media_id = m.id OR sp.cover_media_id = m.id)))))
+       OR (m.kind IN ('reference', 'croqui')
+           AND m.created_at < sqlc.arg(now)::timestamptz - interval '8 days'))
   AND NOT EXISTS (
       SELECT 1 FROM post_media pm
       WHERE pm.tenant_id = m.tenant_id AND pm.media_id = m.id)
+  AND NOT EXISTS (
+      SELECT 1 FROM intake_assets ia
+      WHERE ia.tenant_id = m.tenant_id AND ia.media_id = m.id)
 ORDER BY m.created_at, m.id;
 
 -- name: DeleteMedia :many

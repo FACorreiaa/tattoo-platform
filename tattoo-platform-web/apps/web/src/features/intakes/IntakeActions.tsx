@@ -1,0 +1,94 @@
+import { Link } from "@tanstack/react-router";
+import type { ReactElement } from "react";
+import { useCallback, useMemo } from "react";
+
+import { m } from "@/paraglide/messages.js";
+import { Button } from "@/ui/Button.tsx";
+import { linkButtonStyles } from "@/ui/buttonStyles.ts";
+import { ErrorNote } from "@/ui/ErrorNote.tsx";
+
+import type { Intake, IntakeStatus } from "./intakeQueries.ts";
+import { useIntakeWrites } from "./useIntakeWrites.ts";
+import type { Outcome } from "./writeOutcome.ts";
+
+/** Where the API lets a request go from each status. */
+const MOVES: Readonly<Record<IntakeStatus, readonly IntakeStatus[]>> = {
+  new: ["replied", "booked", "archived"],
+  replied: ["booked", "archived"],
+  booked: ["archived"],
+  archived: ["new"],
+};
+
+const MOVE_LABELS: Readonly<Record<IntakeStatus, () => string>> = {
+  new: () => m.inbox_restore(),
+  replied: () => m.inbox_mark_replied(),
+  booked: () => m.inbox_mark_booked(),
+  archived: () => m.inbox_archive(),
+};
+
+interface MoveButtonProps {
+  to: IntakeStatus;
+  isPending: boolean;
+  onMove: (status: IntakeStatus) => void;
+}
+
+function MoveButton({ to, isPending, onMove }: MoveButtonProps): ReactElement {
+  const press = useCallback(() => {
+    onMove(to);
+  }, [onMove, to]);
+  return (
+    <Button isPending={isPending} onPress={press}>
+      {MOVE_LABELS[to]()}
+    </Button>
+  );
+}
+
+function ClientLink({ clientId }: { clientId: string }): ReactElement {
+  const params = useMemo(() => ({ clientId }), [clientId]);
+  return (
+    <Link to="/app/clients/$clientId" params={params} className={linkButtonStyles("ghost")}>
+      {m.inbox_view_client()}
+    </Link>
+  );
+}
+
+function takeFocus(words: HTMLElement | null): void {
+  words?.focus();
+}
+
+/** What the last press came to. The words take focus when the button that was pressed is no longer there. */
+function OutcomeNote({ outcome }: { outcome: Outcome }): ReactElement {
+  const words = outcome.isError ? <ErrorNote>{outcome.text}</ErrorNote> : outcome.text;
+  return outcome.takesFocus ? (
+    <div ref={takeFocus} tabIndex={-1} className="text-sm text-muted-foreground">
+      {words}
+    </div>
+  ) : (
+    <div>{words}</div>
+  );
+}
+
+/** What the studio does with a request: the statuses it can go to, and its client, made or opened. */
+function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Intake }): ReactElement {
+  const { move, moving, convert, isConverting, outcome } = useIntakeWrites(studioSlug, intake.id);
+  const { client, status } = intake;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
+        {MOVES[status].map((to) => (
+          <MoveButton key={to} to={to} isPending={moving === to} onMove={move} />
+        ))}
+        {client === undefined ? (
+          <Button isPending={isConverting} onPress={convert}>
+            {m.client_create()}
+          </Button>
+        ) : (
+          <ClientLink clientId={client.id} />
+        )}
+      </div>
+      {outcome === undefined ? undefined : <OutcomeNote outcome={outcome} />}
+    </div>
+  );
+}
+
+export { IntakeActions };

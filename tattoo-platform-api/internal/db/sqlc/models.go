@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type Campaign struct {
@@ -110,24 +111,79 @@ type GuestSpot struct {
 	CancelledAt *time.Time
 }
 
+type Intake struct {
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	Status             string
+	ClientID           *uuid.UUID
+	Name               *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	Email              *string
+	Locale             string
+	Source             *string
+	ReferrerName       *string
+	FirstTattoo        *bool
+	CoverUp            bool
+	StyleID            *uuid.UUID
+	Idea               string
+	View               string
+	Zone               string
+	Side               string
+	Croqui             json.RawMessage
+	WidthCm            pgtype.Numeric
+	HeightCm           pgtype.Numeric
+	BudgetMaxCents     *int32
+	BudgetAcknowledged bool
+	PreferredDays      []string
+	AvailabilityNote   *string
+	Mode               string
+	CreatedAt          time.Time
+	StatusChangedAt    time.Time
+	UpdatedAt          time.Time
+}
+
+type IntakeRule struct {
+	TenantID           uuid.UUID
+	ExcludedStyleIds   []uuid.UUID
+	ExcludedZones      []string
+	AcceptsCoverUps    bool
+	MinSessionCents    int32
+	ReplyDays          *int16
+	BudgetOptionsCents []int32
+	PrivacyText        *string
+	UpdatedAt          time.Time
+}
+
+type IntakeSession struct {
+	TenantID         uuid.UUID
+	ID               uuid.UUID
+	TokenHash        []byte
+	ReferenceUploads int16
+	CroquiUploads    int16
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+}
+
 type Media struct {
-	TenantID       uuid.UUID
-	ID             uuid.UUID
-	Kind           string
-	ContentType    string
-	Bytes          int64
-	State          string
-	FailureReason  *string
-	Width          *int32
-	Height         *int32
-	Widths         []int32
-	VariantWidths  []int32
-	VariantHeights []int32
-	VariantFormat  *string
-	CreatedBy      uuid.UUID
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	PhotoStyleID   *uuid.UUID
+	TenantID        uuid.UUID
+	ID              uuid.UUID
+	Kind            string
+	ContentType     string
+	Bytes           int64
+	State           string
+	FailureReason   *string
+	Width           *int32
+	Height          *int32
+	Widths          []int32
+	VariantWidths   []int32
+	VariantHeights  []int32
+	VariantFormat   *string
+	CreatedBy       *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	PhotoStyleID    *uuid.UUID
+	IntakeSessionID *uuid.UUID
 }
 
 type Membership struct {

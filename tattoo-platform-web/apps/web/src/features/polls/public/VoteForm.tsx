@@ -4,10 +4,11 @@ import { useCallback, useMemo, useState } from "react";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
+import type { HandleFieldProps } from "@/ui/HandleField.tsx";
+import { HandleField } from "@/ui/HandleField.tsx";
 import { RadioGroup } from "@/ui/RadioGroup.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
-import { HandleField } from "./HandleField.tsx";
 import type { PollVoteInput, PublicPoll, VoteAnswer } from "./publicPoll.ts";
 
 /** The longest name the API takes. */
@@ -60,6 +61,21 @@ function KnownVoter({ firstName }: { firstName: string | undefined }): ReactElem
       </p>
       <p className="text-sm text-muted-foreground">{m.public_poll_known_hint()}</p>
     </div>
+  );
+}
+
+/** The Instagram handle of a visitor the studio does not know. Below it, always, who sees the vote. */
+function VoterHandle(props: Pick<HandleFieldProps, "error" | "onChange" | "value">): ReactElement {
+  const { value, onChange, error } = props;
+  return (
+    <HandleField
+      label={m.public_poll_handle_label()}
+      name="handle"
+      value={value}
+      onChange={onChange}
+      error={error}
+      description={m.public_poll_handle_hint()}
+    />
   );
 }
 
@@ -143,7 +159,7 @@ function VoteForm({ poll, vote, onVoted, onClosed, onGone, onReload }: VoteFormP
         <KnownVoter firstName={poll.visitor.firstName} />
       ) : (
         <>
-          <HandleField value={handle} onChange={setHandle} error={errors.handle} />
+          <VoterHandle value={handle} onChange={setHandle} error={errors.handle} />
           <TextField
             label={m.public_poll_name_label()}
             name="name"

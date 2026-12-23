@@ -141,7 +141,7 @@ describe(StudioRoute, () => {
     expect(bio.classList.contains("whitespace-pre-line")).toBe(true);
   });
 
-  it("prints each link the way people know it", async () => {
+  it("leads to the quote form, and prints each link the way people know it", async () => {
     expect.hasAssertions();
 
     renderStudio(
@@ -161,6 +161,7 @@ describe(StudioRoute, () => {
     const links = await screen.findAllByRole("link");
 
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toStrictEqual([
+      [m.intake_ask(), "/demo/intake"],
       ["Instagram @tinta.demo", "https://www.instagram.com/tinta.demo"],
       ["TikTok @tinta.tt", "https://www.tiktok.com/@tinta.tt"],
       ["www.tinta.example", "https://www.tinta.example/sobre"],
