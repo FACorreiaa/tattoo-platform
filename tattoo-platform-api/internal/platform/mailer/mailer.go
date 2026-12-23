@@ -109,6 +109,17 @@ func RetryAfter(err error) (time.Duration, bool) {
 	return 0, false
 }
 
+// ErrRefused means the provider answered that it does not take the message.
+var ErrRefused = errors.New("mailer: refused")
+
+// Refused reports whether err says that the message was certainly not sent: the provider
+// refused it, for good or for now, or the adapter did. Any other failure, such as a timeout or
+// a server error, leaves that open, so a link in the message may be in someone's inbox.
+func Refused(err error) bool {
+	_, limited := RetryAfter(err)
+	return limited || errors.Is(err, ErrRefused) || errors.Is(err, ErrBadHeader)
+}
+
 // Mailer delivers a message.
 type Mailer interface {
 	Send(ctx context.Context, m Message) error

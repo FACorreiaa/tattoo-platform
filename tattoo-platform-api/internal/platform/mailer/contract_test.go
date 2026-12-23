@@ -91,6 +91,8 @@ func TestMailerContract(t *testing.T) {
 			} {
 				if err := m.Send(t.Context(), bad); !errors.Is(err, mailer.ErrBadHeader) {
 					t.Errorf("%s: err = %v, want ErrBadHeader", label, err)
+				} else if !mailer.Refused(err) {
+					t.Errorf("%s: %v is no refusal", label, err)
 				}
 			}
 			if n := len(sent()); n != 2 {
@@ -125,6 +127,9 @@ func TestMailerRateLimitContract(t *testing.T) {
 			err := m.Send(t.Context(), msg)
 			if d, ok := mailer.RetryAfter(err); !ok || d != 7*time.Second {
 				t.Fatalf("RetryAfter(%v) = %v, %v; want 7s", err, d, ok)
+			}
+			if !mailer.Refused(err) {
+				t.Errorf("%v is no refusal", err)
 			}
 			if n := delivered(); n != 0 {
 				t.Fatalf("%d delivered while rate limited, want 0", n)

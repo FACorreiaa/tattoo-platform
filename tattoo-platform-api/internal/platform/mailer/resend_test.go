@@ -323,3 +323,33 @@ func TestOutboxRateLimitNext(t *testing.T) {
 		t.Fatalf("%d recorded, want 1: rate-limited sends record nothing", n)
 	}
 }
+
+// Only an answer that says no is a refusal. A server error or no answer may come after the
+// message was taken.
+func TestResendRefused(t *testing.T) {
+	msg := mailer.Message{To: "ana@example.com", Subject: "S", Text: "T"}
+	for status, want := range map[int]bool{400: true, 401: true, 403: true, 422: true, 429: true, 408: false, 500: false, 502: false, 504: false} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(`{"name":"daily_quota_exceeded"}`))
+		}))
+		err := mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL, Client: srv.Client()}.Send(t.Context(), msg)
+		srv.Close()
+		if err == nil || mailer.Refused(fmt.Errorf("job: %w", err)) != want {
+			t.Errorf("%d: Refused(%v) = %t, want %t", status, err, !want, want)
+		}
+	}
+
+	// The provider takes the message, and the answer never comes.
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
+	defer srv.Close()
+	defer close(release)
+	client := &http.Client{Timeout: 50 * time.Millisecond}
+	if err := (mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: srv.URL, Client: client}).Send(t.Context(), msg); err == nil || mailer.Refused(err) {
+		t.Errorf("a timeout: %v, want an error that is no refusal", err)
+	}
+	if mailer.Refused(nil) {
+		t.Error("no error is a refusal")
+	}
+}
