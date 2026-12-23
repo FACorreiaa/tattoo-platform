@@ -6,21 +6,8 @@
     <meta name="color-scheme" content="light dark" />
     <!-- Filled from the active theme's background by src/features/theme/colorMode.ts. -->
     <meta name="theme-color" content="" />
-    <!--
-      Light or dark before first paint, so a dark-mode visitor never sees a white flash. Same rule as
-      colorMode.ts: the stored choice (tp.mode), else the system. Keep the two in step. Inline on
-      purpose: there is no CSP today; if one is added, it needs this script's hash.
-    -->
-    <script>
-      (function () {
-        var mode = "system";
-        try {
-          mode = localStorage.getItem("tp.mode") || "system";
-        } catch (e) {}
-        var dark = mode === "dark" || (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
-        if (dark) document.documentElement.classList.add("dark");
-      })();
-    </script>
+    <!-- Light or dark before first paint: blocking, and a file because the CSP allows no inline script. -->
+    <script src="/color-mode.js"></script>
     <!-- The UI face, Latin subset: every weight is in this one variable file (DESIGN.md section 4). -->
     <link
       rel="preload"

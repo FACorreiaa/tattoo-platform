@@ -84,6 +84,9 @@ type Deps struct {
 	Blobs storage.Store
 	// DevBlobs takes PUT /dev/blobs/* for the disk store (storage.DevHandler). Nil outside dev.
 	DevBlobs http.Handler
+	// MetricsSecret is the bearer token of GET /internal/metrics (config.MetricsSecret).
+	// Empty means there is no such route.
+	MetricsSecret string
 }
 
 // handlers implements the generated strict server interface. Feature operations
@@ -532,6 +535,10 @@ func NewServer(deps Deps) *echo.Echo {
 		// A bare /c/ has an empty token: the same answer as a malformed one.
 		e.GET("/c/", deps.Insights.Follow)
 		e.HEAD("/c/", deps.Insights.Follow)
+	}
+
+	if deps.MetricsSecret != "" {
+		e.GET("/internal/metrics", userCount(deps.MetricsSecret, deps.Tenancy.CountUsers))
 	}
 
 	// Dev only, and deliberately not in the OpenAPI contract.

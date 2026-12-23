@@ -5,7 +5,7 @@
 type ColorMode = "light" | "dark" | "system";
 
 const COLOR_MODES: readonly ColorMode[] = ["light", "dark", "system"];
-/** Where the choice lives. The inline script in index.html reads the same key before first paint. */
+/** Where the choice lives. public/color-mode.js reads the same key before first paint. */
 const MODE_STORAGE_KEY = "tp.mode";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 

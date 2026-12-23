@@ -153,6 +153,8 @@ export default defineConfig({
         },
         plugins: ["node"],
       },
+      // Served as they are, unbundled: plain scripts, not modules.
+      { files: ["apps/web/public/**"], rules: { "import/unambiguous": "off" } },
       {
         // TanStack Router file routes pass their component to `createFileRoute` and export only
         // `Route`, which the rule reads as a file that exports no component.
