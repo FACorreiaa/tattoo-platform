@@ -1,7 +1,9 @@
 // `displayName` and `note` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import type { Agenda, AgendaArtist, AgendaSettings, Appointment, BusyBlock } from "./agendaQueries.ts";
+import type { Agenda, AgendaArtist, Appointment, BusyBlock } from "./agendaQueries.ts";
+import type { Policies } from "./policyQueries.ts";
 import type { Service } from "./serviceQueries.ts";
+import type { AgendaSettings } from "./settingsQueries.ts";
 
 const FLASH: Service = {
   id: "30000000-0000-4000-8000-000000000001",
@@ -75,6 +77,15 @@ const FROM_CALENDAR: BusyBlock = {
 
 const SETTINGS: AgendaSettings = { bookingEnabled: true, minNoticeHours: 24, horizonDays: 60 };
 
+const POLICIES: Policies = {
+  version: 3,
+  deposit: "O sinal reserva a hora.",
+  cancellation: "",
+  minAge: 18,
+  preCare: "",
+  aftercare: "Lava com água morna.",
+};
+
 /** What a session has instead; undefined takes a field away, as it is not in the JSON. */
 type SessionPatch = { [Field in keyof Appointment]?: Appointment[Field] | undefined };
 
@@ -119,4 +130,4 @@ function agenda(patch: Partial<Agenda> = {}): Agenda {
 }
 
 export type { SessionPatch };
-export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };
+export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, POLICIES, session, SETTINGS };

@@ -1,44 +1,45 @@
 import { m } from "@/paraglide/messages.js";
 
-import type { AgendaSettings } from "./agendaQueries.ts";
+import type { AgendaSettings } from "./settingsQueries.ts";
 import type { Checked } from "./useDraftForm.ts";
+import { within } from "./wholeNumber.ts";
 
 // The API's limits (`internal/features/agenda/service.go`).
 const MAX_NOTICE_HOURS = 336;
 const MIN_HORIZON_DAYS = 7;
 const MAX_HORIZON_DAYS = 90;
-const WHOLE_NUMBER = /^\d{1,3}$/u;
 
-/** The limits of online booking as they are typed. */
+/** Online booking as it is typed. */
 interface BookingDraft {
+  isOpen: boolean;
   notice: string;
   horizon: string;
 }
 
-type BookingErrors = Partial<Record<keyof BookingDraft, string>>;
+type BookingErrors = Partial<Record<"horizon" | "notice", string>>;
 
-function draftOfBooking({ minNoticeHours, horizonDays }: AgendaSettings): BookingDraft {
-  return { notice: String(minNoticeHours), horizon: String(horizonDays) };
+function draftOfBooking({ bookingEnabled, minNoticeHours, horizonDays }: AgendaSettings): BookingDraft {
+  return { isOpen: bookingEnabled, notice: String(minNoticeHours), horizon: String(horizonDays) };
 }
 
-/** The whole number typed, or undefined when it is not one from `min` to `max`. */
-function within(text: string, min: number, max: number): number | undefined {
-  const trimmed = text.trim();
-  const value = WHOLE_NUMBER.test(trimmed) ? Number(trimmed) : Number.NaN;
-  return value >= min && value <= max ? value : undefined;
-}
-
-/** The API replaces every setting, so the ones without a field go back as they were `loaded`. */
-function checkBooking(draft: BookingDraft, loaded: AgendaSettings): Checked<BookingErrors, AgendaSettings> {
+/** What changed since the settings were `read`, or what is wrong with it. */
+function checkBooking(draft: BookingDraft, read: AgendaSettings): Checked<BookingErrors, Partial<AgendaSettings>> {
   const minNoticeHours = within(draft.notice, 0, MAX_NOTICE_HOURS);
   const horizonDays = within(draft.horizon, MIN_HORIZON_DAYS, MAX_HORIZON_DAYS);
-  if (minNoticeHours !== undefined && horizonDays !== undefined) {
-    return { errors: {}, input: { ...loaded, minNoticeHours, horizonDays } };
+  if (minNoticeHours === undefined || horizonDays === undefined) {
+    return {
+      errors: {
+        ...(minNoticeHours === undefined ? { notice: m.agenda_error_notice() } : {}),
+        ...(horizonDays === undefined ? { horizon: m.agenda_error_horizon() } : {}),
+      },
+    };
   }
   return {
-    errors: {
-      ...(minNoticeHours === undefined ? { notice: m.agenda_error_notice() } : {}),
-      ...(horizonDays === undefined ? { horizon: m.agenda_error_horizon() } : {}),
+    errors: {},
+    input: {
+      ...(draft.isOpen === read.bookingEnabled ? {} : { bookingEnabled: draft.isOpen }),
+      ...(minNoticeHours === read.minNoticeHours ? {} : { minNoticeHours }),
+      ...(horizonDays === read.horizonDays ? {} : { horizonDays }),
     },
   };
 }

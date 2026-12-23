@@ -28,6 +28,6 @@ describe(ServiceFields, () => {
     const online = screen.getByRole("checkbox", { name: m.services_online_label() });
 
     expect(hintOf(duration)).toBe(m.services_duration_hint());
-    expect(hintOf(online)).toBe(m.agenda_online_soon());
+    expect(hintOf(online)).toBe(m.services_online_hint());
   });
 });
