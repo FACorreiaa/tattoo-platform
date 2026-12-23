@@ -6,11 +6,14 @@ import type { AgendaArtist, Appointment } from "./agendaQueries.ts";
 import { artistLabel } from "./artistForm.ts";
 
 /** How a session stands, in one word. */
-const STATUS_LABELS: Readonly<Partial<Record<Appointment["status"], () => string>>> = {
+const STATUS_LABELS: Readonly<Record<Appointment["status"], () => string>> = {
+  requested: () => m.agenda_status_requested(),
   confirmed: () => m.agenda_status_confirmed(),
   completed: () => m.agenda_status_completed(),
   no_show: () => m.agenda_status_no_show(),
   cancelled: () => m.agenda_status_cancelled(),
+  declined: () => m.agenda_status_declined(),
+  expired: () => m.agenda_status_expired(),
 };
 
 /** The hour in the studio, to be read: "09:00", or "9:00 AM" in English, which writes no zero before it. */

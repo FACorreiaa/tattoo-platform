@@ -8,10 +8,9 @@ import { STATUS_LABELS } from "./agendaText.ts";
 
 /** How a session stands, and that it is over the artist's time off. */
 function SessionBadges({ session }: { session: Pick<Appointment, "conflict" | "status"> }): ReactElement {
-  const label = STATUS_LABELS[session.status];
   return (
     <>
-      {label === undefined ? undefined : <Badge>{label()}</Badge>}
+      <Badge>{STATUS_LABELS[session.status]()}</Badge>
       {session.conflict ? <Badge>{m.agenda_conflict()}</Badge> : undefined}
     </>
   );

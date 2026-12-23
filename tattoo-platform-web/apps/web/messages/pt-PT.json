@@ -1216,5 +1216,8 @@
   "session_deposit_paid_fact": "{amount}, pago",
   "session_error_price_needed": "O preço já foi combinado: escreve outro valor.",
   "session_new_tab": "(abre num separador novo)",
-  "session_client_note": "Nota do cliente"
+  "session_client_note": "Nota do cliente",
+  "agenda_status_requested": "Por confirmar",
+  "agenda_status_declined": "Recusado",
+  "agenda_status_expired": "Expirado"
 }

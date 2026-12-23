@@ -27,11 +27,6 @@ const MOVE_LABELS: Readonly<Record<IntakeStatus, () => string>> = {
   archived: () => m.inbox_archive(),
 };
 
-/** Until it has a session, or again once that one is cancelled. */
-function canBook({ appointment, status }: Intake): boolean {
-  return status === "new" || status === "replied" || (status === "booked" && appointment?.status === "cancelled");
-}
-
 interface MoveButtonProps {
   to: IntakeStatus;
   isPending: boolean;
@@ -77,7 +72,7 @@ function IntakeActions({ studioSlug, intake }: { studioSlug: string; intake: Int
     <div className="flex flex-col gap-3">
       {appointment === undefined ? undefined : <LeadSession studioSlug={studioSlug} appointment={appointment} />}
       <div className="flex flex-wrap gap-3">
-        {canBook(intake) ? <BookLink intakeId={intake.id} /> : undefined}
+        <BookLink intake={intake} />
         {MOVES[status].map((to) => (
           <MoveButton key={to} to={to} isPending={moving === to} onMove={move} />
         ))}

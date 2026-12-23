@@ -1216,5 +1216,8 @@
   "session_deposit_paid_fact": "{amount}, paid",
   "session_error_price_needed": "A price is already agreed: write another amount.",
   "session_new_tab": "(opens in a new tab)",
-  "session_client_note": "Client's note"
+  "session_client_note": "Client's note",
+  "agenda_status_requested": "To confirm",
+  "agenda_status_declined": "Declined",
+  "agenda_status_expired": "Expired"
 }
