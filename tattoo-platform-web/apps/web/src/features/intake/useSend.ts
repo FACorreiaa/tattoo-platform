@@ -1,8 +1,11 @@
+import { useEffect } from "react";
+
 import type { DeclineCode } from "./decline.ts";
 import type { FormOnPage } from "./formOnPage.ts";
 import { beginSend, draftOnPage, endSend, nextForm, useIsSending, useOnPage } from "./formOnPage.ts";
 import type { IntakeFormProps, IntakeFormState } from "./formState.ts";
-import { heldBackBy, sendIntake } from "./sendIntake.ts";
+import { loadSendIntake, sendIntake } from "./loadSendIntake.ts";
+import { heldBackBy } from "./references.ts";
 import { keepSent } from "./sentIntakes.ts";
 import type { FormPlace } from "./useFormPlace.ts";
 import type { IntakeWork } from "./useIntakeWork.ts";
@@ -41,6 +44,10 @@ function useSend(options: UseSendOptions): SendState {
   const known = client !== undefined;
   const deps = { visit, slug, draft: store, session, uploads, intake, known, refreshRules };
   useOnPage(visit, { deps, refused });
+  useEffect(() => {
+    // In time for "Enviar", and out of the way of the first screen.
+    void loadSendIntake();
+  }, []);
   const run = async (): Promise<void> => {
     const answers = store.current();
     const references = uploads.items.map(({ preview: _preview, ...image }) => image);
@@ -51,7 +58,7 @@ function useSend(options: UseSendOptions): SendState {
       const { already, replyDays } = outcome;
       keepSent(
         visit,
-        already ? { already, missed: 0, replyDays } : { already, answers, references, client, replyDays },
+        already ? { already, missed: 0, replyDays } : { already, replyDays, shown: { answers, references, client } },
       );
       draftOnPage(visit, store).clear();
     } else {
@@ -60,8 +67,10 @@ function useSend(options: UseSendOptions): SendState {
     }
   };
   const send = (): void => {
-    const note = heldBackBy(uploads);
-    if (note !== undefined) {
+    const note = heldBackBy(uploads.items);
+    if (store.isSentElsewhere()) {
+      uploads.arrived();
+    } else if (note !== undefined) {
       refusals.refuse({ screen: "summary", errors: {}, note });
     } else if (beginSend(visit)) {
       refusals.forget();

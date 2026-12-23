@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isEmail, isInstagram, isPhone } from "./contact.ts";
+import { dialled, isEmail, isInstagram, isPhone } from "./contact.ts";
 
 // The cases of the API's own normalisers (internal/platform/contact): what passes here passes there.
 describe(isPhone, () => {
@@ -17,6 +17,30 @@ describe(isPhone, () => {
       expect(isPhone(text)).toBe(false);
     },
   );
+});
+
+describe("a number of the studio's country", () => {
+  const PORTUGAL = { prefix: "+351", national: "^[29][0-9]{8}$" };
+
+  it.each([
+    ["912 345 678", "+351 912 345 678"],
+    [" 21.234-56 78 ", "+351 21.234-56 78"],
+    ["+44 7700 900398", "+44 7700 900398"],
+  ])("takes %j and shows %j", (typed, shown) => {
+    expect(isPhone(typed, PORTUGAL)).toBe(true);
+    expect(dialled(typed, PORTUGAL)).toBe(shown);
+  });
+
+  // Another country's without its code, and Portugal's without the "+": never guessed.
+  it.each(["612 345 678", "351912345678", "91234567", "9123456789", ""])("refuses %j", (typed) => {
+    expect(isPhone(typed, PORTUGAL)).toBe(false);
+    expect(dialled(typed, PORTUGAL)).toBe(typed);
+  });
+
+  it("needs its code when the studio's country is not known", () => {
+    expect(isPhone("912 345 678")).toBe(false);
+    expect(dialled("912 345 678", undefined)).toBe("912 345 678");
+  });
 });
 
 describe(isInstagram, () => {

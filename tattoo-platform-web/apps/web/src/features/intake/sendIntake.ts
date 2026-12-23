@@ -45,14 +45,6 @@ const ABOUT_RULES: ReadonlySet<string> = new Set([
   "minimum_not_acknowledged",
 ]);
 
-/** Why the images hold the submit back, while they do. */
-function heldBackBy({ items }: UseReferenceUploads): string | undefined {
-  if (items.some(({ state }) => state === "uploading")) {
-    return m.intake_refs_wait();
-  }
-  return items.some(({ state }) => state === "failed") ? m.intake_refs_failed() : undefined;
-}
-
 function say(note: string): SendOutcome {
   return { kind: "refused", refusal: { screen: "summary", errors: {}, note } };
 }
@@ -152,4 +144,4 @@ async function sendIntake(answers: IntakeDraftStore["draft"], deps: SendDeps): P
 }
 
 export type { SendDeps, SendOutcome };
-export { heldBackBy, sendIntake };
+export { sendIntake };

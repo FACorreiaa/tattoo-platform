@@ -17,7 +17,7 @@ function stored(): string {
 function comeBackAfter(days: number): ReturnType<typeof useIntakeDraft> {
   const before = renderHook(() => useIntakeDraft("demo", STYLES));
   act(() => {
-    before.result.current.update({ idea: "Uma andorinha", token: "tok", references: ["m1"] });
+    before.result.current.update({ id: "d1", idea: "Uma andorinha", token: "tok", references: ["m1"] });
   });
   before.unmount();
   vi.setSystemTime(START.getTime() + days * DAY_MS);
@@ -39,6 +39,7 @@ describe(useIntakeDraft, () => {
   it("keeps the answers, the token and the media ids for the next visit", () => {
     expect(comeBackAfter(6.9).draft).toStrictEqual({
       ...EMPTY_DRAFT,
+      id: "d1",
       idea: "Uma andorinha",
       token: "tok",
       references: ["m1"],

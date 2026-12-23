@@ -470,6 +470,13 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   stored. It lives 7 days, travels in the `X-Tp-Intake` header, never in a URL, and ends with
   the submit. A missing, malformed, unknown, expired or foreign token all get the same 401
   `intake_session_invalid`.
+- **Intake phones.** A number without a country code is one of the studio's country, which its
+  time zone names (`contact.CountryIn`: Portugal and Spain); one of another shape, or a zone we
+  have no country for, is `invalid_phone`. The form gets the rule in `phoneCountry`.
+- **What the form keeps in the browser.** The draft, contact details included, in
+  `localStorage` for 7 days. Once sent: the draft's random name, so that no other tab sends it
+  again, and in `sessionStorage` that it was sent and when the studio replies, nothing of what
+  was in it.
 - **Intake limits.** Per address (an IPv4 address or an IPv6 /64), in memory, per pod, in a
   fixed window of an hour: 10 sessions started (429 `too_many_sessions`), 5 leads stored and
   30 submits sent, refused ones included (429 `too_many_intakes` for both). A refused submit

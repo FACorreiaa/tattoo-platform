@@ -100,19 +100,24 @@ describe(useIntakeSession, () => {
     expect.assertions(2);
 
     const old = { token: "old", expiresAt: "2026-12-20T10:00:00Z", unanswered: true };
-    writeDraft("demo", { ...EMPTY_DRAFT, ...old });
+    writeDraft("demo", { ...EMPTY_DRAFT, id: "d1", ...old });
     const { session } = open(tokens("one"));
     act(() => {
       session().renew("old");
     });
 
-    expect(readDraft("demo")).toStrictEqual(EMPTY_DRAFT);
+    expect(readDraft("demo")).toStrictEqual({ ...EMPTY_DRAFT, id: "d1" });
 
     await act(async () => {
       await session().ensure();
     });
 
-    expect(readDraft("demo")).toStrictEqual({ ...EMPTY_DRAFT, token: "one", expiresAt: "2026-12-29T10:00:00Z" });
+    expect(readDraft("demo")).toStrictEqual({
+      ...EMPTY_DRAFT,
+      id: "d1",
+      token: "one",
+      expiresAt: "2026-12-29T10:00:00Z",
+    });
   });
 
   it("passes a refusal on, and can start again after it", async () => {

@@ -27,8 +27,8 @@ function declineOn(step: StepId, answers: IntakeAnswers, intake: PublicIntake): 
 /** `answers` against the studio's rules; a `known` client has no contact details to give. */
 function judgeOf(answers: IntakeAnswers, intake: PublicIntake, known: boolean): Judge {
   const decline = (step: StepId): DeclineCode | undefined => declineOn(step, answers, intake);
-  const problems = (step: StepId): FieldErrors =>
-    problemsOf(step, answers, { minSessionCents: intake.minSessionCents, known });
+  const { minSessionCents, phoneCountry } = intake;
+  const problems = (step: StepId): FieldErrors => problemsOf(step, answers, { minSessionCents, phoneCountry, known });
   return {
     decline,
     problems,

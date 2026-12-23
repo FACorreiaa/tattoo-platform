@@ -5,6 +5,8 @@ import { NO_ANSWERS, SIDES, SOURCES, VIEWS } from "./answers.ts";
 
 /** What the browser keeps of an intake: the answers, the session's token and the ids of the images sent. */
 interface IntakeDraft extends IntakeAnswers {
+  /** The draft's name, from its first change on: tabs opened on one draft have one request between them. */
+  id?: string | undefined;
   token?: string | undefined;
   /** When the session of `token` ends, as the API said it. */
   expiresAt?: string | undefined;
@@ -18,6 +20,8 @@ interface IntakeDraft extends IntakeAnswers {
 
 const EMPTY_DRAFT: IntakeDraft = { ...NO_ANSWERS, references: [] };
 const DRAFT_KEY_PREFIX = "tp-intake:";
+/** The `id` of the draft last sent to a studio. */
+const SENT_KEY_PREFIX = "tp-intake-sent:";
 /** A draft lives as long as its session: 7 days, counted from the last change. */
 const DRAFT_MS = 604_800_000;
 const YES_NO: readonly YesNo[] = ["yes", "no"];
@@ -40,6 +44,7 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
   const { references } = stored;
   const minimum = stored["minimumSeen"];
   const { unsent } = stored;
+  const name = textOf(stored["id"]);
   const token = textOf(stored["token"]);
   const expiresAt = textOf(stored["expiresAt"]);
   return {
@@ -65,6 +70,7 @@ function draftOf(stored: Readonly<Record<string, unknown>>): IntakeDraft {
     email: textOf(stored["email"]),
     preferredDays: Array.isArray(days) ? WEEKDAYS.filter((day) => days.includes(day)) : [],
     availabilityNote: textOf(stored["availabilityNote"]),
+    ...(name === "" ? {} : { id: name }),
     ...(token === "" ? {} : { token }),
     ...(expiresAt === "" ? {} : { expiresAt }),
     ...(stored["unanswered"] === true ? { unanswered: true } : {}),
@@ -105,5 +111,23 @@ function writeDraft(slug: string, draft: IntakeDraft): void {
   }
 }
 
+/** Leaves word for the browser's other tabs that the draft `id` was sent. */
+function markSent(slug: string, id: string): void {
+  try {
+    localStorage.setItem(`${SENT_KEY_PREFIX}${slug}`, id);
+  } catch {
+    // No storage: the tabs share no draft either.
+  }
+}
+
+/** Whether a tab of this browser sent the draft `id`, the last one that was sent. */
+function wasSent(slug: string, id: string | undefined): boolean {
+  try {
+    return id !== undefined && localStorage.getItem(`${SENT_KEY_PREFIX}${slug}`) === id;
+  } catch {
+    return false;
+  }
+}
+
 export type { IntakeDraft };
-export { EMPTY_DRAFT, forgetDraft, readDraft, writeDraft };
+export { EMPTY_DRAFT, forgetDraft, markSent, readDraft, wasSent, writeDraft };

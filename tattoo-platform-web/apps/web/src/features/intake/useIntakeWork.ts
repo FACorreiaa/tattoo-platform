@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 
 import type { PublicIntake } from "./decline.ts";
 import type { SentIntake } from "./sentIntakes.ts";
@@ -33,6 +33,21 @@ function useIntakeWork(slug: string, visit: string, intake: PublicIntake): Intak
     [replyDays, visit],
   );
   const uploads = useReferenceUploads(slug, session, { draft: store, onArrived });
+  const { arrived } = uploads;
+  const { isSentElsewhere } = store;
+  useEffect(() => {
+    const look = (): void => {
+      if (isSentElsewhere()) {
+        arrived();
+      }
+    };
+    // Once now, for one that sent it as this form opened; the browser then tells of other tabs' changes only.
+    look();
+    globalThis.addEventListener("storage", look);
+    return () => {
+      globalThis.removeEventListener("storage", look);
+    };
+  }, [arrived, isSentElsewhere]);
   return { store, session, uploads, sent: useSent(visit) };
 }
 
