@@ -11,10 +11,10 @@ import { useMoveForm } from "./useMoveForm.ts";
 function MoveForm(props: Moving): ReactElement {
   const { artists, timeZone } = props.agenda;
   const { leave } = props.desk;
-  const form = useMoveForm(props);
+  const { form, draft } = useMoveForm(props);
   return (
     <PanelForm title={m.session_move()} form={form} variant="primary" onLeave={leave}>
-      <TimeFields draft={form.draft} patch={form.patch} errors={form.errors} timeZone={timeZone} artists={artists} />
+      <TimeFields draft={draft} patch={form.patch} errors={form.errors} timeZone={timeZone} artists={artists} />
     </PanelForm>
   );
 }

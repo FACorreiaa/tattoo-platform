@@ -56,26 +56,32 @@ describe("moving and cancelling a session", () => {
     });
   });
 
-  it("leaves out the artist nobody changed, when another tab moved the session while the form was open", async () => {
-    expect.hasAssertions();
+  it.each([
+    ["the hour", [m.session_time, "12:00"], { startsAt: "2027-01-05T11:00:00.000Z" }],
+    ["the artist", [m.agenda_artist, OWN.userId], { startsAt: "2027-01-05T10:00:00.000Z", artistId: OWN.userId }],
+  ] as const)(
+    "changes only %s of a session that another tab moved while the form was open",
+    async (_what, [label, value], sent) => {
+      expect.hasAssertions();
 
-    const elsewhere = { ...LATER, artistId: OTHER.userId, depositPaid: true };
-    const answers = { [UPDATE]: session(elsewhere), [MOVE]: { appointment: session(elsewhere), warnings: [] } };
-    const { seen } = await openSession({ ...changing({}, elsewhere, answers), ...answering(TWO_ARTISTS) });
-    press(m.session_move());
-    fireEvent.click(screen.getByRole("checkbox", { name: m.session_deposit_paid() }));
-    // The page has the newer session; the form is as it was.
-    await screen.findByText(/terça-feira, 5 de janeiro/u);
+      const elsewhere = { ...LATER, endsAt: "2027-01-05T12:00:00Z", artistId: OTHER.userId, depositPaid: true };
+      const answers = { [UPDATE]: session(elsewhere), [MOVE]: { appointment: session(elsewhere), warnings: [] } };
+      const { seen } = await openSession({ ...changing({}, elsewhere, answers), ...answering(TWO_ARTISTS) });
+      press(m.session_move());
+      fireEvent.click(screen.getByRole("checkbox", { name: m.session_deposit_paid() }));
+      await screen.findByText(/terça-feira, 5 de janeiro/u);
 
-    expect(screen.getByLabelText(m.session_time())).toHaveProperty("value", "11:00");
+      // What nobody touched is shown as it is sent.
+      expect(screen.getByLabelText(m.agenda_artist())).toHaveProperty("value", OTHER.userId);
 
-    typeField(m.session_time(), "12:00");
-    press(m.agenda_artist_save());
+      typeField(label(), value);
+      press(m.agenda_artist_save());
 
-    await waitFor(() => {
-      expect(bodies(seen, MOVE)).toStrictEqual([{ startsAt: "2027-01-04T11:00:00.000Z", durationMinutes: 60 }]);
-    });
-  });
+      await waitFor(() => {
+        expect(bodies(seen, MOVE)).toStrictEqual([{ ...sent, durationMinutes: 120 }]);
+      });
+    },
+  );
 
   it("says on the hour that it is taken, and goes back to where it was", async () => {
     expect.hasAssertions();

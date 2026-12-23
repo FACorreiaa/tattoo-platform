@@ -1,5 +1,4 @@
 import { parseDate } from "@internationalized/date";
-import { useRef } from "react";
 
 import { dayInStudio, formatInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
@@ -32,16 +31,28 @@ function draftOf({ artistId, startsAt, endsAt }: Appointment, timeZone: string):
   };
 }
 
-/** The session's time as it is typed anew. */
-function useMoveForm({ session, agenda, desk }: Moving): DraftForm<TimeDraft, TimeErrors, AppointmentSaved> {
+/** What was changed in the form, and nothing else. */
+type Changes = Partial<TimeDraft>;
+
+interface MoveFormState {
+  form: DraftForm<Changes, TimeErrors, AppointmentSaved>;
+  /** What the fields show, which is what is sent. */
+  draft: TimeDraft;
+}
+
+/**
+ * The session's time as it is typed anew. What nobody touched follows the session: when it was moved elsewhere
+ * while the form was open, saving another field does not take it back.
+ */
+function useMoveForm({ session, agenda, desk }: Moving): MoveFormState {
   const { artists, timeZone } = agenda;
-  // The session as it was when the form opened: against a newer one, an artist nobody touched would look changed.
-  const opened = useRef(session);
-  return useDraftForm<TimeDraft, TimeErrors, AppointmentMove, AppointmentSaved>({
-    start: draftOf(session, timeZone),
-    check: (draft) => {
+  const current = draftOf(session, timeZone);
+  const form = useDraftForm<Changes, TimeErrors, AppointmentMove, AppointmentSaved>({
+    start: {},
+    check: (changes) => {
+      const draft = { ...current, ...changes };
       const { errors, ...typed } = checkTime(draft, timeZone);
-      const artist = draft.artist === opened.current.artistId ? {} : { artistId: draft.artist };
+      const artist = draft.artist === session.artistId ? {} : { artistId: draft.artist };
       return "when" in typed ? { errors, input: { ...typed.when, ...artist } } : { errors };
     },
     send: (input) => moveSession(session.id, input),
@@ -56,6 +67,7 @@ function useMoveForm({ session, agenda, desk }: Moving): DraftForm<TimeDraft, Ti
     onFailed: desk.recheck,
     failed: failureText,
   });
+  return { form, draft: { ...current, ...form.draft } };
 }
 
 export type { Moving };
