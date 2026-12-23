@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { useCallback, useId, useRef } from "react";
+import { useCallback, useEffect, useId, useRef } from "react";
 
 import { Progress } from "@/components/ui/progress.tsx";
 import { m } from "@/paraglide/messages.js";
@@ -7,6 +7,7 @@ import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { FileButton } from "@/ui/FileButton.tsx";
 
+import { loadSendReference } from "./loadSendReference.ts";
 import { ReferenceImage } from "./ReferenceImage.tsx";
 import type { ReferenceItem } from "./references.ts";
 import { ACCEPTED_TYPES, MAX_REFERENCES } from "./references.ts";
@@ -64,6 +65,10 @@ function ReferenceUploader({ uploads, isDisabled }: ReferenceUploaderProps): Rea
   const labelId = useId();
   const hintId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    // Before there is an image to send, so that a deploy meanwhile does not take the code away.
+    void loadSendReference();
+  }, []);
   const removeAndStay = useCallback(
     (id: string) => {
       // The button pressed goes with its image: focus stays with the images.

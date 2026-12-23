@@ -13,7 +13,7 @@ vi.mock(import("./loadSendReference.ts"), async (load) => {
     loadSendReference: vi
       .fn<typeof loadSendReference>(actual.loadSendReference)
       .mockImplementationOnce(actual.loadSendReference)
-      .mockRejectedValueOnce(new TypeError("Failed to fetch")),
+      .mockResolvedValueOnce(undefined),
   };
 });
 
@@ -29,7 +29,7 @@ describe("the upload's code", () => {
     localStorage.clear();
   });
 
-  it("is an image not sent when it does not arrive, and the next one goes", async () => {
+  it("asks for a reload when it does not arrive, and the next image goes when it does", async () => {
     expect.assertions(1);
 
     const form = open(working());
@@ -37,7 +37,7 @@ describe("the upload's code", () => {
     await add(form, image("b.jpg"));
 
     expect(form.uploads().items).toMatchObject([
-      { state: "failed", error: m.intake_refs_error_send() },
+      { state: "failed", error: m.intake_refs_error_reload() },
       { state: "sent", mediaId: "m1" },
     ]);
   });

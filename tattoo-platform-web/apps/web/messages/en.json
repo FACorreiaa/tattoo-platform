@@ -799,6 +799,7 @@
   "intake_refs_error_count": "You can attach up to {max} images. Remove one to add another.",
   "intake_refs_error_size": "The image can be 10 MB at most.",
   "intake_refs_error_send": "The image could not be sent. Check your connection, remove it and add it again.",
+  "intake_refs_error_reload": "To send images, reload the page. Your answers are saved.",
   "intake_refs_unavailable": "Images cannot be sent at the moment. You can carry on without them.",
   "intake_refs_lost": "The images waited too long and are gone. Add them again; your answers are saved.",
   "intake_refs_spent": "The images were changed too many times and we had to start them over. Add the ones you want to send again; your answers are saved.",

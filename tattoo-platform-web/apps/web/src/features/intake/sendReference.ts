@@ -1,9 +1,10 @@
 import type { components } from "@tp/api-client";
 
 import { apiClient } from "@/lib/api.ts";
-import { ApiFailureError } from "@/lib/apiFailure.ts";
+import { ApiFailureError, codeOf } from "@/lib/apiFailure.ts";
 import type { PutFile } from "@/lib/storePut.ts";
 import { putWithProgress } from "@/lib/storePut.ts";
+import { m } from "@/paraglide/messages.js";
 
 import { withToken } from "./intakeApi.ts";
 
@@ -52,4 +53,17 @@ async function sendReference(request: SendReference): Promise<string> {
   return mediaId;
 }
 
-export { sendReference };
+const UPLOAD_REFUSALS: Readonly<Record<string, () => string>> = {
+  invalid_media_type: () => m.media_error_type(),
+  invalid_media_size: () => m.intake_refs_error_size(),
+  upload_incomplete: () => m.media_error_upload(),
+  too_many_sessions: () => m.intake_error_too_many(),
+};
+
+/** Why one image was not sent, in words. The API's own message is never shown. */
+function uploadFailure(error: unknown): string {
+  const say = UPLOAD_REFUSALS[codeOf(error) ?? ""];
+  return say === undefined ? m.intake_refs_error_send() : say();
+}
+
+export { sendReference, uploadFailure };

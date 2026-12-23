@@ -1,4 +1,3 @@
-import { codeOf } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 /** The API's limits for a visitor's images (`platform/media`), checked here before any request. */
@@ -39,19 +38,6 @@ function planAdd(files: readonly File[], room: number): { accepted: readonly Fil
   };
 }
 
-const UPLOAD_REFUSALS: Readonly<Record<string, () => string>> = {
-  invalid_media_type: () => m.media_error_type(),
-  invalid_media_size: () => m.intake_refs_error_size(),
-  upload_incomplete: () => m.media_error_upload(),
-  too_many_sessions: () => m.intake_error_too_many(),
-};
-
-/** Why one image was not sent, in words. The API's own message is never shown. */
-function uploadFailure(error: unknown): string {
-  const say = UPLOAD_REFUSALS[codeOf(error) ?? ""];
-  return say === undefined ? m.intake_refs_error_send() : say();
-}
-
 /** The images an earlier visit sent, by their ids. */
 function keptItems(mediaIds: readonly string[]): readonly ReferenceItem[] {
   return mediaIds.map((mediaId) => ({ id: mediaId, mediaId, state: "sent", progress: 100 }));
@@ -82,4 +68,4 @@ function sentIds(items: readonly ReferenceItem[]): readonly string[] {
 }
 
 export type { ReferenceItem };
-export { ACCEPTED_TYPES, cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch };
+export { ACCEPTED_TYPES, cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, withPatch };

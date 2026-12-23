@@ -5,9 +5,10 @@ import type { PutFile } from "@/lib/storePut.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { hasArrived, SESSION_OVER } from "./arrival.ts";
+import type { UploadCode } from "./loadSendReference.ts";
 import { loadSendReference } from "./loadSendReference.ts";
 import type { ReferenceItem } from "./references.ts";
-import { cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, uploadFailure, withPatch } from "./references.ts";
+import { cutText, keptItems, MAX_REFERENCES, planAdd, sentIds, withPatch } from "./references.ts";
 import type { IntakeDraftStore } from "./useIntakeDraft.ts";
 import type { IntakeSession } from "./useIntakeSession.ts";
 
@@ -120,7 +121,14 @@ interface SenderDeps {
   onUnavailable: () => void;
 }
 
-/** One image's way to the studio: the session, the upload, the `PUT` of the file, and saying it is done. */
+/** One image on its way: its number in the list, its file, and what stops it. */
+interface Sending {
+  id: string;
+  file: File;
+  signal: AbortSignal;
+}
+
+/** One image's way to the studio: the code that sends it, the session, the upload and the `PUT` of the file. */
 function useSender({
   slug,
   session,
@@ -133,8 +141,9 @@ function useSender({
 }: SenderDeps): (id: string, file: File) => Promise<void> {
   const { ensure, renew } = session;
   const { current, change, start, remove } = list;
-  const failed = useCallback(
-    (id: string, token: string, error: unknown) => {
+  /** Whether `error` was about the session or the deployment, which is then dealt with, and not about the image. */
+  const isPastImage = useCallback(
+    (id: string, token: string, error: unknown): boolean => {
       const code = codeOf(error);
       if (hasArrived(code, token, draft.current())) {
         onArrived();
@@ -146,35 +155,51 @@ function useSender({
         renew(token);
         startOver(code === "too_many_uploads" ? m.intake_refs_spent() : m.intake_refs_lost());
       } else {
-        change(withPatch(current(), id, { state: "failed", error: uploadFailure(error) }));
+        return false;
+      }
+      return true;
+    },
+    [draft, onArrived, onUnavailable, remove, renew, startOver],
+  );
+  const patch = useCallback(
+    ({ id, signal }: Sending, next: Partial<ReferenceItem>) => {
+      if (!signal.aborted) {
+        change(withPatch(current(), id, next));
       }
     },
-    [change, current, draft, onArrived, onUnavailable, remove, renew, startOver],
+    [change, current],
   );
-  return useCallback(
-    async (id: string, file: File) => {
-      const signal = start(id);
+  const send = useCallback(
+    async (sending: Sending, { sendReference, uploadFailure }: UploadCode) => {
+      const { id, file, signal } = sending;
       const onProgress = (progress: number): void => {
-        if (!signal.aborted) {
-          change(withPatch(current(), id, { progress }));
-        }
+        patch(sending, { progress });
       };
       let token = "";
       try {
         token = await ensure();
         signal.throwIfAborted();
-        const { sendReference } = await loadSendReference();
-        signal.throwIfAborted();
         const mediaId = await sendReference({ slug, token, file, signal, onProgress, put });
-        signal.throwIfAborted();
-        change(withPatch(current(), id, { state: "sent", mediaId }));
+        patch(sending, { state: "sent", mediaId });
       } catch (error) {
-        if (!signal.aborted) {
-          failed(id, token, error);
+        if (!signal.aborted && !isPastImage(id, token, error)) {
+          patch(sending, { state: "failed", error: uploadFailure(error) });
         }
       }
     },
-    [change, current, ensure, failed, put, slug, start],
+    [ensure, isPastImage, patch, put, slug],
+  );
+  return useCallback(
+    async (id: string, file: File) => {
+      const sending = { id, file, signal: start(id) };
+      const code = await loadSendReference();
+      if (code === undefined) {
+        patch(sending, { state: "failed", error: m.intake_refs_error_reload() });
+      } else if (!sending.signal.aborted) {
+        await send(sending, code);
+      }
+    },
+    [patch, send, start],
   );
 }
 

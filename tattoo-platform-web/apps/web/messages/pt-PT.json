@@ -799,6 +799,7 @@
   "intake_refs_error_count": "Podes juntar até {max} imagens. Remove uma para adicionar outra.",
   "intake_refs_error_size": "A imagem tem de ter no máximo 10 MB.",
   "intake_refs_error_send": "Não foi possível enviar a imagem. Verifica a ligação, remove-a e adiciona-a outra vez.",
+  "intake_refs_error_reload": "Para enviar imagens, recarrega a página. As tuas respostas estão guardadas.",
   "intake_refs_unavailable": "De momento não é possível enviar imagens. Podes continuar sem elas.",
   "intake_refs_lost": "As imagens ficaram demasiado tempo à espera e perderam-se. Adiciona-as outra vez; as tuas respostas estão guardadas.",
   "intake_refs_spent": "Trocaste de imagens demasiadas vezes e tivemos de recomeçar. Adiciona outra vez as que queres enviar; as tuas respostas estão guardadas.",
