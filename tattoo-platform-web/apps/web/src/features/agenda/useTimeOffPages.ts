@@ -23,6 +23,9 @@ interface TimeOffPages {
   focusId: string | undefined;
 }
 
+/** How often one press asks for the next window. Each change of the agenda cuts a try short, so a few are plenty. */
+const MAX_TRIES = 5;
+
 /** The artist's blocks, by start. One that crosses the edge of two windows is in both, and is listed once. */
 function blocksOf(pages: readonly TimeOffPage[], artistId: string): BusyBlock[] {
   const byId = new Map(pages.flatMap(({ blocks }) => blocks).map((block) => [block.id, block]));
@@ -35,19 +38,23 @@ type Answer = Pick<UseInfiniteQueryResult<InfiniteData<TimeOffPage>>, "data" | "
 /**
  * Reads the page after the `count` there are. A page and a read of the whole list again cut each other short, so
  * one waits for the other: it is asked for once the list has been read, and asked for again when a change made
- * meanwhile (time off added or removed) had the list read in its place.
+ * meanwhile (time off added or removed) had the list read in its place. Undefined when every try ended so; a read
+ * that failed is the query's own error.
  */
 async function loadPageAfter(
   count: number,
   { reading, next }: { reading: Promise<unknown> | undefined; next: () => Promise<Answer> },
-): Promise<TimeOffPage[]> {
+): Promise<TimeOffPage[] | undefined> {
   await reading;
-  let answer = await next();
-  while (!answer.isError && (answer.data?.pages.length ?? 0) <= count) {
+  for (let tries = 0; tries < MAX_TRIES; tries += 1) {
     // oxlint-disable-next-line no-await-in-loop -- one read at a time
-    answer = await next();
+    const { data, isError } = await next();
+    const pages = data?.pages ?? [];
+    if (isError || pages.length > count) {
+      return pages;
+    }
   }
-  return answer.data?.pages ?? [];
+  return undefined;
 }
 
 /** An artist's time off, six weeks at a time from now: `loadMore` adds the next six, in place. */
@@ -57,7 +64,8 @@ function useTimeOffPages(studioSlug: string, artistId: string): TimeOffPages {
   );
   const [focusId, setFocusId] = useState<string>();
   const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const moreError = isFetchNextPageError ? error : undefined;
+  const [cutShort, setCutShort] = useState<Error>();
+  const moreError = isFetchNextPageError ? error : cutShort;
   useRecheckWhenLost(moreError);
   const blocks = useMemo(() => data && blocksOf(data.pages, artistId), [artistId, data]);
   const count = data?.pages.length ?? 0;
@@ -66,7 +74,9 @@ function useTimeOffPages(studioSlug: string, artistId: string): TimeOffPages {
     void (async () => {
       // `cancelRefetch: false` joins the read on its way instead of starting another.
       const reading = isRefetching ? refetch({ cancelRefetch: false }) : undefined;
-      const pages = await loadPageAfter(count, { reading, next: fetchNextPage });
+      const loaded = await loadPageAfter(count, { reading, next: fetchNextPage });
+      setCutShort(loaded === undefined ? new Error("The next time off was cut short on every try") : undefined);
+      const pages = loaded ?? [];
       const before = new Set(blocksOf(pages.slice(0, count), artistId).map(({ id }) => id));
       setFocusId(blocksOf(pages, artistId).find(({ id }) => !before.has(id))?.id);
       setIsLoadingMore(false);

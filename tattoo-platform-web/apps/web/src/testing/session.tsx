@@ -8,6 +8,7 @@ import { ActiveSessionContext } from "@/features/session/activeSession.ts";
 import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 import type { MemberRole } from "@/lib/members.ts";
 
+import type { RenderedRoutes } from "./renderRoutes.tsx";
 import { renderRoutes } from "./renderRoutes.tsx";
 
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
@@ -41,8 +42,8 @@ function asMember(role: MemberRole, page: RouteComponent): RouteComponent {
 }
 
 /** Mounts `page` at `path` inside the console's session context, signed in as `role`. Stub fetch first. */
-function renderAsMember(role: MemberRole, page: RouteComponent, path: string): void {
-  renderRoutes({ [path]: asMember(role, page) }, path);
+function renderAsMember(role: MemberRole, page: RouteComponent, path: string): RenderedRoutes {
+  return renderRoutes({ [path]: asMember(role, page) }, path);
 }
 
 export { asMember, renderAsMember, sessionAs };

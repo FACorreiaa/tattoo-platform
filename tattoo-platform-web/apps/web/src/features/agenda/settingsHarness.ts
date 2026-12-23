@@ -48,7 +48,11 @@ function agendaWith(blocks: readonly BusyBlock[]): Handler {
   };
 }
 
-function show(role: Parameters<typeof renderAsMember>[0], routes: Routes = {}): SeenRequest[] {
+/** The settings as `role`, with what was asked of the API and the page's own cache. */
+function openSettings(
+  role: Parameters<typeof renderAsMember>[0],
+  routes: Routes = {},
+): ReturnType<typeof renderAsMember> & { seen: SeenRequest[] } {
   const seen = stubApi({
     [ARTISTS]: json(OK, { items: [OTHER, OWN] }),
     [READ_AGENDA]: json(OK, AGENDA),
@@ -56,8 +60,11 @@ function show(role: Parameters<typeof renderAsMember>[0], routes: Routes = {}): 
     "GET /me": json(SERVER_ERROR, {}),
     ...routes,
   });
-  renderAsMember(role, AgendaSettingsPage, "/app/agenda/settings");
-  return seen;
+  return { ...renderAsMember(role, AgendaSettingsPage, "/app/agenda/settings"), seen };
+}
+
+function show(role: Parameters<typeof renderAsMember>[0], routes?: Routes): SeenRequest[] {
+  return openSettings(role, routes).seen;
 }
 
 /** The shown artist's fields; the other artists' are hidden, which only roles see. */
@@ -106,10 +113,12 @@ export {
   REMOVE_BLOCK,
   TUESDAY,
   MONDAY,
+  NOW,
   agendaWith,
   pinClock,
   when,
   DAY_MS,
+  openSettings,
   show,
   panel,
   choose,
