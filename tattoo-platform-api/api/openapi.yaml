@@ -5409,7 +5409,7 @@ paths:
       operationId: openAppointmentMessage
       summary: What to tell the client by hand, with a fresh private link (staff only)
       description: >-
-        The text of the mail of this kind, in the client's language, for a client whose session has contactByHand, or one staff would rather write to. Every call mints a new private link to the session, which is in this answer only. Nothing is sent. Send X-Tp-Tenant.
+        The text of the mail of this kind, in the client's language, for a client whose session has contactByHand, or one staff would rather write to. Every call mints a new private link to the session, which is in this answer only. The studio's old requests are marked expired first, as for a new request, so that the message of kind expired opens as soon as a request is over. Nothing is sent. Send X-Tp-Tenant.
       parameters:
         - $ref: "#/components/parameters/AppointmentId"
       requestBody:
