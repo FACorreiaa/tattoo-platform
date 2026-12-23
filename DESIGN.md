@@ -102,9 +102,10 @@ Text on the ink is always `primary-foreground`. Use `primary-text`, not `primary
 ### Light and dark
 
 - `.dark` on `<html>` switches every variable to the theme's dark values; utilities need no
-  `dark:` variant for colour. An inline script in `index.html` sets it before first paint from the
-  stored choice (`localStorage` key `tp.mode`: `light`, `dark` or `system`) or the system;
-  `src/features/theme/colorMode.ts` applies the same rule afterwards. Keep the two in step.
+  `dark:` variant for colour. `public/color-mode.js`, a blocking script in `index.html`, sets it before
+  first paint from the stored choice (`localStorage` key `tp.mode`: `light`, `dark` or `system`) or the system;
+  `src/features/theme/colorMode.ts` applies the same rule afterwards. Keep the two in step. Never make
+  it inline: production's Content-Security-Policy is `script-src 'self'`.
 - `color-scheme` follows the mode, and `theme-color` is read from the theme's `background`.
 - Both modes are release requirements: the axe e2e suite runs in each.
 
