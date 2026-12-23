@@ -887,13 +887,14 @@ func TestAppointmentWhatsApp(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.client.Name, got, c.want)
 		}
 	}
-	// The client has no phone, but the contact they were booked with has.
+	// The client has no phone, but the contact they were booked with has, and is greeted by the
+	// name they gave with it.
 	email := "eva@example.pt"
 	s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Name: "Eva Dias", Email: &email})
 	booked := want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(20, 9), map[string]any{
 		"contact": map[string]any{"name": "Evinha", "email": email, "phone": phone},
 	})), http.StatusCreated).Appointment
-	if got := link(booked.Id); got != chat+"Hi%20Eva%21" {
+	if got := link(booked.Id); got != chat+"Hi%20Evinha%21" {
 		t.Errorf("a contact's phone: %q", got)
 	}
 }

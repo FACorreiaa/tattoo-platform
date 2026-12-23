@@ -121,28 +121,30 @@ func cleanContact(in Contact) (Contact, error) {
 	return out, nil
 }
 
-// whatsApp is the link that opens a chat with the session's client, else its contact, with
-// a greeting typed in, in their language, else the studio's. "" when neither has a phone.
+// whatsApp is the link that opens a chat with who the session is for, with a greeting typed in,
+// in their language, else the studio's. "" when there is no phone.
 func whatsApp(row *sqlc.GetAppointmentViewRow, studioLocale string) (string, error) {
 	a := &row.Appointment
 	phone := clientPhone(row)
 	if phone == "" {
 		return "", nil
 	}
-	locale := firstSet(row.ClientLocale, a.Locale)
+	locale := firstSet(a.Locale, row.ClientLocale)
 	if locale == "" {
 		locale = studioLocale
 	}
-	text, err := greeting(locale, firstSet(row.ClientName, a.Name))
+	text, err := greeting(locale, firstSet(a.Name, row.ClientName))
 	if err != nil {
 		return "", err
 	}
 	return contact.WhatsAppLink(phone, text), nil
 }
 
-// clientPhone is the phone of the session's client, else the one on the session, else "".
+// clientPhone is the phone on the session, else its client's, else "" (ruling R41): the one they
+// gave last. The name and the language go the same way, as in the mails: what is on the session
+// may be a stranger's, who is not told whose contact they gave.
 func clientPhone(row *sqlc.GetAppointmentViewRow) string {
-	return firstSet(row.ClientPhoneE164, row.Appointment.PhoneE164)
+	return firstSet(row.Appointment.PhoneE164, row.ClientPhoneE164)
 }
 
 // greeting greets name by its first word in locale, or nobody when that is not like a name.

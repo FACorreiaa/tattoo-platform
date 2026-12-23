@@ -2,6 +2,7 @@ package agenda_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
@@ -382,8 +384,21 @@ func TestPurgeRequests(t *testing.T) {
 		kept = append(kept, store(status, long.AddDate(0, 0, -i), &client), store(status, short, nil))
 	}
 	kept = append(kept, store("requested", long, nil))
-	s.enqueue(t, agenda.PurgeAllRequestsArgs{})
-	wantMails(t, s.worked(t, 3))
+	theirs := s.seedTheirs(t, long)
+	theirsExists := func() bool {
+		return s.rows(t, s.b.ID, func(q *sqlc.Queries) (int, error) {
+			_, err := q.GetAppointment(context.Background(), theirs)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return 0, nil
+			}
+			return 1, err
+		}) == 1
+	}
+	s.enqueue(t, agenda.PurgeRequestsArgs{TenantID: s.a.ID})
+	wantMails(t, s.worked(t, 1))
+	if !theirsExists() {
+		t.Error("alpha's purge deleted beta's request")
+	}
 	exist := func(id uuid.UUID) string {
 		return s.text(t, `SELECT (SELECT count(*) FROM appointments WHERE id = $1) || ' ' || (SELECT count(*) FROM appointment_links WHERE appointment_id = $1)`, id)
 	}
@@ -396,6 +411,49 @@ func TestPurgeRequests(t *testing.T) {
 		if got := exist(id); got != "1 1" {
 			t.Errorf("kept session %d and its link: %s, want both", i, got)
 		}
+	}
+	// The nightly job purges every studio.
+	s.enqueue(t, agenda.PurgeAllRequestsArgs{})
+	wantMails(t, s.worked(t, 3))
+	if theirsExists() {
+		t.Error("beta's old request is still there")
+	}
+}
+
+// seedTheirs stores an expired request of beta's, with no client, straight to the database.
+func (s site) seedTheirs(t *testing.T, start time.Time) uuid.UUID {
+	t.Helper()
+	name, phone := "Old", "+351911111111"
+	var id uuid.UUID
+	s.system(t, s.b.ID, func(ctx context.Context, q *sqlc.Queries) error {
+		row, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
+			TenantID: s.b.ID, ArtistUserID: s.bArtist.id, ServiceName: "Flash", StartsAt: start, EndsAt: start.Add(time.Hour),
+			Status: "expired", TimeSetAt: testNow, Name: &name, PhoneE164: &phone,
+		})
+		id = row.ID
+		return err
+	})
+	return id
+}
+
+// Someone matched by their Instagram handle who typed a new number is written to on that one
+// (ruling R41).
+func TestWhatsAppUsesTheSessionsPhone(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	handle, stored := "eva.sol", "+351913333333"
+	known := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Name: "Ana Segredo", InstagramHandle: &handle, PhoneE164: &stored})
+	_, row := s.booked(t, "", s.asked(flash, on(20, 10), map[string]any{"name": "Eva Sol", "phone": "+351912345678", "instagram": handle}))
+	if got := s.confirm(t, row.ID); got.Client.Id != known {
+		t.Fatalf("matched %+v", got.Client)
+	}
+	const chat = "https://wa.me/351912345678?text=Hi%20Eva%21"
+	if msg := s.message(t, row.ID, "confirmed"); msg.WhatsappUrl == nil || !strings.HasPrefix(*msg.WhatsappUrl, chat) {
+		t.Errorf("the message goes to %s", str(msg.WhatsappUrl))
+	}
+	a := want[api.Appointment](t, s.call(t, s.artist, http.MethodGet, appointments+"/"+row.ID.String(), nil), http.StatusOK)
+	if str(a.WhatsappUrl) != chat {
+		t.Errorf("the session's link is %s", str(a.WhatsappUrl))
 	}
 }
 
