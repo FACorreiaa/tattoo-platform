@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -47,6 +48,6 @@ func sharedImage(post *portfolio.PublicPost) (sharing.Image, bool) {
 		return sharing.Image{}, false
 	}
 	img := &post.Images[post.Cover]
-	src := img.Sources[sharing.Largest(len(img.Sources), func(i int) int { return img.Sources[i].Box })]
+	src := img.Sources[sharing.Largest(len(img.Sources), strings.HasSuffix(img.Sources[0].URL, ".png"), func(i int) int { return img.Sources[i].Box })]
 	return sharing.Image{Path: src.URL, Width: src.Width, Height: src.Height, Alt: img.Alt}, true
 }

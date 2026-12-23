@@ -1,9 +1,8 @@
 package webapp_test
 
 import (
-	"compress/gzip"
 	"context"
-	"io"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,8 +21,14 @@ func (f fakePages) Page(_ context.Context, path string) (webapp.Page, bool) {
 	return f.page, path == "/casa-negra"
 }
 
-func (fakePages) Card(_ context.Context, path string) ([]byte, bool) {
-	return []byte("\x89PNG card"), path == "/casa-negra/card.png"
+func (fakePages) Card(_ context.Context, path string) ([]byte, error) {
+	switch path {
+	case "/casa-negra/card.png":
+		return []byte("\x89PNG card"), nil
+	case "/busy/card.png":
+		return nil, errors.New("database down")
+	}
+	return nil, nil
 }
 
 func servePages(t *testing.T, page webapp.Page, method, target string, header ...string) *httptest.ResponseRecorder {
@@ -108,18 +113,6 @@ func TestASharedPageRevalidatesByItsContent(t *testing.T) {
 	if res := servePages(t, p, http.MethodGet, "/casa-negra", "If-None-Match", first); res.Code != http.StatusOK {
 		t.Errorf("a changed page = %d, want 200", res.Code)
 	}
-	res := servePages(t, casaNegra, http.MethodGet, "/casa-negra", "Accept-Encoding", "gzip")
-	if res.Header().Get("Content-Encoding") != "gzip" || res.Header().Get("ETag") == first {
-		t.Fatalf("gzip answer = %v", res.Header())
-	}
-	zr, err := gzip.NewReader(res.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := io.ReadAll(zr)
-	if err != nil || !strings.Contains(string(b), "<title>Casa Negra</title>") {
-		t.Errorf("gzip body = %q, %v", b, err)
-	}
 }
 
 func TestTheCardIsAnImage(t *testing.T) {
@@ -131,6 +124,9 @@ func TestTheCardIsAnImage(t *testing.T) {
 	// Not the shell: a crawler would take the page for a picture.
 	if res := servePages(t, casaNegra, http.MethodGet, "/ghost/card.png"); res.Code != http.StatusNotFound {
 		t.Errorf("no such card = %d, want 404", res.Code)
+	}
+	if res := servePages(t, casaNegra, http.MethodGet, "/busy/card.png"); res.Code != http.StatusServiceUnavailable {
+		t.Errorf("a failed lookup = %d, want 503", res.Code)
 	}
 	if res := servePages(t, casaNegra, http.MethodPost, "/casa-negra/card.png"); res.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST card = %d, want 405", res.Code)

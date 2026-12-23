@@ -22,9 +22,13 @@ import (
 // maxDescription is in characters; the apps show less than this.
 const maxDescription = 200
 
-// maxImageBox is the largest variant shared. WhatsApp shows no picture over 600 KB
-// (developers.facebook.com, WhatsApp link previews), which a 1600 photo can pass.
-const maxImageBox = 800
+// The largest variants shared. WhatsApp shows no picture over 600 KB (developers.facebook.com,
+// WhatsApp link previews), which a 1600 photo can pass, and an 800 PNG too: a drawing with
+// transparency is stored as PNG.
+const (
+	maxImageBox = 800
+	maxPNGBox   = 400
+)
 
 // ErrNotFound is a post that is not public.
 var ErrNotFound = errors.New("sharing: not found")
@@ -164,7 +168,7 @@ func (s *Service) page(ctx context.Context, k kind, slug string, id uuid.UUID) (
 // studioImage is the studio's cover, else its newest published photo, else its card.
 func (s *Service) studioImage(ctx context.Context, st tenancy.PublicPage) (*Image, error) {
 	if c := st.Profile.Cover; c != nil && len(c.Variants) > 0 {
-		v := c.Variants[Largest(len(c.Variants), func(i int) int { return c.Variants[i].Box })]
+		v := c.Variants[Largest(len(c.Variants), c.Variants[0].Ext == "png", func(i int) int { return c.Variants[i].Box })]
 		return &Image{Path: media.PublicPath(st.Slug, c.MediaID, v.Box, v.Ext), Width: v.Width, Height: v.Height, Alt: st.Name}, nil
 	}
 	img, err := s.posts.LatestImage(ctx, st.Slug)
@@ -178,11 +182,15 @@ func (s *Service) studioImage(ctx context.Context, st tenancy.PublicPage) (*Imag
 }
 
 // Largest is the index of the variant to share out of n, smallest box first: the largest
-// whose box is at most maxImageBox, else the first.
-func Largest(n int, box func(i int) int) int {
+// whose box is at most maxImageBox, or maxPNGBox for a PNG, else the first.
+func Largest(n int, isPNG bool, box func(i int) int) int {
+	limit := maxImageBox
+	if isPNG {
+		limit = maxPNGBox
+	}
 	best := 0
 	for i := range n {
-		if box(i) <= maxImageBox {
+		if box(i) <= limit {
 			best = i
 		}
 	}

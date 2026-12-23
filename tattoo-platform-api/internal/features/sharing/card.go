@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	_ "embed" // the fonts
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -72,23 +73,25 @@ func cardVersion(st tenancy.Studio) string {
 	return hex.EncodeToString(sum[:4])
 }
 
-// Card is the studio card at path, /{slug}/card.png.
-func (s *Service) Card(ctx context.Context, path string) ([]byte, bool) {
+// Card is the studio card at path, /{slug}/card.png, or nil when no studio has that slug.
+func (s *Service) Card(ctx context.Context, path string) ([]byte, error) {
 	slug, ok := strings.CutSuffix(strings.TrimPrefix(path, "/"), "/card.png")
 	if !ok || slug == "" || strings.Contains(slug, "/") {
-		return nil, false
+		return nil, nil
 	}
 	st, err := s.studios.PublicPage(ctx, slug)
+	if errors.Is(err, tenancy.ErrStudioNotFound) {
+		return nil, nil
+	}
 	if err != nil {
 		report(ctx, "card", err)
-		return nil, false
+		return nil, err
 	}
 	b, err := s.card(st.Studio)
 	if err != nil {
 		report(ctx, "card", err)
-		return nil, false
 	}
-	return b, true
+	return b, err
 }
 
 // card draws st's card once and keeps it. The lock is held while drawing, so requests from

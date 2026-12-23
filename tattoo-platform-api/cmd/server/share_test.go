@@ -22,6 +22,10 @@ func TestSharedImageIsTheCoverAtSharingSize(t *testing.T) {
 	if img, ok := sharedImage(&post); !ok || img.Path != "/950" {
 		t.Errorf("one large variant = %+v, %v", img, ok)
 	}
+	post.Images[1].Sources = []portfolio.PublicSource{src("/400.png", 400), src("/800.png", 800)}
+	if img, ok := sharedImage(&post); !ok || img.Path != "/400.png" {
+		t.Errorf("a PNG = %+v, %v, want the 400 one", img, ok)
+	}
 	if _, ok := sharedImage(&portfolio.PublicPost{}); ok {
 		t.Error("a post without photos has one to share")
 	}

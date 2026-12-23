@@ -86,7 +86,7 @@ from `internal/features/sharing`, through the same public reads as the pages, so
 nothing; every other path gets the shell as built, and so does any page whose lookup fails or
 takes over a second. The picture is the studio's cover, else its newest published photo, else
 `/{slug}/card.png`, a card with the studio's name drawn in Go. Photos are shared at the 800
-variant: WhatsApp drops a picture over 600 KB. There is no `og:url`, because apps would open it
+variant and PNGs at 400: WhatsApp drops a picture over 600 KB. There is no `og:url`, because apps would open it
 without the gallery filter of the link that was shared. The Vite dev server shows none of this;
 run `cmd/server` with `WEB_DIR` on a build.
 

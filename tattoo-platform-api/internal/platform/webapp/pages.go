@@ -33,8 +33,9 @@ type Page struct {
 type Pages interface {
 	// Page is false for a path that has nothing to say, which then gets the shell as built.
 	Page(ctx context.Context, path string) (Page, bool)
-	// Card is the PNG at path, which ends in /card.png.
-	Card(ctx context.Context, path string) ([]byte, bool)
+	// Card is the PNG at path, which ends in /card.png: nil when there is none, an error when
+	// it cannot be told now.
+	Card(ctx context.Context, path string) ([]byte, error)
 }
 
 var shellTitle = regexp.MustCompile(`<title>[^<]*</title>`)
@@ -77,6 +78,8 @@ func describe(shell []byte, p Page) []byte {
 }
 
 // servePage answers with the described shell, or reports false when path has nothing to say.
+// It is not compressed: it is made anew for each request and is under 5 KB, so a gzip writer
+// (about 1 MB of memory) would cost more than it saves.
 func (s site) servePage(w http.ResponseWriter, r *http.Request, pages Pages) bool {
 	ctx, cancel := context.WithTimeout(r.Context(), pageTimeout)
 	defer cancel()
@@ -84,17 +87,23 @@ func (s site) servePage(w http.ResponseWriter, r *http.Request, pages Pages) boo
 	if !ok {
 		return false
 	}
-	f, err := newFile(indexFile, describe(s[indexFile].plain, p))
-	if err != nil {
-		return false
-	}
-	f.serve(w, r)
+	shell := s[indexFile]
+	b := describe(shell.plain, p)
+	file{plain: b, contentType: shell.contentType, etag: etagOf(b), cacheControl: shell.cacheControl}.serve(w, r)
 	return true
 }
 
 func serveCard(w http.ResponseWriter, r *http.Request, pages Pages) {
-	card, ok := pages.Card(r.Context(), r.URL.Path)
-	if !ok {
+	ctx, cancel := context.WithTimeout(r.Context(), pageTimeout)
+	defer cancel()
+	card, err := pages.Card(ctx, r.URL.Path)
+	if err != nil {
+		// Not a 404, which an app would remember.
+		w.Header().Set("Retry-After", "5")
+		http.Error(w, "try again", http.StatusServiceUnavailable)
+		return
+	}
+	if card == nil {
 		http.NotFound(w, r)
 		return
 	}

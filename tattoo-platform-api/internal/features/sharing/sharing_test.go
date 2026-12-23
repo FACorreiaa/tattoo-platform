@@ -71,6 +71,14 @@ func TestStudioPage(t *testing.T) {
 	}
 }
 
+func TestAPNGIsSharedSmaller(t *testing.T) {
+	w := newWorld()
+	w.page.Profile.Cover = &tenancy.Image{MediaID: coverID, Variants: []media.Variant{{Box: 400, Ext: "png"}, {Box: 800, Ext: "png"}}}
+	if p, _ := w.service().Page(t.Context(), "/casa-negra"); !strings.HasSuffix(p.Image, "/400.png") {
+		t.Errorf("image = %s, want the 400 one", p.Image)
+	}
+}
+
 func TestStudioPicture(t *testing.T) {
 	w := newWorld()
 	w.latest = &sharing.Image{Path: "/api/public/media/a/b/800.jpg", Width: 800, Height: 1000, Alt: "Lobo"}
@@ -150,8 +158,8 @@ func TestNothingToSay(t *testing.T) {
 	if _, ok := s.Page(t.Context(), "/casa-negra"); ok {
 		t.Error("a failed lookup gave a page")
 	}
-	if _, ok := s.Card(t.Context(), "/casa-negra/card.png"); ok {
-		t.Error("a failed lookup gave a card")
+	if b, err := s.Card(t.Context(), "/casa-negra/card.png"); b != nil || err == nil {
+		t.Error("a failed lookup passed for a studio without a card")
 	}
 }
 
@@ -163,9 +171,9 @@ func TestCard(t *testing.T) {
 	for _, name := range names {
 		w := newWorld()
 		w.page.Name = name
-		b, ok := w.service().Card(t.Context(), "/casa-negra/card.png")
-		if !ok {
-			t.Fatalf("%q: no card", name)
+		b, err := w.service().Card(t.Context(), "/casa-negra/card.png")
+		if err != nil {
+			t.Fatalf("%q: %v", name, err)
 		}
 		img, err := png.Decode(bytes.NewReader(b))
 		if err != nil {
@@ -188,10 +196,10 @@ func TestCard(t *testing.T) {
 	if seen["刺青"] != seen["🐺"] || seen["刺青"] != seen[""] || seen["刺青"] == seen["loulopesstudiobeta"] {
 		t.Error("unwritable names do not share the slug's card")
 	}
-	if _, ok := newWorld().service().Card(t.Context(), "/ghost/card.png"); ok {
+	if b, err := newWorld().service().Card(t.Context(), "/ghost/card.png"); b != nil || err != nil {
 		t.Error("a studio that does not exist has a card")
 	}
-	if _, ok := newWorld().service().Card(t.Context(), "/casa-negra"); ok {
+	if b, err := newWorld().service().Card(t.Context(), "/casa-negra"); b != nil || err != nil {
 		t.Error("a page is a card")
 	}
 }
