@@ -79,12 +79,14 @@ type Service struct {
 	db     *rls.Runner
 	now    func() time.Time
 	ledger Ledger
+	leads  Leads
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
-// now is the clock; production passes time.Now. ledger takes what a finished session earns.
-func NewService(r *rls.Runner, now func() time.Time, ledger Ledger) *Service {
-	return &Service{db: r, now: now, ledger: ledger}
+// now is the clock; production passes time.Now. ledger takes what a finished session earns,
+// and leads are what a session can be booked from.
+func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads) *Service {
+	return &Service{db: r, now: now, ledger: ledger, leads: leads}
 }
 
 // Settings returns the studio's booking settings, as the owner. It writes nothing.

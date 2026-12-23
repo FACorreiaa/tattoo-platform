@@ -175,6 +175,13 @@ JOIN media m ON m.tenant_id = a.tenant_id AND m.id = a.media_id
 WHERE a.intake_id = @intake_id
 ORDER BY a.kind, a.position, a.media_id;
 
+-- name: GetIntakeAppointment :one
+-- A lead's session with the latest start, whatever its status. No row: it has none.
+SELECT id, starts_at, status FROM appointments
+WHERE intake_id = @intake_id::uuid
+ORDER BY starts_at DESC, id DESC
+LIMIT 1;
+
 -- name: SetIntakeStatus :one
 -- No row: the lead is not in from_status (or not visible). The allowed moves are the
 -- service's.

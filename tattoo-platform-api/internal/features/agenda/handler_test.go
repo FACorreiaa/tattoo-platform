@@ -16,6 +16,7 @@ import (
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/identity/identitytest"
+	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 	"tt-platform-api/internal/platform/httpx"
@@ -56,10 +57,13 @@ func newSite(t *testing.T) site {
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
 	clock := func() time.Time { return testNow }
 	ledger := vip.NewService(runtime, clock)
-	svc, workers := agenda.NewService(runtime, clock, ledger), river.NewWorkers()
+	tenSvc := tenancy.NewService(runtime)
+	leads := intake.NewService(runtime, nil, nil, outbox, intake.Config{PublicBaseURL: "http://app.test"}, clock)
+	svc, workers := agenda.NewService(runtime, clock, ledger, leads), river.NewWorkers()
 	ledger.AddWorkers(workers)
 	s := site{d: d, svc: svc, jobs: workers, server: httpx.NewServer(httpx.Deps{
-		Env: "dev", Tenancy: tenancy.NewService(runtime), Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc),
+		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc),
+		Intake: intake.NewHandler(leads, tenSvc),
 	})}
 	q := sqlc.New(d.Owner)
 	studio := func(slug string) sqlc.Tenant {

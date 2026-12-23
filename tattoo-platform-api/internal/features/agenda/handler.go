@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
 )
@@ -36,10 +37,14 @@ var (
 
 		ErrAppointmentNotFound: {Code: "appointment_not_found", Message: "no such session"},
 		ErrClientNotFound:      {Code: "client_not_found", Message: "no such client"},
+		// The intake's own refusals (Leads).
+		intake.ErrIntakeNotFound: {Code: "intake_not_found", Message: "no such request"},
 	}
 	conflict = map[error]api.Error{
 		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
+
+		intake.ErrLeadArchived: {Code: "invalid_transition", Message: "the request is archived"},
 	}
 	unprocessable = map[error]api.Error{
 		ErrInvalidName:        {Code: "invalid_name", Message: "a service name is 1 to 80 characters"},
@@ -57,7 +62,7 @@ var (
 		ErrInvalidStart:       {Code: "invalid_time", Message: "a session starts within two years of now, and a request more than 2 hours from now"},
 		ErrInvalidRange:       {Code: "invalid_range", Message: "to is after from and at most 42 days later"},
 		ErrServiceRequired:    {Code: "service_required", Message: "a session needs a serviceId or a serviceName"},
-		ErrContactRequired:    {Code: "contact_required", Message: "a session is for a clientId or a contact, not both, and a contact has a phone, an email or an Instagram handle"},
+		ErrContactRequired:    {Code: "contact_required", Message: "a session is for one of clientId, contact and intakeId, and a contact has a phone, an email or an Instagram handle"},
 		ErrInvalidContactName: {Code: "invalid_contact_name", Message: "a contact's name is 1 to 80 characters"},
 		ErrInvalidPhone:       {Code: "invalid_phone", Message: "phone is not a number with its country code"},
 		ErrInvalidEmail:       {Code: "invalid_email", Message: "email is not an address"},

@@ -67,8 +67,8 @@ var (
 	ErrInvalidRange = errors.New("agenda: invalid range")
 	// ErrServiceRequired means a booking with neither a service nor the name of one.
 	ErrServiceRequired = errors.New("agenda: service required")
-	// ErrContactRequired means a booking for neither or both of a client and a contact, or
-	// for a contact with no phone, email or Instagram handle.
+	// ErrContactRequired means a booking for none or several of a client, a contact and a
+	// lead, or for a contact with no phone, email or Instagram handle.
 	ErrContactRequired = errors.New("agenda: contact required")
 	// ErrInvalidContactName means a contact's name that is empty, over 80 runes or with a
 	// control character.
@@ -94,6 +94,16 @@ type Ledger interface {
 	RecordKeptIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID, clientID uuid.UUID, valueCents int64, at time.Time, by uuid.UUID) ([]uuid.UUID, error)
 	// VoidIn takes those events back. One that is void already is left as it is.
 	VoidIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID, clientID uuid.UUID, eventIDs []uuid.UUID, by uuid.UUID) error
+}
+
+// Leads are the intake's leads; intake.Service implements it. A lead it does not have is
+// intake.ErrIntakeNotFound.
+type Leads interface {
+	// BookIn returns the lead's client, matched or created, and sets the lead to booked.
+	// Archived is intake.ErrLeadArchived. A new client is assigned to artistID. A lead
+	// already booked stays booked, so a second session is allowed. It works in the caller's
+	// transaction, which holds the lead until it ends and rolls back on an error.
+	BookIn(ctx context.Context, q *sqlc.Queries, tenantID, intakeID, artistID uuid.UUID) (clientID uuid.UUID, err error)
 }
 
 // ClientRef names the client of a session.
@@ -137,8 +147,9 @@ type Saved struct {
 	Warnings    []string
 }
 
-// AppointmentInput is a session as staff book it. A nil field was left out. A price given
-// here is an agreed one; only a service's own can be a starting price.
+// AppointmentInput is a session as staff book it, for exactly one of ClientID, Contact and
+// IntakeID. A nil field was left out. A price given here is an agreed one; only a service's
+// own can be a starting price.
 type AppointmentInput struct {
 	ArtistID        uuid.UUID
 	ServiceID       *uuid.UUID
@@ -149,6 +160,7 @@ type AppointmentInput struct {
 	DepositCents    *int
 	ClientID        *uuid.UUID
 	Contact         *Contact
+	IntakeID        *uuid.UUID
 	InternalNote    *string
 }
 
@@ -256,8 +268,9 @@ func (s *Service) Appointment(ctx context.Context, p tenancy.Principal, id uuid.
 	return out, nil
 }
 
-// CreateAppointment books a confirmed session. A contact becomes the studio's client, in the
-// same transaction: when the slot is taken there is no new client either.
+// CreateAppointment books a confirmed session. A contact, or the sender of a lead, becomes
+// the studio's client and the lead is booked, in the same transaction: when the slot is
+// taken there is no new client either, and the lead is as it was.
 func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in AppointmentInput) (Saved, error) {
 	if in.ServiceID == nil && in.ServiceName == nil {
 		return Saved{}, ErrServiceRequired
@@ -273,7 +286,13 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 	if err != nil {
 		return Saved{}, err
 	}
-	if (in.ClientID == nil) == (in.Contact == nil) {
+	given := 0
+	for _, is := range []bool{in.ClientID != nil, in.Contact != nil, in.IntakeID != nil} {
+		if is {
+			given++
+		}
+	}
+	if given != 1 {
 		return Saved{}, ErrContactRequired
 	}
 	var who Contact
@@ -319,7 +338,8 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		if row.PriceCents, row.DepositCents, err = money(price, deposit); err != nil {
 			return err
 		}
-		if in.ClientID != nil {
+		switch {
+		case in.ClientID != nil:
 			// The foreign key would take a client the caller cannot see, and answer for one
 			// that does not exist with an error of its own.
 			visible, err := q.ClientVisible(ctx, *in.ClientID)
@@ -329,7 +349,22 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 			if !visible {
 				return ErrClientNotFound
 			}
-		} else {
+		case in.IntakeID != nil:
+			// The lead is locked after the artist's agenda, and nothing that holds a lead waits
+			// for an agenda, so no two writes can wait for each other.
+			clientID, err := s.leads.BookIn(ctx, q, p.TenantID, *in.IntakeID, in.ArtistID)
+			if err != nil {
+				return err
+			}
+			stored, err := q.GetIntake(ctx, *in.IntakeID)
+			if err != nil {
+				return err
+			}
+			// A lead sent as a known client has no name or contacts of its own.
+			lead := &stored.Intake
+			row.ClientID, row.IntakeID, row.Locale = &clientID, in.IntakeID, &lead.Locale
+			row.Name, row.PhoneE164, row.Email, row.InstagramHandle = lead.Name, lead.PhoneE164, lead.Email, lead.InstagramHandle
+		default:
 			row.Name, row.PhoneE164, row.Email, row.InstagramHandle = &who.Name, who.Phone, who.Email, who.Instagram
 			clientID, err := clientOf(ctx, q, p.TenantID, in.ArtistID, who)
 			if err != nil {

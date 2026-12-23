@@ -351,6 +351,27 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 	return i, err
 }
 
+const getIntakeAppointment = `-- name: GetIntakeAppointment :one
+SELECT id, starts_at, status FROM appointments
+WHERE intake_id = $1::uuid
+ORDER BY starts_at DESC, id DESC
+LIMIT 1
+`
+
+type GetIntakeAppointmentRow struct {
+	ID       uuid.UUID
+	StartsAt time.Time
+	Status   string
+}
+
+// A lead's session with the latest start, whatever its status. No row: it has none.
+func (q *Queries) GetIntakeAppointment(ctx context.Context, intakeID uuid.UUID) (GetIntakeAppointmentRow, error) {
+	row := q.db.QueryRow(ctx, getIntakeAppointment, intakeID)
+	var i GetIntakeAppointmentRow
+	err := row.Scan(&i.ID, &i.StartsAt, &i.Status)
+	return i, err
+}
+
 const getIntakeRules = `-- name: GetIntakeRules :one
 
 SELECT tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_session_cents, reply_days, budget_options_cents, privacy_text, updated_at FROM intake_rules WHERE tenant_id = $1

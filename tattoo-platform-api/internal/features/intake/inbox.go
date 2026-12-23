@@ -13,7 +13,6 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/db/sqlc"
-	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/keyset"
 	"tt-platform-api/internal/platform/media"
@@ -193,31 +192,15 @@ func (s *Service) setStatus(ctx context.Context, p tenancy.Principal, id uuid.UU
 func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID) (api.IntakeConversion, error) {
 	var out api.IntakeConversion
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		lead, err := q.LockIntake(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrIntakeNotFound
-		}
+		lead, err := lockLead(ctx, q, id)
 		if err != nil {
 			return err
 		}
-		if lead.ClientID != nil {
-			out.ClientId = *lead.ClientID
-			return nil
+		var assignee *uuid.UUID
+		if p.Role != string(rls.RoleAssistant) {
+			assignee = &p.UserID
 		}
-		clientID, created, err := clients.MatchOrCreateIn(ctx, q, p.TenantID, clients.Contact{
-			Name: firstSet(lead.Name, nil), Email: firstSet(lead.Email, nil), Phone: firstSet(lead.PhoneE164, nil),
-			Instagram: firstSet(lead.InstagramHandle, nil), Locale: lead.Locale, Source: firstSet(lead.Source, nil),
-		})
-		if err != nil {
-			return err
-		}
-		if created && p.Role != string(rls.RoleAssistant) {
-			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: p.TenantID, ClientID: clientID, UserID: p.UserID}); err != nil {
-				return err
-			}
-		}
-		out.ClientId, out.Created = clientID, created
-		_, err = q.SetIntakeClient(ctx, sqlc.SetIntakeClientParams{ClientID: clientID, ID: id})
+		out.ClientId, out.Created, err = leadClient(ctx, q, p.TenantID, &lead, assignee)
 		return err
 	})
 	if err != nil {
@@ -233,10 +216,7 @@ func (s *Service) convert(ctx context.Context, p tenancy.Principal, id uuid.UUID
 func (s *Service) erase(ctx context.Context, p tenancy.Principal, id uuid.UUID) error {
 	images := 0
 	err := s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
-		lead, err := q.LockIntake(ctx, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrIntakeNotFound
-		}
+		lead, err := lockLead(ctx, q, id)
 		if err != nil {
 			return err
 		}
@@ -308,6 +288,10 @@ func detail(ctx context.Context, q *sqlc.Queries, studioID, id uuid.UUID) (api.I
 	}
 	if in.ClientID != nil && row.ClientName != nil {
 		out.Client = &api.ClientRef{Id: *in.ClientID, Name: *row.ClientName}
+	}
+
+	if out.Appointment, err = lastSession(ctx, q, id); err != nil {
+		return api.Intake{}, err
 	}
 
 	assets, err := q.ListIntakeAssets(ctx, id)

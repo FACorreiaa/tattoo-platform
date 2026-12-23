@@ -1783,7 +1783,7 @@ export interface paths {
         put?: never;
         /**
          * Book a session (staff only)
-         * @description The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId and contact. A contact is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. Warnings do not stop the booking. Send X-Tp-Tenant.
+         * @description The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId, contact and intakeId. A contact, or the sender of the lead intakeId, is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. The session keeps the lead's name and contacts, and the lead becomes booked; one already booked may have another session. Warnings do not stop the booking. Send X-Tp-Tenant.
          */
         post: operations["createAppointment"];
         delete?: never;
@@ -3231,6 +3231,15 @@ export interface components {
             referencesFailed: number;
             croqui?: components["schemas"]["MediaRef"];
             quote: components["schemas"]["IntakeQuote"];
+            appointment?: components["schemas"]["IntakeAppointment"];
+        };
+        /** @description The lead's session with the latest start, a cancelled one too. Absent when it has none. */
+        IntakeAppointment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            startsAt: string;
+            status: components["schemas"]["AppointmentStatus"];
         };
         IntakeStatusChange: {
             status: components["schemas"]["IntakeStatus"];
@@ -3380,6 +3389,11 @@ export interface components {
             /** Format: uuid */
             clientId?: string;
             contact?: components["schemas"]["AppointmentContact"];
+            /**
+             * Format: uuid
+             * @description The lead the session is for.
+             */
+            intakeId?: string;
             internalNote?: string;
         };
         AppointmentUpdate: {
@@ -9952,7 +9966,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description artist_not_found (not an owner or artist of the studio), service_not_found (or an archived one) or client_not_found. */
+            /** @description artist_not_found (not an owner or artist of the studio), service_not_found (or an archived one), client_not_found or intake_not_found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9961,7 +9975,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The artist has a request or a session then (code slot_taken), or the active studio changed in another tab (studio_changed). */
+            /** @description The artist has a request or a session then (code slot_taken), the lead is archived (invalid_transition), or the active studio changed in another tab (studio_changed). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9970,7 +9984,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description service_required, contact_required (neither or both of clientId and contact, or a contact with no phone, email or Instagram), invalid_name (the service's, 1 to 80 characters), invalid_contact_name (1 to 80 characters), invalid_email, invalid_phone, invalid_instagram, invalid_time (over two years from now), invalid_duration (15 to 720 minutes, in steps of 15), invalid_price (0 to 1000000 cents), invalid_deposit (0 to the price) or invalid_note (at most 500 characters). */
+            /** @description service_required, contact_required (none or several of clientId, contact and intakeId, or a contact with no phone, email or Instagram), invalid_name (the service's, 1 to 80 characters), invalid_contact_name (1 to 80 characters), invalid_email, invalid_phone, invalid_instagram, invalid_time (over two years from now), invalid_duration (15 to 720 minutes, in steps of 15), invalid_price (0 to 1000000 cents), invalid_deposit (0 to the price) or invalid_note (at most 500 characters). */
             422: {
                 headers: {
                     [name: string]: unknown;
