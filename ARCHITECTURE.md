@@ -663,7 +663,9 @@ is configuration plus a `main`.
   images does not know its session, so images uploaded and all removed before sending go
   with the 8-day sweep instead. What it does not reach: the owners' new-lead mail already
   sent (a first name, never contacts or the idea), the database backups until they expire, and an image that a staff
-  browser cached (`private`, an hour at most).
+  browser cached (`private`, an hour at most). One rare file can stay in the store, with no
+  row and no URL: the variant of an image under 400 px wide whose job was killed between
+  storing it and marking the media ready, because its label is the image's own width.
 - **New-lead mail** (`intake/jobs.go`, queue `email`, 5 attempts). Submitting an intake
   enqueues `notify_new_intake`, ids only, in the transaction that stores the lead and deletes
   the session, unless the studio is over its mail cap (Intake limits, above). It mails each
