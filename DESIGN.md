@@ -351,6 +351,10 @@ above the week instead, each row with its day. Cancelled sessions are in neither
   "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note.
+- **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
+  and hours, the service, the contact, the client's note and the time left. "Confirmar" and "Recusar"
+  are both ghost `Button`s, because "Nova sessão" is the screen's primary; on the request's own page
+  "Confirmar" is. What an answer did, and any message still to send by hand, stays above the list.
 
 ### Gallery and post page
 
