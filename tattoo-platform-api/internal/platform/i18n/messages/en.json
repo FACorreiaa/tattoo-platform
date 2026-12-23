@@ -72,5 +72,13 @@
   "styles.photo.healed": "Healed",
   "styles.photo.fresh": "Fresh",
   "styles.photo.flash": "Flash",
-  "styles.photo.sketch": "Sketch"
+  "styles.photo.sketch": "Sketch",
+  "share.studio.description": "See the work of %s.",
+  "share.post.untitled": "A piece by %s",
+  "share.intake.title": "Ask for a quote: %s",
+  "share.intake.description": "Tell %s about your idea and ask for a quote.",
+  "share.poll.title": "A poll by %s",
+  "share.poll.description": "Answer the poll and have your say.",
+  "share.card.kind": "Tattoo studio",
+  "share.card.line": "See the studio's work"
 }

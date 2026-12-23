@@ -119,6 +119,7 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [ ] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
 - [x] Polls: read consent on the vote's own transaction, so a handle vote holds one connection (PR #22)
+- [x] A shared link shows the studio's or the post's title, text and picture (ARCHITECTURE.md, Shared links)
 
 ## Minor findings (Phase 2d reviews, not blocking)
 

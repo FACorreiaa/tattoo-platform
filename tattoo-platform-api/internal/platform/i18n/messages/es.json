@@ -72,5 +72,13 @@
   "styles.photo.healed": "Cicatrizado",
   "styles.photo.fresh": "Reciente",
   "styles.photo.flash": "Flash",
-  "styles.photo.sketch": "Boceto"
+  "styles.photo.sketch": "Boceto",
+  "share.studio.description": "Mira los trabajos de %s.",
+  "share.post.untitled": "Un trabajo de %s",
+  "share.intake.title": "Pedir presupuesto: %s",
+  "share.intake.description": "Cuéntale tu idea a %s y pide un presupuesto.",
+  "share.poll.title": "Una encuesta de %s",
+  "share.poll.description": "Responde a la encuesta y da tu opinión.",
+  "share.card.kind": "Estudio de tatuaje",
+  "share.card.line": "Mira los trabajos del estudio"
 }

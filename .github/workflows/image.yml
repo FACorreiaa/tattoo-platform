@@ -6,6 +6,10 @@
 # Needs the repo secret INFRA_TOKEN: contents:write and pull-requests:write on
 # LuminaVault/LuminaVaultInfra. Without it the image is still pushed and the promote job
 # FAILS: an image that was built but not promoted must not look like a deploy.
+#
+# Started by hand on a branch (gh workflow run image.yml --ref <branch>), it pushes that
+# commit's image too, and opens no promote PR: for releasing a fix on top of what is live
+# while main holds work that cannot go out yet. Merge the branch into main as well.
 name: Image
 
 on:
@@ -13,6 +17,7 @@ on:
     branches: [main]
     # A docs-only push gets no image, so its SHA is not a rollback target.
     paths-ignore: ["**.md", "docs/**", ".gitignore"]
+  workflow_dispatch:
   pull_request:
     branches: [main]
     # The last two name the toolchain versions the Dockerfile must follow.
@@ -24,7 +29,7 @@ permissions:
 # Promotes run one at a time, in order. Pull requests do not wait for them.
 concurrency:
   group: image-${{ github.event_name == 'push' && 'main' || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'push' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -37,7 +42,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -46,7 +51,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64
-          push: ${{ github.event_name == 'push' }}
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ghcr.io/facorreiaa/tattoo-platform:${{ github.sha }}
 
   promote:

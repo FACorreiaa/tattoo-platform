@@ -1,0 +1,106 @@
+package webapp
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"html"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// cardFile is the last part of a page's drawn picture: /{slug}/card.png.
+const cardFile = "/card.png"
+
+// pageTimeout bounds the lookups for one page. The page works without them, so a slow
+// database must not hold it back.
+const pageTimeout = time.Second
+
+// Page is what one address says about itself to the apps that preview a shared link
+// (WhatsApp, Instagram, iMessage…). They run no script, so it has to be in the HTML.
+type Page struct {
+	Title, Description, SiteName string
+	Locale                       string // "pt_PT"
+	Image                        string // absolute
+	ImageWidth, ImageHeight      int
+	ImageAlt                     string
+}
+
+// Pages describes the public pages. path is the request's, starting with a slash.
+type Pages interface {
+	// Page is false for a path that has nothing to say, which then gets the shell as built.
+	Page(ctx context.Context, path string) (Page, bool)
+	// Card is the PNG at path, which ends in /card.png.
+	Card(ctx context.Context, path string) ([]byte, bool)
+}
+
+var shellTitle = regexp.MustCompile(`<title>[^<]*</title>`)
+
+// checkTitle refuses a shell that describe could not write to.
+func checkTitle(shell []byte) error {
+	if len(shellTitle.FindAllIndex(shell, 2)) != 1 {
+		return errors.New("webapp: " + indexFile + " has no single <title> to describe a page in")
+	}
+	return nil
+}
+
+// describe is the shell with p's title and preview tags in place of its title. Every value
+// is text a studio wrote, so every value is escaped. There is no og:url: apps would open it
+// in place of the link that was shared, and drop the gallery filter in its query.
+func describe(shell []byte, p Page) []byte {
+	var b strings.Builder
+	b.WriteString("<title>" + html.EscapeString(p.Title) + "</title>")
+	tag := func(attr, name, value string) {
+		if value != "" {
+			b.WriteString("\n    <meta " + attr + `="` + name + `" content="` + html.EscapeString(value) + `" />`)
+		}
+	}
+	tag("name", "description", p.Description)
+	tag("property", "og:type", "website")
+	tag("property", "og:title", p.Title)
+	tag("property", "og:description", p.Description)
+	tag("property", "og:site_name", p.SiteName)
+	tag("property", "og:locale", p.Locale)
+	if p.Image != "" {
+		tag("property", "og:image", p.Image)
+		if p.ImageWidth > 0 && p.ImageHeight > 0 {
+			tag("property", "og:image:width", strconv.Itoa(p.ImageWidth))
+			tag("property", "og:image:height", strconv.Itoa(p.ImageHeight))
+		}
+		tag("property", "og:image:alt", p.ImageAlt)
+		tag("name", "twitter:card", "summary_large_image")
+	}
+	return shellTitle.ReplaceAllLiteral(shell, []byte(b.String()))
+}
+
+// servePage answers with the described shell, or reports false when path has nothing to say.
+func (s site) servePage(w http.ResponseWriter, r *http.Request, pages Pages) bool {
+	ctx, cancel := context.WithTimeout(r.Context(), pageTimeout)
+	defer cancel()
+	p, ok := pages.Page(ctx, r.URL.Path)
+	if !ok {
+		return false
+	}
+	f, err := newFile(indexFile, describe(s[indexFile].plain, p))
+	if err != nil {
+		return false
+	}
+	f.serve(w, r)
+	return true
+}
+
+func serveCard(w http.ResponseWriter, r *http.Request, pages Pages) {
+	card, ok := pages.Card(r.Context(), r.URL.Path)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "image/png")
+	h.Set("Cache-Control", "public, max-age=86400")
+	h.Set("ETag", `"`+etagOf(card)+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(card))
+}

@@ -33,7 +33,7 @@ var echoPath = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 
 func serve(t *testing.T, method, target string, header ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	h, err := webapp.New(echoPath, build(), "")
+	h, err := webapp.New(echoPath, build(), "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestPagesAreReadOnly(t *testing.T) {
 }
 
 func TestNewNeedsAnIndex(t *testing.T) {
-	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}, ""); err == nil {
+	if _, err := webapp.New(echoPath, fstest.MapFS{"assets/a.js": {Data: []byte("x")}}, "", nil); err == nil {
 		t.Fatal("New accepted a directory with no index.html")
 	}
 }
@@ -173,7 +173,7 @@ func TestThemeIsSetInTheShellAtBoot(t *testing.T) {
 	for _, built := range []string{"studio-ink", "neon-2"} {
 		files := build()
 		files["index.html"] = &fstest.MapFile{Data: []byte(`<!doctype html><html lang="pt-PT" data-theme="` + built + `"><div id=root></div>`)}
-		h, err := webapp.New(echoPath, files, "cyberpunk")
+		h, err := webapp.New(echoPath, files, "cyberpunk", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,12 +189,12 @@ func TestThemeIsSetInTheShellAtBoot(t *testing.T) {
 // A build whose shell has no theme attribute to set is a build of another shape: refuse it at boot
 // rather than serve a theme nobody asked for.
 func TestThemeNeedsTheAttribute(t *testing.T) {
-	if _, err := webapp.New(echoPath, build(), "cyberpunk"); err == nil {
+	if _, err := webapp.New(echoPath, build(), "cyberpunk", nil); err == nil {
 		t.Error("a shell without data-theme was accepted with a theme")
 	}
 	files := build()
 	files["index.html"] = &fstest.MapFile{Data: []byte(`<html data-theme="a"><body data-theme="b">`)}
-	if _, err := webapp.New(echoPath, files, "cyberpunk"); err == nil {
+	if _, err := webapp.New(echoPath, files, "cyberpunk", nil); err == nil {
 		t.Error("a shell with two data-theme attributes was accepted")
 	}
 }
@@ -203,7 +203,7 @@ func TestThemeNeedsTheAttribute(t *testing.T) {
 func TestNoThemeKeepsTheBuild(t *testing.T) {
 	files := build()
 	files["index.html"] = &fstest.MapFile{Data: []byte(`<html data-theme="studio-ink">`)}
-	h, err := webapp.New(echoPath, files, "")
+	h, err := webapp.New(echoPath, files, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
