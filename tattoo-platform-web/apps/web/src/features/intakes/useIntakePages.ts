@@ -28,6 +28,12 @@ function useIntakePages(studioSlug: string, status: IntakeStatus): IntakePages {
   const pages = useInfiniteQuery({ ...intakePagesQuery(studioSlug, status), placeholderData: keepPreviousData });
   const { data, error, fetchNextPage, isFetchNextPageError, isPlaceholderData, refetch } = pages;
   const [focusId, setFocusId] = useState<string>();
+  const [shownStatus, setShownStatus] = useState(status);
+  if (shownStatus !== status) {
+    // The focus was for the page just added: coming back to that filter later must not take it again.
+    setShownStatus(status);
+    setFocusId(undefined);
+  }
   useRecheckWhenLost(error);
   const retry = useCallback(() => {
     void refetch();

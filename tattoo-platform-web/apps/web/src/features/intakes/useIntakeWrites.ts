@@ -10,7 +10,7 @@ import { useSingleFlight } from "@/lib/useSingleFlight.ts";
 import type { IntakeStatus } from "./intakeQueries.ts";
 import { convertIntake, intakeQuery, refreshLists, setIntakeStatus } from "./intakeQueries.ts";
 import type { Outcome } from "./writeOutcome.ts";
-import { convertFailed, movedTo, moveFailed } from "./writeOutcome.ts";
+import { changedElsewhere, convertFailed, isOutdated, movedTo, moveFailed } from "./writeOutcome.ts";
 
 interface IntakeWrites {
   move: (status: IntakeStatus) => void;
@@ -27,21 +27,29 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
   const navigate = useNavigate();
   const flight = useSingleFlight();
   const [outcome, setOutcome] = useState<Outcome>();
-  const detail = intakeQuery(studioSlug, intakeId);
+  const { queryKey } = intakeQuery(studioSlug, intakeId);
   // A refusal means that the card is out of date: it is asked for again, and shows what there is now.
-  const refused = (why: Outcome | undefined): void => {
-    setOutcome(why);
-    void queryClient.invalidateQueries({ queryKey: detail.queryKey });
+  const refused = async (error: Error, why: (error: Error) => Outcome | undefined): Promise<void> => {
+    const readAgain = queryClient.invalidateQueries({ queryKey });
+    if (isOutdated(error)) {
+      await readAgain;
+      setOutcome(changedElsewhere(queryClient.getQueryState(queryKey)?.isInvalidated === false));
+      return;
+    }
+    setOutcome(why(error));
   };
+  // A read that was asked for before the change would put the old status back if it answered after it.
+  const dropReads = (): Promise<void> => queryClient.cancelQueries({ queryKey });
   const status = useMutation({
     mutationFn: (next: IntakeStatus) => setIntakeStatus(intakeId, next),
-    onSuccess: (intake) => {
-      queryClient.setQueryData(detail.queryKey, intake);
+    onMutate: dropReads,
+    onSuccess: async (intake) => {
+      // One that began meanwhile too: the card reads by itself while an image is being processed.
+      await dropReads();
+      queryClient.setQueryData(queryKey, intake);
       setOutcome(movedTo(intake.status));
     },
-    onError: (error) => {
-      refused(moveFailed(error));
-    },
+    onError: (error) => refused(error, moveFailed),
     onSettled: () => {
       flight.end();
       void refreshLists(queryClient, studioSlug);
@@ -49,17 +57,11 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
   });
   const client = useMutation({
     mutationFn: () => convertIntake(intakeId),
-    onSuccess: ({ clientId, created }) => {
-      if (!created) {
-        rememberMatched(clientId);
-      }
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: clientsKey(studioSlug) });
-      void queryClient.invalidateQueries({ queryKey: detail.queryKey });
-      void navigate({ to: "/app/clients/$clientId", params: { clientId } });
+      void queryClient.invalidateQueries({ queryKey });
     },
-    onError: (error) => {
-      refused(convertFailed(error));
-    },
+    onError: (error) => refused(error, convertFailed),
     onSettled: flight.end,
   });
   useRecheckWhenLost(status.error ?? client.error);
@@ -77,9 +79,17 @@ function useIntakeWrites(studioSlug: string, intakeId: string): IntakeWrites {
   const convert = useCallback(() => {
     if (flight.begin()) {
       setOutcome(undefined);
-      sendConvert();
+      sendConvert(undefined, {
+        // Told here and not in the mutation: this is not called once the user has left the card.
+        onSuccess: ({ clientId, created }) => {
+          if (!created) {
+            rememberMatched(clientId);
+          }
+          void navigate({ to: "/app/clients/$clientId", params: { clientId } });
+        },
+      });
     }
-  }, [flight, sendConvert]);
+  }, [flight, navigate, sendConvert]);
   return {
     move,
     moving: status.isPending ? status.variables : undefined,

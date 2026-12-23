@@ -24,6 +24,11 @@ function byStatus(pages: Readonly<Record<string, ReturnType<typeof page>>>): Han
   return (request) => Response.json(pages[new URL(request.url).searchParams.get("status") ?? ""] ?? page([]));
 }
 
+/** Answers each query string with its own page. */
+function byQuery(pages: Readonly<Record<string, ReturnType<typeof page>>>): Handler {
+  return (request) => Response.json(pages[new URL(request.url).search] ?? page([]));
+}
+
 function clean(): void {
   cleanup();
   vi.unstubAllGlobals();
@@ -170,6 +175,32 @@ describe("more leads", () => {
     expect(screen.queryByRole("button", { name: m.inbox_more() })).toBeNull();
 
     expect(document.activeElement).toBe(added);
+  });
+
+  it("take focus once, and not when the filter comes back to them", async () => {
+    expect.assertions(2);
+
+    stubApi({
+      [LIST]: byQuery({
+        "?status=new": FIRST_PAGE,
+        "?status=new&cursor=next-page": LAST_PAGE,
+        "?status=replied": page([RUI], { new: 2, replied: 1 }),
+      }),
+    });
+    openIntakes("/app/intakes");
+    fireEvent.click(await screen.findByRole("button", { name: m.inbox_more() }));
+    const added = await screen.findByRole("link", { name: /Segunda/u });
+
+    expect(document.activeElement).toBe(added);
+
+    fireEvent.click(screen.getByRole("radio", { name: /Respondidos/u }));
+    await screen.findByText("Rui Respondido");
+    const back = screen.getByRole("radio", { name: /Novos/u });
+    back.focus();
+    fireEvent.click(back);
+    await screen.findByRole("link", { name: /Segunda/u });
+
+    expect(document.activeElement).toBe(back);
   });
 
   it("can be asked for again when they do not come, and nothing shown is lost", async () => {

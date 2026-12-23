@@ -22,9 +22,21 @@ function outcomeOf(error: Error, fallback: () => string): Outcome | undefined {
   if (isStudioSwitch(error) || isIntakeGone(error)) {
     return undefined;
   }
-  return codeOf(error) === "invalid_transition"
-    ? { text: m.inbox_changed_elsewhere(), isError: true, takesFocus: true }
-    : { text: intakeFailureMessage(error, fallback), isError: true, takesFocus: false };
+  return { text: intakeFailureMessage(error, fallback), isError: true, takesFocus: false };
+}
+
+/** Whether someone else changed the request first. */
+function isOutdated(error: Error): boolean {
+  return codeOf(error) === "invalid_transition";
+}
+
+/** What to say then: that the card shows how the request is now, only when `isShown`. */
+function changedElsewhere(isShown: boolean): Outcome {
+  return {
+    text: isShown ? m.inbox_changed_elsewhere() : m.inbox_changed_reload(),
+    isError: true,
+    takesFocus: isShown,
+  };
 }
 
 /** A status that could not be changed. */
@@ -38,4 +50,4 @@ function convertFailed(error: Error): Outcome | undefined {
 }
 
 export type { Outcome };
-export { convertFailed, movedTo, moveFailed };
+export { changedElsewhere, convertFailed, isOutdated, movedTo, moveFailed };
