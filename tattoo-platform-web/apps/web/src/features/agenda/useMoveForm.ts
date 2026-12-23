@@ -5,7 +5,7 @@ import { m } from "@/paraglide/messages.js";
 
 import type { Agenda, Appointment } from "./agendaQueries.ts";
 import type { Reach } from "./clientNews.ts";
-import { canChooseMail, isAhead, newsByHand, reachOf } from "./clientNews.ts";
+import { isAhead, mailChoice, newsByHand, reachOf } from "./clientNews.ts";
 import type { AppointmentMove, AppointmentSaved } from "./sessionQueries.ts";
 import { moveSession } from "./sessionQueries.ts";
 import type { TimeDraft, TimeErrors } from "./sessionTime.ts";
@@ -73,7 +73,7 @@ function useMoveForm({ session, agenda, desk }: Moving): MoveFormState {
         return { errors };
       }
       const startsAt = isSameHour(draft, current) ? new Date(session.startsAt).toISOString() : typed.when.startsAt;
-      const notify = canChooseMail(reachAt(startsAt)) ? { notifyClient: draft.isTold } : {};
+      const notify = mailChoice(reachOf(session), !isAhead(startsAt), draft.isTold);
       return { errors, input: { ...typed.when, startsAt, ...artist, ...notify } };
     },
     send: (input) => moveSession(session.id, input),

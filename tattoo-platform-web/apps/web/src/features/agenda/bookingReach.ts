@@ -23,4 +23,4 @@ function canChooseTold(draft: BookDraft, context: Omit<BookContext, "services">)
   return canChooseMail(bookingReach(draft, context));
 }
 
-export { bookingReach, canChooseTold };
+export { bookingReach, canChooseTold, reachWho };

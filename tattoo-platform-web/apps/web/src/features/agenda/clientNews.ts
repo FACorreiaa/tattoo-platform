@@ -31,6 +31,14 @@ function isAhead(startsAt: string): boolean {
   return Date.parse(startsAt) > Date.now();
 }
 
+/**
+ * The `notifyClient` to send: what staff chose, or no for a session in the past. Left out for whoever is told by hand:
+ * no mail can go.
+ */
+function mailChoice(reach: Reach | undefined, isPast: boolean, isTold: boolean): { notifyClient?: boolean } {
+  return reach === "hand" ? {} : { notifyClient: !isPast && isTold };
+}
+
 /** The message that staff have to send about what they did, when no mail can. */
 function newsByHand({ id, contactByHand, startsAt }: Appointment, kind: MessageKind): News | undefined {
   return contactByHand && isAhead(startsAt) ? { appointmentId: id, kind } : undefined;
@@ -49,4 +57,4 @@ async function openAppointmentMessage({ appointmentId, kind }: News): Promise<Ap
 }
 
 export type { AppointmentMessage, MessageKind, News, Reach };
-export { canChooseMail, isAhead, newsByHand, openAppointmentMessage, reachOf };
+export { canChooseMail, isAhead, mailChoice, newsByHand, openAppointmentMessage, reachOf };

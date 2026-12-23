@@ -92,16 +92,33 @@ describe("telling the client", () => {
       expect(screen.queryByRole("button", { name: m.session_message_prepare() })).toBeNull();
     });
 
-    it("does not ask about a session that has started, whose client gets no mail", async () => {
+    it.each([
+      ["no mail, and the API is told so", {}, { notifyClient: false }],
+      ["a message by hand, and the API decides", BY_HAND, undefined],
+    ])("does not ask about a session that has started: %s", async (_what, patch, sent) => {
       expect.assertions(3);
 
-      const { seen } = await openSession(cancelling(OVER));
+      const { seen } = await openSession(cancelling({ ...patch, ...OVER }));
       await cancel(() => {
         expect(box()).toBeNull();
         expect(screen.queryByText(m.session_tell_hand())).toBeNull();
       });
 
-      expect(bodies(seen, CANCEL)).toStrictEqual([undefined]);
+      expect(bodies(seen, CANCEL)).toStrictEqual([sent]);
+    });
+
+    it("sends no mail about a session moved to a time that has passed", async () => {
+      expect.hasAssertions();
+
+      const answer = { appointment: session({ revision: 2 }), warnings: [] };
+      const { seen } = await openSession(changing({}, { revision: 2 }, { [MOVE]: answer }));
+      press(m.session_move());
+      typeField(m.session_day(), EARLIER);
+      press(m.agenda_artist_save());
+
+      await waitFor(() => {
+        expect(bodies(seen, MOVE)).toMatchObject([{ notifyClient: false }]);
+      });
     });
 
     it("asks when a session moves to a time that has not passed", async () => {
@@ -149,9 +166,7 @@ describe("telling the client", () => {
       press(m.session_book());
 
       await expect(screen.findByText(m.session_booked())).resolves.toBeDefined();
-      expect(bodies(seen, BOOK)).toStrictEqual([
-        expect.not.objectContaining({ notifyClient: expect.anything() as unknown }),
-      ]);
+      expect(bodies(seen, BOOK)).toMatchObject([{ notifyClient: false }]);
     });
   });
 

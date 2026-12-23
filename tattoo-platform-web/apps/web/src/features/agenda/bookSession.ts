@@ -3,9 +3,10 @@ import { characterCount } from "@/features/portfolio/portfolioQueries.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { BookContext, BookDraft, BookErrors } from "./bookDraft.ts";
-import { canChooseTold } from "./bookingReach.ts";
+import { reachWho } from "./bookingReach.ts";
 import type { Part } from "./bookWork.ts";
 import { checkWork, isName } from "./bookWork.ts";
+import { isAhead, mailChoice } from "./clientNews.ts";
 import type { AppointmentInput } from "./sessionQueries.ts";
 import { checkTime } from "./sessionTime.ts";
 import { MAX_NOTE } from "./timeOffForm.ts";
@@ -58,7 +59,7 @@ function checkBooking(draft: BookDraft, context: BookContext): Part<AppointmentI
   }
   const extra = {
     ...(internalNote === "" ? {} : { internalNote }),
-    ...(canChooseTold(draft, context) ? { notifyClient: draft.isTold } : {}),
+    ...mailChoice(reachWho(draft, lead), !isAhead(time.when.startsAt), draft.isTold),
   };
   return { errors, input: { artistId: draft.artist, ...who.input, ...work.input, ...time.when, ...extra } };
 }
