@@ -286,6 +286,26 @@ func TestSlotsRespectNoticeAndHorizon(t *testing.T) {
 	}
 }
 
+// A real clock is never on the half hour: the first start is the next one after the notice.
+func TestSlotsOffTheHalfHour(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	now := time.Date(2027, 1, 12, 12, 7, 31, 5, time.UTC)
+	svc := agenda.NewService(rls.New(s.d.Runtime), func() time.Time { return now }, nil, nil)
+	got, err := svc.PublicSlots(context.Background(), s.a.ID, flash, s.artist.id, time.Date(2027, 1, 12, 0, 0, 0, 0, time.UTC), 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := day(13, 12, 17)[1:]; !slices.Equal(utc(got), want) {
+		t.Errorf("got %v, want %v", utc(got), want)
+	}
+	for _, at := range got {
+		if !at.Equal(at.Truncate(30 * time.Minute)) {
+			t.Errorf("%s is not on the half hour", at)
+		}
+	}
+}
+
 // Time off and sessions take the times they overlap, of their own artist only.
 func TestSlotsAroundTheAgenda(t *testing.T) {
 	s := newSite(t)
