@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError } from "@/lib/apiFailure.ts";
+import { copyText } from "@/lib/copyText.ts";
 
 /** A minted personal link, and whether it reached the clipboard. */
 interface CopiedLink {
@@ -58,15 +59,6 @@ async function writeWhenReady(text: Promise<string>): Promise<boolean> {
   }
 }
 
-async function writeNow(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Mints a personal link and copies it. **Call it inside the press handler itself**, not from a mutation
  * function or after an `await`: the clipboard write has to start within the user's gesture (the mint is
@@ -78,7 +70,7 @@ async function copyPersonalLink(clientId: string): Promise<CopiedLink> {
   const minted = mintClientLink(clientId);
   const early = await writeWhenReady(minted);
   const url = await minted;
-  return { url, copied: early || (await writeNow(url)) };
+  return { url, copied: early || (await copyText(url)) };
 }
 
 export type { CopiedLink };

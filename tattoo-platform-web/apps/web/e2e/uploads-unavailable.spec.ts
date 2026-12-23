@@ -82,6 +82,7 @@ test("the owner's navigation has no Portfólio", async () => {
   await page.goto("/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
+    say("nav_intakes"),
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
@@ -150,13 +151,13 @@ test("the studio page keeps the bio editable, shows the image slots as unavailab
   const put = page.waitForRequest(
     (request) => request.method() === "PUT" && request.url().endsWith("/api/studio/profile"),
   );
-  await page.getByRole("button", { name: say("profile_save") }).click();
+  await page.getByRole("button", { name: say("profile_save"), exact: true }).click();
   await expect(page.getByText(say("profile_saved"))).toBeVisible();
   const request = await put;
   const body: unknown = request.postDataJSON();
   expect(body).toMatchObject(saved);
   await bio.fill(before);
-  await page.getByRole("button", { name: say("profile_save") }).click();
+  await page.getByRole("button", { name: say("profile_save"), exact: true }).click();
   await expect(page.getByText(say("profile_saved"))).toBeVisible();
   expect(await savedImageIds(page)).toStrictEqual(saved);
   expect(await seriousViolations(page), "axe on /app/studio without uploads").toStrictEqual([]);

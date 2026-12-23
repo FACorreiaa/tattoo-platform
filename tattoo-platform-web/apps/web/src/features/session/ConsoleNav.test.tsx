@@ -1,10 +1,11 @@
 import { cleanup, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import type { MemberRole } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { json, stubApi } from "@/testing/stubApi.ts";
 
 import { ConsoleNav } from "./ConsoleNav.tsx";
 
@@ -17,7 +18,7 @@ function navAt(
   { gated = false, uploads = true }: { gated?: boolean; uploads?: boolean } = {},
 ): void {
   function Nav(): ReactElement {
-    return <ConsoleNav role={role} gated={gated} uploads={uploads} />;
+    return <ConsoleNav studioSlug="demo" role={role} gated={gated} uploads={uploads} />;
   }
   renderRoutes(
     {
@@ -44,7 +45,14 @@ function linkNames(): string[] {
 }
 
 describe(ConsoleNav, () => {
-  afterEach(cleanup);
+  beforeEach(() => {
+    stubApi({ "GET /intakes": json(200, { items: [], counts: { new: 0, replied: 0, booked: 0, archived: 0 } }) });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it.each<[MemberRole, boolean, () => string[]]>([
     [
@@ -52,6 +60,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
@@ -68,6 +77,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
@@ -82,6 +92,7 @@ describe(ConsoleNav, () => {
       false,
       () => [
         m.nav_home(),
+        m.nav_intakes(),
         m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
@@ -107,6 +118,7 @@ describe(ConsoleNav, () => {
       "owner",
       () => [
         m.nav_home(),
+        m.nav_intakes(),
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),
@@ -121,6 +133,7 @@ describe(ConsoleNav, () => {
       "artist",
       () => [
         m.nav_home(),
+        m.nav_intakes(),
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),

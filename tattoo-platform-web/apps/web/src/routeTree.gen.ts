@@ -29,6 +29,8 @@ import { Route as AppCampaignsNewRouteImport } from './routes/app.campaigns.new'
 import { Route as AppClientsIndexRouteImport } from './routes/app.clients.index'
 import { Route as AppClientsClientIdRouteImport } from './routes/app.clients.$clientId'
 import { Route as AppClientsNewRouteImport } from './routes/app.clients.new'
+import { Route as AppIntakesIndexRouteImport } from './routes/app.intakes.index'
+import { Route as AppIntakesIntakeIdRouteImport } from './routes/app.intakes.$intakeId'
 import { Route as AppPollsIndexRouteImport } from './routes/app.polls.index'
 import { Route as AppPollsPollIdRouteImport } from './routes/app.polls.$pollId'
 import { Route as AppPortfolioIndexRouteImport } from './routes/app.portfolio.index'
@@ -137,6 +139,16 @@ const AppClientsNewRoute = AppClientsNewRouteImport.update({
   path: '/clients/new',
   getParentRoute: () => AppRoute,
 } as any)
+const AppIntakesIndexRoute = AppIntakesIndexRouteImport.update({
+  id: '/intakes/',
+  path: '/intakes/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntakesIntakeIdRoute = AppIntakesIntakeIdRouteImport.update({
+  id: '/intakes/$intakeId',
+  path: '/intakes/$intakeId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPollsIndexRoute = AppPollsIndexRouteImport.update({
   id: '/polls/',
   path: '/polls/',
@@ -194,11 +206,13 @@ export interface FileRoutesByFullPath {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/intakes/$intakeId': typeof AppIntakesIntakeIdRoute
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
+  '/app/intakes/': typeof AppIntakesIndexRoute
   '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
@@ -222,11 +236,13 @@ export interface FileRoutesByTo {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/intakes/$intakeId': typeof AppIntakesIntakeIdRoute
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns': typeof AppCampaignsIndexRoute
   '/app/clients': typeof AppClientsIndexRoute
+  '/app/intakes': typeof AppIntakesIndexRoute
   '/app/polls': typeof AppPollsIndexRoute
   '/app/portfolio': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
@@ -252,11 +268,13 @@ export interface FileRoutesById {
   '/app/campaigns/new': typeof AppCampaignsNewRoute
   '/app/clients/$clientId': typeof AppClientsClientIdRoute
   '/app/clients/new': typeof AppClientsNewRoute
+  '/app/intakes/$intakeId': typeof AppIntakesIntakeIdRoute
   '/app/polls/$pollId': typeof AppPollsPollIdRoute
   '/app/portfolio/$postId': typeof AppPortfolioPostIdRoute
   '/app/portfolio/new': typeof AppPortfolioNewRoute
   '/app/campaigns/': typeof AppCampaignsIndexRoute
   '/app/clients/': typeof AppClientsIndexRoute
+  '/app/intakes/': typeof AppIntakesIndexRoute
   '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
@@ -283,11 +301,13 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/intakes/$intakeId'
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns/'
     | '/app/clients/'
+    | '/app/intakes/'
     | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
@@ -311,11 +331,13 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/intakes/$intakeId'
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns'
     | '/app/clients'
+    | '/app/intakes'
     | '/app/polls'
     | '/app/portfolio'
     | '/app/campaigns/$campaignId/queue'
@@ -340,11 +362,13 @@ export interface FileRouteTypes {
     | '/app/campaigns/new'
     | '/app/clients/$clientId'
     | '/app/clients/new'
+    | '/app/intakes/$intakeId'
     | '/app/polls/$pollId'
     | '/app/portfolio/$postId'
     | '/app/portfolio/new'
     | '/app/campaigns/'
     | '/app/clients/'
+    | '/app/intakes/'
     | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
@@ -505,6 +529,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppClientsNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/intakes/': {
+      id: '/app/intakes/'
+      path: '/intakes'
+      fullPath: '/app/intakes/'
+      preLoaderRoute: typeof AppIntakesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/intakes/$intakeId': {
+      id: '/app/intakes/$intakeId'
+      path: '/intakes/$intakeId'
+      fullPath: '/app/intakes/$intakeId'
+      preLoaderRoute: typeof AppIntakesIntakeIdRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/polls/': {
       id: '/app/polls/'
       path: '/polls'
@@ -567,11 +605,13 @@ interface AppRouteChildren {
   AppCampaignsNewRoute: typeof AppCampaignsNewRoute
   AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppClientsNewRoute: typeof AppClientsNewRoute
+  AppIntakesIntakeIdRoute: typeof AppIntakesIntakeIdRoute
   AppPollsPollIdRoute: typeof AppPollsPollIdRoute
   AppPortfolioPostIdRoute: typeof AppPortfolioPostIdRoute
   AppPortfolioNewRoute: typeof AppPortfolioNewRoute
   AppCampaignsIndexRoute: typeof AppCampaignsIndexRoute
   AppClientsIndexRoute: typeof AppClientsIndexRoute
+  AppIntakesIndexRoute: typeof AppIntakesIndexRoute
   AppPollsIndexRoute: typeof AppPollsIndexRoute
   AppPortfolioIndexRoute: typeof AppPortfolioIndexRoute
   AppCampaignsCampaignIdQueueRoute: typeof AppCampaignsCampaignIdQueueRoute
@@ -588,11 +628,13 @@ const AppRouteChildren: AppRouteChildren = {
   AppCampaignsNewRoute: AppCampaignsNewRoute,
   AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppClientsNewRoute: AppClientsNewRoute,
+  AppIntakesIntakeIdRoute: AppIntakesIntakeIdRoute,
   AppPollsPollIdRoute: AppPollsPollIdRoute,
   AppPortfolioPostIdRoute: AppPortfolioPostIdRoute,
   AppPortfolioNewRoute: AppPortfolioNewRoute,
   AppCampaignsIndexRoute: AppCampaignsIndexRoute,
   AppClientsIndexRoute: AppClientsIndexRoute,
+  AppIntakesIndexRoute: AppIntakesIndexRoute,
   AppPollsIndexRoute: AppPollsIndexRoute,
   AppPortfolioIndexRoute: AppPortfolioIndexRoute,
   AppCampaignsCampaignIdQueueRoute: AppCampaignsCampaignIdQueueRoute,
