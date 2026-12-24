@@ -117,7 +117,8 @@ No sibling app has RLS, so this is built from scratch and is the part to get rig
 
 Every tenant table has `tenant_id uuid not null`, `ENABLE` and `FORCE ROW LEVEL SECURITY`
 and exactly two policies, both `FOR ALL` with the same expression as `USING` and `WITH
-CHECK`. The permissive `<table>_tenant` isolates studios:
+CHECK` (`appointments` has a third, for `DELETE`: Data model, Phase 2c). The permissive
+`<table>_tenant` isolates studios:
 
 ```sql
 tenant_id = nullif(current_setting('app.tenant_id', true), '')::uuid
@@ -317,8 +318,8 @@ their arguments.
 cert-manager on the cluster issues certificates by HTTP-01, which cannot issue wildcards,
 so there are no studio subdomains. Everything is one origin:
 
-- Public: `/{slug}`, `/{slug}/p/{post}`, `/{slug}/poll/{poll}` and `/{slug}/intake`, and later
-  `/{slug}/shop` and `/{slug}/book`.
+- Public: `/{slug}`, `/{slug}/p/{post}`, `/{slug}/poll/{poll}`, `/{slug}/intake`, `/{slug}/book` and
+  a session's private link `/{slug}/booking/{token}`, and later `/{slug}/shop`.
 - Console: `/app/...`: `/app` is the home, the client list is `/app/clients`. Auth: `/login`, `/auth/verify`.
 - Slugs match `^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$`, are stored lowercase, and cannot be
   one of `app, api, admin, auth, static, assets, dev, healthz, login, www, help, legal`.
@@ -338,7 +339,8 @@ so there are no studio subdomains. Everything is one origin:
   role sees every row.
 - A meta-test (`TestEveryTenantTableHasForcedRLS`) fails if any table with a `tenant_id`
   column lacks FORCE RLS, has other than one permissive `<table>_tenant` and one
-  restrictive `<table>_guest` policy, or lacks a fixture with a stance. A denied table's
+  restrictive `<table>_guest` policy (`appointments` also has `appointments_delete`, pinned
+  whole), or lacks a fixture with a stance. A denied table's
   guest policy must read exactly `app_is_staff()`. Its explicit allowlist
   `globalTables = []string{"memberships"}` holds the only exception.
 
@@ -429,7 +431,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
-**Phase 2c (migration 00022, agenda):**
+**Phase 2c (migrations 00022, agenda, and 00023, public booking):**
 
 | Table | Scope | Notes |
 |---|---|---|
@@ -438,16 +440,19 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `availability_rules` | tenant, scoped (`artist_user_id`) | An artist's weekly hours: `weekday` 1 (Monday) to 7, `starts_min` and `ends_min` in minutes from local midnight (an end of 1440 is the end of the day). At most 4 ranges a weekday (the API's rule). Saved as a whole week; cascades with the `agenda_artists` row |
 | `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`); only manual ones are written so far |
 | `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three, which public booking follows, with `bookable_online`; nothing acts on the others until the health form exists |
-| `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). Never deleted by the app (`app_runtime` has no `DELETE`) |
+| `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). `requested_at`: when a visitor asked for it, `NULL` for what staff booked. `decline_message` (≤ 500): the studio's words to a client it turns down. `client_mail_revision`: the `revision` at the last mail queued for the client (Jobs, Appointment mail). `app_runtime` has `DELETE`, but the RESTRICTIVE policy `appointments_delete` leaves it to the `system` role, for the nightly purge below: from staff or a guest a `DELETE` finds no row |
+| `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that a form can name the text a client accepted; no form does yet. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
+| `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
 
-Slice 1 is for staff: no agenda operation is open to a guest yet, so the scoped policies only hold
-the line in the database.
+No agenda operation is open to a guest artist yet, so the scoped policies only hold the line in the
+database. The public ones run as `rls.System` for the studio the slug names.
 
 - **Statuses.** `requested` becomes `confirmed`, `declined`, `expired` or `cancelled`; `confirmed`
   becomes `completed`, `no_show` or `cancelled`; `completed` and `no_show` can be corrected into
   each other. Staff book straight to `confirmed`, which needs a client (`CHECK`); only a
   visitor's booking starts at `requested`. `revision` goes up in the same `UPDATE` as a
-  change of status, time or artist: a move, a cancellation, an outcome. The note, the price and the
+  change of status, time or artist: an answer, an expiry, a move, a cancellation, an outcome.
+  Confirming a request sets its client in that `UPDATE` too. The note, the price and the
   deposit leave it alone, and so does a move to the time and artist the session already has. A
   query that comes to change the service name or the client must raise it too.
 - **No double bookings.** `appointments_no_overlap` is an exclusion constraint on studio, artist and
@@ -460,7 +465,8 @@ the line in the database.
   even when no time changes, because Postgres may check the constraint again on any `UPDATE` of an
   open session. It learns the artist from an unlocked read, so when the session changed artist
   meanwhile it starts over. Booking from a lead locks the artist's agenda, then the lead; nothing
-  that holds a lead waits for an agenda. Erasing a lead keeps to that only because it refuses one with
+  that holds a lead waits for an agenda. The purge alone takes no agenda: a closed request holds no
+  time. Erasing a lead keeps to that only because it refuses one with
   a client, and booking always gives the lead one: deleting a lead that a session points at would
   write that session without the lock.
 - **Hours and time off advise.** Staff may book outside them. The answer then carries the warning
@@ -476,7 +482,7 @@ the line in the database.
   `apps/web/src/lib/studioTime.ts` is its twin for what staff type: keep them in step. A time the
   clocks skip is the instant of the jump, and one that happens twice is the first (the guest
   window's midnight takes the later one, as Postgres does). The API sends instants and the zone's
-  name, and the web formats in that zone. The zone cannot change while a request or a confirmed
+  name, and the web formats in that zone. The zone cannot change while an open request or a confirmed
   session is not over (422 `time_zone_in_use`). Go (embedded in the server, `time/tzdata`), Postgres
   and the browser each carry their own zone data, so for a zone whose rules changed recently they can
   disagree until all are updated. The agenda's queries compare instants only; Postgres's copy
@@ -486,10 +492,43 @@ the line in the database.
   their ids in `ledger_event_ids`. Correcting it to `no_show` voids them. `agenda` reaches the
   ledger through its `Ledger` port, which `vip.Service` implements, and the leads through `Leads`,
   which `intake.Service` implements.
+- **A visitor's request** (`agenda.Service.RequestBooking`). With the artist's agenda locked, the
+  server works out the free starts of that day again and takes only one of them; any other
+  `startsAt` is `slot_taken`. A request holds its time until the earlier of 48 hours from now and 2
+  hours before the start, and a move by staff works that out again. So a visitor books at least 3
+  hours ahead, even when `min_notice_hours` is less: that leaves the artist an hour to answer. A filled
+  honeypot field (`website`) gets the answer of a stored request, with a token that opens nothing.
+- **Nothing tells a visitor who is a client.** What they typed is matched with a client only when
+  staff confirm (`clients.MatchOrCreateIn`: email, phone, then handle). Before that `client_id` is set
+  only for a live `tp_c` that asks as its client, and typed contacts are then ignored. The caps
+  (API conventions, Booking limits) read requests alone, never `clients` or what staff booked.
+- **Expiry.** A request past `expires_at` is over, whether or not its row says so yet: the reads show
+  it `expired`, it takes no slot from a visitor, and it cannot be answered. But the exclusion
+  constraint still sees a `requested` row. So `expireDue` marks a studio's old requests before every
+  write that sets a slot or changes a session, and every 15 minutes, and queues each client's
+  `expired` mail. It is a transaction of its own, committed before the write's begins: it takes the
+  agendas of all the artists concerned, in id order, then the rows. Inside the write's transaction it
+  deadlocked, with or without those agendas (`TestExpireRace`). A request that expires between the two
+  still holds its time: a booking over it is `slot_taken`, once, and a change of that request starts
+  over. The whole order is: `expireDue` and its commit, the artists' agendas, the session's row or the
+  lead, and last the studio's request lock (`LockBookingRequests`), under which requests are counted
+  and a confirmed one finds its client.
+- **Private links.** `/{slug}/booking/{token}` shows a session, never whose it is, and cancels it before
+  it starts. Reading is `GET` and writes nothing; only `POST …/cancel` cancels, so a mail scanner that
+  opens links changes nothing. A session has several: one from the answer to the request, one for each
+  try of a client's mail, and one each time staff open a message to send by hand, because only the
+  hash is stored and no earlier link can be shown again. They all work until 30 days after the
+  session's end. After that, and for an unknown token or another studio's, the answer is the same 404;
+  the rows stay until their session goes. The request log redacts the token, and `webapp` sends the
+  page with `Referrer-Policy: same-origin` and `X-Robots-Tag: noindex`.
+- **The purge of old requests.** `purge_requests` deletes the requests with no client that were
+  declined, expired or cancelled, 30 days after their session would have ended, when their links stop
+  working, and the links with them. It is what the `DELETE` on `appointments` is for. One with a client
+  is part of the client's record and stays.
 - **For the GDPR erase, which is not built.** Deleting a client takes their sessions, by the foreign
-  key's cascade; a session that only points at a deleted lead loses `intake_id` and stays. The
-  schema allows a request with no client: its contact is on the row, so erasing a client does not
-  reach it, and it needs a purge rule when public booking starts writing them (slice 2).
+  key's cascade; a session that only points at a deleted lead loses `intake_id` and stays. A
+  request with no client has its contact on the row, so erasing a client does not reach it: only the
+  purge does, and nothing erases one sooner. An erase must look for those with the person's contacts.
   `clients_referred_by_fkey` (00008) refuses to delete a client who referred someone. Before it
   deletes the client, the erase must take the agendas of their sessions' artists and then their
   leads, in the agenda's order. Otherwise it can deadlock with a booking from a lead: the erase
@@ -555,6 +594,14 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   mail for a lead when the studio had 5 others in the last hour or 20 in the last 24 hours,
   because that mail shares one sending quota with sign-in links. The lead is always stored and
   in the inbox.
+- **Booking limits.** Per address, in memory, per pod, as the intake's: 5 requests stored and 30 sent an
+  hour, refused ones included (429 `too_many_bookings` for both); 60 reads of free times and 10
+  cancellations by link a minute (429 `too_many_requests`). In the database: 2 open requests, and 4
+  made in 24 hours whatever became of them, for one contact (any of the phone, the email and the
+  handle) or one client of a personal link (409 `too_many_open_requests`), because each request mails
+  an address that may be a stranger's; 20 open for the studio (409 `booking_paused`), which `GET
+  /agenda` tells staff as `bookingPaused`. Someone with a personal link can hold 2 as the client and
+  2 with typed contacts: counting them together would tell a visitor whose contact it is.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside
@@ -646,7 +693,8 @@ is configuration plus a `main`.
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
-- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail,
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail (campaigns, new
+  leads, sessions),
   `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up, and
   `media` (1) for image variants, so two large decodes never share the pod's memory. The
   numbers are concurrency, not a rate. The rate is `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two
@@ -656,8 +704,8 @@ is configuration plus a `main`.
   2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It is
   kept per process: Resend's 429 stays the backstop. The adapter turns that into
   `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a
-  minute), and all three mail jobs (sign-in links, campaign mail, new-lead mail) snooze for
-  it, which spends no attempt. A 429 for a spent daily or monthly quota is an ordinary
+  minute), and all four mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail)
+  snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is an ordinary
   failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 14, so 6 are left for requests; raise it with the
@@ -676,7 +724,7 @@ is configuration plus a `main`.
   example from the migration job.
 - **Schedules.** Periodic jobs are enqueued by the elected leader only.
   `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock, and `jobs.DailyAtTime`
-  at an hour and minute.
+  at an hour and minute. The agenda's tick is an interval instead, every 15 minutes.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
@@ -761,6 +809,37 @@ is configuration plus a `main`.
   limit snoozes it; any other failure is retried; either mails again the owners already
   reached. A lead that is gone sends nothing. The queue runs one job at a time, so the mail
   waits behind a campaign that is being sent.
+- **The agenda's tick and purge** (`agenda/jobs.go`, queue `default`). `agenda_tick_all`, every 15
+  minutes, fans out one `agenda_tick` per studio, which runs `expireDue` (Data model, Phase 2c,
+  Expiry). A studio has one tick waiting or running at a time, and one that fails is not retried:
+  the next does its work. `purge_requests_all_tenants` (04:30 UTC) fans out one `purge_requests` per
+  studio.
+- **Appointment mail** is one kind of job, `send_appointment_email` on `email` (`agenda/jobs.go`,
+  `mail.go`), queued by `tellIn` in the transaction of the change it tells. Its arguments are ids, what
+  the mail says and the session's `revision`; a decline message waits on the row, because anyone with
+  the database can read arguments. The client's own note is in no mail and no WhatsApp text: it may be
+  about their health.
+  - *To whom.* `request_received`, `confirmed`, `declined`, `expired`, `moved` and `cancelled_by_studio` go
+    to the email on the session, else its client's. `request_new` and `cancelled_by_client` go to the
+    artist, or to every owner when the artist is a guest or has left. A client with no email gets no mail:
+    the session says `contactByHand`, and `openAppointmentMessage` gives staff the text with a new link.
+    There the phone, the name and the language on the session come before the client's stored ones.
+  - *When it is queued.* A request, an answer, an expiry and a client's cancellation always queue theirs.
+    What staff book, move or cancel queues one only while the session has not started, and not when
+    they chose not to tell the client (`notifyClient: false`).
+  - *When it is skipped.* The job reads the row again and writes the mail with what it says now. It sends
+    nothing when the status no longer fits, or for `confirmed` and `moved` once the session has started.
+    A client's mail must also be the last one queued: `client_mail_revision` is set when one is queued and
+    must equal the job's `revision`. So a later mail replaces one that waits, and a change made without a
+    mail stops nothing. The studio's two look at the status alone.
+  - *Attempts.* 14 for a client's, about 25 hours, so that a spent daily quota loses no confirmation; 5 for
+    the studio's, about 6 minutes, because the console says the same.
+  - *The link.* It is stored before the send, and deleted when the mail was certainly not sent
+    (`mailer.Refused`: a rate limit, a 4xx other than 408, or a header we refuse ourselves). After a
+    timeout, a 408 or a 5xx nobody knows, so it stays: the client may have it. The next try mints its own.
+  - Delivery is at least once. A provider that takes every mail and never answers would send a client up
+    to 14, and owners already reached are mailed again when a later owner's send fails. The queue is
+    shared, so a confirmation can wait behind a large campaign.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.
@@ -890,6 +969,12 @@ None open.
 | 24 | Storage is a port with a disabled adapter (ruling 3) | Production has no R2 bucket yet, and the mailer's refuse-to-start check already caused a 503 loop on a first deploy. With none of the four `R2_*` settings set, the store is `disabled`: uploads answer 503 `uploads_unavailable`, public media answers 404, the rest of the product works, and boot logs `blob_store=disabled`. A half-set configuration is still a startup error. | Failing at startup like the mailer; an in-memory store in production. |
 | 25 | Media is served from the same origin, through the API (ruling 4) | `/api/public/media/{slug}/{id}/{box}.{ext}` and `/api/media/{id}/{box}.{ext}`. R2 custom domains need the zone on Cloudflare and `facorreia.com` is on Namecheap; `r2.dev` URLs are rate-limited and not for production; presigned GETs expire and defeat caching. Same origin keeps the CSP unchanged and lets the server decide visibility on every request. The cost is that image bytes pass through the one API pod; a CDN can come later without changing URLs. | A public bucket on `r2.dev`; presigned GETs; a custom domain. |
 | 26 | Phase 2 is split into 2a, 2b and 2c (ruling 1) | Storage, profile, portfolio and public gallery need no third-party review and everything later reuses the store (2a); intake, plain form first (2b); agenda, Google Calendar and Instagram cross-post, gated on Meta and Google review (2c). Insights and polls from the pilot feedback are 2d. | One Phase 2 plan; waiting for Meta and Google before shipping the portfolio. |
-| 27 | A booking request is an appointment (Phase 2c ruling 1) | One row from the request to the outcome, with a `status`; a move changes the times on the same row. `revision` will tell a stale mail or calendar sync from a current one. | A table of requests beside the sessions. |
+| 27 | A booking request is an appointment (Phase 2c ruling 1) | One row from the request to the outcome, with a `status`; a move changes the times on the same row. `revision` counts its changes, for the mails and the calendar sync to compare. | A table of requests beside the sessions. |
 | 28 | Postgres stops double bookings (ruling 2) | An exclusion constraint per artist holds whatever the code does, and the per-artist advisory lock before it turns a possible deadlock into a clean `slot_taken`. | The constraint alone: two writes at once can deadlock. |
 | 29 | Weekly hours are wall-clock minutes, and they advise (rulings 3, 4 and 6) | "10:00 on Mondays" stays 10:00 when the clocks change. Staff who book outside them get a warning, never a refusal. Time off is a manual busy block, and turnover is part of the service's duration. | A table of exceptions to the week; buffers between sessions. |
+| 30 | Old requests expire in a transaction of their own, before the write's (rulings R26 and R35, against planning ruling 11) | Expiring them touches sessions of artists whose agenda the write does not hold. Tried inside the write's transaction, with and without those agendas, it deadlocked. The cost: a request that expires in the instant between the two answers `slot_taken` once. | One transaction for both. |
+| 31 | A client's mail is compared with the last mail queued for them, not with the session's newest revision (ruling R39, against planning ruling 12) | Staff who correct an hour without telling the client would otherwise silently drop the confirmation that still waits. The mail goes out with the row's current details. | Skipping any mail whose `revision` is not the row's. |
+| 32 | The link of an appointment mail is deleted only when the mail was certainly refused (ruling R42) | After a timeout the mail may be in the inbox, and its link must work. The cost is a link row that nobody holds. | Deleting it after any failure, as `send_login_link` does. |
+| 33 | A request is matched with a client only when staff confirm it, and the caps count requests alone (ruling 9) | A visitor could otherwise learn, from an answer or a refusal, that a contact is a client's. | Matching on arrival; one cap over a client's link and typed contacts. |
+| 34 | `app_runtime` may delete `appointments`, but only as `system`, by a RESTRICTIVE policy (ruling R31) | A stranger's contact must not stay for ever, and staff cancel a session, they do not delete it. | Keeping old requests; `DELETE` for staff; a `SECURITY DEFINER` purge (decision 11). |
+| 35 | Private links are a tenant table (ruling 8) | The slug in the address names the studio before the token is looked up, as for `intake_sessions`. | A global id table, as for `unsubscribe_tokens` and `client_links`, whose addresses name no studio. |

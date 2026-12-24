@@ -340,15 +340,16 @@ Landmarks: `header`, `nav`, `main`.
 
 A day's sessions and time off are one list under the day's heading, by start; a day with nothing is
 left out, and today's heading carries a `Badge`. Sessions that are over and have no outcome are
-above the week instead, each row with its day. Cancelled sessions are in neither.
+above the week instead, each row with its day. Cancelled, declined and expired ones are in neither.
 
 - **Time column.** First, at a fixed width, so the hours of a day line up: the start at `text-base`
   weight 500, the end below it in `muted-foreground` at `text-sm`, both `tabular-nums` and in the
   studio's time zone.
 - **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
   artist when several are shown. The whole row opens the session.
-- **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Confirmada", "Feita",
-  "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+- **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
+  "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+  A request that has just run out says "Expirado" until its row is marked, 15 minutes at most.
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
@@ -371,16 +372,16 @@ above the week instead, each row with its day. Cancelled sessions are in neither
 - **Form.** `/{slug}/book` is one page and one form, in the order of the choices: artist (a line of text
   when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
   first, then "Ver mais dias", which shows a new day or says that there are no more; the hours come with the
-  day. The summary has the deposit and the policies, open, right before the primary "Enviar pedido". With no
-  time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
+  day. Only free ones are there: a taken hour is left out, never shown disabled. The summary has the
+  deposit and the policies, open, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
 - **What went wrong** is said beside what it is about, with every answer kept: a taken hour in a note
   over the days, which keeps the focus while they are read again, a contact on its field, the rest above the
   button. A request without an answer is never called failed.
 - **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
-  session's facts and, while it can be, a ghost "Cancelar" that asks in a `ModalDialog`. What happened to the
-  session takes the focus. A part that did not load says so, with another try. Any link that opens nothing gets one page, with the same words.
+  session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
+  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with another try. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
 

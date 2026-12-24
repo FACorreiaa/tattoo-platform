@@ -62,13 +62,13 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 
 **Feature 4: agenda**
 - [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
-- [ ] Public booking request confirmed by the artist
+- [x] Public booking request confirmed by the artist, with its mails, a private link to see or cancel it, and a WhatsApp message by hand for a client with no email (2c slice 2, PR #TBD)
 - [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(next after public booking: the pilot artist uses several Google calendars)*
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
-- [ ] *(feedback)* A booking request names a service (concept page)
+- [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #TBD)
 - [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
-- [ ] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text
+- [x] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text (2c slice 2, PR #TBD)
 
 **Feature 5: portfolio**
 - [x] Posts, uploads, variants, public gallery (#15)
@@ -132,7 +132,7 @@ becomes of them, and what sessions bring in.
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
 - [ ] *(after the pilot goal, with the shop)* Live Stripe
-- [ ] GDPR export and erase per client. Once Google Calendar is in (2c slice 6), the erase must delete the client's Google events before the cascade takes the sessions. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
+- [ ] GDPR export and erase per client. Once Google Calendar is in (2c slice 6), the erase must delete the client's Google events before the cascade takes the sessions. It must take the agendas of the client's artists first, and find the booking requests with no client that have their contacts. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
 - [ ] Load test and accessibility pass
 - [ ] One real artist using it every week in production. Three studios exist, one of them the platform team's own test
 - [ ] Delete old requests by themselves: 12 months after the last change, for those with no client. Nothing is due before 2027-12-23
@@ -230,6 +230,20 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] Test rows for moving only the day and only the length of a session
 - [ ] An artist who leaves the studio while they have future sessions: the move form cannot keep them as the artist (`TimeFields.tsx:57`)
 - [ ] A change of time zone minds future time off: `FutureAppointmentsExist` ignores it, so an all-day block is no longer all day in the new zone
+
+## Booking follow-ups (Phase 2c slice 2, not blocking)
+
+- [ ] Before a live studio opens online booking: a public name, weekly hours, services marked for online booking, and its policies
+- [ ] After the first deploy: the answer for a `/{slug}/booking/{token}` page still says `Referrer-Policy: same-origin`, which the ingress may replace (the page's `<meta>` says it too)
+- [ ] `pilot-report` counts booking requests: its "requests" are the intake's only, a request that was cancelled before an answer counts as a cancelled session, a confirmed one counts in the week it was asked for, and the nightly purge takes old cancelled ones out of past weeks (`db/queries/pilot.sql`)
+- [ ] Owners already reached are mailed again when a later owner's mail fails; the new-lead mail does the same
+- [ ] An idempotency key with the mail provider, if it takes one: a provider that accepts and never answers could mail a client up to 14 times
+- [ ] A staff booking and a confirm at the same moment, for one new person with no email, can make two clients: `CreateAppointment` does not take the lock that confirming takes
+- [ ] A version check for booking settings and policies: two people saving at once, the last save wins
+- [ ] Nothing records that a message was sent by hand, so the session's page keeps offering it
+- [ ] The console says that a session was cancelled, not by whom: the API does not return it
+- [ ] `invalid_policy` does not name the field
+- [ ] In mails, a session that ends at midnight reads as ending the next day at 00:00
 
 ## Not in the MVP
 

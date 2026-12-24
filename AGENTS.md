@@ -71,7 +71,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
-  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.0) and `/$slug/booking/$token` at 130 KiB (129.0). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.5 now) passes its 160.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.8) and `/$slug/booking/$token` at 130 KiB (129.3). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.5 now) passes its 160.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -101,7 +101,9 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   and writes none; `USING` alone governs `DELETE`, so a read table also has `DELETE` revoked
   from `app_runtime` and its fixture sets `noDelete`; `styles` and `style_groups`). Staff
   are `owner`, `artist`, `assistant` and `system`. A guest outside their access window runs
-  as `guest_inactive`, and a transaction with no role reads nothing.
+  as `guest_inactive`, and a transaction with no role reads nothing. `appointments` alone has a
+  third, `appointments_delete`: only `system` deletes a session (the purge of old requests), and
+  anyone else's `DELETE` finds no row and gives no error.
 - **Guest access window.** A confirmed spot opens access at 00:00 on `starts_on` −
   `guest_access_days_before` (default 14) and closes it at 00:00 on `ends_on` + 1 +
   `guest_access_days_after` (default 7), both in `tenants.time_zone`. So access runs
@@ -132,19 +134,22 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - A per-tenant job's arguments carry `TenantID`; its worker opens
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. The tenant never comes from anywhere else.
 - Jobs are idempotent: River retries a failed one. A job that writes before an external call
-  (a mail send) undoes the write when the call fails, as `send_login_link` does. The one
-  exception is `send_campaign_email`: it keeps its unsubscribe-token row, and its
-  personal-link row (`client_links`, only when the text uses `{page}`), after a failed or
+  (a mail send) undoes the write when the call fails, as `send_login_link` does. There are two
+  exceptions. `send_appointment_email` deletes the private link it stored only when the mail was
+  certainly refused (`mailer.Refused`, a rate limit included), and keeps it when nobody knows (a
+  timeout, a 5xx): the client may have that mail. `send_campaign_email` keeps its
+  unsubscribe-token row, and its personal-link row (`client_links`, only when the text uses `{page}`), after a failed or
   rate-limited send, by design, because `app_runtime` cannot delete either: one orphan row
   of each kind, held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail and new-lead mail), `auth_email` (sign-in
-  links alone) and `media` (image variants, one at a time).
+  `purge_expired_auth`), `email` (campaign mail, new-lead mail and appointment mail),
+  `auth_email` (sign-in links alone) and `media` (image variants, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
-  mints the token and stores only its hash, as `send_login_link` and `send_campaign_email` do.
+  mints the token and stores only its hash, as `send_login_link`, `send_campaign_email` and
+  `send_appointment_email` do.
 - Not all mail is a job yet: the guest invitation is still sent after the commit, in the
   request, and its answer says whether it went (`emailSent`).
 - Tests work jobs with `jobstest.WorkAvailable(t, d.Runtime, workers)` and build the runner
@@ -254,9 +259,11 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      engagement job, polls the polls and their votes (it reaches
                                      insights only through its small `Visitors` port, wired in
                                      `httpx`/`cmd/server`), agenda the services, the artists' hours
-                                     and time off, and the sessions (it reaches the ledger and the
-                                     leads through its `Ledger` and `Leads` ports, wired in
-                                     `cmd/server`); identity/identitytest signs users
+                                     and time off, the sessions, public booking and its private
+                                     links, the policies, and the tick, purge and
+                                     send_appointment_email jobs (it reaches the ledger, the leads
+                                     and who a visitor is through its `Ledger`, `Leads` and
+                                     `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
                                      in for handler tests
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -378,7 +385,8 @@ llm, imaging); do not create them before a task needs them.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
   unknown addresses, and the web shows the same text for both. Its other answers say nothing
   about the email: 400 for a body that is not valid JSON, and 429, which depends only on the
-  caller's address. Per-account limits stay silent.
+  caller's address. Per-account limits stay silent. Public booking has the same rule: no answer to a
+  visitor, a refusal included, may depend on whether what they typed is a client's.
 - **Decoding before checking the pixel count.** A 20 000 × 20 000 PNG is a few KB on the wire
   and gigabytes decoded. `imaging.MakeVariants` reads the header with `image.DecodeConfig`
   first and refuses over `media.MaxPixels` (and any image whose estimated decode would pass
@@ -401,7 +409,14 @@ llm, imaging); do not create them before a task needs them.
   session takes it before any row lock: `agenda.Service.change` for a session that exists,
   `lockArtists` for a new one, with all the artists in one call, so they are sorted. Without it
   nothing fails until two writes meet: Postgres can then end one as a deadlock (40P01), a 500
-  instead of `slot_taken`.
+  instead of `slot_taken`. A new write that sets a slot also calls `expireDue` first, before its own
+  transaction begins (`change` does it for you): inside it, it deadlocks (`TestExpireRace`).
+- **Taking `status = 'requested'` for an open request.** One past `expires_at` is over, and its row
+  can say `requested` for 15 minutes more. A query compares `expires_at` with the service's clock, as
+  `ListTakenTimes` and `CountOpenRequests` do, and an answer to staff goes through `seenAt`.
+- **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
+  the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
+  sent. A reminder needs a way of its own.
 - **`React.lazy` for a part a public page can stand without.** A chunk that does not load (a dropped
   connection, a deploy that took the file away) then replaces the whole page with the error page, and
   `lazy` keeps the failure, so no retry helps. Load it with `useChunk` (`apps/web/src/lib/useChunk.ts`)
