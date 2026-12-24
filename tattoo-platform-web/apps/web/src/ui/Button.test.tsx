@@ -31,11 +31,14 @@ describe(Button, () => {
   });
 
   // happy-dom does not compute CSS, so this checks the token class that gives min-height: 2.75rem (44 px).
-  it.each(["primary", "secondary", "ghost", "link"] as const)("has the 44 px minimum height as %s", (variant) => {
-    render(<Button variant={variant}>Enviar link</Button>);
+  it.each(["primary", "secondary", "ghost", "quiet", "link"] as const)(
+    "has the 44 px minimum height as %s",
+    (variant) => {
+      render(<Button variant={variant}>Enviar link</Button>);
 
-    expect(screen.getByRole("button").classList.contains("min-h-11")).toBe(true);
-  });
+      expect(screen.getByRole("button").classList.contains("min-h-11")).toBe(true);
+    },
+  );
 
   it("fills a secondary button and leaves a link button bare", () => {
     render(
@@ -49,6 +52,19 @@ describe(Button, () => {
     expect(screen.getByRole("button", { name: "Adicionar" }).classList.contains("bg-secondary")).toBe(true);
     expect(link.classList.contains("text-primary-text")).toBe(true);
     expect([...link.classList].some((name) => name.startsWith("bg-"))).toBe(false);
+  });
+
+  it("draws no border and no disabled fill on a quiet button", () => {
+    render(
+      <Button variant="quiet" isDisabled aria-label="Subir">
+        ↑
+      </Button>,
+    );
+    const { classList } = screen.getByRole("button", { name: "Subir" });
+
+    expect(classList.contains("border-input")).toBe(false);
+    expect(classList.contains("disabled:bg-transparent")).toBe(true);
+    expect(classList.contains("disabled:bg-muted")).toBe(false);
   });
 
   it("is not pressable when disabled", () => {

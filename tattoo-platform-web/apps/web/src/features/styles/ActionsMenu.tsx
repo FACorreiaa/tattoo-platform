@@ -62,7 +62,7 @@ function ActionsMenu({ id, label, actions, onPick, triggerRef }: ActionsMenuProp
     // Not modal: a modal menu that opens a dialog can leave the page without pointer events.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button id={id} ref={triggerRef} aria-label={label} className="size-11 px-0">
+        <Button id={id} ref={triggerRef} variant="quiet" aria-label={label} className="size-11 px-0">
           <Ellipsis aria-hidden="true" className="size-5" />
         </Button>
       </DropdownMenuTrigger>

@@ -312,11 +312,13 @@ with a shadcn Sheet on phones.
 | `primary` | `primary` fill, `primary-foreground` label | `primary-hover` | `primary-pressed` |
 | `secondary` | `secondary` fill, `secondary-foreground` label | 1 px `input` border | `popover` fill |
 | `ghost` | transparent, `foreground` label, 1 px `input` border | `muted` fill | `popover` fill |
+| `quiet` | transparent, `foreground` icon, no border | `muted` fill | `popover` fill |
 | `link` | `primary-text` label, no fill or padding | underline | |
 
 `min-h-11`, horizontal padding step 4, `radius-md`, UI face weight 500 at `text-base`.
 One primary button per view. `secondary` is a section's own action (add, assign, record); `ghost` is
-cancel, back and retry; `link` is a quiet action beside text. A press shrinks the button to 98%, not under
+cancel, back and retry; `quiet` is for icon-only buttons that repeat on every row, and keeps no fill when
+disabled; `link` is a quiet action beside text. A press shrinks the button to 98%, not under
 reduced motion. Disabled: `subtle-foreground` label on `muted`, no border,
 `cursor: not-allowed`. A pending button keeps its width, shows a spinner and sets
 `aria-busy`; the label does not change to "Loading".
