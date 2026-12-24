@@ -267,7 +267,9 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      send_appointment_email jobs (it reaches the ledger, the leads
                                      and who a visitor is through its `Ledger`, `Leads` and
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
-                                     in for handler tests; calendars the `Calendar` port, its fake and calendartest, its contract suite
+                                     in for handler tests; calendars an artist's own connected calendar:
+                                     the `Calendar` port, its fake and calendartest, its contract
+                                     suite, the sign-in with Google and the sealed tokens
   internal/adapters/                 vendor code behind a feature's port: googlecalendar
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp

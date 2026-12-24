@@ -261,13 +261,20 @@ func TestBusyBlocks(t *testing.T) {
 	}
 	wantError(t, s.call(t, s.artist, http.MethodDelete, path, nil), http.StatusNotFound, "busy_block_not_found")
 
-	connection := uuid.New() // calendar connections come with slice 2
 	var google sqlc.BusyBlock
 	err := rls.New(s.d.Runtime).WithTenant(context.Background(), rls.System(s.a.ID), func(q *sqlc.Queries) error {
-		var err error
+		if err := q.StartCalendarConnection(context.Background(), sqlc.StartCalendarConnectionParams{
+			TenantID: s.a.ID, UserID: s.artist.id, StateHash: []byte("x"), StateExpiresAt: &blockStart,
+		}); err != nil {
+			return err
+		}
+		connection, err := q.GetUserCalendarConnection(context.Background(), s.artist.id)
+		if err != nil {
+			return err
+		}
 		google, err = q.CreateBusyBlock(context.Background(), sqlc.CreateBusyBlockParams{
 			TenantID: s.a.ID, ArtistUserID: s.artist.id, StartsAt: blockStart, EndsAt: blockStart.Add(time.Hour),
-			Source: "google", ConnectionID: &connection,
+			Source: "google", ConnectionID: &connection.ID,
 		})
 		return err
 	})

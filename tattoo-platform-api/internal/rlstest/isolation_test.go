@@ -617,6 +617,49 @@ var fixtures = []fixture{
 			})
 		},
 	},
+	{
+		table:  "calendar_connections",
+		stance: denied, // an artist's account at a vendor; guests connect none and see none
+		insert: fixtureCalendarConnection,
+	},
+	{
+		table:    "calendar_events",
+		stance:   denied, // which sessions are in whose calendar; guests see none
+		idColumn: "appointment_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// Its two foreign keys come first, so a guest's refused write of this fixture is
+			// refused by one of theirs; the calendar_events policy itself is proved by
+			// TestGuestCannotTouchCalendarEvents.
+			appointment, err := fixtureAppointment(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			connection, err := fixtureCalendarConnection(ctx, q, tenantID, uuid.Nil)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return appointment, q.SetCalendarEvent(ctx, sqlc.SetCalendarEventParams{
+				TenantID: tenantID, AppointmentID: appointment, ConnectionID: connection, SyncedRevision: 1,
+			})
+		},
+	},
+}
+
+// fixtureCalendarConnection starts connecting a calendar as assignee, or for uuid.Nil as a new
+// user, and returns the connection's id.
+func fixtureCalendarConnection(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	user, err := userOrStranger(ctx, q, assignee)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	expires := time.Now().Add(time.Minute)
+	if err := q.StartCalendarConnection(ctx, sqlc.StartCalendarConnectionParams{
+		TenantID: tenantID, UserID: user, StateHash: user[:], StateExpiresAt: &expires,
+	}); err != nil {
+		return uuid.Nil, err
+	}
+	c, err := q.GetUserCalendarConnection(ctx, user)
+	return c.ID, err
 }
 
 // fixtureAppointment creates a request, which needs no client, of assignee, or for uuid.Nil

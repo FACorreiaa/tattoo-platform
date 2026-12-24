@@ -1,0 +1,180 @@
+package calendars
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/token"
+)
+
+var (
+	// ErrDenied means the person said no at the vendor.
+	ErrDenied = errors.New("calendars: denied")
+	// ErrBadState means a state that is not the caller's in this studio, was used, was
+	// replaced by a later one, or is over ten minutes old.
+	ErrBadState = errors.New("calendars: bad state")
+	// errRefused means the vendor sent the browser back with an error that is not a no.
+	errRefused = errors.New("calendars: refused at the vendor")
+	// errExchange means the vendor did not give a token for the code. It stands for the
+	// vendor's own error, so that no code can reach a log with it.
+	errExchange = errors.New("calendars: no token for the code")
+)
+
+const (
+	// stateTTL is how long a sign-in at the vendor may take.
+	stateTTL = 10 * time.Minute
+	// callbackPath is where the browser comes back, on Config.PublicBaseURL. The vendor knows
+	// it as a whole address, so it cannot change alone.
+	callbackPath = "/api/oauth/google/callback"
+	// accessDenied is the error the vendor sends back for a no (RFC 6749, 4.1.2.1).
+	accessDenied = "access_denied"
+)
+
+// Connect starts a sign-in at the vendor and returns the address to send the browser to. A
+// connection that is there keeps working until Callback replaces it. Only the last sign-in
+// that started can finish.
+func (s *Service) Connect(ctx context.Context, p tenancy.Principal) (string, error) {
+	_, cal, err := s.mine(ctx, p)
+	if err != nil {
+		return "", wrap("connect", err)
+	}
+	if cal == nil {
+		return "", ErrOff
+	}
+	state, hash := token.New()
+	expires := s.now().Add(stateTTL)
+	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		return q.StartCalendarConnection(ctx, sqlc.StartCalendarConnectionParams{
+			TenantID: p.TenantID, UserID: p.UserID, StateHash: hash, StateExpiresAt: &expires,
+		})
+	})
+	if err != nil {
+		return "", wrap("connect", err)
+	}
+	return cal.AuthorizeURL(state, s.redirectURL()), nil
+}
+
+func (s *Service) redirectURL() string { return s.cfg.PublicBaseURL + callbackPath }
+
+// Callback finishes a sign-in with what the vendor sent the browser back with. The state must
+// be the one that p started last, in p's studio, and works once whatever comes of it: it is
+// used up before the vendor is asked. Any failure leaves the connection that was there as it
+// was. No error it returns holds code, state or vendorError.
+func (s *Service) Callback(ctx context.Context, p tenancy.Principal, code, state, vendorError string) error {
+	_, cal, err := s.mine(ctx, p)
+	if err != nil {
+		return wrap("callback", err)
+	}
+	if cal == nil {
+		return ErrOff
+	}
+	id, err := s.claimState(ctx, p, state)
+	if err != nil {
+		return wrap("callback", err)
+	}
+	switch {
+	case vendorError == accessDenied:
+		return ErrDenied
+	case vendorError != "" || code == "":
+		return errRefused
+	}
+	tok, err := cal.Exchange(ctx, code, s.redirectURL())
+	if err != nil {
+		logVendor(ctx, "calendar sign-in refused", p.TenantID, err)
+		return errExchange
+	}
+	var list []Info
+	if canList(tok) {
+		if list, err = cal.ListCalendars(ctx, tok); err != nil {
+			// The connection is good without it; only the account stays unknown.
+			logVendor(ctx, "calendars not listed at sign-in", p.TenantID, err)
+			list = nil
+		}
+	}
+	return wrap("callback", s.activate(ctx, p, id, tok, list))
+}
+
+// claimState uses up the state of the caller's sign-in and returns their connection's id.
+func (s *Service) claimState(ctx context.Context, p tenancy.Principal, state string) (uuid.UUID, error) {
+	var claimed sqlc.ClaimCalendarStateRow
+	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+		var err error
+		claimed, err = q.ClaimCalendarState(ctx, sqlc.ClaimCalendarStateParams{UserID: p.UserID, StateHash: token.Hash(state)})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, ErrBadState
+	}
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if claimed.StateExpiresAt == nil || !s.now().Before(*claimed.StateExpiresAt) {
+		return uuid.Nil, ErrBadState
+	}
+	return claimed.ID, nil
+}
+
+// activate stores the token of a sign-in that succeeded. list is the account's calendars, nil
+// when they are not known.
+//
+// The account is its primary calendar's id. A different one than before starts afresh. One
+// that was not known before, or is not now, keeps the app's calendar: whether it is still
+// there is found out when a session is written to it.
+func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUID, tok Token, list []Info) error {
+	sealed, err := s.sealToken(tok, p.TenantID, id)
+	if err != nil {
+		return err
+	}
+	var account *string
+	if i := slices.IndexFunc(list, func(i Info) bool { return i.Primary }); i >= 0 {
+		account = &list[i].ID
+	}
+	return s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		// Locked, so that of two sign-ins that end together the second sees what the first left.
+		c, err := q.GetCalendarConnectionForUpdate(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotConnected // disconnected meanwhile
+		}
+		if err != nil {
+			return err
+		}
+		next := sqlc.ActivateCalendarConnectionParams{
+			ID: id, TokenSealed: sealed, Scopes: orEmpty(tok.Scopes), AccountLabel: account,
+			AppCalendarID: c.AppCalendarID, BusyCalendarIds: c.BusyCalendarIds,
+			UnreadableCalendarIds: c.UnreadableCalendarIds, LastReadAt: c.LastReadAt,
+		}
+		switch {
+		case account == nil || sameLabel(c.AccountLabel, account):
+		case c.AccountLabel != nil:
+			next.AppCalendarID, next.LastReadAt = nil, nil
+			next.BusyCalendarIds, next.UnreadableCalendarIds = []string{*account}, []string{}
+		default:
+			// The first time the account is known: what was chosen stays as far as it is this
+			// account's, and with nothing chosen its primary is.
+			next.BusyCalendarIds = slices.DeleteFunc(slices.Clone(c.BusyCalendarIds), func(id string) bool {
+				return !slices.ContainsFunc(list, func(i Info) bool { return i.ID == id })
+			})
+			if len(next.BusyCalendarIds) == 0 {
+				next.BusyCalendarIds = []string{*account}
+			}
+		}
+		if err := q.ActivateCalendarConnection(ctx, next); err != nil {
+			return err
+		}
+		return s.onActive(ctx, q, enq, p.TenantID, id)
+	})
+}
+
+// onActive runs in the transaction that makes a connection active, each time an artist
+// connects. The jobs of the calendar fill it (writing the sessions, reading the busy times).
+func (s *Service) onActive(context.Context, *sqlc.Queries, rls.Enqueuer, uuid.UUID, uuid.UUID) error {
+	return nil
+}

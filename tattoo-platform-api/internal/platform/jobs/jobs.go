@@ -38,7 +38,9 @@ const (
 	// media.MaxDecodeBytes, and two at once would pass the pod's memory limit.
 	QueueMedia = "media"
 	// QueueIntegrations is for the jobs that call a connected vendor, such as Google
-	// Calendar. One at a time: two jobs never refresh one token at once.
+	// Calendar. One at a time, so two jobs of this process never refresh one token at once.
+	// During a rollout two pods can, and a request can beside a job, so whoever saves a
+	// refreshed token must still check that it replaces the one it came from.
 	QueueIntegrations = "integrations"
 )
 

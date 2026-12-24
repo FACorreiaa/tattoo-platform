@@ -38,6 +38,9 @@ type Fake struct {
 	dropped    map[string]bool             // calendars, by id
 	unreadable map[string]bool             // calendars, by id
 	unticked   []string                    // scopes the next Exchange leaves out
+	account    string                      // the primary of the next Exchange, "" for the usual one
+	primaries  map[string]string           // by refresh token, of the ones that are not the usual one
+	calls      int                         // calls that would reach the vendor
 	fail       []error                     // what the next calls answer
 	revoked    map[string]bool             // refresh tokens
 	// onlyNew is set by RevokeAccess: from then on only the refresh tokens in issued work.
@@ -54,7 +57,7 @@ func NewFake(now func() time.Time) *Fake {
 	return &Fake{
 		now: now, lisbon: lisbon, made: map[string][]Info{},
 		events: map[string]map[string]Event{}, dropped: map[string]bool{}, unreadable: map[string]bool{},
-		revoked: map[string]bool{}, issued: map[string]bool{},
+		primaries: map[string]string{}, revoked: map[string]bool{}, issued: map[string]bool{},
 	}
 }
 
@@ -88,6 +91,9 @@ func (f *Fake) Exchange(_ context.Context, code, _ string) (Token, error) {
 		}
 	}
 	f.issued[t.Refresh] = true
+	if f.account != "" {
+		f.primaries[t.Refresh], f.account = f.account, ""
+	}
 	return t, nil
 }
 
@@ -124,7 +130,7 @@ func (f *Fake) ListCalendars(_ context.Context, t Token) ([]Info, error) {
 		return nil, err
 	}
 	list := []Info{
-		{ID: fakePrincipal, Name: "Principal", Primary: true},
+		{ID: f.primary(t), Name: "Principal", Primary: true},
 		{ID: fakePessoal, Name: "Pessoal"},
 		{ID: fakeFamilia, Name: "Família"},
 	}
@@ -191,7 +197,7 @@ func (f *Fake) FreeBusy(_ context.Context, t Token, calendarIDs []string, from, 
 	}
 	read := map[string]bool{}
 	for _, id := range calendarIDs {
-		known := id == fakePrincipal || id == fakePessoal || id == fakeFamilia || f.isOwn(id)
+		known := id == f.primary(t) || id == fakePessoal || id == fakeFamilia || f.isOwn(id)
 		switch {
 		case known && !f.unreadable[id]:
 			read[id] = true
@@ -236,6 +242,21 @@ func (f *Fake) RevokeAccess() {
 	defer f.mu.Unlock()
 	f.onlyNew = true
 	clear(f.issued)
+}
+
+// UseAccount makes the next Exchange give a token of another account: the one whose primary
+// calendar is primary.
+func (f *Fake) UseAccount(primary string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.account = primary
+}
+
+// Calls is how many calls would have reached the vendor so far, the failed ones included.
+func (f *Fake) Calls() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls
 }
 
 // Untick makes Exchange leave these scopes out from now on. None: it grants them all again.
@@ -284,7 +305,9 @@ func (f *Fake) check(t Token) error {
 	return nil
 }
 
+// nextFailure is where every call that would reach the vendor passes, once.
 func (f *Fake) nextFailure() error {
+	f.calls++
 	if len(f.fail) == 0 {
 		return nil
 	}
@@ -295,6 +318,13 @@ func (f *Fake) nextFailure() error {
 
 func (f *Fake) isRevoked(t Token) bool {
 	return f.revoked[t.Refresh] || (f.onlyNew && !f.issued[t.Refresh])
+}
+
+func (f *Fake) primary(t Token) string {
+	if id, ok := f.primaries[t.Refresh]; ok {
+		return id
+	}
+	return fakePrincipal
 }
 
 func (f *Fake) isOwn(calendarID string) bool {

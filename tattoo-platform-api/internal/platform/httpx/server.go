@@ -17,6 +17,7 @@ import (
 
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/features/agenda"
+	"tt-platform-api/internal/features/calendars"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
@@ -78,6 +79,9 @@ type Deps struct {
 	// Agenda serves the services, the artists' hours, time off, sessions, the agenda settings,
 	// the policies and the public offer; nil is for tests that do not call them.
 	Agenda *agenda.Handler
+	// Calendars serves an artist's connected calendar and the public GET
+	// /oauth/google/callback route. Nil only in tests that do not reach it.
+	Calendars *calendars.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 	// Blobs is the object store; later features presign uploads through it. GET /me reports
@@ -106,6 +110,7 @@ type handlers struct {
 	portfolio *portfolio.Handler
 	intake    *intake.Handler
 	agenda    *agenda.Handler
+	calendars *calendars.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -525,6 +530,7 @@ func NewServer(deps Deps) *echo.Echo {
 		portfolio: deps.Portfolio,
 		intake:    deps.Intake,
 		agenda:    deps.Agenda,
+		calendars: deps.Calendars,
 	}
 	var used func(context.Context, tenancy.Principal)
 	if deps.Identity != nil {
@@ -540,6 +546,12 @@ func NewServer(deps Deps) *echo.Echo {
 		// A bare /c/ has an empty token: the same answer as a malformed one.
 		e.GET("/c/", deps.Insights.Follow)
 		e.HEAD("/c/", deps.Insights.Follow)
+	}
+
+	// Google sends the browser back here: a redirect, not JSON, so not in the OpenAPI
+	// contract. The access guard does not run for it; the handler checks who is signed in.
+	if deps.Calendars != nil {
+		e.GET("/oauth/google/callback", deps.Calendars.Callback)
 	}
 
 	if deps.MetricsSecret != "" {
@@ -992,4 +1004,24 @@ func (h *handlers) GetPublicAppointment(ctx context.Context, req api.GetPublicAp
 
 func (h *handlers) CancelPublicAppointment(ctx context.Context, req api.CancelPublicAppointmentRequestObject) (api.CancelPublicAppointmentResponseObject, error) {
 	return h.agenda.CancelPublicAppointment(ctx, req)
+}
+
+func (h *handlers) GetCalendarConnection(ctx context.Context, req api.GetCalendarConnectionRequestObject) (api.GetCalendarConnectionResponseObject, error) {
+	return h.calendars.GetCalendarConnection(ctx, req)
+}
+
+func (h *handlers) ConnectCalendar(ctx context.Context, req api.ConnectCalendarRequestObject) (api.ConnectCalendarResponseObject, error) {
+	return h.calendars.ConnectCalendar(ctx, req)
+}
+
+func (h *handlers) ListCalendars(ctx context.Context, req api.ListCalendarsRequestObject) (api.ListCalendarsResponseObject, error) {
+	return h.calendars.ListCalendars(ctx, req)
+}
+
+func (h *handlers) UpdateCalendarConnection(ctx context.Context, req api.UpdateCalendarConnectionRequestObject) (api.UpdateCalendarConnectionResponseObject, error) {
+	return h.calendars.UpdateCalendarConnection(ctx, req)
+}
+
+func (h *handlers) DisconnectCalendar(ctx context.Context, req api.DisconnectCalendarRequestObject) (api.DisconnectCalendarResponseObject, error) {
+	return h.calendars.DisconnectCalendar(ctx, req)
 }

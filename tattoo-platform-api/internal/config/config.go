@@ -2,6 +2,8 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -13,6 +15,7 @@ import (
 	"github.com/caarlos0/env/v11"
 
 	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/secretbox"
 	"tt-platform-api/internal/platform/storage"
 )
 
@@ -58,6 +61,19 @@ type Config struct {
 	// MetricsSecret is the bearer token of GET /internal/metrics, which counts the accounts for
 	// the owner's board of apps. Empty, as in development, turns the route off.
 	MetricsSecret string `env:"METRICS_SECRET"`
+	// GoogleClientID and GoogleClientSecret are the app's client at Google, for artists who
+	// connect their calendar. Both empty: Google is off.
+	GoogleClientID     string `env:"GOOGLE_CLIENT_ID"`
+	GoogleClientSecret string `env:"GOOGLE_CLIENT_SECRET"`
+	// TokenEncryptionKey encrypts the tokens of connected accounts: 32 bytes in base64
+	// (openssl rand -base64 32). Another key, and everybody has to connect again. Google
+	// cannot do without it. In dev it is devTokenKey when none is set.
+	TokenEncryptionKey string `env:"TOKEN_ENCRYPTION_KEY"`
+	// TokenBox seals with TokenEncryptionKey; nil when there is none. Made by Load.
+	TokenBox *secretbox.Box `env:"-"`
+	// IntegrationsFakeSlugs are the studios that get the fake of every integration outside
+	// dev too, when there is a TokenEncryptionKey. Comma-separated. In dev all studios do.
+	IntegrationsFakeSlugs []string `env:"INTEGRATIONS_FAKE_SLUGS" envDefault:"demo"`
 	// Mailer reads RESEND_API_KEY, MAIL_FROM and MAIL_FROM_NAME (no prefix).
 	Mailer mailer.Settings
 	// Storage reads R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and
@@ -71,6 +87,10 @@ type Config struct {
 // outlive them.
 const maxCampaignEmailInterval = 10 * time.Second
 
+// devTokenKey is a development key and protects nothing: it is what tokens are encrypted with
+// in dev when TOKEN_ENCRYPTION_KEY is empty. Everywhere else Load refuses it.
+const devTokenKey = "development-key-not-for-secrets!"
+
 // themeName is the shape of WEB_THEME: a slug, because it is written into an HTML attribute.
 var themeName = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])$`)
 
@@ -79,7 +99,8 @@ var Envs = []string{"dev", "staging", "prod"}
 
 // Load parses the environment into a Config. It fails when a required variable is
 // missing, ENV is not one of Envs, TRUSTED_PROXIES is missing outside dev, or a number is
-// out of range, or WEB_THEME is not a theme name.
+// out of range, or WEB_THEME is not a theme name, or Google or TOKEN_ENCRYPTION_KEY is only
+// half set.
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -105,7 +126,55 @@ func Load() (Config, error) {
 	if cfg.WebTheme != "" && !themeName.MatchString(cfg.WebTheme) {
 		return Config{}, fmt.Errorf("config: WEB_THEME=%q, want a theme name such as cyberpunk", cfg.WebTheme)
 	}
+	cfg.IntegrationsFakeSlugs = slugs(cfg.IntegrationsFakeSlugs)
+	if cfg.TokenBox, err = tokenBox(cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+// tokenBox checks the settings of the connected accounts and returns the box their tokens are
+// sealed in, nil without a key. No error holds a value.
+func tokenBox(cfg Config) (*secretbox.Box, error) {
+	switch hasID, hasSecret := cfg.GoogleClientID != "", cfg.GoogleClientSecret != ""; {
+	case hasID && !hasSecret:
+		return nil, errors.New("config: GOOGLE_CLIENT_ID is set and GOOGLE_CLIENT_SECRET is not")
+	case hasSecret && !hasID:
+		return nil, errors.New("config: GOOGLE_CLIENT_SECRET is set and GOOGLE_CLIENT_ID is not")
+	case cfg.TokenEncryptionKey != "":
+		// Below.
+	case cfg.Env == "dev":
+		return secretbox.New([]byte(devTokenKey))
+	case hasID:
+		return nil, errors.New("config: TOKEN_ENCRYPTION_KEY is required with GOOGLE_CLIENT_ID")
+	default:
+		return nil, nil
+	}
+	// The bytes are compared, not the text: base64 writes the same ones in several ways.
+	key, err := base64.StdEncoding.DecodeString(cfg.TokenEncryptionKey)
+	if err != nil {
+		return nil, fmt.Errorf("config: TOKEN_ENCRYPTION_KEY: %w", err)
+	}
+	if cfg.Env != "dev" && bytes.Equal(key, []byte(devTokenKey)) {
+		return nil, errors.New("config: TOKEN_ENCRYPTION_KEY is the development key, which protects nothing")
+	}
+	box, err := secretbox.New(key)
+	if err != nil {
+		return nil, fmt.Errorf("config: TOKEN_ENCRYPTION_KEY: %w", err)
+	}
+	return box, nil
+}
+
+// slugs is a list of studio slugs as people type it: spaces, capitals and empty entries are
+// forgiven.
+func slugs(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // parsePrefixes reads TRUSTED_PROXIES: CIDRs separated by commas, spaces allowed. An

@@ -360,7 +360,11 @@ func TestGuestScheduleWrites(t *testing.T) {
 func TestBusyBlockChecks(t *testing.T) {
 	d := testdb.New(t)
 	tenant, artist := newTenant(t, d, "studio-a"), newUser(t, d, "artist")
-	connection := uuid.New()
+	connection, stranger := uuid.New(), uuid.New()
+	if _, err := exec(t, d, rls.System(tenant),
+		`INSERT INTO calendar_connections (tenant_id, id, user_id) VALUES ($1, $2, $3)`, tenant, connection, artist); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name       string
 		source     string
@@ -386,6 +390,10 @@ func TestBusyBlockChecks(t *testing.T) {
 			}
 		})
 	}
+	_, err := exec(t, d, rls.System(tenant), `
+		INSERT INTO busy_blocks (tenant_id, artist_user_id, starts_at, ends_at, source, connection_id)
+		VALUES ($1, $2, $3, $4, 'google', $5)`, tenant, artist, at(10), at(11), stranger)
+	wantViolation(t, err, "23503", "busy_blocks_connection_fkey")
 }
 
 // TestEraseClientWithLead: erasing a client takes their lead and their sessions with it,

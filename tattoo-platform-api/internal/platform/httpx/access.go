@@ -194,6 +194,14 @@ var operationAccess = map[string]access{
 	"OpenAppointmentMessage": accessStaff,
 	"GetAgendaSettings":      accessOwner,
 	"UpdateAgendaSettings":   accessOwner,
+	// An artist's own connected calendar: the principal names it, never the request. The
+	// service refuses an assistant (artist_not_found). GET /oauth/google/callback is a plain
+	// route, not an operation.
+	"GetCalendarConnection":    accessStaff,
+	"ConnectCalendar":          accessStaff,
+	"ListCalendars":            accessStaff,
+	"UpdateCalendarConnection": accessStaff,
+	"DisconnectCalendar":       accessStaff,
 	// The studio's policies: staff read them, the owner changes them. The public offer and
 	// its free slots name the studio by slug, so they are not in staleTabOps.
 	"GetPolicies":      accessStaff,

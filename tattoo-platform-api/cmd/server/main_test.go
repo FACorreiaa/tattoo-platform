@@ -36,6 +36,19 @@ func TestCampaignEmailsArePacedOutsideDev(t *testing.T) {
 	}
 }
 
+// Google unset must be no calendar at all, not a nil client that looks like one.
+func TestCalendarConfig(t *testing.T) {
+	if c := calendarConfig(config.Config{Env: "prod", IntegrationsFakeSlugs: []string{"demo"}}); c.Vendor != nil || c.FakeAll || c.Fake == nil || len(c.FakeSlugs) != 1 {
+		t.Errorf("prod without Google: %+v", c)
+	}
+	if c := calendarConfig(config.Config{Env: "prod", GoogleClientID: "id", GoogleClientSecret: "s"}); c.Vendor == nil || c.FakeAll {
+		t.Error("prod with Google: want it, and no fake for everyone")
+	}
+	if c := calendarConfig(config.Config{Env: "dev", GoogleClientID: "id", GoogleClientSecret: "s"}); !c.FakeAll {
+		t.Error("dev: want the fake for everyone")
+	}
+}
+
 func TestRootHandler(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-From", "api") })
 	get := func(h http.Handler, target string) *httptest.ResponseRecorder {

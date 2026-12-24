@@ -20,9 +20,11 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/riverqueue/river"
 
+	"tt-platform-api/internal/adapters/googlecalendar"
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
+	"tt-platform-api/internal/features/calendars"
 	"tt-platform-api/internal/features/campaigns"
 	"tt-platform-api/internal/features/clients"
 	"tt-platform-api/internal/features/consent"
@@ -106,6 +108,8 @@ func run() error {
 		intake.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
 	agendaSvc := agenda.NewService(runner, time.Now, vipSvc, intakeSvc, insightsSvc, mail, agenda.Config{PublicBaseURL: cfg.PublicBaseURL})
 
+	calendarsSvc := calendars.NewService(runner, time.Now, calendarConfig(cfg))
+
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
 		idSvc.AddWorkers(workers)
@@ -155,6 +159,7 @@ func run() error {
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Intake:         intake.NewHandler(intakeSvc, tenSvc),
 		Agenda:         agenda.NewHandler(agendaSvc, tenSvc),
+		Calendars:      calendars.NewHandler(calendarsSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
@@ -168,6 +173,7 @@ func run() error {
 	// variables are logged because either can override it.
 	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs, "db_max_conns", cfg.DBMaxConns, "web_dir", cfg.WebDir, "web_theme", cfg.WebTheme,
+		"google_calendar", cfg.GoogleClientID != "",
 		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.
@@ -195,6 +201,19 @@ func campaignConfig(cfg config.Config, toOutbox bool) campaigns.Config {
 	c := campaigns.Config{PublicBaseURL: cfg.PublicBaseURL, EmailInterval: cfg.CampaignEmailInterval}
 	if toOutbox {
 		c.EmailInterval = 0
+	}
+	return c
+}
+
+// calendarConfig is the calendars artists connect: Google when it is configured, and the fake
+// for every studio in dev.
+func calendarConfig(cfg config.Config) calendars.Config {
+	c := calendars.Config{
+		PublicBaseURL: cfg.PublicBaseURL, Box: cfg.TokenBox,
+		Fake: calendars.NewFake(time.Now), FakeAll: cfg.Env == "dev", FakeSlugs: cfg.IntegrationsFakeSlugs,
+	}
+	if cfg.GoogleClientID != "" { // else Vendor stays nil, and not a nil *Client in it
+		c.Vendor = googlecalendar.New(googlecalendar.Config{ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret})
 	}
 	return c
 }

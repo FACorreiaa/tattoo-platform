@@ -87,6 +87,24 @@ type BusyBlock struct {
 	CreatedAt    time.Time
 }
 
+type CalendarConnection struct {
+	TenantID              uuid.UUID
+	ID                    uuid.UUID
+	UserID                uuid.UUID
+	Status                string
+	StateHash             []byte
+	StateExpiresAt        *time.Time
+	TokenSealed           []byte
+	Scopes                []string
+	AccountLabel          *string
+	AppCalendarID         *string
+	BusyCalendarIds       []string
+	UnreadableCalendarIds []string
+	LastReadAt            *time.Time
+	CreatedAt             time.Time
+	UpdatedAt             time.Time
+}
+
 type Campaign struct {
 	TenantID    uuid.UUID
 	ID          uuid.UUID

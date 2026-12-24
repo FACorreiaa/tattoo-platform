@@ -289,3 +289,33 @@ func connected(t *testing.T, f *calendars.Fake) (calendars.Token, map[string]str
 	}
 	return tok, ids
 }
+
+// UseAccount is for one Exchange, and Calls counts what would reach the vendor.
+func TestFakeAccountAndCalls(t *testing.T) {
+	f := newFake()
+	f.UseAccount("other@example.com")
+	primaryOfNext := func() string {
+		tok, err := f.Exchange(t.Context(), "code", calendartest.RedirectURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.ListCalendars(t.Context(), tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, failed, err := f.FreeBusy(t.Context(), tok, []string{list[0].ID}, calendartest.From, calendartest.To)
+		if err != nil || len(failed) != 0 {
+			t.Fatalf("FreeBusy of the account's own primary: failed %v, %v", failed, err)
+		}
+		return list[0].ID
+	}
+	if got := primaryOfNext(); got != "other@example.com" {
+		t.Errorf("primary = %q, want the other account's", got)
+	}
+	if got := primaryOfNext(); got != "principal@example.com" {
+		t.Errorf("primary of the Exchange after = %q, want the usual one", got)
+	}
+	if f.AuthorizeURL("state", calendartest.RedirectURL); f.Calls() != 6 {
+		t.Errorf("Calls = %d, want 6: AuthorizeURL reaches nobody", f.Calls())
+	}
+}
