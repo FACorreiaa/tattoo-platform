@@ -128,7 +128,7 @@
   "appointment.declined.subject": "O teu pedido não foi aceite",
   "appointment.declined.body": "%s não pode aceitar o teu pedido de marcação.",
   "appointment.expired.subject": "O teu pedido expirou",
-  "appointment.expired.body": "O teu pedido de marcação a %s expirou sem resposta e a hora já não está guardada para ti. Podes pedir outra quando quiseres.",
+  "appointment.expired.body": "O teu pedido de marcação a %s expirou sem resposta e a hora já não está guardada para ti. Fala com o estúdio se quiseres outra.",
   "appointment.moved.subject": "A tua sessão foi alterada",
   "appointment.moved.body": "%s alterou a tua sessão. Está confirmada, e estes são os novos detalhes.",
   "appointment.moved_request.subject": "O teu pedido foi alterado",

@@ -128,7 +128,7 @@
   "appointment.declined.subject": "Your request was not accepted",
   "appointment.declined.body": "%s can't accept your booking request.",
   "appointment.expired.subject": "Your request has expired",
-  "appointment.expired.body": "Your booking request to %s expired without an answer and the time is no longer held for you. You can ask for another whenever you like.",
+  "appointment.expired.body": "Your booking request to %s expired without an answer and the time is no longer held for you. Talk to the studio if you'd like another.",
   "appointment.moved.subject": "Your session was changed",
   "appointment.moved.body": "%s has changed your session. It is confirmed, and these are the new details.",
   "appointment.moved_request.subject": "Your request was changed",

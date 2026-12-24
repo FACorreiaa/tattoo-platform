@@ -128,7 +128,7 @@
   "appointment.declined.subject": "Tu solicitud no ha sido aceptada",
   "appointment.declined.body": "%s no puede aceptar tu solicitud de reserva.",
   "appointment.expired.subject": "Tu solicitud ha caducado",
-  "appointment.expired.body": "Tu solicitud de reserva a %s ha caducado sin respuesta y la hora ya no está guardada para ti. Puedes pedir otra cuando quieras.",
+  "appointment.expired.body": "Tu solicitud de reserva a %s ha caducado sin respuesta y la hora ya no está guardada para ti. Habla con el estudio si quieres otra.",
   "appointment.moved.subject": "Tu sesión ha cambiado",
   "appointment.moved.body": "%s ha cambiado tu sesión. Está confirmada, y estos son los nuevos detalles.",
   "appointment.moved_request.subject": "Tu solicitud ha cambiado",
