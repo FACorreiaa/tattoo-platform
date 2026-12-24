@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
@@ -8,13 +8,8 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { PAGE_TITLE } from "@/ui/typography.ts";
 
 import type { CancelAnswer, LinkAnswer } from "./appointmentApi.ts";
+import { CancelPart } from "./CancelPart.tsx";
 import { SessionFacts } from "./SessionFacts.tsx";
-
-// Only for a session that can still be cancelled, and after how it stands is on the screen.
-const CancelBooking = lazy(async () => {
-  const module = await import("./CancelBooking.tsx");
-  return { default: module.CancelBooking };
-});
 
 type View = Exclude<LinkAnswer["kind"], "open"> | Extract<LinkAnswer, { kind: "open" }>["appointment"]["status"];
 
@@ -66,9 +61,7 @@ function LinkedSession({ answer, isOver, onCancel, onRetry }: LinkedSessionProps
       </div>
       {appointment === undefined ? undefined : <SessionFacts appointment={appointment} />}
       {appointment?.canCancel === true ? (
-        <Suspense>
-          <CancelBooking isRequest={appointment.status === "requested"} onCancel={onCancel} />
-        </Suspense>
+        <CancelPart isRequest={appointment.status === "requested"} onCancel={onCancel} />
       ) : undefined}
       {answer.kind === "failed" ? (
         <Button variant="primary" className="self-start" onPress={onRetry}>

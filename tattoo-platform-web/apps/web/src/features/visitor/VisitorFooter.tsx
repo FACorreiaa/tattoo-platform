@@ -1,19 +1,29 @@
 import type { ReactElement } from "react";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
+import { useChunk } from "@/lib/useChunk.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import type { ConsentNotice, ConsentNoticeProps } from "./ConsentNotice.tsx";
 import { rememberLater, saidLater } from "./laterChoice.ts";
 import { useVisitor } from "./useVisitor.ts";
 
 // A chunk of its own, asked for only when there is someone to ask (ruling 10): most visitors never
 // download it.
-const ConsentNotice = lazy(async () => {
+async function loadConsentNotice(): Promise<typeof ConsentNotice> {
   const module = await import("./ConsentNotice.tsx");
-  return { default: module.ConsentNotice };
-});
+  return module.ConsentNotice;
+}
+
+/** The notice; nothing while its chunk is on its way, nor if it does not load: they are asked on another visit. */
+function LateNotice({ studio, onAccept, onLater, isPending, failed }: ConsentNoticeProps): ReactElement | undefined {
+  const { Part } = useChunk(loadConsentNotice);
+  return Part === undefined ? undefined : (
+    <Part studio={studio} onAccept={onAccept} onLater={onLater} isPending={isPending} failed={failed} />
+  );
+}
 
 /**
  * The part of a studio's public footer that is about the visitor, loaded after the page in its own
@@ -43,9 +53,7 @@ function VisitorFooter({ slug, studio }: { slug: string; studio: string }): Reac
   }
   if (visitor.consent === "unasked") {
     return later ? undefined : (
-      <Suspense>
-        <ConsentNotice studio={studio} onAccept={accept} onLater={notNow} isPending={pending} failed={failed} />
-      </Suspense>
+      <LateNotice studio={studio} onAccept={accept} onLater={notNow} isPending={pending} failed={failed} />
     );
   }
   if (visitor.consent === "granted") {

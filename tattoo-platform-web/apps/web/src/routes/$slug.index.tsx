@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 
 import { validateGallerySearch } from "@/features/studio/gallerySearch.ts";
 import { lastLoadFailed, loadStudioPage } from "@/features/studio/loadStudio.ts";
-import { StudioRoute } from "@/features/studio/StudioPage.tsx";
+import { StudioRoute } from "@/features/studio/StudioRoute.tsx";
 
 const studioRoute = getRouteApi("/$slug/");
 

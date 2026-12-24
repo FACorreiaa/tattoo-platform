@@ -1,8 +1,8 @@
 import type { ReactElement } from "react";
-import { lazy, Suspense, useEffect } from "react";
+import { useEffect } from "react";
 
-import { Preferences } from "@/features/theme/Preferences.tsx";
 import { beacon } from "@/features/visitor/beacon.ts";
+import { PublicFooter } from "@/features/visitor/PublicFooter.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
@@ -11,13 +11,6 @@ import { BackToStudio } from "./BackToStudio.tsx";
 import type { PublicPost, PublicStudio } from "./loadStudio.ts";
 import { PostImages } from "./PostImages.tsx";
 import { PostTags } from "./PostTags.tsx";
-
-// The visitor's part of the footer (the consent notice, "Deixar de partilhar"), in its own chunk: it asks
-// who the visitor is after the page has painted, and costs the first load nothing but this stub.
-const VisitorFooter = lazy(async () => {
-  const module = await import("@/features/visitor/VisitorFooter.tsx");
-  return { default: module.VisitorFooter };
-});
 
 /**
  * `/{slug}/p/{postId}`: one post. Every image at the column's full width, in the artist's order and
@@ -54,12 +47,7 @@ function PostPage({ studio, post }: { studio: PublicStudio; post: PublicPost }):
           </div>
         </article>
       </main>
-      <footer className="mx-auto flex w-full max-w-page flex-wrap items-start justify-end gap-4 px-4 pt-24 pb-8 sm:px-6">
-        <Suspense>
-          <VisitorFooter slug={studio.slug} studio={studio.name} />
-        </Suspense>
-        <Preferences />
-      </footer>
+      <PublicFooter slug={studio.slug} studio={studio.name} />
     </div>
   );
 }

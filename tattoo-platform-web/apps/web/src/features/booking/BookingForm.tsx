@@ -2,13 +2,13 @@ import type { ReactElement } from "react";
 import { useRef } from "react";
 
 import { useFocusOn } from "@/features/intake/useFocusOn.ts";
+import { PublicFooter } from "@/features/visitor/PublicFooter.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
 import { BookingSent } from "./BookingSent.tsx";
 import { useVisit, useVisitId } from "./bookingVisit.ts";
-import { FormFooter } from "./FormFooter.tsx";
 import { OpenForm } from "./OpenForm.tsx";
 import type { BookingFormProps } from "./useBookingForm.ts";
 
@@ -33,7 +33,7 @@ function BookingForm({ offer, studio, service }: BookingFormProps): ReactElement
           <OpenForm offer={offer} studio={studio} service={service} visitId={visitId} />
         )}
       </main>
-      <FormFooter slug={studio.slug} studio={studio.name} />
+      <PublicFooter slug={studio.slug} studio={studio.name} />
     </div>
   );
 }

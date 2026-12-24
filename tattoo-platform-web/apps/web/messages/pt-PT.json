@@ -1386,6 +1386,7 @@
   "manage_cancel_body": "A hora fica livre para outra pessoa. Não se pode desfazer.",
   "manage_cancel_confirm": "Sim, cancelar",
   "manage_cancel_keep": "Não cancelar",
+  "manage_cancel_missing": "Não foi possível carregar o botão de cancelar. Tenta outra vez, ou recarrega a página.",
   "manage_cancel_failed": "Não sabemos se o cancelamento chegou ao estúdio. Verifica a ligação e tenta outra vez.",
   "manage_cancel_too_many": "Demasiadas tentativas seguidas. Espera um minuto e tenta outra vez.",
   "manage_cancel_over": "Esta marcação já não se pode cancelar aqui. Fala com o estúdio.",

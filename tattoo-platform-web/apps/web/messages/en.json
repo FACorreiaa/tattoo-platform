@@ -1386,6 +1386,7 @@
   "manage_cancel_body": "The time becomes free for someone else. This can't be undone.",
   "manage_cancel_confirm": "Yes, cancel",
   "manage_cancel_keep": "Don't cancel",
+  "manage_cancel_missing": "Couldn't load the cancel button. Try again, or reload the page.",
   "manage_cancel_failed": "We don't know whether the studio got the cancellation. Check your connection and try again.",
   "manage_cancel_too_many": "Too many attempts in a row. Wait a minute and try again.",
   "manage_cancel_over": "This booking can no longer be cancelled here. Talk to the studio.",
