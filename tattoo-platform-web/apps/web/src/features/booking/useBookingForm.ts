@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef } from "react";
 
 import type { AnswerErrors, BookingAnswers } from "./bookingAnswers.ts";
 import type { FormStudio, PublicBooking, PublicService } from "./bookingApi.ts";
-import { errorsOf, problemOf } from "./bookingProblems.ts";
+import { errorsOf, problemOf, takenOf } from "./bookingProblems.ts";
 import type { BookingVisit } from "./bookingVisit.ts";
 import { changeVisit, DAYS_STEP, useVisit } from "./bookingVisit.ts";
 import { answerBooking, sendBooking } from "./sendBooking.ts";
@@ -23,6 +23,8 @@ interface BookingFormState {
   errors: AnswerErrors;
   /** Why the last send did not go through, when that is about no single answer. */
   problem: string | undefined;
+  /** Why the chosen time was refused, when it was: said beside the times. */
+  taken: string | undefined;
   /** The request goes to the client of the visitor's personal link. */
   isKnown: boolean;
   times: FreeTimes;
@@ -41,13 +43,14 @@ function useBookingForm({ offer, studio, service }: BookingFormProps, visitId: s
   );
   const times = useFreeTimes({ slug, serviceId: service.id, artistId: answers.artistId }, timeZone, visit);
   const errors = errorsOf(visit, answers, isKnown);
-  return { visit, answers, errors, problem: problemOf(visit), isKnown, times };
+  return { visit, answers, errors, problem: problemOf(visit), taken: takenOf(visit), isKnown, times };
 }
 
 interface BookingFormActions {
   change: (patch: Partial<BookingAnswers>) => void;
   /** The personal link is someone else's: they are asked who they are. */
   notMe: () => void;
+  /** Shows more days: all the rest there can be are read once the ones read run out, so one press always tells. */
   moreDays: () => void;
   /** Reads the free times again. */
   readAgain: () => void;
@@ -78,7 +81,7 @@ function useBookingActions(
   const moreDays = useCallback(() => {
     changeVisit(visitId, ({ shownDays, periods }) => {
       const wanted = shownDays + DAYS_STEP;
-      return { shownDays: wanted, periods: wanted > dayCount ? Math.min(periods + 1, MAX_PERIODS) : periods };
+      return { shownDays: wanted, periods: wanted > dayCount ? MAX_PERIODS : periods };
     });
   }, [dayCount, visitId]);
   const readAgain = useCallback(() => {

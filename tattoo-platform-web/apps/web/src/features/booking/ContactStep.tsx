@@ -1,15 +1,15 @@
 import type { ReactElement } from "react";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 import { KnownClient } from "@/features/intake/KnownClient.tsx";
 import type { Visitor } from "@/features/visitor/getVisitor.ts";
 import { m } from "@/paraglide/messages.js";
-import { ErrorNote } from "@/ui/ErrorNote.tsx";
 import { HandleField } from "@/ui/HandleField.tsx";
 import { TextArea } from "@/ui/TextArea.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
 import type { AnswerErrors, BookingAnswers } from "./bookingAnswers.ts";
+import { FocusNote } from "./FocusNote.tsx";
 
 const NOTE_ROWS = 4;
 
@@ -21,6 +21,11 @@ interface ContactStepProps {
   client: Visitor | undefined;
   onNotMe: () => void;
   isLinkGone: boolean;
+}
+
+/** As a `ref`: the field takes the focus of the button it replaced. */
+function takeFocus(element: HTMLInputElement | null): void {
+  element?.focus();
 }
 
 /** The `onChange` of the field `field`, the same from one render to the next. */
@@ -38,7 +43,8 @@ function ContactFields({
   answers,
   errors,
   onChange,
-}: Pick<ContactStepProps, "answers" | "errors" | "onChange">): ReactElement {
+  takesFocus,
+}: Pick<ContactStepProps, "answers" | "errors" | "onChange"> & { takesFocus: boolean }): ReactElement {
   const changeName = useField(onChange, "name");
   const changePhone = useField(onChange, "phone");
   const changeInstagram = useField(onChange, "instagram");
@@ -52,6 +58,7 @@ function ContactFields({
         value={answers.name}
         onChange={changeName}
         error={errors.name}
+        inputRef={takesFocus ? takeFocus : undefined}
       />
       <p className="text-base text-muted-foreground">{m.book_reach_hint()}</p>
       <TextField
@@ -92,22 +99,24 @@ function helloTo({ firstName }: Visitor): string {
 }
 
 /** Who asks, unless the studio knows, and a note for it. */
-function ContactStep({ answers, errors, onChange, client, onNotMe, isLinkGone }: ContactStepProps): ReactElement {
+function ContactStep(props: ContactStepProps): ReactElement {
+  const { answers, errors, onChange, client, onNotMe, isLinkGone } = props;
+  const [saidNotMe, setSaidNotMe] = useState(false);
+  const notMe = useCallback(() => {
+    setSaidNotMe(true);
+    onNotMe();
+  }, [onNotMe]);
   const changeNote = useField(onChange, "note");
   return (
     <section aria-labelledby="book-contact" className="flex flex-col gap-6">
       <h2 id="book-contact" className="text-xl font-semibold">
         {client === undefined ? m.book_contact_title() : helloTo(client)}
       </h2>
-      {isLinkGone ? (
-        <div data-needs-answer="" tabIndex={-1}>
-          <ErrorNote>{m.intake_known_gone()}</ErrorNote>
-        </div>
-      ) : undefined}
+      {isLinkGone ? <FocusNote>{m.intake_known_gone()}</FocusNote> : undefined}
       {client === undefined ? (
-        <ContactFields answers={answers} errors={errors} onChange={onChange} />
+        <ContactFields answers={answers} errors={errors} onChange={onChange} takesFocus={saidNotMe} />
       ) : (
-        <KnownClient client={client} onNotMe={onNotMe} />
+        <KnownClient client={client} onNotMe={notMe} />
       )}
       <TextArea
         label={m.book_note_label()}

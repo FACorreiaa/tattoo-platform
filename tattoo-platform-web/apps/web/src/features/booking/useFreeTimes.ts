@@ -32,6 +32,8 @@ interface FreeTimes {
   until: string | undefined;
   /** Every period there can be has been read. */
   isEverything: boolean;
+  /** And none of them has a free time: there is nothing to ask for. */
+  isNone: boolean;
 }
 
 function byDay(starts: readonly string[], timeZone: string): Map<string, string[]> {
@@ -108,12 +110,14 @@ function useFreeTimes(question: SlotsQuestion, timeZone: string, reading: Readin
     return byDay(isStale ? starts.filter((start) => start !== takenStart) : starts, timeZone);
   }, [isStale, own, takenStart, timeZone]);
   const readCount = own?.periods.length ?? 0;
+  const isEverything = readCount >= MAX_PERIODS;
   return {
     days,
     isLoading: artistId !== "" && failure === undefined && (isStale || readCount < periods),
     failure,
     until: own === undefined || readCount === 0 ? undefined : addDays(own.from, readCount * PERIOD_DAYS - 1),
-    isEverything: readCount >= MAX_PERIODS,
+    isEverything,
+    isNone: isEverything && !isStale && days.size === 0,
   };
 }
 

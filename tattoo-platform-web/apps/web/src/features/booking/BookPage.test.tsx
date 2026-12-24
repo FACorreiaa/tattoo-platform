@@ -11,6 +11,7 @@ import {
   chips,
   choose,
   chooseTime,
+  focused,
   offer,
   openForm,
   press,
@@ -28,6 +29,19 @@ import { BookPage } from "./BookPage.tsx";
 
 function closedTitle(): string {
   return m.book_closed_title({ studio: STUDIO_NAME });
+}
+
+/** Free times in the first weeks and in the last ones a studio can have, and none in between. */
+function onlyFirstAndLast({ url }: Request): Response {
+  const byPeriod = new Map([
+    ["2027-01-04", SLOTS],
+    ["2027-03-07", ["2027-03-09T10:00:00Z"]],
+  ]);
+  return Response.json({ slots: byPeriod.get(new URL(url).searchParams.get("from") ?? "") ?? [] });
+}
+
+function onlyRui({ url }: Request): Response {
+  return Response.json({ slots: url.includes(RUI.id) ? SLOTS : [] });
 }
 
 describe(BookPage, () => {
@@ -112,7 +126,7 @@ describe(BookPage, () => {
     expect(title()).toBe(m.book_title({ service: "Fine line" }));
   });
 
-  it("looks further when a period has no free time, and stops at the longest horizon a studio can have", async () => {
+  it("looks as far as the longest horizon a studio can have on one press, and says that there is no time at all", async () => {
     expect.assertions(5);
 
     const seen = await openForm({ [SLOTS_READ]: json(200, { slots: [] }) });
@@ -120,16 +134,62 @@ describe(BookPage, () => {
     expect(screen.getByText(m.book_slots_none_until({ date: "quarta-feira, 3 de fevereiro" }))).toBeDefined();
 
     await press(m.book_more_days());
-    await press(m.book_more_days());
 
     expect(reads(seen)).toStrictEqual(["2027-01-04", "2027-02-04", "2027-03-07"]);
     expect(seen.find(({ key }) => key === SLOTS_READ)?.query).toContain("days=31");
-    expect(screen.getByText(m.book_slots_none())).toBeDefined();
+    expect(focused()).toBe(m.book_slots_none());
     expect(screen.queryByRole("button", { name: m.book_more_days() })).toBeNull();
   });
 
+  it("asks for a quote instead of who asks when there is no time at all, unless another artist has one", async () => {
+    expect.assertions(5);
+
+    await openForm({
+      [BOOKING]: offer({ artists: [LEONOR, RUI] }),
+      [SLOTS_READ]: onlyRui,
+    });
+    choose(m.book_artist_label(), "Leonor Vaz");
+    await settle();
+
+    // So far only the first weeks have none.
+    expect(screen.queryByRole("button", { name: m.book_submit() })).not.toBeNull();
+
+    await press(m.book_more_days());
+
+    expect(screen.queryByRole("link", { name: m.intake_ask() })?.getAttribute("href")).toBe("/demo/intake");
+    expect(screen.queryByRole("button", { name: m.book_submit() })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+
+    choose(m.book_artist_label(), "Rui Pena");
+    await settle();
+
+    expect(screen.queryByRole("button", { name: m.book_submit() })).not.toBeNull();
+  });
+
+  it("shows a new day on one press, though the weeks in between have none", async () => {
+    expect.assertions(2);
+
+    await openForm({ [SLOTS_READ]: onlyFirstAndLast });
+
+    expect(chips(m.book_day_label())).toHaveLength(2);
+
+    await press(m.book_more_days());
+
+    expect(chips(m.book_day_label())).toHaveLength(3);
+  });
+
+  it("says that there are no more days on the press that finds none", async () => {
+    expect.assertions(2);
+
+    await openForm();
+    await press(m.book_more_days());
+
+    expect(chips(m.book_day_label())).toHaveLength(2);
+    expect(focused()).toBe(m.book_slots_no_more());
+  });
+
   it("says which times could not be loaded, and why, with a way to try again", async () => {
-    expect.assertions(3);
+    expect.assertions(4);
 
     const slots = turning(refuse(429, "too_many_requests"));
     await openForm({ [SLOTS_READ]: slots.handler });
@@ -137,9 +197,12 @@ describe(BookPage, () => {
     expect(screen.getByText(m.book_slots_too_many())).toBeDefined();
 
     slots.turn(json(200, { slots: SLOTS }));
+    screen.getByRole("button", { name: m.common_retry() }).focus();
     await press(m.common_retry());
 
     expect(chips(m.book_day_label())).toHaveLength(2);
+    // The button that was pressed is still there, for more days.
+    expect(focused()).toBe(m.book_more_days());
 
     cleanup();
     await openForm({ [SLOTS_READ]: refuse(500, "internal") });

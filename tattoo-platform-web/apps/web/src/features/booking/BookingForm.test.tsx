@@ -2,14 +2,11 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json, offline, onceThen } from "@/testing/stubApi.ts";
 
-import { LEONOR, ONLINE, SLOTS, STUDIO_NAME, TOKEN, TUESDAY_ELEVEN, TUESDAY_TEN } from "./bookingFixtures.ts";
+import { LEONOR, ONLINE, STUDIO_NAME, TOKEN, TUESDAY_TEN } from "./bookingFixtures.ts";
 import { BookingForm } from "./BookingForm.tsx";
 import {
   bodies,
-  chips,
-  choose,
   chooseTime,
   fill,
   KNOWN,
@@ -20,12 +17,10 @@ import {
   saysField,
   saysGroup,
   setUp,
-  SLOTS_READ,
   speak,
   spring,
   tearDown,
   title,
-  turning,
   type,
   valueOf,
   VISITOR,
@@ -91,8 +86,8 @@ describe(BookingForm, () => {
     expect(bodies(seen)).toStrictEqual([{ ...ASKED, website: "https://robot.example" }]);
   });
 
-  it("says that no email will come when none was left", async () => {
-    expect.assertions(1);
+  it("says that no email will come when none was left, and that the link is shown only there", async () => {
+    expect.assertions(2);
 
     await openForm();
     fill();
@@ -100,53 +95,12 @@ describe(BookingForm, () => {
     type(m.intake_instagram_label(), "marta.sol");
     await press(m.book_submit());
 
-    expect(screen.getByText(m.book_sent_no_email())).toBeDefined();
-  });
-
-  it("keeps every answer when the time was taken, loads the times again and says so beside them", async () => {
-    expect.assertions(4);
-
-    const slots = turning(json(200, { slots: SLOTS }));
-    await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
-    fill();
-    // Wednesday's went too, which only a new read of the times can tell.
-    slots.turn(json(200, { slots: SLOTS.slice(1, 2) }));
-    await press(m.book_submit());
-
-    expect(chips(m.book_day_label())).toHaveLength(1);
-    expect(chips(m.book_time_label())).toStrictEqual(["11:00"]);
-    expect(saysGroup(m.book_time_label())).toBe(m.book_slot_taken());
-    expect([valueOf(m.intake_name_label()), valueOf(m.book_email_label()), valueOf(m.book_note_label())]).toStrictEqual(
-      ["Marta Sol", "marta@exemplo.test", "No pulso."],
-    );
-  });
-
-  it("sends the next time chosen, and forgets the one that was taken", async () => {
-    expect.assertions(2);
-
-    const seen = await openForm({ [REQUEST]: onceThen(refuse(409, "slot_taken"), refuse(409, "booking_paused")) });
-    fill();
-    await press(m.book_submit());
-    choose(m.book_time_label(), "11:00");
-
-    expect(screen.queryByText(m.book_slot_taken())).toBeNull();
-
-    await press(m.book_submit());
-
-    expect(bodies(seen)).toStrictEqual([ASKED, { ...ASKED, startsAt: TUESDAY_ELEVEN }]);
-  });
-
-  it("says that the day's last time was taken beside the days", async () => {
-    expect.assertions(2);
-
-    const slots = turning(json(200, { slots: SLOTS }));
-    await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
-    fill();
-    slots.turn(json(200, { slots: SLOTS.slice(2) }));
-    await press(m.book_submit());
-
-    expect(saysGroup(m.book_day_label())).toBe(m.book_slot_taken());
-    expect(chips(m.book_time_label())).toStrictEqual([]);
+    expect(
+      screen.queryByText(
+        "Não deixaste um email, por isso não te enviamos nenhum. O estúdio pode escrever-te, e a resposta está sempre neste link.",
+      ),
+    ).not.toBeNull();
+    expect(screen.queryByText(/^Guarda este link: só é mostrado aqui/u)).not.toBeNull();
   });
 
   it("sends nothing while an answer is missing, and says which", async () => {
@@ -179,10 +133,13 @@ describe(BookingForm, () => {
   });
 
   it("asks for a contact when the visitor is not that client, or their link died meanwhile", async () => {
-    expect.assertions(4);
+    expect.assertions(5);
 
     const seen = await openForm({ [VISITOR]: KNOWN });
     await press(m.intake_known_not_me({ name: "Ana" }));
+
+    expect(document.activeElement).toBe(screen.getByLabelText(m.intake_name_label()));
+
     fill();
     await press(m.book_submit());
 
@@ -232,29 +189,6 @@ describe(BookingForm, () => {
 
     expect(saysField(label())).toBe(text());
     expect(document.activeElement).toBe(screen.getByLabelText(label()));
-  });
-
-  it("does not say that a request without an answer failed, nor that its time was someone else's", async () => {
-    expect.assertions(4);
-
-    const seen = await openForm({ [REQUEST]: onceThen(offline, refuse(409, "slot_taken")) });
-    fill();
-    await press(m.book_submit());
-
-    expect(screen.getByRole("alert").textContent).toBe(m.book_error_unknown());
-
-    await press(m.book_submit());
-
-    expect(bodies(seen)).toHaveLength(2);
-    expect(saysGroup(m.book_time_label())).toBe(m.book_slot_maybe_yours());
-
-    cleanup();
-    await openForm({ [REQUEST]: onceThen(offline, refuse(409, "too_many_open_requests")) });
-    fill();
-    await press(m.book_submit());
-    await press(m.book_submit());
-
-    expect(screen.getByRole("alert").textContent).toBe(m.book_error_open_maybe_yours());
   });
 
   it("keeps the answers, and then the link, through a change of language", async () => {

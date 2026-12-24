@@ -11,12 +11,15 @@ import type { CancelAnswer, LinkAnswer } from "./appointmentApi.ts";
 import { CancelPart } from "./CancelPart.tsx";
 import { SessionFacts } from "./SessionFacts.tsx";
 
-type View = Exclude<LinkAnswer["kind"], "open"> | Extract<LinkAnswer, { kind: "open" }>["appointment"]["status"];
+type Appointment = Extract<LinkAnswer, { kind: "open" }>["appointment"];
+type View = Appointment["status"] | Exclude<LinkAnswer["kind"], "open"> | "past";
 
 /** What the page says, by how the session stands: a title, and what it means for the client. */
 const WORDS: Readonly<Record<View, readonly [title: () => string, body: () => string]>> = {
   requested: [m.manage_requested_title, m.manage_requested_body],
   confirmed: [m.manage_confirmed_title, m.manage_confirmed_body],
+  // Confirmed, and over: the studio has not said how it went.
+  past: [m.manage_past_title, m.manage_past_body],
   declined: [m.manage_declined_title, m.manage_declined_body],
   expired: [m.manage_expired_title, m.manage_expired_body],
   cancelled: [m.manage_cancelled_title, m.manage_cancelled_body],
@@ -25,6 +28,14 @@ const WORDS: Readonly<Record<View, readonly [title: () => string, body: () => st
   missing: [m.manage_missing_title, m.manage_missing_body],
   failed: [m.manage_failed_title, m.page_failed_body],
 };
+
+function viewOf(answer: LinkAnswer): View {
+  if (answer.kind !== "open") {
+    return answer.kind;
+  }
+  const { status, endsAt } = answer.appointment;
+  return status === "confirmed" && Date.parse(endsAt) <= Date.now() ? "past" : status;
+}
 
 interface LinkedSessionProps {
   answer: LinkAnswer;
@@ -37,19 +48,21 @@ interface LinkedSessionProps {
 /** What a private link opens: the session as it stands, or why there is none. */
 function LinkedSession({ answer, isOver, onCancel, onRetry }: LinkedSessionProps): ReactElement {
   const appointment = answer.kind === "open" ? answer.appointment : undefined;
-  const view = answer.kind === "open" ? answer.appointment.status : answer.kind;
+  const view = viewOf(answer);
   const [titleOf, bodyOf] = WORDS[view];
   const title = titleOf();
   useDocumentTitle(title);
   const heading = useRef<HTMLHeadingElement>(null);
-  const seen = useRef(view);
+  // Too late to cancel is news too, also when the session still stands as it did.
+  const news = `${view} ${String(isOver)}`;
+  const seen = useRef(news);
   // To the news, once the button that made it is gone; not when the page opens.
   useEffect(() => {
-    if (seen.current !== view) {
-      seen.current = view;
+    if (seen.current !== news) {
+      seen.current = news;
       heading.current?.focus();
     }
-  }, [view]);
+  }, [news]);
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col gap-4">

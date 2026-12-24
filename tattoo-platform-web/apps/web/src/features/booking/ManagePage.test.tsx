@@ -162,6 +162,37 @@ describe(ManagePage, () => {
     expect(screen.getByRole("alert").textContent).toBe(m.manage_cancel_over());
   });
 
+  it("moves the focus to how the session stands when it is only too late to cancel", async () => {
+    expect.assertions(3);
+
+    const session = turning(appointment({ status: "confirmed" }));
+    await openLink({ [MANAGE]: session.handler, [CANCEL]: refuse(409, "invalid_transition") });
+    session.turn(appointment({ status: "confirmed", canCancel: false }));
+    await press(m.manage_cancel_session());
+    await press(m.manage_cancel_confirm());
+
+    expect(title()).toBe(m.manage_confirmed_title());
+    expect(screen.getByRole("alert").textContent).toBe(m.manage_cancel_over());
+    expect(document.activeElement?.tagName).toBe("H1");
+  });
+
+  it("does not say that the studio counts on them once a confirmed session has ended", async () => {
+    expect.assertions(2);
+
+    // The studio has not said how it went.
+    await openLink({
+      [MANAGE]: appointment({
+        status: "confirmed",
+        startsAt: "2027-01-04T07:00:00Z",
+        endsAt: "2027-01-04T09:00:00Z",
+        canCancel: false,
+      }),
+    });
+
+    expect(title()).toBe("A tua sessão");
+    expect(screen.queryByText("A hora desta sessão já passou.")).not.toBeNull();
+  });
+
   it("says to wait after too many attempts", async () => {
     expect.assertions(1);
 
@@ -177,8 +208,9 @@ describe(ManagePage, () => {
 
     const seen = await openLink();
 
-    // Every request, but the two reads of the session (StrictMode runs effects twice), leaves the token out.
-    expect(seen.filter(({ key }) => key !== MANAGE).map(({ key }) => key)).not.toContain(TOKEN);
+    // Every request, but the two reads of the session (StrictMode runs effects twice), leaves the token out: its path,
+    // its query and its body.
+    expect(JSON.stringify(seen.filter(({ key }) => key !== MANAGE))).not.toContain(TOKEN);
     expect(new Set(seen.map(({ key }) => key))).toStrictEqual(new Set([MANAGE, "GET /public/studios/demo"]));
     expect(document.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("same-origin");
     expect(document.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex");

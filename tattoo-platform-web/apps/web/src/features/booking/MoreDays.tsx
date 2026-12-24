@@ -8,6 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { noteRefusal } from "./bookingAnswers.ts";
 import { todayIn } from "./bookingText.ts";
+import { QuoteLink } from "./QuoteLink.tsx";
 import type { FreeTimes } from "./useFreeTimes.ts";
 
 const MUTED = "text-base text-muted-foreground";
@@ -19,20 +20,8 @@ function takeFocus(element: HTMLElement | null): void {
   element?.focus();
 }
 
-/** Why the times are not there, and another try where one can help. */
-function TimesFailure({ code, onRetry }: { code: string; onRetry: () => void }): ReactElement {
-  if (GONE.has(code)) {
-    return <ErrorNote>{noteRefusal(code)}</ErrorNote>;
-  }
-  return (
-    <div className="flex flex-col items-start gap-4">
-      <ErrorNote>{code === "too_many_requests" ? m.book_slots_too_many() : m.book_slots_failed()}</ErrorNote>
-      <Button onPress={onRetry}>{m.common_retry()}</Button>
-    </div>
-  );
-}
-
 interface MoreDaysProps {
+  slug: string;
   times: FreeTimes;
   timeZone: string;
   /** How many days with free times are on the page, at most. */
@@ -41,35 +30,59 @@ interface MoreDaysProps {
   onRetry: () => void;
 }
 
-/** After the days: more of them, that there are none so far or no more, or why they could not be read. */
-function MoreDays({ times, timeZone, shownDays, onMoreDays, onRetry }: MoreDaysProps): ReactElement {
-  const [hasPressed, setHasPressed] = useState(false);
-  const { days, isLoading, isEverything, failure, until } = times;
-  const press = useCallback(() => {
-    setHasPressed(true);
-    onMoreDays();
-  }, [onMoreDays]);
+/** What is said over the button: why the times could not be read, or that there are none so far. */
+function TimesNote({
+  times: { days, failure, until },
+  timeZone,
+}: Pick<MoreDaysProps, "timeZone" | "times">): ReactElement {
   if (failure !== undefined) {
-    return <TimesFailure code={failure} onRetry={onRetry} />;
-  }
-  if (until === undefined) {
-    return <output className={MUTED}>{m.common_loading()}</output>;
-  }
-  if (isEverything && days.size <= shownDays && !isLoading) {
-    // In place of the button that was pressed, so it takes the focus; nobody asked when it is there from the start.
-    return (
-      <p ref={hasPressed ? takeFocus : undefined} tabIndex={-1} className={MUTED}>
-        {days.size === 0 ? m.book_slots_none() : m.book_slots_no_more()}
-      </p>
-    );
+    return <ErrorNote>{failure === "too_many_requests" ? m.book_slots_too_many() : m.book_slots_failed()}</ErrorNote>;
   }
   return (
+    <output className={MUTED}>
+      {until !== undefined && days.size === 0
+        ? m.book_slots_none_until({ date: dayTitle(until, todayIn(timeZone)) })
+        : undefined}
+    </output>
+  );
+}
+
+/** After the days: more of them, that there are none so far or no more, or why they could not be read. */
+function MoreDays({ slug, times, timeZone, shownDays, onMoreDays, onRetry }: MoreDaysProps): ReactElement {
+  const [hasPressed, setHasPressed] = useState(false);
+  const { days, isLoading, isEverything, failure, until } = times;
+  const isRetry = failure !== undefined || until === undefined;
+  const press = useCallback(() => {
+    setHasPressed(true);
+    if (isRetry) {
+      onRetry();
+    } else {
+      onMoreDays();
+    }
+  }, [isRetry, onMoreDays, onRetry]);
+  if (failure !== undefined && GONE.has(failure)) {
+    return <ErrorNote>{noteRefusal(failure)}</ErrorNote>;
+  }
+  if (until === undefined && failure === undefined && !hasPressed) {
+    return <output className={MUTED}>{m.common_loading()}</output>;
+  }
+  if (isEverything && days.size <= shownDays && failure === undefined && !isLoading) {
+    // In place of the button that was pressed, so it takes the focus; nobody asked when it is there from the start.
+    return (
+      <div className="flex flex-col items-start gap-4">
+        <p ref={hasPressed ? takeFocus : undefined} tabIndex={-1} className={MUTED}>
+          {days.size === 0 ? m.book_slots_none() : m.book_slots_no_more()}
+        </p>
+        {days.size === 0 ? <QuoteLink slug={slug} /> : undefined}
+      </div>
+    );
+  }
+  // One button for all of it, so that the focus stays where it was pressed.
+  return (
     <div className="flex flex-col items-start gap-4">
-      <output className={MUTED}>
-        {days.size === 0 ? m.book_slots_none_until({ date: dayTitle(until, todayIn(timeZone)) }) : undefined}
-      </output>
+      <TimesNote times={times} timeZone={timeZone} />
       <Button isPending={isLoading} onPress={press}>
-        {m.book_more_days()}
+        {isRetry ? m.common_retry() : m.book_more_days()}
       </Button>
     </div>
   );

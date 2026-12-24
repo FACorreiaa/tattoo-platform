@@ -1,27 +1,23 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { MessagePage } from "@/features/public/MessagePage.tsx";
 import { BackToStudio } from "@/features/studio/BackToStudio.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
-import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
 import type { FormAnswer, FormStudio } from "./bookingApi.ts";
 import { loadForm, takesBookings } from "./bookingApi.ts";
 import { BookingForm } from "./BookingForm.tsx";
+import { QuoteLink } from "./QuoteLink.tsx";
 
 /** Nothing to book here, and the two ways on: a quote, or the studio's page. */
 function NothingToBook({ studio, title, body }: { studio: FormStudio; title: string; body: string }): ReactElement {
-  const params = useMemo(() => ({ slug: studio.slug }), [studio.slug]);
   return (
     <MessagePage title={title} body={body}>
       <div className="flex flex-col items-start gap-4">
-        <Link to="/$slug/intake" params={params} className={linkButtonStyles("primary")}>
-          {m.intake_ask()}
-        </Link>
+        <QuoteLink slug={studio.slug} />
         <BackToStudio studio={studio} />
       </div>
     </MessagePage>

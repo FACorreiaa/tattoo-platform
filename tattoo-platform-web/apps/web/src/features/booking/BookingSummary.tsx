@@ -4,11 +4,11 @@ import { ContactNotice } from "@/features/intake/ContactNotice.tsx";
 import { formatCents } from "@/lib/euros.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
-import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import type { FormStudio, PublicBooking, PublicService } from "./bookingApi.ts";
 import { priceText, sessionTime } from "./bookingText.ts";
 import { Fact, Facts } from "./Facts.tsx";
+import { FocusNote } from "./FocusNote.tsx";
 import { Policies } from "./Policies.tsx";
 
 const MINUTE_MS = 60_000;
@@ -53,11 +53,7 @@ function BookingSummary(props: BookingSummaryProps): ReactElement {
       <Policies policies={policies} isOpenAtFirst />
       <p className="text-base">{m.book_request_note()}</p>
       <ContactNotice studioName={studio.name} privacyText={studio.privacyText} />
-      {problem === undefined ? undefined : (
-        <div data-needs-answer="" tabIndex={-1}>
-          <ErrorNote>{problem}</ErrorNote>
-        </div>
-      )}
+      {problem === undefined ? undefined : <FocusNote>{problem}</FocusNote>}
       <Button type="submit" variant="primary" className="self-start" isPending={isSending}>
         {m.book_submit()}
       </Button>

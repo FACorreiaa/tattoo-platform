@@ -12,7 +12,7 @@ import { useBookingActions, useBookingForm } from "./useBookingForm.ts";
 /** The one form: who with, when, who asks, and what it comes to. */
 function OpenForm({ offer, studio, service, visitId }: BookingFormProps & { visitId: string }): ReactElement {
   const form = useBookingForm({ offer, studio, service }, visitId);
-  const { visit, answers, errors, problem, isKnown, times } = form;
+  const { visit, answers, errors, problem, taken, isKnown, times } = form;
   const actions = useBookingActions({ offer, studio, service }, visitId, form);
   const { change, notMe, moreDays, readAgain, submit, trap } = actions;
   return (
@@ -22,9 +22,12 @@ function OpenForm({ offer, studio, service, visitId }: BookingFormProps & { visi
         <ArtistField artists={offer.artists} value={answers.artistId} error={errors.artistId} onChange={change} />
         {answers.artistId === "" ? undefined : (
           <TimeStep
+            key={answers.artistId}
+            slug={studio.slug}
             timeZone={offer.timeZone}
             answers={answers}
             errors={errors}
+            taken={taken}
             onChange={change}
             times={times}
             shownDays={visit.shownDays}
@@ -33,24 +36,29 @@ function OpenForm({ offer, studio, service, visitId }: BookingFormProps & { visi
           />
         )}
       </div>
-      <ContactStep
-        answers={answers}
-        errors={errors}
-        onChange={change}
-        client={isKnown ? studio.visitor : undefined}
-        onNotMe={notMe}
-        isLinkGone={visit.isLinkGone}
-      />
-      <Trap inputRef={trap} />
-      <BookingSummary
-        offer={offer}
-        studio={studio}
-        service={service}
-        artistId={answers.artistId}
-        startsAt={answers.startsAt}
-        problem={problem}
-        isSending={visit.outcome.kind === "sending"}
-      />
+      {/* With no time to ask for there is nothing to send: only another artist, or a quote. */}
+      {times.isNone ? undefined : (
+        <>
+          <ContactStep
+            answers={answers}
+            errors={errors}
+            onChange={change}
+            client={isKnown ? studio.visitor : undefined}
+            onNotMe={notMe}
+            isLinkGone={visit.isLinkGone}
+          />
+          <Trap inputRef={trap} />
+          <BookingSummary
+            offer={offer}
+            studio={studio}
+            service={service}
+            artistId={answers.artistId}
+            startsAt={answers.startsAt}
+            problem={problem}
+            isSending={visit.outcome.kind === "sending"}
+          />
+        </>
+      )}
     </form>
   );
 }

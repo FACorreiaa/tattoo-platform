@@ -172,6 +172,11 @@ function describedBy(control: HTMLElement): string | null | undefined {
   return document.querySelector(`[id="${control.getAttribute("aria-describedby")}"]`)?.textContent;
 }
 
+/** The words of what has the focus. */
+function focused(): string | null | undefined {
+  return document.activeElement?.textContent;
+}
+
 /** What is said under the field called `label`. */
 function saysField(label: string): string | null | undefined {
   return describedBy(screen.getByLabelText(label));
@@ -216,6 +221,8 @@ export {
   choose,
   chooseTime,
   fill,
+  focused,
+  INTAKE,
   KNOWN,
   MANAGE,
   offer,

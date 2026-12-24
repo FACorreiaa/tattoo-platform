@@ -64,8 +64,10 @@ async function sendTakenThenNext(page: Page): Promise<void> {
   const times = page.getByRole("radiogroup", { name: say("book_time_label") });
   const taken = await chips(page, "book_time_label").first().textContent();
   await button(page, "book_submit").click();
-  await expect(times).toHaveAccessibleDescription(say("book_slot_taken"));
+  await expect(page.locator(":focus")).toHaveText(say("book_slot_taken"));
   await expect(times.getByRole("radio", { name: taken ?? "", exact: true })).toHaveCount(0);
+  // The times were read again, and the focus is still on why nothing was sent.
+  await expect(page.locator(":focus")).toHaveText(say("book_slot_taken"));
   await expect(page.getByLabel(say("book_email_label"), { exact: true })).toHaveValue(LATE.email);
   await check(page, "a taken hour");
   await chips(page, "book_time_label").first().click();
@@ -114,6 +116,19 @@ async function confirmInTheConsole(page: Page): Promise<void> {
   await expect(page.getByText(say("request_client_created"))).toBeVisible();
 }
 
+/** Opens the link while the code that cancels cannot be fetched: how the session stands is there, and a retry brings it. */
+async function openWithoutCancel(page: Page, url: string): Promise<void> {
+  const code = /CancelBooking/u;
+  await page.route(code, (route) => route.abort());
+  await page.goto(url);
+  await expectTitle(page, "manage_confirmed_title");
+  await expect(page.getByText(say("manage_cancel_missing"))).toBeVisible();
+  await check(page, "a session without the way to cancel");
+  await page.unroute(code);
+  await button(page, "common_retry").click();
+  await expect(page.locator(":focus")).toHaveText(say("manage_cancel_session"));
+}
+
 /** Calls the session off through its link; the page then says so, and the focus is on it. */
 async function cancel(page: Page): Promise<void> {
   await button(page, "manage_cancel_session").click();
@@ -128,7 +143,7 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   browser,
   page,
 }, testInfo) => {
-  // Two visitors, the owner and five looks by axe.
+  // Two visitors, the owner and six looks by axe.
   test.slow();
   // Before any request: the studio's mails about them go where its sign-in link does, and only the latest is kept.
   await signIn(page, say);
@@ -158,8 +173,7 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   await confirmInTheConsole(page);
 
   asked.length = 0;
-  await visitor.goto(url);
-  await expectTitle(visitor, "manage_confirmed_title");
+  await openWithoutCancel(visitor, url);
   await check(visitor, "a confirmed session");
   await cancel(visitor);
   // The link's page counts no visit, and its token goes to its own operations alone.

@@ -6,18 +6,25 @@ import type { BookingVisit } from "./bookingVisit.ts";
 
 /** What is wrong with each answer: what the last send was refused for, and what is still missing. */
 function errorsOf(visit: BookingVisit, answers: BookingAnswers, isKnown: boolean): AnswerErrors {
-  const { outcome, isChecked, isLinkGone, takenStart, unansweredStart } = visit;
+  const { outcome, isChecked, isLinkGone } = visit;
   const missing = isChecked ? problemsOf(answers, isKnown) : {};
   if (outcome.kind !== "refused") {
     return missing;
   }
   if (outcome.code === "slot_taken") {
-    // The time can be taken by the visitor's own request, when the answer to it was lost.
-    const isMaybeTheirs = takenStart === unansweredStart;
-    return { ...missing, startsAt: isMaybeTheirs ? m.book_slot_maybe_yours() : m.book_slot_taken() };
+    // That the hour is missing is what `takenOf` says.
+    return { ...missing, startsAt: undefined };
   }
   // A personal link that died says so itself, over the fields that take its place.
   return outcome.code === "contact_required" && isLinkGone ? missing : { ...missing, ...fieldRefusal(outcome.code) };
+}
+
+/** Why the time last asked for was refused. It can be taken by the visitor's own request, when the answer to it was lost. */
+function takenOf({ outcome, takenStart, unansweredStart }: BookingVisit): string | undefined {
+  if (outcome.kind !== "refused" || outcome.code !== "slot_taken") {
+    return undefined;
+  }
+  return takenStart === unansweredStart ? m.book_slot_maybe_yours() : m.book_slot_taken();
 }
 
 /** Why the last send did not go through, when that is about no single answer. */
@@ -33,4 +40,4 @@ function problemOf({ outcome, unansweredStart }: BookingVisit): string | undefin
     : noteRefusal(outcome.code);
 }
 
-export { errorsOf, problemOf };
+export { errorsOf, problemOf, takenOf };
