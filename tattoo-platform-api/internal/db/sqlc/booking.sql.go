@@ -14,6 +14,7 @@ import (
 
 const countOpenRequests = `-- name: CountOpenRequests :one
 SELECT count(*) FILTER (WHERE r.open) AS studio,
+       count(*) FILTER (WHERE r.requested_at > $1::timestamptz) AS studio_recent,
        count(*) FILTER (WHERE r.open AND r.theirs) AS contact,
        count(*) FILTER (WHERE r.requested_at > $1::timestamptz AND r.theirs) AS contact_recent
 FROM (
@@ -36,13 +37,14 @@ type CountOpenRequestsParams struct {
 
 type CountOpenRequestsRow struct {
 	Studio        int64
+	StudioRecent  int64
 	Contact       int64
 	ContactRecent int64
 }
 
-// The studio's requests still open at now, how many of them have one of the contacts given or
-// are of the client given, and how many of those were made after since, whatever became of
-// them. A NULL contact matches none. It reads what the requests say and never clients, nor the
+// The studio's requests still open at now, and those made after since, whatever became of them;
+// and how many of each have one of the contacts given or are of the client given. A NULL
+// contact matches none. It reads what the requests say and never clients, nor the
 // sessions staff booked, so the answer cannot tell whether a contact is a client's.
 func (q *Queries) CountOpenRequests(ctx context.Context, arg CountOpenRequestsParams) (CountOpenRequestsRow, error) {
 	row := q.db.QueryRow(ctx, countOpenRequests,
@@ -54,7 +56,12 @@ func (q *Queries) CountOpenRequests(ctx context.Context, arg CountOpenRequestsPa
 		arg.ClientID,
 	)
 	var i CountOpenRequestsRow
-	err := row.Scan(&i.Studio, &i.Contact, &i.ContactRecent)
+	err := row.Scan(
+		&i.Studio,
+		&i.StudioRecent,
+		&i.Contact,
+		&i.ContactRecent,
+	)
 	return i, err
 }
 
@@ -361,7 +368,7 @@ const lockBookingRequests = `-- name: LockBookingRequests :exec
 SELECT pg_advisory_xact_lock(hashtextextended('agenda.requests:' || CAST($1::uuid AS text), 0))
 `
 
-// Serialises the counting of a studio's open requests until the transaction ends: two
+// Serialises the counting of a studio's requests until the transaction ends: two
 // requests at once, for two artists, would each count without the other. Confirming one takes
 // it too, before it looks for the client. Take it after
 // LockArtistAgenda; nothing that holds it waits for an agenda.

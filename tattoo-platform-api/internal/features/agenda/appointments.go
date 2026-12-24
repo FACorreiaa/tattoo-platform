@@ -195,17 +195,17 @@ type MoveInput struct {
 
 // Agenda is what happens between two instants. Requests is every request still open, whatever
 // the range, the first to expire first, and NeedsOutcome every confirmed session that is over,
-// the 50 oldest. BookingPaused says the studio, whichever artist was asked for, has as many
-// requests as it can hold.
+// the 50 oldest. BookingPause is why the studio, whichever artist was asked for, takes no more
+// requests; "" when it does, and when it takes no bookings online.
 type Agenda struct {
 	TimeZone     string
 	Artists      []Artist
 	Appointments []Appointment
 	Busy         []BusyBlock
 
-	Requests      []Appointment
-	BookingPaused bool
-	NeedsOutcome  []Appointment
+	Requests     []Appointment
+	BookingPause pauseReason
+	NeedsOutcome []Appointment
 }
 
 // Agenda returns what overlaps the range from to to, of one artist or, with nil, of all.
@@ -257,11 +257,17 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 		for i := range requests {
 			out.Requests = append(out.Requests, toAppointment(sqlc.GetAppointmentViewRow(requests[i])))
 		}
-		open, err := q.CountOpenRequests(ctx, sqlc.CountOpenRequestsParams{Now: now, Since: now})
+		settings, err := settingsIn(ctx, q, p.TenantID)
 		if err != nil {
 			return err
 		}
-		out.BookingPaused = open.Studio >= maxOpenPerStudio
+		if settings.BookingEnabled {
+			counts, err := q.CountOpenRequests(ctx, sqlc.CountOpenRequestsParams{Now: now, Since: now.Add(-requestWindow)})
+			if err != nil {
+				return err
+			}
+			out.BookingPause = pauseOf(counts)
+		}
 		over, err := q.ListAppointmentsWithoutOutcome(ctx, sqlc.ListAppointmentsWithoutOutcomeParams{Now: now, ArtistUserID: artistID})
 		for i := range over {
 			out.NeedsOutcome = append(out.NeedsOutcome, toAppointment(sqlc.GetAppointmentViewRow(over[i])))

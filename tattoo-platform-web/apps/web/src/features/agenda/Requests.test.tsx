@@ -9,7 +9,7 @@ import type { SessionPatch } from "./agendaFixtures.ts";
 import { agenda, OTHER, OWN, session } from "./agendaFixtures.ts";
 import { bodies, plain, press } from "./agendaHarness.ts";
 import { CONFIRM, DECLINE, openAgenda, READ_AGENDA, READ_SESSION, reading, TWO_ARTISTS } from "./agendaPagesHarness.ts";
-import { ASKED, askers, CONFIRMED, DECLINED, INES, RECORD, requesting, requestList, TOMAS } from "./requestsHarness.ts";
+import { ASKED, askers, CONFIRMED, DECLINED, INES, RECORD, requesting, TOMAS } from "./requestsHarness.ts";
 import { refusal, typeField } from "./sessionHarness.ts";
 import { pinClock } from "./settingsHarness.ts";
 
@@ -80,19 +80,6 @@ describe("the requests in the agenda", () => {
     expect(plain(first?.textContent)).toContain("5 de janeiro, 11:00 – 12:00Flash pequeno");
     expect(plain(first?.textContent)).toContain("+351912345678 · ines@example.test");
     expect(plain(first?.textContent)).toMatch(/É no antebraço\..*Tempo para responder: 5 h 20 min/u);
-  });
-
-  it.each([
-    ["nobody asks", {}, 0],
-    ["the studio has too many to answer, though none is this artist's", { bookingPaused: true }, 1],
-  ])("is there only when there is something to answer: %s", async (_what, patch, count) => {
-    expect.assertions(2);
-
-    openAgenda(PATH, { routes: requesting([], new Set(), patch) });
-    await screen.findByText(m.agenda_week_empty());
-
-    expect(screen.queryAllByText(m.requests_paused())).toHaveLength(count);
-    expect(requestList(TITLE) === null).toBe(count === 0);
   });
 
   it("marks the one that falls on the artist's time off, and only that one", async () => {

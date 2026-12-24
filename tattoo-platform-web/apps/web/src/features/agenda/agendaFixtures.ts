@@ -120,7 +120,6 @@ const AGENDA = {
   appointments: [],
   busy: [HOLIDAY, FROM_CALENDAR],
   requests: [],
-  bookingPaused: false,
   needsOutcome: [],
 };
 

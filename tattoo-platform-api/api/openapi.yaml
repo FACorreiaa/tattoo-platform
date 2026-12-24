@@ -4925,7 +4925,7 @@ paths:
       operationId: listAgenda
       summary: The agenda between two instants (staff only)
       description: >-
-        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPaused is the whole studio's.
+        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all.
       parameters:
         - name: from
           in: query
@@ -5834,7 +5834,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "409":
           description: >-
-            slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them.
+            slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests, or was sent 40 in the last 24 hours, whatever became of them. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them.
           content:
             application/json:
               schema:
@@ -8614,6 +8614,11 @@ components:
     AppointmentStatus:
       type: string
       enum: [requested, confirmed, declined, expired, cancelled, completed, no_show]
+    BookingPauseReason:
+      type: string
+      description: >-
+        Why visitors cannot make another request. open_requests: 20 are open, until some are answered. daily_requests: 40 came in the last 24 hours, whatever became of them; it ends by itself, and it is the one given when both hold.
+      enum: [open_requests, daily_requests]
     AppointmentWarning:
       type: string
       description: >-
@@ -8845,7 +8850,7 @@ components:
             $ref: "#/components/schemas/AppointmentWarning"
     Agenda:
       type: object
-      required: [timeZone, artists, appointments, busy, requests, bookingPaused, needsOutcome]
+      required: [timeZone, artists, appointments, busy, requests, needsOutcome]
       properties:
         timeZone:
           type: string
@@ -8869,10 +8874,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Appointment"
-        bookingPaused:
-          type: boolean
-          description: >-
-            The studio has 20 open requests, so visitors cannot make another until some are answered.
+        bookingPauseReason:
+          $ref: "#/components/schemas/BookingPauseReason"
         needsOutcome:
           type: array
           items:

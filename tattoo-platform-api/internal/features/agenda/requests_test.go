@@ -466,8 +466,8 @@ func TestAgendaRequests(t *testing.T) {
 		t.Helper()
 		return want[api.Agenda](t, s.call(t, s.assistant, http.MethodGet, week+query, nil), http.StatusOK)
 	}
-	if got := agendaOf(""); got.Requests == nil || len(got.Requests) != 0 || got.BookingPaused {
-		t.Errorf("no requests: %+v, paused %t", got.Requests, got.BookingPaused)
+	if got := agendaOf(""); got.Requests == nil || len(got.Requests) != 0 || s.paused(t) != "" {
+		t.Errorf("no requests: %+v, paused by %s", got.Requests, s.paused(t))
 	}
 	_, later := s.booked(t, "", s.asked(flash, on(28, 10), map[string]any{"note": "Uma rosa", "email": "eva@example.pt"}))
 	_, sooner := s.booked(t, "", s.asked(flash, on(14, 10), nil)) // expires 2 hours before
@@ -498,11 +498,11 @@ func TestAgendaRequests(t *testing.T) {
 
 	for i := range 17 {
 		s.stale(t, s.other, on(16, 1).Add(time.Duration(i)*time.Hour), testNow.Add(time.Hour))
-		if i == 15 && agendaOf("").BookingPaused {
+		if i == 15 && s.paused(t) != "" {
 			t.Error("paused with 19 requests")
 		}
 	}
-	if !agendaOf("&artistId=" + s.artist.id.String()).BookingPaused {
-		t.Error("not paused with 20 requests")
+	if why := s.paused(t); why != api.BookingPauseReasonOpenRequests {
+		t.Errorf("why with 20 requests: %s", why)
 	}
 }

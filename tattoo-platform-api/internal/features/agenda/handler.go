@@ -55,7 +55,7 @@ var (
 		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
 		// Of a visitor's request.
-		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio has too many requests to answer, try again later"},
+		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio takes no more requests for now, try again later"},
 		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer, or made 4 in 24 hours"},
 
 		intake.ErrLeadArchived: {Code: "invalid_transition", Message: "the request is archived"},

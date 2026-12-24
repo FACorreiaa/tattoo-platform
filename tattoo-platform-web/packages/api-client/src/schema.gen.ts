@@ -1761,7 +1761,7 @@ export interface paths {
         };
         /**
          * The agenda between two instants (staff only)
-         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPaused is the whole studio's.
+         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all.
          */
         get: operations["listAgenda"];
         put?: never;
@@ -3544,6 +3544,11 @@ export interface components {
         /** @enum {string} */
         AppointmentStatus: "requested" | "confirmed" | "declined" | "expired" | "cancelled" | "completed" | "no_show";
         /**
+         * @description Why visitors cannot make another request. open_requests: 20 are open, until some are answered. daily_requests: 40 came in the last 24 hours, whatever became of them; it ends by itself, and it is the one given when both hold.
+         * @enum {string}
+         */
+        BookingPauseReason: "open_requests" | "daily_requests";
+        /**
          * @description outside_hours: not wholly inside one of the artist's openings that day. over_busy: over time off.
          * @enum {string}
          */
@@ -3683,8 +3688,7 @@ export interface components {
             appointments: components["schemas"]["Appointment"][];
             busy: components["schemas"]["BusyBlock"][];
             requests: components["schemas"]["Appointment"][];
-            /** @description The studio has 20 open requests, so visitors cannot make another until some are answered. */
-            bookingPaused: boolean;
+            bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
         };
         AgendaSettings: {
@@ -11322,7 +11326,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them. */
+            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests, or was sent 40 in the last 24 hours, whatever became of them. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them. */
             409: {
                 headers: {
                     [name: string]: unknown;

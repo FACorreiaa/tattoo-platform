@@ -43,12 +43,36 @@ const (
 	maxOpenPerStudio  = 20
 )
 
-// maxPerContact is how many requests one contact may make of a studio in contactWindow,
-// whatever became of them (ruling R36): each mails the address on it, which may be a stranger's.
+// How many requests may be made in requestWindow, whatever became of them: each mails the
+// address on it, which may be a stranger's.
 const (
+	requestWindow = 24 * time.Hour
+	// maxPerContact is how many one contact may make of a studio (ruling R36).
 	maxPerContact = 4
-	contactWindow = 24 * time.Hour
+	// maxPerStudio is how many a studio takes from everyone (ruling R52): their mails share one
+	// sending quota with sign-in links.
+	maxPerStudio = 40
 )
+
+// pauseReason is why a studio takes no more requests for now; "" when it does.
+type pauseReason string
+
+const (
+	pausedByOpen  pauseReason = "open_requests"  // until some are answered
+	pausedByDaily pauseReason = "daily_requests" // ends by itself
+)
+
+// pauseOf is why a studio with these requests takes no more. The daily limit comes first: while
+// it holds, answering the open ones does not let another in.
+func pauseOf(n sqlc.CountOpenRequestsRow) pauseReason {
+	switch {
+	case n.StudioRecent >= maxPerStudio:
+		return pausedByDaily
+	case n.Studio >= maxOpenPerStudio:
+		return pausedByOpen
+	}
+	return ""
+}
 
 var (
 	// ErrBookingClosed means the studio takes no bookings online, or not for this service, or
@@ -56,7 +80,7 @@ var (
 	ErrBookingClosed = errors.New("agenda: booking closed")
 	// ErrInvalidDays means free slots asked for no day, or for over 31.
 	ErrInvalidDays = errors.New("agenda: invalid days")
-	// ErrBookingPaused means the studio has 20 requests to answer.
+	// ErrBookingPaused means the studio has 20 requests to answer, or was sent 40 in 24 hours.
 	ErrBookingPaused = errors.New("agenda: booking paused")
 	// ErrTooManyOpenRequests means the visitor has 2 requests waiting for an answer, or made 4
 	// in 24 hours.
@@ -401,7 +425,7 @@ func (s *Service) setVisitor(ctx context.Context, studioID uuid.UUID, cookie str
 }
 
 // roomForRequest refuses a request, of the client or contact in row, over the limits on the
-// ones still open and on the contact's own in contactWindow. It holds the studio's count until
+// ones still open and on those made in requestWindow, the studio's and the contact's own. It holds the studio's count until
 // the transaction ends, so requests for two artists at once count each other.
 func roomForRequest(ctx context.Context, q *sqlc.Queries, now time.Time, row *sqlc.CreateAppointmentParams) error {
 	if err := q.LockBookingRequests(ctx, row.TenantID); err != nil {
@@ -409,12 +433,12 @@ func roomForRequest(ctx context.Context, q *sqlc.Queries, now time.Time, row *sq
 	}
 	open, err := q.CountOpenRequests(ctx, sqlc.CountOpenRequestsParams{
 		PhoneE164: row.PhoneE164, Email: row.Email, InstagramHandle: row.InstagramHandle, ClientID: row.ClientID,
-		Now: now, Since: now.Add(-contactWindow),
+		Now: now, Since: now.Add(-requestWindow),
 	})
 	switch {
 	case err != nil:
 		return err
-	case open.Studio >= maxOpenPerStudio:
+	case pauseOf(open) != "":
 		return ErrBookingPaused
 	case open.Contact >= maxOpenPerContact, open.ContactRecent >= maxPerContact:
 		return ErrTooManyOpenRequests

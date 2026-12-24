@@ -17,7 +17,7 @@ function Requests({
   agenda,
   names,
 }: Pick<RequestListProps, "agenda" | "names" | "studioSlug">): ReactElement {
-  const { bookingPaused, requests, timeZone, today } = agenda;
+  const { bookingPauseReason, requests, timeZone, today } = agenda;
   const { said, over, answered, failed } = useRequestAnswers(studioSlug);
   const fateOf = useRequestFate(studioSlug, agenda);
   const [declining, setDeclining] = useState<Appointment>();
@@ -38,7 +38,7 @@ function Requests({
     [answered, declining],
   );
   const waiting = useMemo(() => requests.filter(({ id }) => !over.has(id)), [over, requests]);
-  const isShown = waiting.length > 0 || said.length > 0 || bookingPaused;
+  const isShown = waiting.length > 0 || said.length > 0 || bookingPauseReason !== undefined;
   return (
     <>
       {isShown ? (

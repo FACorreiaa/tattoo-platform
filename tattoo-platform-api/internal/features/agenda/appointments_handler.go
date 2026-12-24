@@ -208,8 +208,12 @@ func quiet(notifyClient *bool) bool { return notifyClient != nil && !*notifyClie
 func agendaToAPI(a Agenda) api.Agenda {
 	out := api.Agenda{
 		TimeZone: a.TimeZone, Artists: make([]api.AgendaArtist, 0, len(a.Artists)), Appointments: appointmentsToAPI(a.Appointments),
-		Busy: make([]api.BusyBlock, 0, len(a.Busy)), Requests: appointmentsToAPI(a.Requests), BookingPaused: a.BookingPaused,
+		Busy: make([]api.BusyBlock, 0, len(a.Busy)), Requests: appointmentsToAPI(a.Requests),
 		NeedsOutcome: appointmentsToAPI(a.NeedsOutcome),
+	}
+	if a.BookingPause != "" {
+		why := api.BookingPauseReason(a.BookingPause)
+		out.BookingPauseReason = &why
 	}
 	if country := contact.CountryIn(a.TimeZone); country.Prefix() != "" {
 		out.PhoneCountry = &api.IntakePhoneCountry{Prefix: country.Prefix(), National: country.National()}

@@ -504,6 +504,63 @@ func TestRequestsPerDay(t *testing.T) {
 	s.booked(t, "", s.asked(flash, on(23, 10), map[string]any{"phone": "+351915555555"}))
 }
 
+// paused is why alpha takes no more requests, as GET /agenda tells staff; "" when it does. Asked
+// for one artist, as it is the studio's whichever that is.
+func (s site) paused(t *testing.T) api.BookingPauseReason {
+	t.Helper()
+	path := "/agenda?from=2027-01-11T00:00:00Z&to=2027-01-18T00:00:00Z&artistId=" + s.artist.id.String()
+	why := want[api.Agenda](t, s.call(t, s.assistant, http.MethodGet, path, nil), http.StatusOK).BookingPauseReason
+	if why == nil {
+		return ""
+	}
+	return *why
+}
+
+// A studio takes at most 40 requests in 24 hours, whatever became of them (ruling R52): each one
+// mails an address that a program may have typed, from the quota that sign-in links need too.
+func TestRequestsPerStudioPerDay(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	ask := func() *httptest.ResponseRecorder { return s.ask(t, "", s.asked(flash, on(20, 10), nil)) } // someone new each time
+	// The first one is a second older than the others.
+	for i := range 40 {
+		got := want[api.BookingRequested](t, ask(), http.StatusCreated)
+		want[api.PublicAppointment](t, s.callOff(t, got.Token), http.StatusOK)
+		s.offset.Store(int64(time.Second))
+		if i == 38 {
+			if why := s.paused(t); why != "" {
+				t.Errorf("paused with 39 requests: %s", why)
+			}
+		}
+	}
+	wantError(t, ask(), http.StatusConflict, "booking_paused")
+	if why := s.paused(t); why != api.BookingPauseReasonDailyRequests {
+		t.Errorf("why after 40 requests: %s", why)
+	}
+
+	// Another studio, and what staff book by hand, go on as before.
+	s.settings(t, false, 24, 60)
+	if why := s.paused(t); why != "" {
+		t.Errorf("a studio that takes no bookings is paused: %s", why)
+	}
+	s.settings(t, true, 24, 60)
+	beta := s
+	beta.owner, beta.artist = s.bOwner, s.bArtist
+	theirs := beta.openBooking(t)
+	want[api.BookingRequested](t, s.postFrom(t, address(), "/public/studios/beta/bookings", "", beta.asked(theirs, on(20, 10), nil)), http.StatusCreated)
+	contact := map[string]any{"contact": map[string]any{"name": "Rui", "phone": "+351915555555"}}
+	want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(20, 10), contact)), http.StatusCreated)
+
+	s.offset.Store(int64(24*time.Hour - time.Second))
+	wantError(t, s.ask(t, "", s.asked(flash, on(20, 12), nil)), http.StatusConflict, "booking_paused")
+	s.offset.Store(int64(24 * time.Hour))
+	if why := s.paused(t); why != "" {
+		t.Errorf("still paused a day after the first: %s", why)
+	}
+	s.booked(t, "", s.asked(flash, on(20, 12), nil))
+	wantError(t, s.ask(t, "", s.asked(flash, on(20, 14), nil)), http.StatusConflict, "booking_paused")
+}
+
 // A number typed without its code is one of the studio's country (R49), for a visitor and for
 // staff alike: a number of another shape is refused, and so is any where the studio's zone
 // names no country we know.
