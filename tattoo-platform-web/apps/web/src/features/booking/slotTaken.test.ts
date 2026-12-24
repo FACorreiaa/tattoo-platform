@@ -5,13 +5,15 @@ import { m } from "@/paraglide/messages.js";
 import type { Handler } from "@/testing/stubApi.ts";
 import { gated, json, offline, onceThen } from "@/testing/stubApi.ts";
 
-import { SLOTS, TUESDAY_ELEVEN, TUESDAY_TEN } from "./bookingFixtures.ts";
+import { LEONOR, RUI, SLOTS, TUESDAY_ELEVEN, TUESDAY_TEN } from "./bookingFixtures.ts";
 import {
   bodies,
+  BOOKING,
   chips,
   choose,
   fill,
   focused,
+  offer,
   openForm,
   press,
   refuse,
@@ -117,25 +119,27 @@ describe("a time that was taken before the request came", () => {
   });
 
   it.each([
-    ["found nothing", { first: mornings("2027-01-05", 2), second: [], shown: 2 }],
+    ["found nothing", { first: mornings("2027-01-05", 2), second: [], shown: 2, isEnd: true }],
     [
       "found a new day, the last one",
-      { first: mornings("2027-01-05", 2), second: mornings("2027-02-05", 1), shown: 3 },
+      { first: mornings("2027-01-05", 2), second: mornings("2027-02-05", 1), shown: 3, isEnd: true },
     ],
     [
       "found new days, with more to come",
-      { first: mornings("2027-01-05", 15), second: mornings("2027-02-05", 15), shown: 24 },
+      { first: mornings("2027-01-05", 15), second: mornings("2027-02-05", 15), shown: 24, isEnd: false },
     ],
   ])(
     "keeps the focus on it when more days were asked for before, and that %s",
-    async (_what, { first, second, shown }) => {
-      expect.assertions(4);
+    async (_what, { first, second, shown, isEnd }) => {
+      expect.assertions(5);
 
       const slots = turning(periods(first, second));
       await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
       await press(m.book_more_days());
 
       expect(chips(m.book_day_label())).toHaveLength(shown);
+      // With no more days the button is gone, and what took its place has the focus.
+      expect(focused() === m.book_slots_no_more()).toBe(isEnd);
 
       fill();
       // Read again, there are fewer: that there are no more is news, but not what the visitor waits for.
@@ -147,6 +151,24 @@ describe("a time that was taken before the request came", () => {
       expect(focused()).toBe(m.book_slot_taken());
     },
   );
+
+  it("does not move the focus to another artist's having no more days, as nobody asked for theirs", async () => {
+    expect.assertions(4);
+
+    await openForm({ [BOOKING]: offer({ artists: [LEONOR, RUI] }) });
+    choose(m.book_artist_label(), LEONOR.displayName);
+    await settle();
+    await press(m.book_more_days());
+
+    expect(focused()).toBe(m.book_slots_no_more());
+
+    choose(m.book_artist_label(), RUI.displayName);
+    await settle();
+
+    expect(chips(m.book_day_label())).toHaveLength(2);
+    expect(screen.queryByText(m.book_slots_no_more())).not.toBeNull();
+    expect(focused()).not.toBe(m.book_slots_no_more());
+  });
 
   it("leaves the focus in a field that was gone to while more days were read", async () => {
     expect.assertions(2);
