@@ -202,7 +202,7 @@ describe(NewSessionPage, () => {
 
   it.each([
     ["invalid_time", () => field(m.session_day()), m.session_error_far],
-    ["invalid_phone", () => field(m.client_phone_label()), m.client_phone_invalid],
+    ["invalid_phone", () => field(m.client_phone_label()), m.intake_phone_error],
     ["invalid_email", () => field(m.client_email_label()), m.client_email_invalid],
     ["invalid_instagram", () => field(m.client_instagram_label()), m.client_instagram_invalid],
     ["invalid_contact_name", () => field(m.client_name_label()), m.services_error_name],

@@ -18,6 +18,7 @@ interface Booking {
   /** The signed-in user's: `/me` gives no id, and an email is one user's alone. */
   email: string;
   timeZone: string;
+  phoneCountry: BookContext["phoneCountry"];
   /** At least one. */
   artists: readonly AgendaArtist[];
   /** The ones that can still be chosen. */
@@ -31,6 +32,7 @@ function useBookForm({
   studioSlug,
   email,
   timeZone,
+  phoneCountry,
   artists,
   services,
   lead,
@@ -40,7 +42,7 @@ function useBookForm({
   const own = artists.find((artist) => artist.email === email) ?? artists[0];
   const form = useDraftForm<BookDraft, BookErrors, AppointmentInput, AppointmentSaved>({
     start: startBooking(own?.userId ?? ""),
-    check: (draft) => checkBooking(draft, { timeZone, services, lead }),
+    check: (draft) => checkBooking(draft, { timeZone, phoneCountry, services, lead }),
     send: bookSession,
     // With one artist there is no field to say it on.
     refused: (code) => (code === "artist_not_found" && artists.length === 1 ? undefined : bookErrorsOf(code)),

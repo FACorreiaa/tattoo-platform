@@ -21,7 +21,7 @@ const last: { id?: string; booked: Booked } = { booked: { warnings: [] } };
 function rememberBooked(
   { appointment, warnings }: AppointmentSaved,
   draft: BookDraft,
-  context: Omit<BookContext, "services">,
+  context: Pick<BookContext, "lead" | "timeZone">,
 ): void {
   const isTold = draft.isTold || !canChooseTold(draft, context);
   last.id = appointment.id;

@@ -4,6 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { Client } from "@/features/clients/clientQueries.ts";
 import { atHandle } from "@/features/clients/clientQueries.ts";
 import { MAX_OPTIONS, useClientSearch } from "@/features/clients/useClientSearch.ts";
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import { Combobox } from "@/ui/Combobox.tsx";
@@ -18,6 +19,7 @@ interface ClientFieldsProps {
   change: ChangeField<BookDraft>;
   patch: (fields: Partial<BookDraft>) => void;
   errors: BookErrors;
+  phoneCountry: PhoneCountry | undefined;
 }
 
 interface ClientOption {
@@ -35,7 +37,12 @@ function optionOf({ id, name, email, phone, instagramHandle }: Client): ClientOp
 }
 
 /** The studio's clients, searched as their name is typed. Typing on forgets the one picked. */
-function ClientPicker({ studioSlug, draft, patch, errors }: Omit<ClientFieldsProps, "change">): ReactElement {
+function ClientPicker({
+  studioSlug,
+  draft,
+  patch,
+  errors,
+}: Omit<ClientFieldsProps, "change" | "phoneCountry">): ReactElement {
   const found = useClientSearch(studioSlug, draft.clientText, draft.client?.name);
   const options = useMemo(() => found.slice(0, MAX_OPTIONS).map((client) => optionOf(client)), [found]);
   const type = useCallback(
@@ -65,7 +72,7 @@ function ClientPicker({ studioSlug, draft, patch, errors }: Omit<ClientFieldsPro
 }
 
 /** Who the session is for: a client of the studio, or someone new. */
-function ClientFields({ studioSlug, draft, change, patch, errors }: ClientFieldsProps): ReactElement {
+function ClientFields({ studioSlug, draft, change, patch, errors, phoneCountry }: ClientFieldsProps): ReactElement {
   const { client, clientText, isNewContact, name } = draft;
   const toggle = useCallback(() => {
     // Someone who was searched for and is not there is who they are about to write.
@@ -75,7 +82,7 @@ function ClientFields({ studioSlug, draft, change, patch, errors }: ClientFields
   return (
     <div className="flex flex-col gap-4">
       {isNewContact ? (
-        <ContactFields draft={draft} change={change} errors={errors} />
+        <ContactFields draft={draft} change={change} errors={errors} phoneCountry={phoneCountry} />
       ) : (
         <ClientPicker studioSlug={studioSlug} draft={draft} patch={patch} errors={errors} />
       )}

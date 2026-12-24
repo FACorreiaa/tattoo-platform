@@ -3,7 +3,7 @@ import { clockTime, dayTitle, formatDuration } from "@/lib/studioText.ts";
 import { browserZone, dayInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
-import type { PublicService } from "./bookingApi.ts";
+import type { PublicBooking, PublicService } from "./bookingApi.ts";
 
 function priceText({ priceCents, priceFrom }: Pick<PublicService, "priceCents" | "priceFrom">): string {
   const amount = formatCents(priceCents);
@@ -59,4 +59,9 @@ function zoneNote(timeZone: string): string | undefined {
   return m.book_zone_note({ zone: ZONES[timeZone]?.() ?? m.book_zone({ city }) });
 }
 
-export { momentText, priceText, serviceFacts, sessionTime, todayIn, zoneNote };
+/** Whether a visitor can ask for a time at all. `open` is only the studio's setting: with no artist there is no time. */
+function takesBookings({ open, artists }: PublicBooking): boolean {
+  return open && artists.length > 0;
+}
+
+export { momentText, priceText, serviceFacts, sessionTime, takesBookings, todayIn, zoneNote };

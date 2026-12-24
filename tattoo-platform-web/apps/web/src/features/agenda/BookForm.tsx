@@ -18,13 +18,21 @@ interface BookFormProps extends Booking {
 
 /** A new session: who it is for, what it is, and when. */
 function BookForm({ lead, ...booking }: BookFormProps): ReactElement {
-  const { artists, services, studioSlug, timeZone } = booking;
+  const { artists, phoneCountry, services, studioSlug, timeZone } = booking;
   const form = useBookForm({ ...booking, lead });
   const { draft, change, patch, errors, fieldsRef, submit } = form;
   return (
     <form noValidate onSubmit={submit} className="flex max-w-(--container-prose) flex-col gap-8">
       <div ref={fieldsRef} className="flex flex-col gap-6">
-        <WhoFields lead={lead} studioSlug={studioSlug} draft={draft} change={change} patch={patch} errors={errors} />
+        <WhoFields
+          lead={lead}
+          studioSlug={studioSlug}
+          draft={draft}
+          change={change}
+          patch={patch}
+          errors={errors}
+          phoneCountry={phoneCountry}
+        />
         <WorkFields services={services} draft={draft} change={change} patch={patch} errors={errors} />
         <TimeFields draft={draft} patch={patch} errors={errors} timeZone={timeZone} artists={artists} />
         <BookExtras draft={draft} change={change} errors={errors} lead={lead} timeZone={timeZone} />

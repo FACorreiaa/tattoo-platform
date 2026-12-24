@@ -13,13 +13,13 @@ function reachWho({ client, email, isNewContact }: BookDraft, lead: BookContext[
 }
 
 /** How the client would hear of the session; undefined until it is known who that is, and for one in the past. */
-function bookingReach(draft: BookDraft, { lead, timeZone }: Omit<BookContext, "services">): Reach | undefined {
+function bookingReach(draft: BookDraft, { lead, timeZone }: Pick<BookContext, "lead" | "timeZone">): Reach | undefined {
   const startsAt = startOf(draft, timeZone);
   return startsAt === undefined || isAhead(startsAt) ? reachWho(draft, lead) : undefined;
 }
 
 /** Whether staff choose if the client is told: not when that is up to them afterwards, or there is nothing to tell. */
-function canChooseTold(draft: BookDraft, context: Omit<BookContext, "services">): boolean {
+function canChooseTold(draft: BookDraft, context: Pick<BookContext, "lead" | "timeZone">): boolean {
   return canChooseMail(bookingReach(draft, context));
 }
 

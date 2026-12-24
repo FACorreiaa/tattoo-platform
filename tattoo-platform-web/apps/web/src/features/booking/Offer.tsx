@@ -6,8 +6,8 @@ import { m } from "@/paraglide/messages.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 
 import type { PublicBooking, PublicService } from "./bookingApi.ts";
-import { getOffer, takesBookings } from "./bookingApi.ts";
-import { serviceFacts } from "./bookingText.ts";
+import { serviceFacts, takesBookings } from "./bookingText.ts";
+import { getOffer } from "./getOffer.ts";
 import { Policies } from "./Policies.tsx";
 
 const ACTION = linkButtonStyles("ghost", "shrink-0");

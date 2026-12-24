@@ -8,8 +8,9 @@ import { Button } from "@/ui/Button.tsx";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
 import type { FormAnswer, FormStudio } from "./bookingApi.ts";
-import { loadForm, takesBookings } from "./bookingApi.ts";
+import { loadForm } from "./bookingApi.ts";
 import { BookingForm } from "./BookingForm.tsx";
+import { takesBookings } from "./bookingText.ts";
 import { QuoteLink } from "./QuoteLink.tsx";
 
 /** Nothing to book here, and the two ways on: a quote, or the studio's page. */

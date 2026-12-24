@@ -18,24 +18,6 @@ function inTime(): AbortSignal {
   return AbortSignal.timeout(GIVE_UP_MS);
 }
 
-/** `GET /public/studios/{slug}/booking`: undefined when it could not be read. */
-async function getOffer(slug: string): Promise<PublicBooking | undefined> {
-  try {
-    const { data } = await apiClient.GET("/public/studios/{slug}/booking", {
-      params: { path: { slug } },
-      signal: inTime(),
-    });
-    return data;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether a visitor can ask for a time at all. `open` is only the studio's setting: with no artist there is no time. */
-function takesBookings({ open, artists }: PublicBooking): boolean {
-  return open && artists.length > 0;
-}
-
 /** The studio around the form: its name, its privacy text, whose phone numbers need no code, and who is asking. */
 interface FormStudio {
   slug: string;
@@ -127,4 +109,4 @@ async function requestBooking(slug: string, body: BookingRequest): Promise<Reque
 }
 
 export type { BookingRequest, FormAnswer, FormStudio, PublicBooking, PublicService, RequestAnswer, SlotsQuestion };
-export { getOffer, getSlots, loadForm, requestBooking, takesBookings };
+export { getSlots, loadForm, requestBooking };

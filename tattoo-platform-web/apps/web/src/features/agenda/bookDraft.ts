@@ -1,5 +1,5 @@
-import { PHONE_PREFIX } from "@/features/clients/clientFormValues.ts";
 import type { ClientRef } from "@/features/clients/clientQueries.ts";
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import type { Intake } from "@/features/intakes/intakeQueries.ts";
 
 import { NEW_SERVICE } from "./serviceForm.ts";
@@ -38,6 +38,8 @@ type BookErrors = Partial<
 
 interface BookContext {
   timeZone: string;
+  /** Whose numbers need no code; undefined when every number does. */
+  phoneCountry: PhoneCountry | undefined;
   services: readonly Service[];
   /** The lead it is for, instead of whoever is typed. */
   lead?: Pick<Intake, "email" | "id"> | undefined;
@@ -49,7 +51,7 @@ function startBooking(artist: string): BookDraft {
     client: undefined,
     isNewContact: false,
     name: "",
-    phone: PHONE_PREFIX,
+    phone: "",
     email: "",
     instagram: "",
     artist,

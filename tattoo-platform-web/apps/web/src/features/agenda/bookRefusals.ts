@@ -10,7 +10,7 @@ const REFUSALS: Readonly<Record<string, () => BookErrors>> = {
   client_not_found: () => ({ client: m.client_not_found() }),
   contact_required: () => ({ phone: m.session_contact_required() }),
   invalid_contact_name: () => ({ name: m.services_error_name() }),
-  invalid_phone: () => ({ phone: m.client_phone_invalid() }),
+  invalid_phone: () => ({ phone: m.intake_phone_error() }),
   invalid_email: () => ({ email: m.client_email_invalid() }),
   invalid_instagram: () => ({ instagram: m.client_instagram_invalid() }),
   service_not_found: () => ({ service: m.services_not_found() }),

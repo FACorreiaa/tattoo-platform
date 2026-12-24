@@ -11,7 +11,7 @@ import { priceError } from "./serviceForm.ts";
 import { pinClock } from "./settingsHarness.ts";
 
 const ANA = { id: "00000000-0000-4000-8000-000000000009", name: "Ana Sousa", hasEmail: true };
-const STUDIO = { timeZone: "Europe/Lisbon", services: [FLASH, LONG] };
+const STUDIO = { timeZone: "Europe/Lisbon", phoneCountry: undefined, services: [FLASH, LONG] };
 
 /** What choosing the long session leaves in the draft, besides the price that is shown. */
 const LONG_CHOSEN = { service: LONG.id, servicePrice: LONG.priceCents };
@@ -70,8 +70,8 @@ describe(checkBooking, () => {
     expect([checked.input?.priceCents, checked.errors.price]).toStrictEqual([sent, error]);
   });
 
-  it("sends a contact with what was given, and not the country code alone", () => {
-    const contact = { isNewContact: true, name: " Rui ", phone: "+351 ", instagram: "@rui" };
+  it("sends a contact with what was given, and not a blank telephone", () => {
+    const contact = { isNewContact: true, name: " Rui ", phone: " ", instagram: "@rui" };
 
     expect(checkBooking(draft(contact), STUDIO).input).toMatchObject({ contact: { name: "Rui", instagram: "@rui" } });
     expect(checkBooking(draft(contact), STUDIO).input).not.toHaveProperty("clientId");
@@ -88,7 +88,7 @@ describe(checkBooking, () => {
     ["nobody", { client: undefined }, { client: m.session_client_error() }],
     [
       "a contact with nothing",
-      { isNewContact: true, name: "", phone: "+351 " },
+      { isNewContact: true, name: "", phone: " " },
       { name: m.services_error_name(), phone: m.session_contact_required() },
     ],
     ["no service and no name", { serviceName: " " }, { serviceName: m.services_error_name() }],
