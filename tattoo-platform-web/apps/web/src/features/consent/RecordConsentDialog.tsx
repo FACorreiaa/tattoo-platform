@@ -26,7 +26,7 @@ function RecordConsentDialog({ studioSlug, clientId, channel }: RecordConsentDia
     [studioSlug, clientId, channel],
   );
   const label = CHANNEL_LABELS[channel]();
-  const trigger = useMemo(() => <Button variant="ghost">{m.consent_record({ channel: label })}</Button>, [label]);
+  const trigger = useMemo(() => <Button variant="secondary">{m.consent_record({ channel: label })}</Button>, [label]);
   return (
     <ModalDialog title={m.consent_dialog_title({ channel: label })} trigger={trigger}>
       {content}

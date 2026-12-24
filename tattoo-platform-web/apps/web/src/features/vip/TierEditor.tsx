@@ -218,7 +218,7 @@ function TierForm({ studioSlug, tiers }: { studioSlug: string; tiers: readonly V
         />
       ))}
       <div className="flex flex-col items-start gap-2 border-t border-border pt-6">
-        <Button variant="ghost" isDisabled={rows.length >= MAX_TIERS} onPress={add}>
+        <Button variant="secondary" isDisabled={rows.length >= MAX_TIERS} onPress={add}>
           {m.tiers_add()}
         </Button>
         {rows.length >= MAX_TIERS ? <p className="text-sm text-muted-foreground">{m.tiers_max()}</p> : undefined}

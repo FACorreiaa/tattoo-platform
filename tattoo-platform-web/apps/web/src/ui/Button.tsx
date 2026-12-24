@@ -16,7 +16,7 @@ type NativeButtonProps = Omit<ComponentProps<"button">, "children" | "className"
 
 interface ButtonProps extends NativeButtonProps {
   children?: ReactNode;
-  /** `primary` is the one vermilion action on a screen; everything else is `ghost`. */
+  /** `primary` is the one vermilion action on a screen, `secondary` a section's own; everything else is `ghost`. */
   variant?: ButtonVariant;
   /** Called on click, and so on Enter and Space, as a native button does. */
   onPress?: (() => void) | undefined;

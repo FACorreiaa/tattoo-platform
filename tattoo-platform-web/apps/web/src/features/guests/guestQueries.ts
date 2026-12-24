@@ -5,6 +5,7 @@ import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
+import type { StatusState } from "@/ui/StatusBadge.tsx";
 
 type GuestSpot = components["schemas"]["GuestSpot"];
 type GuestSpotSummary = components["schemas"]["GuestSpotSummary"];
@@ -106,6 +107,14 @@ function spotStatusLabel(spot: GuestSpot): string {
   return labels[spot.status]();
 }
 
+/** How a spot's badge looks: an invited guest still has to answer; one that is over is plain. */
+function spotStatusBadge(spot: GuestSpot): StatusState {
+  if (spot.access === "ended" || spot.status === "cancelled") {
+    return "plain";
+  }
+  return spot.status === "confirmed" ? "good" : "waiting";
+}
+
 /** The studio time zones a studio can pick, in this order, each named in the active language. */
 const TIME_ZONES: readonly { value: string; label: () => string }[] = [
   { value: "Europe/Lisbon", label: () => m.tz_europe_lisbon() },
@@ -154,6 +163,7 @@ export {
   settingsQuery,
   spotsKey,
   spotsQuery,
+  spotStatusBadge,
   spotStatusLabel,
   TIME_ZONES,
 };

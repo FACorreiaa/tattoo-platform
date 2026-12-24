@@ -76,6 +76,8 @@
   --tier-foreground: #0f0d0b;
   --tier-black-foreground: #f2ece2;
   --scrim: rgb(22 18 40 / 0.48);
+  --inverse: oklch(0.1649 0.0352 281.83);
+  --inverse-foreground: oklch(0.9513 0.0074 260.73);
 }
 
 [data-theme="cyberpunk"].dark {
@@ -125,4 +127,6 @@
   --warning: oklch(0.85 0.15 90);
   --tier-black-foreground: #f2ece2;
   --scrim: rgb(10 8 25 / 0.72);
+  --inverse: oklch(0.2542 0.0611 281.14);
+  --inverse-foreground: oklch(0.9513 0.0074 260.73);
 }

@@ -5,6 +5,7 @@ import { failureMessage } from "@/features/clients/clientQueries.ts";
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
+import type { StatusState } from "@/ui/StatusBadge.tsx";
 
 type Media = components["schemas"]["Media"];
 type MediaKind = components["schemas"]["CreateMediaUploadRequest"]["kind"];
@@ -209,6 +210,11 @@ const STATE_LABELS: Readonly<Record<PostState, () => string>> = {
   unpublished: () => m.post_state_unpublished(),
 };
 
+/** How a post's badge looks: a published one is on the studio's page. */
+function stateBadge(state: PostState): StatusState {
+  return state === "published" ? "good" : "plain";
+}
+
 export type { FailureReason, Media, MediaKind, MediaSource, MediaUpload, Post, PostFields, PostState };
 export {
   ACCEPTED_TYPES,
@@ -234,5 +240,6 @@ export {
   smallestSource,
   srcSetOf,
   STATE_LABELS,
+  stateBadge,
   updatePost,
 };

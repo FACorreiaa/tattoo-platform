@@ -4,12 +4,13 @@ import type { ReactElement } from "react";
 import { m } from "@/paraglide/messages.js";
 import { getLocale } from "@/paraglide/runtime.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
+import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 interface ClientListHeaderProps {
   total: number | undefined;
   /**
    * The list is a section of another page (the home), which has its own title and primary action: the
-   * title is a section title (`h2`, UI face at `text-xl`, weight 600) and "new client" a ghost button.
+   * title is a section title (`h2`, UI face at `text-xl`, weight 600) and "new client" a secondary button.
    */
   section?: boolean | undefined;
 }
@@ -20,10 +21,7 @@ function ClientListHeader({ total, section = false }: ClientListHeaderProps): Re
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex flex-col gap-2">
-        <Heading
-          id="clients-title"
-          className={section ? "text-xl font-semibold" : "font-serif text-2xl font-medium tracking-display"}
-        >
+        <Heading id="clients-title" className={section ? "text-xl font-semibold" : CONSOLE_TITLE}>
           {m.clients_title()}
         </Heading>
         {total === undefined ? undefined : (
@@ -34,7 +32,7 @@ function ClientListHeader({ total, section = false }: ClientListHeaderProps): Re
       </div>
       <Link
         to="/app/clients/new"
-        className={linkButtonStyles(section ? "ghost" : "primary", "self-start sm:self-auto")}
+        className={linkButtonStyles(section ? "secondary" : "primary", "self-start sm:self-auto")}
       >
         {m.clients_new()}
       </Link>

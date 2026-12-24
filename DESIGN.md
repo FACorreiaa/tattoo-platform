@@ -91,11 +91,15 @@ tweakcn renders before it sets them; the contrast check uses the same fallbacks.
 | `tier-bronze`, `tier-silver`, `tier-gold`, `tier-black` | `muted` | VIP tier fills | |
 | `tier-foreground`, `tier-black-foreground` | `primary-foreground`, `foreground` | Tier labels | 4.5 on their fills |
 | `scrim` | black at 60% | The dim behind a dialog | |
+| `inverse` / `inverse-foreground` | `foreground` / `background` | A full-width band in ink with bone text, in both modes: a hero without a photo, the sign-in panel | text 4.5; `primary` 3 on it |
 
 Surfaces differ by lightness only. Go one step per level of nesting and never skip: in dark mode
 each level is lighter (`background`, `card`, `muted`, `popover`); in light mode nested surfaces are
 darker (`background`, `card`, `muted`) and floating layers (`popover`) are the lightest, set off by
 their border and shadow.
+
+An `inverse` band carries only `inverse-foreground` text and one primary button; `bg-inverse` also turns
+the focus ring to `inverse-foreground`. At most one band per page, and none inside a card.
 
 Text on the ink is always `primary-foreground`. Use `primary-text`, not `primary`, for text.
 
@@ -153,6 +157,8 @@ is the same studio on warm paper. Ratios are against `background` / `card` / `mu
 | `tier-foreground` | `#0F0D0B` | | same | |
 | `tier-black-foreground` | `#F2ECE2` | | same | |
 | `scrim` | `rgb(26 22 18 / 0.48)` | | `rgb(15 13 11 / 0.72)` | |
+| `inverse` | `#1A1612` | `primary` 5.21 | `#211D19` | `primary` 4.84 |
+| `inverse-foreground` | `#F2ECE2` | 15.31 on `inverse` | `#F2ECE2` | 14.25 on `inverse` |
 
 Bone on vermilion is 2.94:1 and fails, so the label on the ink is near-black in both modes.
 
@@ -216,16 +222,16 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 | `text-base` | 1rem | 1.5rem | Body, inputs, buttons |
 | `text-lg` | 1.125rem | 1.75rem | Lead paragraph, card titles |
 | `text-xl` | 1.375rem | 1.75rem | Section titles in the console (UI face, weight 600) |
-| `text-2xl` | 1.75rem | 2.125rem | Console page title; smallest size for the display face |
-| `text-3xl` | 2.25rem | 2.5rem | Public section titles |
-| `text-4xl` | 3rem | 3.25rem | Studio name on a phone |
-| `text-5xl` | 4rem | 4.125rem | Studio name from the `md` breakpoint up |
+| `text-2xl` | 1.75rem | 2.125rem | Smallest size for the display face |
+| `text-3xl` | 2.25rem | 2.5rem | Console page titles, public section titles |
+| `text-4xl` | 3rem | 3.25rem | A long studio name on a phone |
+| `text-5xl` | 4rem | 4.125rem | Studio name |
+| `text-6xl` | 5.5rem | 5.625rem | Studio name from the `lg` breakpoint up |
 
 ### Rules
 
 - **The display face starts at `text-2xl`.** Below that its hairlines break up on a dark
-  background. Use weight 500 at `2xl` and `3xl`, weight 400 at `4xl` and `5xl`, with
-  `tracking-display`.
+  background. Use weight 500 at every size, with `tracking-display`.
 - The UI face uses weights 400 (body), 500 (labels, buttons) and 600 (titles, emphasis).
 - Display italic may carry one emphasised word in a title. Never a whole paragraph.
 - Light text on dark looks heavier and tighter than the reverse: keep body at weight 400,
@@ -297,10 +303,14 @@ with a shadcn Sheet on phones.
 | Variant | Rest | Hover | Pressed |
 |---|---|---|---|
 | `primary` | `primary` fill, `primary-foreground` label | `primary-hover` | `primary-pressed` |
+| `secondary` | `secondary` fill, `secondary-foreground` label | 1 px `input` border | `popover` fill |
 | `ghost` | transparent, `foreground` label, 1 px `input` border | `muted` fill | `popover` fill |
+| `link` | `primary-text` label, no fill or padding | underline | |
 
 `min-h-11`, horizontal padding step 4, `radius-md`, UI face weight 500 at `text-base`.
-One primary button per view. Disabled: `subtle-foreground` label on `muted`, no border,
+One primary button per view. `secondary` is a section's own action (add, assign, record); `ghost` is
+cancel, back and retry; `link` is a quiet action beside text. A press shrinks the button to 98%, not under
+reduced motion. Disabled: `subtle-foreground` label on `muted`, no border,
 `cursor: not-allowed`. A pending button keeps its width, shows a spinner and sets
 `aria-busy`; the label does not change to "Loading".
 
@@ -318,6 +328,10 @@ in `muted-foreground`.
 `text-xs`, weight 600, `tracking-caps`, uppercase, `radius-sm`, padding 2 px by 8 px.
 With a `tier`, colours come from the tier variables. Without one: `muted` fill and
 `muted-foreground` label (`popover` is lighter than the page in light mode, and the badge vanished). Badges are not interactive.
+
+A status in the console is a `StatusBadge`: `good` (`success`, check icon) for settled or live, `waiting`
+(`warning`, clock icon) when someone should act, `plain` for the rest. A tone never appears without its icon
+and words.
 
 ### Shell
 
@@ -535,10 +549,12 @@ for every theme. A name in the prose without the prefix refers to the row here (
 | `--text-4xl--line-height` | `3.25rem` |
 | `--text-5xl` | `4rem` |
 | `--text-5xl--line-height` | `4.125rem` |
+| `--text-6xl` | `5.5rem` |
+| `--text-6xl--line-height` | `5.625rem` |
 | `--font-weight-normal` | `400` |
 | `--font-weight-medium` | `500` |
 | `--font-weight-semibold` | `600` |
-| `--tracking-display` | `-0.01em` |
+| `--tracking-display` | `-0.02em` |
 | `--tracking-caps` | `0.08em` |
 
 ### Space and size
