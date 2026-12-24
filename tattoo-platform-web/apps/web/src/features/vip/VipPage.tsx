@@ -1,20 +1,21 @@
+import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { standing, useActiveSession } from "@/features/session/activeSession.ts";
 import { useRecheckSession } from "@/features/session/useMe.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
+import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { Ranking } from "./Ranking.tsx";
 import { TierDistribution } from "./TierDistribution.tsx";
-import { TierEditor } from "./TierEditor.tsx";
 
 const SECTION_TITLE = "text-xl font-semibold";
 
 /**
- * `/app/vip`, for staff: the ranking with its two views, the tier distribution, and for the owner the
- * tier editor. A guest who opens it directly (the nav never offers it) is told it is not theirs, in the
+ * `/app/vip`, for staff: the ranking with its two views and the tier distribution, and for the owner the
+ * way to the tier editor (`TiersPage`). A guest who opens it directly (the nav never offers it) is told it is not theirs, in the
  * words of the API's `forbidden_for_guest`, and nothing is asked of the API.
  */
 function VipPage(): ReactElement {
@@ -26,9 +27,16 @@ function VipPage(): ReactElement {
   return (
     <div className="flex flex-col gap-16">
       <section aria-labelledby="vip-title" className="flex flex-col gap-8">
-        <h1 id="vip-title" className={CONSOLE_TITLE}>
-          {m.vip_title()}
-        </h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 id="vip-title" className={CONSOLE_TITLE}>
+            {m.vip_title()}
+          </h1>
+          {role === "owner" ? (
+            <Link to="/app/vip/tiers" className={linkButtonStyles("ghost")}>
+              {m.tiers_edit()}
+            </Link>
+          ) : undefined}
+        </div>
         {role === "guest" ? (
           <p className="max-w-(--container-prose) text-base text-muted-foreground">{m.forbidden_for_guest()}</p>
         ) : (
@@ -46,17 +54,6 @@ function VipPage(): ReactElement {
           <TierDistribution studioSlug={studio.slug} />
         </section>
       )}
-      {role === "owner" ? (
-        <section aria-labelledby="tiers-title" className="flex flex-col gap-6">
-          <div className="flex max-w-(--container-prose) flex-col gap-2">
-            <h2 id="tiers-title" className={SECTION_TITLE}>
-              {m.tiers_title()}
-            </h2>
-            <p className="text-base text-muted-foreground">{m.tiers_lead()}</p>
-          </div>
-          <TierEditor studioSlug={studio.slug} />
-        </section>
-      ) : undefined}
     </div>
   );
 }

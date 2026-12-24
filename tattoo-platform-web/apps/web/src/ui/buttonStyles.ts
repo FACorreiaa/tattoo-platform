@@ -1,17 +1,18 @@
 import { buttonVariants } from "@/components/ui/button.tsx";
 import { cn } from "@/lib/cn.ts";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "link";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "quiet" | "link";
 
 /**
  * Our variants on shadcn's: `primary` is its `default` (the one ink action on a screen), `secondary` the filled
- * action of a section, `ghost` its `outline` (a 1px `input` border), `link` a quiet action in the ink's text
- * colour. The first three are the same size side by side.
+ * action of a section, `ghost` its `outline` (a 1px `input` border), `quiet` its `ghost` (no border, for the icon
+ * buttons of a row), `link` a quiet action in the ink's text colour. All but `link` are the same size side by side.
  */
 const SHADCN_VARIANT = {
   primary: "default",
   secondary: "secondary",
   ghost: "outline",
+  quiet: "ghost",
   link: "link",
 } as const satisfies Record<ButtonVariant, string>;
 

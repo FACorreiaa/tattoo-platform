@@ -81,7 +81,7 @@ async function ensureTiers(page: Page): Promise<void> {
   if (tiers.length > 0) {
     return;
   }
-  await page.goto("/app/vip");
+  await page.goto("/app/vip/tiers");
   for (const [index, tier] of DEFAULT_TIERS.entries()) {
     if (index > 0) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- rows are added one after another
@@ -150,4 +150,11 @@ test("the owner records a €400 session and the client's badge follows; the ran
   await page.getByRole("radio", { name: say("vip_view_tattooed") }).click();
   await expect(page.getByRole("radio", { name: say("vip_view_tattooed") })).toBeChecked();
   await expect(page.getByRole("link", { name: CLIENT })).toBeVisible();
+
+  await page.getByRole("link", { name: say("tiers_edit") }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("tiers_title"));
+  await expect(page.getByRole("button", { name: say("tiers_save") })).toBeVisible();
+  expect(await seriousViolations(page), "axe on /app/vip/tiers").toStrictEqual([]);
+  await page.getByRole("link", { name: say("tiers_back") }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("vip_title"));
 });

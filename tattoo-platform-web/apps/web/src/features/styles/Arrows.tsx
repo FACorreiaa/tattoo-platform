@@ -36,6 +36,7 @@ function Arrows({ kind, id, index, count, reorder, upLabel, downLabel }: ArrowsP
       <Button
         id={moveButtonId(kind, id, "up")}
         aria-label={upLabel}
+        variant="quiet"
         className={ARROW}
         isDisabled={index === 0}
         isPending={moving === "up"}
@@ -46,6 +47,7 @@ function Arrows({ kind, id, index, count, reorder, upLabel, downLabel }: ArrowsP
       <Button
         id={moveButtonId(kind, id, "down")}
         aria-label={downLabel}
+        variant="quiet"
         className={ARROW}
         isDisabled={index === count - 1}
         isPending={moving === "down"}

@@ -18,7 +18,8 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed",
         outline: "border-input bg-transparent text-foreground hover:bg-accent active:bg-popover",
         secondary: "bg-secondary text-secondary-foreground hover:border-input active:bg-popover",
-        ghost: "bg-transparent text-foreground hover:bg-accent active:bg-popover",
+        // Ours: disabled stays bare, so a row of icon buttons has no grey box in it.
+        ghost: "bg-transparent text-foreground hover:bg-accent active:bg-popover disabled:bg-transparent",
         link: "px-0 text-primary-text underline-offset-4 hover:underline",
       },
       size: {

@@ -19,7 +19,6 @@ const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT"
 const STAFF_ROUTES: Routes = {
   "GET /vip/ranking": json(200, { items: [], total: 0 }),
   "GET /vip/distribution": json(200, { tiers: [], untiered: 0 }),
-  "GET /vip/tiers": json(200, { items: [], total: 0 }),
 };
 
 function sessionAs(role: MemberRole): ActiveSession {
@@ -65,22 +64,24 @@ describe(VipPage, () => {
     expect(seen).toHaveLength(0);
   });
 
-  it("shows the owner the ranking, the distribution and the tier editor", async () => {
+  it("shows the owner the ranking, the distribution and the way to the tier editor", async () => {
     expect.assertions(3);
 
     show("owner");
 
-    await expect(screen.findByRole("button", { name: m.tiers_save() })).resolves.toBeDefined();
+    const edit = await screen.findByRole("link", { name: m.tiers_edit() });
+
+    expect(edit.getAttribute("href")).toBe("/app/vip/tiers");
     expect(screen.getByRole("heading", { level: 2, name: m.vip_ranking_title() })).toBeDefined();
     expect(screen.getByRole("heading", { level: 2, name: m.distribution_title() })).toBeDefined();
   });
 
-  it("gives an artist the ranking but not the tier editor", async () => {
+  it("gives an artist the ranking but no way to the tier editor", async () => {
     expect.assertions(2);
 
-    const seen = show("artist");
+    show("artist");
 
     await expect(screen.findByText(m.vip_ranking_empty_active())).resolves.toBeDefined();
-    expect(seen.filter(({ key }) => key === "GET /vip/tiers")).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: m.tiers_edit() })).toBeNull();
   });
 });
