@@ -60,9 +60,13 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   expect(page.url(), "the token is gone from the address bar").not.toContain("token");
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.locator("header").getByText(DEMO_STUDIO)).toBeVisible();
-  // The home: the studio's name, its newest posts, then the client list.
+  // The home: the studio's name, the day, its newest posts.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(DEMO_STUDIO);
-  await expect(page.getByRole("heading", { level: 2, name: say("clients_title") })).toBeVisible();
+  await expect(page.getByRole("region", { name: say("agenda_today"), exact: true })).toBeVisible();
+  expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
+
+  await page.goto("/app/clients");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
   // The seeded clients, plus any that clients.spec.ts added (the seed never deletes them).
   const rows = page.getByTestId("client-row");
   await expect(rows.first()).toBeVisible();
@@ -71,8 +75,6 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   const total = say("clients_total", { count: String(count) });
   await expect(page.getByText(total)).toBeVisible();
   await expect(page.getByText("Outro Estúdio")).toHaveCount(0);
-
-  expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
 }
 
 for (const locale of LOCALES) {
@@ -99,19 +101,13 @@ test("the console sends a signed-out visitor to /login", async ({ page }) => {
   await page.waitForURL("**/login");
 });
 
-test("signs out from the menu sheet on a phone", async ({ page }) => {
+test("signs out from the account menu on a phone", async ({ page }) => {
   const say = copy("pt-PT");
   await signIn(page, say);
   await page.waitForURL("**/app");
 
-  // Instant sheet, so axe never measures a half-transparent title mid-entrance (DESIGN.md section 10:
-  // every duration is 0 ms under reduced motion).
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: say("shell_menu_open") }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("link", { name: say("nav_home") })).toHaveAttribute("aria-current", "page");
-  expect(await seriousViolations(page), "axe with the menu sheet open").toStrictEqual([]);
-  await sheet.getByRole("button", { name: say("session_sign_out") }).click();
+  await page.getByRole("button", { name: say("account_menu") }).click();
+  await page.getByRole("menuitem", { name: say("session_sign_out") }).click();
   await page.waitForURL("**/login");
 
   await page.goto("/app");

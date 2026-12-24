@@ -40,6 +40,9 @@
   --text-2xl--line-height: 2.125rem;
   --text-3xl: 2.25rem;
   --text-3xl--line-height: 2.5rem;
+  /* A long one-word studio name: `text-4xl` where it fits, less on a phone too narrow for it. */
+  --text-name: clamp(2.25rem, 12vw, 3rem);
+  --text-name--line-height: 1.1;
   --text-4xl: 3rem;
   --text-4xl--line-height: 3.25rem;
   --text-5xl: 4rem;
@@ -151,6 +154,25 @@
 :root {
   --overlay-max-height: calc(100dvh - 2rem);
   --sheet-max-height: 85dvh;
+  --hero-band-height: 60dvh;
+  /* What a bar at a phone's foot keeps clear below it: the home indicator, which the page draws under. */
+  --foot-inset: env(safe-area-inset-bottom, 0px);
+  --foot-gap: max(1rem, var(--foot-inset));
+  --tab-bar-gap: max(0.25rem, var(--foot-inset));
+}
+
+/* A bar fixed to a phone's foot (`data-foot-bar`): what Tab moves to scrolls clear of it. */
+@media (width < 40rem) {
+  :root:has([data-foot-bar]) {
+    scroll-padding-bottom: 6rem;
+  }
+}
+
+/* The console's tab bar, up to `lg`, does the same. */
+@media (width < 64rem) {
+  :root:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(5rem + var(--foot-inset));
+  }
 }
 
 /* The focus ring on an inverse band: the page's own ring is the band's colour in light mode, so it would vanish. */

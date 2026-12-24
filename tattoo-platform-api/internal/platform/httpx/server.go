@@ -818,6 +818,11 @@ func (h *handlers) GetInsightsOverview(ctx context.Context, req api.GetInsightsO
 	return h.insights.GetInsightsOverview(ctx, req)
 }
 
+// GetInsightsRequests is what became of the studio's tattoo requests.
+func (h *handlers) GetInsightsRequests(ctx context.Context, req api.GetInsightsRequestsRequestObject) (api.GetInsightsRequestsResponseObject, error) {
+	return h.insights.GetInsightsRequests(ctx, req)
+}
+
 // ListEngagement lists clients by engagement.
 func (h *handlers) ListEngagement(ctx context.Context, req api.ListEngagementRequestObject) (api.ListEngagementResponseObject, error) {
 	return h.insights.ListEngagement(ctx, req)

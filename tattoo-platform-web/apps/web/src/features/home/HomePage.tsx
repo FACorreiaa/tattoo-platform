@@ -1,32 +1,32 @@
 import type { ReactElement } from "react";
 
-import { ClientList } from "@/features/clients/ClientList.tsx";
-import { ClientsPage } from "@/features/clients/ClientsPage.tsx";
 import { standing, useActiveSession, useUploadsAvailable } from "@/features/session/activeSession.ts";
 import { useRecheckSession } from "@/features/session/useMe.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { HomeTitle } from "./HomeTitle.tsx";
+import { LateClientList, LateClientsPage } from "./LateClients.tsx";
 import { RecentPosts } from "./RecentPosts.tsx";
 import { StaffSections } from "./StaffSections.tsx";
 
 /**
- * The console home (Task 10, a draft for the owner's verdict): the studio's name with a link to its public
- * page, then for staff today's sessions and the new tattoo requests, then the newest published posts, then the
- * client list as `/app` showed it before, under a section title so the home keeps one page title and one
- * primary action.
+ * The console home: the studio's name with a link to its public page, then for staff the day (figures, sessions and
+ * new requests), then the newest published posts. The client list has its own page; only a guest, whose few clients
+ * are the day's work, has it here, under a section title so the home keeps one page title and one primary action.
  */
 function PortfolioHome(): ReactElement {
   const session = useActiveSession();
   const { studio } = session;
+  const { role } = standing(session);
+  const recheck = useRecheckSession();
   useDocumentTitle(`${m.nav_home()} · ${studio.name}`);
   return (
     <div className="flex flex-col gap-12">
       <HomeTitle studio={studio} />
-      {standing(session).role === "guest" ? undefined : <StaffSections studioSlug={studio.slug} />}
+      {role === "guest" ? undefined : <StaffSections studioSlug={studio.slug} isOwner={role === "owner"} />}
       <RecentPosts studioSlug={studio.slug} />
-      <ClientList studioSlug={studio.slug} onSessionLost={useRecheckSession()} section />
+      {role === "guest" ? <LateClientList studioSlug={studio.slug} onSessionLost={recheck} section /> : undefined}
     </div>
   );
 }
@@ -36,7 +36,7 @@ function PortfolioHome(): ReactElement {
  * action included, as before the portfolio (ruling T26): no posts strip, and no `GET /posts`.
  */
 function HomePage(): ReactElement {
-  return useUploadsAvailable() ? <PortfolioHome /> : <ClientsPage />;
+  return useUploadsAvailable() ? <PortfolioHome /> : <LateClientsPage />;
 }
 
 export { HomePage };

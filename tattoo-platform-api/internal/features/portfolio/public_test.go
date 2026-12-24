@@ -455,3 +455,70 @@ func TestPublicMediaServesLogo(t *testing.T) {
 	profile(nil)
 	wantError(t, s.get(t, file, nil), http.StatusNotFound, "media_not_found")
 }
+
+// publicCover is the media the public studio page of slug leads with, and its alt text;
+// uuid.Nil when it has none.
+func (s studio) publicCover(t *testing.T, slug string) (id uuid.UUID, alt string) {
+	t.Helper()
+	rec := s.get(t, "/public/studios/"+slug, nil)
+	wantOK(t, rec, http.StatusOK)
+	cover := decodeJSON[struct {
+		Profile struct {
+			Cover *struct {
+				Alt     string   `json:"alt"`
+				Sources []source `json:"sources"`
+			} `json:"cover"`
+		} `json:"profile"`
+	}](t, rec).Profile.Cover
+	if cover == nil {
+		return uuid.Nil, ""
+	}
+	if len(cover.Sources) == 0 {
+		t.Fatalf("a cover without sources: %s", rec.Body)
+	}
+	// /api/public/media/{slug}/{mediaId}/{file}
+	parts := strings.Split(cover.Sources[0].URL, "/")
+	return uuid.MustParse(parts[len(parts)-2]), cover.Alt
+}
+
+// TestPublicCoverFallsBack pins what the studio's page leads with: the owner's cover, else
+// the newest published photo, else nothing. The saved profile never shows the stand-in.
+func TestPublicCoverFallsBack(t *testing.T) {
+	s := newStudio(t)
+	want := func(step string, id uuid.UUID, alt string) {
+		t.Helper()
+		if gotID, gotAlt := s.publicCover(t, "alpha"); gotID != id || gotAlt != alt {
+			t.Fatalf("%s: cover = %s %q, want %s %q", step, gotID, gotAlt, id, alt)
+		}
+	}
+	studioName := s.a.Name
+
+	s.newPost(t, s.artist, false, s.ready(t, s.artistID))
+	bravos := s.mediaRow(t, s.b.ID, s.ownerBID, portfolio.KindPost, "ready")
+	wantOK(t, s.createPostIn(t, s.ownerB, s.b.ID, map[string]any{"caption": "b", "media": images(bravos), "publish": true}), http.StatusCreated)
+	want("a draft and another studio's post", uuid.Nil, "")
+
+	older, first, second := s.ready(t, s.artistID), s.ready(t, s.artistID), s.ready(t, s.artistID)
+	s.newPost(t, s.artist, true, older)
+	want("one published post", older, studioName)
+	newest := s.newPost(t, s.artist, true, first, second)
+	want("the newest post's first photo", first, studioName)
+	wantOK(t, s.patchPost(t, s.artist, newest.ID, map[string]any{"title": "Rosa"}), http.StatusOK)
+	want("a titled post", first, "Rosa")
+
+	rec := s.call(t, http.MethodGet, "/studio/profile", s.owner, s.a.ID, nil)
+	wantOK(t, rec, http.StatusOK)
+	if strings.Contains(rec.Body.String(), `"cover"`) {
+		t.Fatalf("the console's profile shows the stand-in: %s", rec.Body)
+	}
+
+	cover := s.mediaRow(t, s.a.ID, s.ownerID, portfolio.KindCover, "ready")
+	wantOK(t, s.call(t, http.MethodPut, "/studio/profile", s.owner, s.a.ID,
+		map[string]any{"bio": "", "links": []any{}, "coverMediaId": cover}), http.StatusOK)
+	want("the owner's own cover", cover, studioName)
+	wantOK(t, s.call(t, http.MethodPut, "/studio/profile", s.owner, s.a.ID,
+		map[string]any{"bio": "", "links": []any{}, "coverMediaId": nil}), http.StatusOK)
+
+	wantOK(t, s.postAction(t, s.artist, newest.ID, "unpublish"), http.StatusOK)
+	want("the newest post unpublished", older, studioName)
+}

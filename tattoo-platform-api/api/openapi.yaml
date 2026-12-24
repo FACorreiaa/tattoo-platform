@@ -1658,6 +1658,46 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /insights/requests:
+    get:
+      operationId: getInsightsRequests
+      summary: What became of the studio's tattoo requests (staff only)
+      description: >-
+        The requests sent with the public form in the last 12 calendar months, in the studio's time
+        zone. Each belongs to the month it arrived and counts once, where it stands now. answered are
+        the ones the studio replied to or booked; booked, which are part of answered, the ones marked as
+        booked or with a session that was confirmed and not called off. months are always the 12, oldest
+        first, ending with the current one. sources, styles and zones split the same requests, most
+        received first, and leave out what nobody sent. Sessions asked for on the booking page are not
+        requests. Erasing a request or a client takes its counts away, from past months too.
+      responses:
+        "200":
+          description: The numbers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InsightsRequests"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /insights/engagement:
     get:
       operationId: listEngagement
@@ -7062,7 +7102,11 @@ components:
         logo:
           $ref: "#/components/schemas/PublicImage"
         cover:
-          $ref: "#/components/schemas/PublicImage"
+          description: >-
+            What the page leads with: the cover the owner chose, else the first photo of the
+            newest published post. Absent when there is neither.
+          allOf:
+            - $ref: "#/components/schemas/PublicImage"
     PublicGuestSpot:
       type: object
       required: [name, startsOn, endsOn]
@@ -7677,6 +7721,81 @@ components:
           description: The 10 most viewed posts of the last 90 days, most viewed first.
           items:
             $ref: "#/components/schemas/TopPost"
+    RequestMonth:
+      type: object
+      required: [month, received, answered, booked]
+      properties:
+        month:
+          type: string
+          description: The calendar month, YYYY-MM.
+        received: {type: integer}
+        answered: {type: integer}
+        booked: {type: integer}
+    RequestSource:
+      type: object
+      required: [received, answered, booked]
+      properties:
+        source:
+          description: Absent for the requests that did not say.
+          allOf:
+            - $ref: "#/components/schemas/ClientSource"
+        received: {type: integer}
+        answered: {type: integer}
+        booked: {type: integer}
+    RequestStyle:
+      type: object
+      required: [received, answered, booked]
+      properties:
+        styleId:
+          type: string
+          format: uuid
+          description: Absent, as name is, for the requests that named no style.
+        name: {type: string}
+        received: {type: integer}
+        answered: {type: integer}
+        booked: {type: integer}
+    RequestZone:
+      type: object
+      required: [zone, received, answered, booked]
+      properties:
+        zone:
+          $ref: "#/components/schemas/Zone"
+        received: {type: integer}
+        answered: {type: integer}
+        booked: {type: integer}
+    InsightsRequests:
+      type: object
+      required: [months, sources, styles, zones, replies, waiting]
+      properties:
+        months:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestMonth"
+        sources:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestSource"
+        styles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestStyle"
+        zones:
+          type: array
+          items:
+            $ref: "#/components/schemas/RequestZone"
+        medianReplyMinutes:
+          type: integer
+          description: >-
+            The median time from a request to the studio's first answer, in minutes, over the
+            requests counted in replies. Absent when replies is 0.
+        replies:
+          type: integer
+          description: How many of the 12 months' requests have the time of their first answer on record.
+        waiting:
+          type: integer
+          description: >-
+            Requests that are new and have been for more than 2 days, whenever they arrived. One taken
+            back out of the archive waits from then.
     EngagementItem:
       type: object
       required: [clientId, name, score, status]

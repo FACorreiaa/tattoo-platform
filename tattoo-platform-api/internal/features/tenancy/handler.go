@@ -1,6 +1,7 @@
 package tenancy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -53,7 +54,7 @@ func (h *Handler) GetPublicStudio(ctx context.Context, req api.GetPublicStudioRe
 		Slug: page.Slug, Name: page.Name, DefaultLocale: page.DefaultLocale,
 		Profile: api.PublicProfile{
 			Bio: pr.Bio, Links: linksToAPI(pr.Links),
-			Logo: publicImage(page.Studio, pr.Logo), Cover: publicImage(page.Studio, pr.Cover),
+			Logo: publicImage(page.Studio, pr.Logo), Cover: publicImage(page.Studio, page.Cover),
 		},
 		GuestSpots: spots,
 	}, nil
@@ -150,7 +151,7 @@ func publicImage(st Studio, img *Image) *api.PublicImage {
 	if img == nil {
 		return nil
 	}
-	out := &api.PublicImage{Width: img.Width, Height: img.Height, Alt: st.Name, Sources: make([]api.MediaSource, 0, len(img.Variants))}
+	out := &api.PublicImage{Width: img.Width, Height: img.Height, Alt: cmp.Or(img.Alt, st.Name), Sources: make([]api.MediaSource, 0, len(img.Variants))}
 	for _, v := range img.Variants {
 		out.Sources = append(out.Sources, api.MediaSource{Box: v.Box, Width: v.Width, Height: v.Height, Url: media.PublicPath(st.Slug, img.MediaID, v.Box, v.Ext)})
 	}

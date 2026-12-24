@@ -60,6 +60,8 @@ describe(ManagePage, () => {
     expect.assertions(2);
 
     await openLink();
+    // They come in a chunk of their own.
+    await screen.findByRole("button", { name: m.offer_policies() });
     await press(m.offer_policies());
 
     expect(screen.getByText(POLICIES.cancellation)).toBeDefined();

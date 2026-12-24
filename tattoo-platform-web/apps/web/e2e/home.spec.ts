@@ -6,8 +6,8 @@ import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio, uploadImage } from "./fixtures/images.ts";
 import { contextOptions, copy, navLinks, signIn } from "./support.ts";
 
-// The console home (Task 10, a draft for the owner's verdict): the navigation leads with Início and
-// Portfólio, and the home leads with the studio's newest published posts. One owner sign-in for the file.
+// The console home: the navigation leads with the day's work, and so does the home, before the studio's newest
+// published posts. One owner sign-in for the file.
 
 const say = copy("pt-PT");
 const DEMO_STUDIO = "Estúdio Tinta Demo";
@@ -58,19 +58,19 @@ test.afterAll(async () => {
   await made.owner?.close();
 });
 
-test("the owner's navigation leads with Início and Portfólio, and ends with Estúdio", async () => {
+test("the owner's navigation leads with the day's work and ends with what the public sees", async () => {
   const page = await ownerPage();
   await page.goto("/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
     say("nav_agenda"),
     say("nav_intakes"),
-    say("nav_portfolio"),
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
     say("nav_insights"),
     say("nav_polls"),
+    say("nav_portfolio"),
     say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),
@@ -99,8 +99,10 @@ test("the home names the studio, links to its page, and shows the six newest pub
     await expect(tile.getByRole("img")).toHaveAttribute("src", /^\/api\/media\/[0-9a-f-]{36}\//u);
   }
   await expect(page.getByText(DRAFT)).toHaveCount(0);
-  // The client list stays below the strip, as /app showed it before.
-  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  // The staff's day leads, and the client list has a page of its own.
+  const today = page.getByRole("region", { name: say("agenda_today"), exact: true });
+  await expect(today.getByRole("link")).toHaveCount(4);
+  await expect(page.getByTestId("client-row")).toHaveCount(0);
   expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
   await page.close();
 });
@@ -114,3 +116,23 @@ test("the home's one accent action opens a new post", async () => {
   await expect(page).toHaveURL("/app/portfolio/new");
   await page.close();
 });
+
+for (const width of [320, 390]) {
+  test(`the home and the agenda hold at twice the text size (${width} px)`, async () => {
+    const page = await ownerPage();
+    await page.setViewportSize({ width, height: 800 });
+    for (const path of ["/app", "/app/agenda"]) {
+      // oxlint-disable-next-line no-await-in-loop -- one page after another
+      await page.goto(path);
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await page.addStyleTag({ content: "html { font-size: 200% }" });
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      await page.waitForLoadState("networkidle");
+      // The page's own width, not `innerWidth`, which grows with what overflows on a phone.
+      // oxlint-disable-next-line no-await-in-loop -- as above
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      expect(wide, `${path}: how wide it is`).toBeLessThanOrEqual(width);
+    }
+    await page.close();
+  });
+}

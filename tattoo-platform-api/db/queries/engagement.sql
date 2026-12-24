@@ -124,3 +124,21 @@ FROM client_events e
 WHERE e.kind <> 'void'
   AND NOT EXISTS (SELECT 1 FROM client_events v
                   WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id);
+
+-- name: ListRequestOutcomes :many
+-- The studio's tattoo requests since @since, and where each stands now, with nothing about who sent
+-- it. booked is the rule of PilotWeeks: a session that was not called off, or the status booked.
+SELECT i.created_at, i.replied_at, i.status, i.source, i.style_id, s.name AS style_name, i.zone,
+       (i.status = 'booked' OR EXISTS (
+           SELECT 1 FROM appointments a
+           WHERE a.tenant_id = i.tenant_id AND a.intake_id = i.id
+             AND a.status IN ('confirmed', 'completed', 'no_show')))::bool AS booked
+FROM intakes i
+LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+WHERE i.created_at >= sqlc.arg(since)::timestamptz;
+
+-- name: CountWaitingRequests :one
+-- The requests that were already new, unanswered, before @before. One taken back out of the archive
+-- waits from then, not from the day it arrived.
+SELECT count(*) FROM intakes
+WHERE status = 'new' AND status_changed_at < sqlc.arg(before)::timestamptz;

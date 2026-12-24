@@ -12,6 +12,8 @@ test("the owner creates a client, finds her by search, edits her Instagram and a
   await signIn(page, say);
   await page.waitForURL("**/app");
 
+  await page.getByRole("link", { name: say("nav_clients") }).click();
+  await page.waitForURL("**/app/clients");
   await page.getByRole("link", { name: say("clients_new") }).click();
   await page.waitForURL("**/app/clients/new");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_new"));

@@ -74,7 +74,8 @@ surface, not a brand colour; the ink is `primary`.
 | `ring` | The focus ring | 3 on the four surfaces |
 | `primary` / `primary-foreground` | Primary button fill and its label, selected marker | label 4.5 on the fill |
 | `destructive` | Error text, icon and field border | 4.5 on the four surfaces |
-| `chart-1`…`chart-5`, `sidebar-*` | shadcn's chart and sidebar sets | |
+| `chart-1`…`chart-5` | Series of a chart, never the ink or a tier colour | |
+| `sidebar-*` | shadcn's sidebar set | |
 | `radius`, `font-sans`, `font-serif`, `font-mono`, `shadow-*` | Shape, type and elevation | |
 
 **Extensions** (shadcn lacks them). Each falls back to a shadcn variable, so a theme pasted from
@@ -125,6 +126,11 @@ The `Badge` component takes `tier: "bronze" | "silver" | "gold" | "black"`. Tier
 tier badges and the tier distribution chart. Nothing else uses them. The badge always prints the
 tier name, so the colour is never the only signal. Black carries a 1 px `input` border.
 
+### Charts
+
+Series that follow an order, such as a client's status from new to lost, are one hue from strongest to
+faintest; the faintest still reaches 2:1 on `background`. A legend, a tooltip and a table say the same in words.
+
 ### Studio Ink, the default theme
 
 `packages/ui-tokens/themes/studio-ink.css`. Dark is the original Phase 0 palette, unchanged. Light
@@ -152,6 +158,7 @@ is the same studio on warm paper. Ratios are against `background` / `card` / `mu
 | `destructive-foreground` | `#FBF8F3` | 6.65 | `#0F0D0B` | 8.26 |
 | `success` | `#2E6B3D` | 5.63 / 5.15 / 4.70 / 6.03 | `#86BC91` | 8.88 / 8.33 / 7.67 / 6.86 |
 | `warning` | `#85560A` | 5.55 / 5.08 / 4.63 / 5.95 | `#E5A54B` | 9.07 / 8.50 / 7.82 / 7.00 |
+| `chart-4` / `-1` / `-3` / `-2` | `#0B425C` / `#20688C` / `#4C8BAF` / `#83AEC8` | faintest 2.09 on `background` | `#AFD8F0` / `#69AED5` / `#3A80A5` / `#235671` | faintest 2.44 on `background` |
 | `tier-bronze` / `-silver` / `-gold` | `#C58F62` / `#BCC0C4` / `#DDB95E` | label 6.91 / 10.60 / 10.32 | same | same |
 | `tier-black` | `#050403` | label 17.43 | same | same |
 | `tier-foreground` | `#0F0D0B` | | same | |
@@ -226,7 +233,7 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 | `text-3xl` | 2.25rem | 2.5rem | Console page titles, public section titles |
 | `text-4xl` | 3rem | 3.25rem | A long studio name on a phone |
 | `text-5xl` | 4rem | 4.125rem | Studio name |
-| `text-6xl` | 5.5rem | 5.625rem | Studio name from the `lg` breakpoint up |
+| `text-6xl` | 5.5rem | 5.625rem | Studio name on a wide screen |
 
 ### Rules
 
@@ -253,8 +260,9 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
   edge. Text sits in `container-prose`; galleries in `container-page`. Sections are
   separated by space (steps 16 to 24), not by lines or boxes.
 - **Console.** From `lg` up: a fixed sidebar and a content column capped at
-  `container-page`. Below `lg`: a top bar, with navigation in a bottom sheet. Lists are
-  rows with a `border` divider, not a grid of cards.
+  `container-page`. Below `lg`: a top bar with the studio and the account, and a tab bar at the
+  foot of the screen, under the thumb. Lists are rows with a `border` divider, not a grid of cards.
+  The home is the one page with a line of figures and a panel (section 8, Console home).
 - Breakpoints are Tailwind's defaults (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem).
   Design the 390 px phone layout first.
 - Every interactive target is at least 44 by 44 px: `min-h-11` (11 × 0.25rem) on
@@ -292,11 +300,12 @@ the shared focus ring, the pending button below, error text linked with `aria-de
 labels and screen-reader text from Paraglide, never shadcn's built-in English. If shadcn has no
 component for a job, compose shadcn components in `src/ui/`; never build a control from scratch.
 
-Where we chose a native element over a shadcn widget: **Select** and the language and appearance
-pickers are shadcn's `native-select`, and **DateField** is a native `type="date"` on shadcn's Input.
+Where we chose a native element over a shadcn widget: **Select** and the public pages' language and
+appearance pickers are shadcn's `native-select`, and **DateField** is a native `type="date"` on shadcn's Input.
 Phones then open their own picker, and no menu or calendar code ships. The date's parts and picker
 follow the browser's locale, not the page's. There is no shadcn sidebar: the Shell is our own frame
-with a shadcn Sheet on phones.
+with a shadcn Sheet for "Mais" on phones, and a shadcn DropdownMenu for the account, where the language and
+the appearance are menu items.
 
 ### Button
 
@@ -305,11 +314,13 @@ with a shadcn Sheet on phones.
 | `primary` | `primary` fill, `primary-foreground` label | `primary-hover` | `primary-pressed` |
 | `secondary` | `secondary` fill, `secondary-foreground` label | 1 px `input` border | `popover` fill |
 | `ghost` | transparent, `foreground` label, 1 px `input` border | `muted` fill | `popover` fill |
+| `quiet` | transparent, `foreground` icon, no border | `muted` fill | `popover` fill |
 | `link` | `primary-text` label, no fill or padding | underline | |
 
 `min-h-11`, horizontal padding step 4, `radius-md`, UI face weight 500 at `text-base`.
 One primary button per view. `secondary` is a section's own action (add, assign, record); `ghost` is
-cancel, back and retry; `link` is a quiet action beside text. A press shrinks the button to 98%, not under
+cancel, back and retry; `quiet` is for icon-only buttons that repeat on every row, and keeps no fill when
+disabled; `link` is a quiet action beside text. A press shrinks the button to 98%, not under
 reduced motion. Disabled: `subtle-foreground` label on `muted`, no border,
 `cursor: not-allowed`. A pending button keeps its width, shows a spinner and sets
 `aria-busy`; the label does not change to "Loading".
@@ -335,10 +346,37 @@ and words.
 
 ### Shell
 
-The console frame: `nav` and `children`. Shows the studio name, the navigation, the
-language picker, the appearance picker (light, dark or the system's) and sign-out. The active nav item has a `primary-text` label at weight 600 on a
-`muted` fill, and `aria-current="page"`. The first focusable element is a "skip to content" link.
-Landmarks: `header`, `nav`, `main`.
+The console frame. Landmarks: `header`, `nav`, `main`; the first focusable element is a "skip to
+content" link.
+
+- **Studio.** Its logo at 36 px, or its initials (`background` on `foreground`), beside its name. For
+  someone in several studios this is the menu that switches.
+- **Navigation.** An icon and a word for each screen, in three groups: the day's work, which has no
+  title, then "Crescer" and "Montra". A guest has one short list. The current item has a
+  `primary-text` label at weight 600 on a `muted` fill, and `aria-current="page"`. New requests are
+  counted on "Pedidos" in `primary`, the one count in the navigation.
+- **Tab bar, below `lg`.** The first group as tabs of at least 56 px, and "Mais" for the other groups,
+  in a bottom sheet; "Mais" is current while one of its screens is. The bar takes its own room
+  (`sticky`), keeps clear of the home indicator, and what has focus is never under it.
+- **Account.** One menu for the language, the appearance and signing out: at the foot of the sidebar
+  under the person's email, and an icon in a phone's top bar.
+- **Icons.** `lucide-react`, 20 px at a 1.5 stroke, never without a word beside them or, for the
+  account, an accessible name.
+
+### Console home
+
+What waits for the studio today, before anything else. In order, `gap-12` apart:
+
+- **Figures, for staff.** One line between hairlines, not tiles: today's sessions, new requests, bookings to
+  confirm and sessions to close, each a link to where it is dealt with. Two columns on a phone, four from
+  `sm`. The label in `muted-foreground` at `text-sm`, the number at `text-2xl` weight 600 in the UI face,
+  muted when it is 0. A number that could not be read is "—", with words for a screen reader, never 0.
+- **Setup, for the owner.** A `card` panel with only the steps still to do, each a 56 px row that opens its
+  screen: cover, logo, introduction, six posts, a service, the requests' privacy text. It is not there while
+  it loads, when a read fails, or once all six are done.
+- **Today's sessions and new requests**, side by side from `lg`. Either one empty is one line.
+- **Recent posts**, with the page's primary, "Nova publicação". A guest has these, then their own few clients;
+  for staff the client list is only on its own page.
 
 ### Lists, loading and empty states
 
@@ -360,7 +398,8 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   weight 500, the end below it in `muted-foreground` at `text-sm`, both `tabular-nums` and in the
   studio's time zone.
 - **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
-  artist when several are shown. The whole row opens the session.
+  artist when several are shown. The whole row opens the session. On a narrow phone the
+  badges go under the name, and at large text all of it goes under the hours.
 - **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
   "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off or on
   a busy time from their own calendar.
@@ -420,14 +459,14 @@ because "Guardar" for the hours is the page's primary.
   when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
   first, then "Ver mais dias", which shows a new day or says that there are no more; the hours come with the
   day. Only free ones are there: a taken hour is left out, never shown disabled. The summary has the
-  deposit and the policies, open, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
+  deposit and the policies, in full and with nothing to fold them, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
 - **What went wrong** is said beside what it is about, with every answer kept: a taken hour in a note
   over the days, which keeps the focus while they are read again, a contact on its field, the rest above the
   button. A request without an answer is never called failed.
 - **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
-  session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
+  session's facts, the policies in a closed `Collapsible` (a lazy chunk) while it still stands and, while it can be, a
   ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
@@ -435,17 +474,29 @@ because "Guardar" for the hours is the page's primary.
 The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their
 controls are the gallery's filter and its "Ver mais", a ghost `Button`.
 
-- **Hero.** The cover runs edge to edge, cropped to `aspect-4/5` on a phone, `aspect-video` from
-  `sm` and `aspect-21/9` from `lg`. It is the only image preloaded, and it loads first
-  (`fetchpriority="high"`, never lazy). The section 6 fade carries the logo (64 px tall, the
-  API's alt text) and the name. No cover: the name on a `card` band, no stand-in.
-- **Bio and links.** The bio in `container-prose`, at `text-lg`, line breaks kept. Links are
-  `primary-text`, underlined, each on its own 44 px line: Instagram and TikTok as `@handle` (the
-  network is said to screen readers), a website as its host, an email as the address.
-- **Guest spots.** One line each, "Guest: {name}, {dates}", the days from `Intl` in the page's
-  locale and read in UTC, so they never move with the visitor's time zone.
+- **Hero.** The studio's cover, else its newest published photo (the API decides, so a filter never changes
+  it). Below `lg` it runs edge to edge, cropped to `aspect-4/5` on a phone and `aspect-video` from `sm`, and
+  the section 6 fade carries the logo (64 px tall, the API's alt text) and the name. From `lg` it is
+  uncropped at the left edge, at most 7/12 of the width and 85% of the height, with everything else beside it.
+  It is the only image preloaded, and it loads first (`fetchpriority="high"`, never lazy).
+- **No photo at all.** An `inverse` band at least `--hero-band-height` tall carries the same words, and
+  "Como funciona" (three numbered steps, a lazy chunk) follows. No stand-in image, and never a blank page.
+- **Name.** `text-5xl`, and `text-6xl` from `xl` beside a photo or from `lg` on the band. A name over
+  32 characters, or with a word over 10, is `text-name` on a phone (12% of the width, from `text-3xl` to
+  `text-4xl`) and `text-5xl` above.
+- **"Pedir orçamento"** is the page's one primary. On a phone it is a bar fixed to the foot of the screen
+  (`data-foot-bar`: the page scrolls what has focus clear of it, and the footer leaves room). The consent
+  notice covers it until it is answered.
+- **Bio and links.** The bio in `container-prose`, at `text-lg`, line breaks kept. Links are underlined, each
+  on its own 44 px line after a plain icon (never a network's mark), `primary-text`, or `inverse-foreground`
+  on the band: Instagram and TikTok as `@handle` (the network is said to screen readers), a website as its
+  host, an email as the address.
+- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}".
+  The days come from `Intl` in the page's locale and are read in UTC, so they never move with the visitor's
+  time zone.
 - **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped
-  at its own shape, in two columns on a phone and three from `md`, gaps step 2 and step 4. A post
+  at its own shape, in two columns on a phone, three from `md` and four from `xl`, gaps step 2 and step 4.
+  Below it, never over it, the post's title and its styles; the whole tile opens the post. A post
   goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
   (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image
   loads, `loading="lazy"`. "Ver mais" adds the next 12 in place and moves focus to the first new
@@ -457,6 +508,7 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
   "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
   keeps what was shown, says so and offers to try again.
+- **Footer.** The same on every public page: the language and appearance pickers, without boxes.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the
@@ -543,7 +595,7 @@ suite with zero serious or critical violations.
 - Use gradients on text, glass or blur effects, glows, or coloured side-stripe borders
   on cards.
 - Build the console as a grid of identical cards, or lead a page with big-number metric
-  tiles.
+  tiles. The console home's one line of figures is the only exception.
 - Put cards inside cards.
 - Set the display face below `text-2xl`, or body text in the display face.
 - Put a small uppercase label above a heading.

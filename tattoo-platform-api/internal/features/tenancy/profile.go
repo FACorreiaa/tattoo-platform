@@ -77,6 +77,7 @@ type Image struct {
 	MediaID       uuid.UUID
 	Width, Height int // the upright original's size
 	Variants      []media.Variant
+	Alt           string // empty for a logo or cover, which stand for the studio
 }
 
 // Profile is the studio's public profile. A studio that never saved one has the empty
@@ -106,7 +107,10 @@ type GuestSpot struct {
 // PublicPage is everything the public studio page shows about the studio itself.
 type PublicPage struct {
 	Studio
-	Profile    Profile
+	Profile Profile
+	// Cover is what the page leads with: the profile's cover, else the newest published
+	// photo, else nil.
+	Cover      *Image
 	GuestSpots []GuestSpot // never nil
 }
 
@@ -121,6 +125,9 @@ func (s *Service) PublicPage(ctx context.Context, slug string) (PublicPage, erro
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
 		var err error
 		if page.Profile, err = readProfile(ctx, q, st.ID); err != nil {
+			return err
+		}
+		if page.Cover, err = pageCover(ctx, q, st.ID, page.Profile); err != nil {
 			return err
 		}
 		spots, err := q.ListAnnouncedGuestSpots(ctx, s.now())
@@ -249,6 +256,26 @@ func readProfile(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (Prof
 		return Profile{}, err
 	}
 	return out, nil
+}
+
+// pageCover is the photo tenantID's public page leads with. A studio that never chose a
+// cover shows its newest work instead of an empty band.
+func pageCover(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, pr Profile) (*Image, error) {
+	if pr.Cover != nil {
+		return pr.Cover, nil
+	}
+	photo, err := q.NewestPublishedPhoto(ctx, tenantID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil //nolint:nilnil // nothing published
+	}
+	if err != nil {
+		return nil, err
+	}
+	img, err := readImage(ctx, q, &photo.MediaID)
+	if img != nil {
+		img.Alt = photo.Alt
+	}
+	return img, err
 }
 
 // readImage is media id as a profile image, or nil when id is nil or the media is not

@@ -8,6 +8,7 @@ import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
 import { ConsoleNav } from "./ConsoleNav.tsx";
+import { navGroups } from "./navItems.ts";
 
 const CLIENT_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -18,7 +19,12 @@ function navAt(
   { gated = false, uploads = true }: { gated?: boolean; uploads?: boolean } = {},
 ): void {
   function Nav(): ReactElement {
-    return <ConsoleNav studioSlug="demo" role={role} gated={gated} uploads={uploads} />;
+    return (
+      <>
+        <p>page</p>
+        <ConsoleNav studioSlug="demo" groups={navGroups({ role, gated, uploads })} />
+      </>
+    );
   }
   renderRoutes(
     {
@@ -65,12 +71,12 @@ describe(ConsoleNav, () => {
         m.nav_home(),
         m.nav_agenda(),
         m.nav_intakes(),
-        m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),
         m.nav_insights(),
         m.nav_polls(),
+        m.nav_portfolio(),
         m.nav_styles(),
         m.nav_guests(),
         m.nav_studio(),
@@ -83,12 +89,12 @@ describe(ConsoleNav, () => {
         m.nav_home(),
         m.nav_agenda(),
         m.nav_intakes(),
-        m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),
         m.nav_insights(),
         m.nav_polls(),
+        m.nav_portfolio(),
         m.nav_styles(),
       ],
     ],
@@ -99,12 +105,12 @@ describe(ConsoleNav, () => {
         m.nav_home(),
         m.nav_agenda(),
         m.nav_intakes(),
-        m.nav_portfolio(),
         m.nav_clients(),
         m.nav_vip(),
         m.nav_campaigns(),
         m.nav_insights(),
         m.nav_polls(),
+        m.nav_portfolio(),
         m.nav_styles(),
       ],
     ],
@@ -114,7 +120,7 @@ describe(ConsoleNav, () => {
     expect.assertions(1);
 
     navAt("/app", role, { gated });
-    await screen.findByRole("list");
+    await screen.findByText("page");
 
     expect(linkNames()).toStrictEqual(expected());
   });
@@ -155,9 +161,28 @@ describe(ConsoleNav, () => {
     expect.assertions(1);
 
     navAt("/app", role, { uploads: false });
-    await screen.findByRole("list");
+    await screen.findByText("page");
 
     expect(linkNames()).toStrictEqual(expected());
+  });
+
+  it("names the two groups after the everyday one, and gives a guest one plain list", async () => {
+    expect.assertions(2);
+
+    navAt("/app");
+    await screen.findByText("page");
+
+    expect(screen.getAllByRole("list").map((list) => list.getAttribute("aria-labelledby") !== null)).toStrictEqual([
+      false,
+      true,
+      true,
+    ]);
+
+    cleanup();
+    navAt("/app", "guest");
+    await screen.findByText("page");
+
+    expect(screen.getAllByRole("list")).toHaveLength(1);
   });
 
   it.each(["/app", "/app?q=ana"])("marks Início, and only Início, as the current page at %s", async (path) => {
@@ -234,15 +259,6 @@ describe(ConsoleNav, () => {
     expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
   });
 
-  it("gives a guest no VIP item, inside or outside their window", async () => {
-    expect.assertions(1);
-
-    navAt("/app", "guest");
-    await screen.findByRole("link", { name: m.nav_my_clients() });
-
-    expect(screen.queryByRole("link", { name: m.nav_vip() })).toBeNull();
-  });
-
   it("marks VIP, and only VIP, as the current page at /app/vip", async () => {
     expect.assertions(3);
 
@@ -252,15 +268,6 @@ describe(ConsoleNav, () => {
     expect(vip.getAttribute("aria-current")).toBe("page");
     expect(vip.getAttribute("href")).toBe("/app/vip");
     expect(screen.getByRole("link", { name: m.nav_clients() }).getAttribute("aria-current")).toBeNull();
-  });
-
-  it("gives a guest no Campaigns item", async () => {
-    expect.assertions(1);
-
-    navAt("/app", "guest");
-    await screen.findByRole("link", { name: m.nav_my_clients() });
-
-    expect(screen.queryByRole("link", { name: m.nav_campaigns() })).toBeNull();
   });
 
   it.each(["/app/campaigns", "/app/campaigns/new", "/app/campaigns/30000000-0000-4000-8000-000000000001/queue"])(

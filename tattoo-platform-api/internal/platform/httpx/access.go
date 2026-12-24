@@ -131,6 +131,7 @@ var operationAccess = map[string]access{
 	"RevokeClientLinks": accessStaff,
 	// The insights reads: staff only (RLS would hide the rows from a guest anyway).
 	"GetInsightsOverview": accessStaff,
+	"GetInsightsRequests": accessStaff,
 	"ListEngagement":      accessStaff,
 	"GetClientInsights":   accessStaff,
 	// The visitor routes name the studio by slug and the client by the tp_c cookie, so

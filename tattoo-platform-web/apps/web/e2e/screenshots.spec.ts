@@ -24,11 +24,11 @@ test("design review screenshots", async ({ page }) => {
 
   await signIn(page, say);
   await page.waitForURL("**/app");
-  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: say("agenda_today_title") })).toBeVisible();
   await page.screenshot({ path: path.join(directory, "app-mobile.png") });
   await page.screenshot({ path: path.join(directory, "app-mobile-full.png"), fullPage: true });
 
-  await page.getByRole("button", { name: say("shell_menu_open") }).click();
+  await page.getByRole("button", { name: say("nav_more") }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   // The sheet rises over `duration-slow`; shoot once no animation is running.
   await animationsSettled(page);
@@ -57,7 +57,7 @@ test("design review screenshots in light mode", async ({ page }) => {
 
   await signIn(page, say);
   await page.waitForURL("**/app");
-  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: say("agenda_today_title") })).toBeVisible();
   await page.screenshot({ path: path.join(directory, "app-mobile-light.png") });
 
   await page.setViewportSize(DESKTOP);

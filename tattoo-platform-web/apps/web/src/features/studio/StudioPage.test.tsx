@@ -131,6 +131,24 @@ describe(StudioRoute, () => {
     expect(document.querySelectorAll("img")).toHaveLength(0);
   });
 
+  it("says how it works while there is nothing to show", async () => {
+    expect.hasAssertions();
+
+    renderStudio({}, NO_POSTS);
+    const steps = await screen.findByRole("list", { name: m.studio_how_title() }, { timeout: LAZY_MS });
+
+    expect(steps.querySelectorAll("li")).toHaveLength(3);
+  });
+
+  it("leaves the steps out once there is work on the page", async () => {
+    expect.hasAssertions();
+
+    renderStudio({ profile: { bio: "", links: [], cover: COVER } }, ONE_POST);
+    await screen.findByRole("img", { name: "Rosa no antebraço" });
+
+    expect(screen.queryByRole("heading", { name: m.studio_how_title() })).toBeNull();
+  });
+
   it("keeps the bio's line breaks", async () => {
     expect.hasAssertions();
 
@@ -180,7 +198,7 @@ describe(StudioRoute, () => {
     const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
     const dates = format.formatRange(new Date("2027-01-12T00:00:00Z"), new Date("2027-01-20T00:00:00Z"));
 
-    expect(spots.textContent).toBe(m.studio_guest_spot({ name: "Rita Ink", dates }));
+    expect(spots.textContent).toBe(`${dates}${m.studio_guest_name({ name: "Rita Ink" })}`);
     expect(dates).toMatch(/12.*20/u);
   });
 

@@ -59,6 +59,16 @@ describe(BookingForm, () => {
     expect(screen.getByText(m.book_sent_email({ email: "marta@exemplo.test" }))).toBeDefined();
   });
 
+  it("has the studio's policies in full before the button that asks, with nothing to fold them away", async () => {
+    expect.assertions(3);
+
+    await openForm();
+
+    expect(screen.getByRole("heading", { level: 2, name: m.offer_policies() })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3, name: m.policy_deposit() })).toBeDefined();
+    expect(screen.queryByRole("button", { name: m.offer_policies() })).toBeNull();
+  });
+
   it("keeps the link's token out of the browser's storage and the title", async () => {
     expect.assertions(2);
 

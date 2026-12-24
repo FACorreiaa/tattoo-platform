@@ -241,8 +241,8 @@ The engagement lists are derived, not read live from the signals. The nightly
 `recompute_tenant_engagement` job (Jobs, below) writes `client_engagement` (score, status,
 first and last day) for every client, and the engagement lists read that table. The overview's
 months, the top styles, a client's styles and the recent signals are read live from the
-signals and the ledger. `computedAt` describes the lists only: when the job last wrote. Three
-staff-only reads in `insights/read.go` serve the console:
+signals and the ledger. `computedAt` describes the lists only: when the job last wrote. Four
+staff-only reads, in `insights/read.go` and `insights/requests.go`, serve the console:
 
 - `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
   `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
@@ -257,6 +257,11 @@ staff-only reads in `insights/read.go` serve the console:
   the client and its VIP tier name (a join in SQL; `insights` does not import `vip`). `least`
   leaves out `never`; `fading` is status `fading`, latest activity first. `limit` is 1 to 100,
   default 20; `invalid_order` and `invalid_limit` are 422.
+- `GET /insights/requests`: what became of the form's requests of the
+  last 12 calendar months, in the studio's zone, by month, source, style and zone. Each counts once,
+  where it stands now; `booked` is the rule of `PilotWeeks`, so the two agree, and is part of
+  `answered`. The median reply time covers only rows with `replied_at`. `waiting` is what has been
+  `new` for more than 2 days since `status_changed_at`, so one back from the archive starts again.
 - `GET /clients/{id}/insights`: score, status, last day, the latest insights consent
   (`granted`, `withdrawn` or `unasked`), the styles viewed and the 30 latest signals.
 
