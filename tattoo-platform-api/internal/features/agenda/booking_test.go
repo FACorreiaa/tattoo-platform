@@ -23,6 +23,7 @@ import (
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/sharing"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/contact"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/token"
 	"tt-platform-api/internal/platform/webapp"
@@ -534,6 +535,27 @@ func TestPhoneOfStudioCountry(t *testing.T) {
 		}
 		if got := str(want[api.AppointmentSaved](t, typed, http.StatusCreated).Appointment.Contact.Phone); got != c.stored {
 			t.Errorf("%s: a %q typed by staff is stored as %s, want %s", c.zone, c.typed, got, c.stored)
+		}
+	}
+}
+
+// The console asks for a contact's number as the API takes it, so the agenda says whose need no code.
+func TestAgendaPhoneCountry(t *testing.T) {
+	s := newSite(t)
+	path := "/agenda?from=2027-01-13T00:00:00Z&to=2027-01-14T00:00:00Z"
+	for zone, prefix := range map[string]string{"Europe/Lisbon": "+351", "Europe/Madrid": "+34", "Europe/London": ""} {
+		if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = $2 WHERE id = $1`, s.a.ID, zone); err != nil {
+			t.Fatal(err)
+		}
+		got := want[api.Agenda](t, s.call(t, s.assistant, http.MethodGet, path, nil), http.StatusOK).PhoneCountry
+		if prefix == "" {
+			if got != nil {
+				t.Errorf("%s: phone country %+v, want none", zone, *got)
+			}
+			continue
+		}
+		if got == nil || got.Prefix != prefix || got.National != contact.CountryIn(zone).National() {
+			t.Errorf("%s: phone country %+v, want %s", zone, got, prefix)
 		}
 	}
 }

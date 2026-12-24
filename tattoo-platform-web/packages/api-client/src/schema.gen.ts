@@ -3551,7 +3551,7 @@ export interface components {
         /** @description Who a session is for, as it was given when it was booked. A new one needs a phone, an email or an Instagram handle. */
         AppointmentContact: {
             name: string;
-            /** @description With its country code. A new one may leave it out when the number is of the country the studio's time zone names. */
+            /** @description With its country code. A new one may leave it out when the number is of the studio's phoneCountry (Agenda). */
             phone?: string;
             email?: string;
             instagram?: string;
@@ -3678,6 +3678,7 @@ export interface components {
         Agenda: {
             /** @description The studio's IANA time zone, which every time is shown in. */
             timeZone: string;
+            phoneCountry?: components["schemas"]["IntakePhoneCountry"];
             artists: components["schemas"]["AgendaArtist"][];
             appointments: components["schemas"]["Appointment"][];
             busy: components["schemas"]["BusyBlock"][];

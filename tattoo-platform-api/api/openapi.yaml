@@ -8630,8 +8630,8 @@ components:
         phone:
           type: string
           description: >-
-            With its country code. A new one may leave it out when the number is of the country
-            the studio's time zone names.
+            With its country code. A new one may leave it out when the number is of the studio's
+            phoneCountry (Agenda).
         email:
           type: string
         instagram:
@@ -8851,6 +8851,8 @@ components:
           type: string
           description: >-
             The studio's IANA time zone, which every time is shown in.
+        phoneCountry:
+          $ref: "#/components/schemas/IntakePhoneCountry"
         artists:
           type: array
           items:

@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"tt-platform-api/internal/api"
+	"tt-platform-api/internal/platform/contact"
 )
 
 // The operations on sessions, for any of the staff and any artist.
@@ -209,6 +210,9 @@ func agendaToAPI(a Agenda) api.Agenda {
 		TimeZone: a.TimeZone, Artists: make([]api.AgendaArtist, 0, len(a.Artists)), Appointments: appointmentsToAPI(a.Appointments),
 		Busy: make([]api.BusyBlock, 0, len(a.Busy)), Requests: appointmentsToAPI(a.Requests), BookingPaused: a.BookingPaused,
 		NeedsOutcome: appointmentsToAPI(a.NeedsOutcome),
+	}
+	if country := contact.CountryIn(a.TimeZone); country.Prefix() != "" {
+		out.PhoneCountry = &api.IntakePhoneCountry{Prefix: country.Prefix(), National: country.National()}
 	}
 	for _, artist := range a.Artists {
 		out.Artists = append(out.Artists, artistToAPI(artist))
