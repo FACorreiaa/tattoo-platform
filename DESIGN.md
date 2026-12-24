@@ -349,7 +349,7 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   artist when several are shown. The whole row opens the session.
 - **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
   "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
-  A request that has just run out says "Expirado" until its row is marked, 15 minutes at most.
+  For up to 15 minutes, a request that has just run out is still in its day, as "Expirado".
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
