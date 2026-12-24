@@ -197,6 +197,38 @@ func TestExpiresWhileAChangeWaits(t *testing.T) {
 	}
 }
 
+// A request that no write can change is tried once more, not for ever. Here nothing may change
+// any session: an answer to one still open finds none, and one past its expiry, which cannot be
+// marked so, takes no answer.
+func TestChangeGivesUp(t *testing.T) {
+	s := newSite(t)
+	open := s.stale(t, s.artist, on(20, 10), testNow.Add(time.Minute))
+	old := s.stale(t, s.artist, on(20, 12), testNow)
+	if _, err := s.d.Owner.Exec(t.Context(), `
+		CREATE FUNCTION no_change() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NULL; END';
+		CREATE TRIGGER no_change BEFORE UPDATE ON appointments FOR EACH ROW EXECUTE FUNCTION no_change()`); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(ctx context.Context, id uuid.UUID) error{
+		"confirm": func(ctx context.Context, id uuid.UUID) error {
+			_, err := s.svc.ConfirmBooking(ctx, s.owner.as("owner"), id)
+			return err
+		},
+		"decline": func(ctx context.Context, id uuid.UUID) error {
+			_, err := s.svc.DeclineBooking(ctx, s.owner.as("owner"), id, nil)
+			return err
+		},
+	} {
+		for id, want := range map[uuid.UUID]error{open: agenda.ErrAppointmentNotFound, old: agenda.ErrInvalidTransition} {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			if err := change(ctx, id); !errors.Is(err, want) {
+				t.Errorf("%s: %v, want %v", name, err, want)
+			}
+			cancel()
+		}
+	}
+}
+
 // Writes for two artists at once, while old requests of one of them expire under them. Two of
 // the writes have a clock a minute behind, as one that began just before the expiry has: they
 // take agendas while another write is expiring the requests on them. None may end in a

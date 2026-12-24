@@ -89,7 +89,7 @@ var (
 	// transaction waited for the first one's agenda.
 	errArtistChanged = errors.New("agenda: the session changed artist")
 	// errJustExpired means a request whose time to be answered ended after this transaction's
-	// expireDue.
+	// expireDue, as far as can be told: an UPDATE of an open one found no row.
 	errJustExpired = errors.New("agenda: the request has just expired")
 )
 
@@ -615,13 +615,16 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 // The artist comes from the row, so it is read first without a lock. If the session was
 // given to another artist before the row was locked, the agenda held is the wrong one.
 // Taking the right one now would break the order, so the transaction is given up and a new
-// one starts over. Each try again means that another move was committed, or that the one
-// request has expired, so this ends.
+// one starts over. Each time that happens another move was committed, so this ends. A request
+// that has just expired starts it over once: if nothing marks it expired then either, it is
+// ErrInvalidTransition, and if it is still open, but not for this caller to change,
+// ErrAppointmentNotFound, as any session they cannot see.
 func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to *uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error) error {
-	for {
+	for again := false; ; {
 		if err := s.expireDue(ctx, scope.TenantID); err != nil {
 			return err
 		}
+		var expires time.Time // when the request ends, for one that starts this over
 		err := s.db.WithTenantJobs(ctx, scope, func(q *sqlc.Queries, enq rls.Enqueuer) error {
 			seen, err := q.GetAppointment(ctx, id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -647,13 +650,23 @@ func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to 
 			if row.ArtistUserID != seen.ArtistUserID {
 				return errArtistChanged
 			}
-			if row.Status == statusRequested && !row.ExpiresAt.After(s.now()) {
-				return errJustExpired
+			if row.Status == statusRequested {
+				if expires = *row.ExpiresAt; !expires.After(s.now()) {
+					return errJustExpired
+				}
 			}
 			return fn(q, enq, &row)
 		})
-		if !errors.Is(err, errArtistChanged) && !errors.Is(err, errJustExpired) {
+		switch {
+		case errors.Is(err, errArtistChanged):
+		case !errors.Is(err, errJustExpired):
 			return err
+		case !again:
+			again = true
+		case expires.After(s.now()):
+			return ErrAppointmentNotFound
+		default:
+			return ErrInvalidTransition
 		}
 	}
 }
