@@ -622,7 +622,7 @@ func TestCreateAppointmentRefuses(t *testing.T) {
 		{"no way to reach them", who(map[string]any{"phone": " "}), unprocessable, "contact_required"},
 		{"blank contact name", who(map[string]any{"name": " "}), unprocessable, "invalid_contact_name"},
 		{"81 runes of contact name", who(map[string]any{"name": strings.Repeat("ã", 81)}), unprocessable, "invalid_contact_name"},
-		{"a phone with no country", who(map[string]any{"phone": "912345678"}), unprocessable, "invalid_phone"},
+		{"a phone of another country without its code", who(map[string]any{"phone": "612345678"}), unprocessable, "invalid_phone"},
 		{"bad email", who(map[string]any{"email": "rui"}), unprocessable, "invalid_email"},
 		{"bad handle", who(map[string]any{"instagram": "a b"}), unprocessable, "invalid_instagram"},
 		{"no start", map[string]any{"startsAt": nil}, unprocessable, "invalid_time"},

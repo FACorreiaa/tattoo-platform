@@ -1,8 +1,11 @@
 package agenda
 
 import (
+	"context"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/contact"
@@ -89,8 +92,20 @@ func cleanNote(note *string) (*string, error) {
 	return &text, nil
 }
 
+// country is the studio's, by its time zone; the zero Country when that names none we know.
+func (s *Service) country(ctx context.Context, studioID uuid.UUID) (contact.Country, error) {
+	var zone string
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		zone, err = q.GetTenantTimeZone(ctx, studioID)
+		return err
+	})
+	return contact.CountryIn(zone), err
+}
+
 // cleanContact is in with its contacts in the form the database stores, blank ones left out.
-func cleanContact(in Contact) (Contact, error) {
+// A phone number without its code is one of country.
+func cleanContact(in Contact, country contact.Country) (Contact, error) {
 	var out Contact
 	var ok bool
 	if out.Name, ok = line(in.Name, maxContactName); !ok {
@@ -102,7 +117,7 @@ func cleanContact(in Contact) (Contact, error) {
 		normalize func(string) (string, bool)
 		refusal   error
 	}{
-		{in.Phone, &out.Phone, contact.NormalizePhone, ErrInvalidPhone},
+		{in.Phone, &out.Phone, country.NormalizePhone, ErrInvalidPhone},
 		{in.Email, &out.Email, contact.NormalizeEmail, ErrInvalidEmail},
 		{in.Instagram, &out.Instagram, contact.NormalizeInstagram, ErrInvalidInstagram},
 	} {

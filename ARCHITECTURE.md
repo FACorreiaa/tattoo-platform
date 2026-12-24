@@ -538,7 +538,9 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   `intake_session_invalid`.
 - **Intake phones.** A number without a country code is one of the studio's country, which its
   time zone names (`contact.CountryIn`: Portugal and Spain); one of another shape, or a zone we
-  have no country for, is `invalid_phone`. The form gets the rule in `phoneCountry`.
+  have no country for, is `invalid_phone`. The form gets the rule in `phoneCountry`. The
+  same holds for a number in a booking request, whose page reads the intake for it, and in a
+  contact staff type for a new session.
 - **What the form keeps in the browser.** The draft, contact details included, in
   `localStorage` for 7 days. Once sent: the draft's random name, so that no other tab sends it
   again, and in `sessionStorage` that it was sent and when the studio replies, nothing of what

@@ -282,7 +282,7 @@ func TestRequestRefusesFields(t *testing.T) {
 		{"blank name", map[string]any{"name": " "}, bad, "invalid_name"},
 		{"81 runes of name", map[string]any{"name": strings.Repeat("ã", 81)}, bad, "invalid_name"},
 		{"two lines of name", map[string]any{"name": "Eva\nSol"}, bad, "invalid_name"},
-		{"a phone with no country", map[string]any{"phone": "912345678"}, bad, "invalid_phone"},
+		{"a phone with no country", map[string]any{"phone": "612345678"}, bad, "invalid_phone"},
 		{"bad email", map[string]any{"email": "eva"}, bad, "invalid_email"},
 		{"bad handle", map[string]any{"instagram": "a b"}, bad, "invalid_instagram"},
 		{"no way to answer", map[string]any{"phone": nil, "email": " "}, bad, "contact_required"},
@@ -501,6 +501,52 @@ func TestRequestsPerDay(t *testing.T) {
 		want[api.AppointmentSaved](t, s.post(t, "", booking(s.artist, on(22, 10+hour), contact)), http.StatusCreated)
 	}
 	s.booked(t, "", s.asked(flash, on(23, 10), map[string]any{"phone": "+351915555555"}))
+}
+
+// A number typed without its code is one of the studio's country (R49), for a visitor and for
+// staff alike: a number of another shape is refused, and so is any where the studio's zone
+// names no country we know.
+func TestPhoneOfStudioCountry(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	for i, c := range []struct {
+		zone, typed, stored string
+	}{
+		{"Europe/Lisbon", "912 345 678", "+351912345678"},
+		{"Europe/Lisbon", "+34 612 345 678", "+34612345678"},
+		{"Europe/Lisbon", "612 345 678", ""},
+		{"Europe/London", "912 345 678", ""},
+		{"Europe/London", "+351 912 345 679", "+351912345679"},
+	} {
+		if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = $2 WHERE id = $1`, s.a.ID, c.zone); err != nil {
+			t.Fatal(err)
+		}
+		asked := s.ask(t, "", s.asked(flash, on(14, 9+i), map[string]any{"phone": c.typed}))
+		contact := map[string]any{"contact": map[string]any{"name": "Rui", "phone": c.typed}}
+		typed := s.post(t, "", booking(s.artist, on(22, 9+i), contact))
+		if c.stored == "" {
+			wantError(t, asked, http.StatusUnprocessableEntity, "invalid_phone")
+			wantError(t, typed, http.StatusUnprocessableEntity, "invalid_phone")
+			continue
+		}
+		if got := str(s.row(t, s.opens(t, want[api.BookingRequested](t, asked, http.StatusCreated).Token)).PhoneE164); got != c.stored {
+			t.Errorf("%s: a visitor's %q is stored as %s, want %s", c.zone, c.typed, got, c.stored)
+		}
+		if got := str(want[api.AppointmentSaved](t, typed, http.StatusCreated).Appointment.Contact.Phone); got != c.stored {
+			t.Errorf("%s: a %q typed by staff is stored as %s, want %s", c.zone, c.typed, got, c.stored)
+		}
+	}
+}
+
+// One number, with its code and without, is one contact: two requests open are its limit.
+func TestOpenRequestsCountOneNumber(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	s.booked(t, "", s.asked(flash, on(14, 9), map[string]any{"phone": "912 345 678"}))
+	s.booked(t, "", s.asked(flash, on(14, 11), map[string]any{"phone": "+351 912 345 678"}))
+	for _, phone := range []string{"912345678", "00351 912 345 678"} {
+		wantError(t, s.ask(t, "", s.asked(flash, on(14, 13), map[string]any{"phone": phone})), http.StatusConflict, "too_many_open_requests")
+	}
 }
 
 // One person asks two artists at once with one request open: the second counts the first.

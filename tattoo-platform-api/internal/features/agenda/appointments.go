@@ -328,7 +328,11 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 	}
 	var who Contact
 	if in.Contact != nil {
-		if who, err = cleanContact(*in.Contact); err != nil {
+		country, err := s.country(ctx, p.TenantID)
+		if err != nil {
+			return Saved{}, wrap("create appointment", err)
+		}
+		if who, err = cleanContact(*in.Contact, country); err != nil {
 			return Saved{}, err
 		}
 	}

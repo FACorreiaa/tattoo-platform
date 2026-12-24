@@ -8629,6 +8629,9 @@ components:
           type: string
         phone:
           type: string
+          description: >-
+            With its country code. A new one may leave it out when the number is of the country
+            the studio's time zone names.
         email:
           type: string
         instagram:
@@ -9029,6 +9032,9 @@ components:
             1 to 80 characters. Needed, with one of phone, email and instagram, unless asKnownClient holds.
         phone:
           type: string
+          description: >-
+            With its country code, unless it is a number of the studio's phoneCountry
+            (PublicIntake).
         email:
           type: string
         instagram:

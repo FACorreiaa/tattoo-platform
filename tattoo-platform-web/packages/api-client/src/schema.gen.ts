@@ -3551,6 +3551,7 @@ export interface components {
         /** @description Who a session is for, as it was given when it was booked. A new one needs a phone, an email or an Instagram handle. */
         AppointmentContact: {
             name: string;
+            /** @description With its country code. A new one may leave it out when the number is of the country the studio's time zone names. */
             phone?: string;
             email?: string;
             instagram?: string;
@@ -3759,6 +3760,7 @@ export interface components {
             asKnownClient: boolean;
             /** @description 1 to 80 characters. Needed, with one of phone, email and instagram, unless asKnownClient holds. */
             name?: string;
+            /** @description With its country code, unless it is a number of the studio's phoneCountry (PublicIntake). */
             phone?: string;
             email?: string;
             instagram?: string;

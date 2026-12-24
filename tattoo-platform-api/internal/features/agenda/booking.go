@@ -388,7 +388,11 @@ func (s *Service) setVisitor(ctx context.Context, studioID uuid.UUID, cookie str
 	if in.AsKnownClient && strings.TrimSpace(in.Contact.Name) == "" {
 		return ErrContactRequired
 	}
-	who, err := cleanContact(in.Contact)
+	country, err := s.country(ctx, studioID)
+	if err != nil {
+		return err
+	}
+	who, err := cleanContact(in.Contact, country)
 	if err != nil {
 		return err
 	}
