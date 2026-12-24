@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -73,11 +74,48 @@ func TestSignedInFollowRecordsNoOpen(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/alpha" {
 		t.Fatalf("follow: %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
+	if c := rec.Header().Get("Set-Cookie"); strings.Contains(c, "tp_c=") {
+		t.Error("the owner's browser kept the client's link: signed out, it would pass for the client")
+	}
 	if n := s.signalRows(t, s.a, "link_open"); n != 1 {
 		t.Errorf("link_open = %d after the owner's visit, want the grant's alone", n)
 	}
 	s.call(t, http.MethodGet, "/c/"+raw, "")
 	if n := s.signalRows(t, s.a, "link_open"); n != 2 {
 		t.Errorf("link_open = %d after the client's visit, want 2", n)
+	}
+}
+
+// Nobody consents for a client but the client: staff who hold a client's link are not the client,
+// so the page neither greets them as one nor takes their answer to the notice.
+func TestSignedInStandsForNoClient(t *testing.T) {
+	s := newSite(t)
+	raw := s.mint(t, s.clientA)
+	const visitor, consent = "/public/studios/alpha/visitor", "/public/studios/alpha/visitor/consent"
+
+	known := func(rec *httptest.ResponseRecorder) bool {
+		t.Helper()
+		var got struct{ Known bool }
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+			t.Fatalf("visitor: %d %s", rec.Code, rec.Body)
+		}
+		return got.Known
+	}
+	for name, session := range map[string]string{"owner": s.owner, "artist": s.artist, "guest": s.guest} {
+		if known(s.signedIn(t, http.MethodGet, visitor, session, raw, nil)) {
+			t.Errorf("%s passes for the client", name)
+		}
+		for _, granted := range []bool{true, false} {
+			rec := s.signedIn(t, http.MethodPost, consent, session, raw, map[string]any{"granted": granted})
+			if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "visitor_unknown") {
+				t.Errorf("%s, granted %t: %d %s, want 404 visitor_unknown", name, granted, rec.Code, rec.Body)
+			}
+		}
+	}
+	if n := s.signalRows(t, s.a, "link_open"); n != 0 {
+		t.Errorf("link_open = %d, want none", n)
+	}
+	if !known(s.public(t, http.MethodGet, visitor, raw, nil)) {
+		t.Error("the client is not known by the same link")
 	}
 }

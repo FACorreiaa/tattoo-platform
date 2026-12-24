@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -75,9 +76,18 @@ func (s *Service) publicStudio(ctx context.Context, slug string) (studio, error)
 	return studio{ID: row.ID, Loc: loadZone(row.TimeZone)}, nil
 }
 
-// visitor resolves the cookie, and answers true only when its link belongs to st.
+// signedIn says whether the caller has a console session, at any studio and in any role. Only
+// people who run a studio, or test one, have an account.
+func signedIn(ctx context.Context) bool {
+	_, ok := tenancy.PrincipalFrom(ctx)
+	return ok
+}
+
+// visitor resolves the cookie, and answers true only when its link belongs to st. Whoever is
+// signed in to the console stands for no client, whatever link their browser holds: staff who
+// try a client's link must not consent, vote or ask for a tattoo in that client's name.
 func (s *Service) visitor(ctx context.Context, st studio, cookie string) (Visitor, bool, error) {
-	if cookie == "" {
+	if cookie == "" || signedIn(ctx) {
 		return Visitor{}, false, nil
 	}
 	v, ok, err := s.Resolve(ctx, cookie)

@@ -106,8 +106,8 @@ What the insights screen does not say: whether the pilot works, where requests c
 becomes of them, and what sessions bring in.
 
 - [x] `add-member`: a sign-in for another owner, an artist or an assistant. Until then nobody but the first owner and guests could sign in
-- [x] Signed-in people and filter chips that were never applied no longer count as views
-- [x] `pilot-report`: posts, requests and sessions per studio and week, staff last seen
+- [x] Signed-in people no longer count as visitors or stand for a client whose link they open, and filter chips that were never applied no longer count as views
+- [x] `pilot-report`: posts, requests and sessions per studio and week, staff last seen signed in
 - [ ] Give the pilot artist a sign-in to `loulopesbeta`, which is registered to the platform team
 - [ ] Daily counters, right after 2c slice 2 and before the artists start, because none of this can be recovered later: studio page visits, intake forms opened, days a studio used the console, and the first reply to a request. `pilot-report` then shows each studio against the pilot goal
 - [ ] "Pedidos" on `/app/insights`: received, answered and booked by month, source, style and placement; time to the first reply; requests waiting
