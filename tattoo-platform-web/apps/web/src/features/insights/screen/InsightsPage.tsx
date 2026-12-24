@@ -6,9 +6,10 @@ import { m } from "@/paraglide/messages.js";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { InsightsOverview } from "./InsightsOverview.tsx";
+import { RequestsSection } from "./RequestsSection.tsx";
 
 /**
- * `/app/insights`, for staff: clients by status over the last twelve months, who is fading (with a
+ * `/app/insights`, for staff: what became of the tattoo requests, then clients by status over the last twelve months, who is fading (with a
  * personal link to send them), the most and the least engaged, and the styles and posts people look at.
  * The statuses are worked out nightly, and the screen says so when the last night's are missing. A guest who opens it directly (the nav
  * never offers it) is told it is not theirs, and nothing is asked of the API.
@@ -27,7 +28,12 @@ function InsightsPage(): ReactElement {
         </h1>
         {isStaff ? undefined : <p className="text-base text-muted-foreground">{m.forbidden_for_guest()}</p>}
       </div>
-      {isStaff ? <InsightsOverview studioSlug={studio.slug} canOpenPosts={session.me.uploadsAvailable} /> : undefined}
+      {isStaff ? (
+        <>
+          <RequestsSection studioSlug={studio.slug} />
+          <InsightsOverview studioSlug={studio.slug} canOpenPosts={session.me.uploadsAvailable} />
+        </>
+      ) : undefined}
     </section>
   );
 }

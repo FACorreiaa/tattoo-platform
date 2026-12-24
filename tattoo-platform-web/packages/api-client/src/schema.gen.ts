@@ -647,6 +647,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/insights/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What became of the studio's tattoo requests (staff only)
+         * @description The requests sent with the public form in the last 12 calendar months, in the studio's time zone. Each belongs to the month it arrived and counts once, where it stands now. answered are the ones the studio replied to or booked; booked, which are part of answered, the ones marked as booked or with a session that was confirmed and not called off. months are always the 12, oldest first, ending with the current one. sources, styles and zones split the same requests, most received first, and leave out what nobody sent. Sessions asked for on the booking page are not requests. Erasing a request or a client takes its counts away, from past months too.
+         */
+        get: operations["getInsightsRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/insights/engagement": {
         parameters: {
             query?: never;
@@ -2843,6 +2863,49 @@ export interface components {
             topStyles: components["schemas"]["TopStyle"][];
             /** @description The 10 most viewed posts of the last 90 days, most viewed first. */
             topPosts: components["schemas"]["TopPost"][];
+        };
+        RequestMonth: {
+            /** @description The calendar month, YYYY-MM. */
+            month: string;
+            received: number;
+            answered: number;
+            booked: number;
+        };
+        RequestSource: {
+            /** @description Absent for the requests that did not say. */
+            source?: components["schemas"]["ClientSource"];
+            received: number;
+            answered: number;
+            booked: number;
+        };
+        RequestStyle: {
+            /**
+             * Format: uuid
+             * @description Absent, as name is, for the requests that named no style.
+             */
+            styleId?: string;
+            name?: string;
+            received: number;
+            answered: number;
+            booked: number;
+        };
+        RequestZone: {
+            zone: components["schemas"]["Zone"];
+            received: number;
+            answered: number;
+            booked: number;
+        };
+        InsightsRequests: {
+            months: components["schemas"]["RequestMonth"][];
+            sources: components["schemas"]["RequestSource"][];
+            styles: components["schemas"]["RequestStyle"][];
+            zones: components["schemas"]["RequestZone"][];
+            /** @description The median time from a request to the studio's first answer, in minutes, over the requests counted in replies. Absent when replies is 0. */
+            medianReplyMinutes?: number;
+            /** @description How many of the 12 months' requests have the time of their first answer on record. */
+            replies: number;
+            /** @description Requests that are new and have been for more than 2 days, whenever they arrived. One taken back out of the archive waits from then. */
+            waiting: number;
         };
         EngagementItem: {
             /** Format: uuid */
@@ -5962,6 +6025,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InsightsOverview"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getInsightsRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsightsRequests"];
                 };
             };
             /** @description Not signed in (code unauthenticated). */

@@ -76,3 +76,58 @@ test("the owner opens the insights from the nav and sees the status chart and wh
   expect(new URL(link).pathname).toMatch(/^\/c\/[\w-]+$/u);
   expect(await seriousViolations(page), "axe on /app/insights with a copied link").toStrictEqual([]);
 });
+
+/** What `getInsightsRequests` answers for a studio with a few requests: the seed keeps none. */
+const REQUESTS = {
+  months: Array.from({ length: 12 }, (_unused, index) => ({
+    month: `2026-${String(index + 1).padStart(2, "0")}`,
+    received: index,
+    answered: Math.floor(index / 2),
+    booked: Math.floor(index / 4),
+  })),
+  sources: [
+    { source: "instagram", received: 40, answered: 20, booked: 9 },
+    { source: "walk_in", received: 20, answered: 8, booked: 4 },
+    { received: 6, answered: 2, booked: 0 },
+  ],
+  styles: [
+    {
+      styleId: "60000000-0000-4000-8000-000000000001",
+      name: "Neotradicionalíssimo",
+      received: 60,
+      answered: 28,
+      booked: 13,
+    },
+    { received: 6, answered: 2, booked: 0 },
+  ],
+  zones: [{ zone: "upper_back", received: 66, answered: 30, booked: 13 }],
+  medianReplyMinutes: 300,
+  replies: 30,
+  waiting: 2,
+};
+
+test("the owner sees where requests come from, and what to do when there are none", async ({ page }) => {
+  await signIn(page, say);
+  await page.waitForURL("**/app");
+  await page.goto("/app/insights");
+  const requests = page.getByRole("region", { name: say("insights_requests_title"), exact: true });
+  await expect(requests.getByText(say("insights_requests_empty"))).toBeVisible();
+  await expect(requests.getByRole("link", { name: say("inbox_form_link") })).toBeVisible();
+
+  await page.route("**/api/insights/requests", async (route) => {
+    await route.fulfill({ json: REQUESTS });
+  });
+  await page.reload();
+  const months = requests.getByRole("region", { name: say("insights_requests_by_month") });
+  // The header row and the five newest months.
+  await expect(months.getByRole("row")).toHaveCount(6);
+  await expect(requests.getByRole("link", { name: say("insights_requests_waiting_open") })).toBeVisible();
+  // On a small phone too, with a long word for a style, no table is wider than the screen: its last column would be
+  // out of sight, and axe wants what scrolls to take the focus.
+  await page.setViewportSize({ width: 360, height: 780 });
+  const overflows = await requests
+    .getByRole("table")
+    .evaluateAll((tables) => tables.map((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0)));
+  expect(overflows).toStrictEqual([0, 0, 0, 0]);
+  expect(await seriousViolations(page), "axe on /app/insights with requests").toStrictEqual([]);
+});

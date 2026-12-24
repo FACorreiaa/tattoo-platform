@@ -12,6 +12,20 @@ import (
 	"github.com/google/uuid"
 )
 
+const countWaitingRequests = `-- name: CountWaitingRequests :one
+SELECT count(*) FROM intakes
+WHERE status = 'new' AND status_changed_at < $1::timestamptz
+`
+
+// The requests that were already new, unanswered, before @before. One taken back out of the archive
+// waits from then, not from the day it arrived.
+func (q *Queries) CountWaitingRequests(ctx context.Context, before time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, countWaitingRequests, before)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const getEngagement = `-- name: GetEngagement :one
 SELECT tenant_id, client_id, score, status, first_at, last_at, computed_at FROM client_engagement WHERE client_id = $1
 `
@@ -259,6 +273,59 @@ func (q *Queries) ListRecentSignals(ctx context.Context, arg ListRecentSignalsPa
 			&i.SubjectID,
 			&i.Day,
 			&i.OccurredAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequestOutcomes = `-- name: ListRequestOutcomes :many
+SELECT i.created_at, i.replied_at, i.status, i.source, i.style_id, s.name AS style_name, i.zone,
+       (i.status = 'booked' OR EXISTS (
+           SELECT 1 FROM appointments a
+           WHERE a.tenant_id = i.tenant_id AND a.intake_id = i.id
+             AND a.status IN ('confirmed', 'completed', 'no_show')))::bool AS booked
+FROM intakes i
+LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+WHERE i.created_at >= $1::timestamptz
+`
+
+type ListRequestOutcomesRow struct {
+	CreatedAt time.Time
+	RepliedAt *time.Time
+	Status    string
+	Source    *string
+	StyleID   *uuid.UUID
+	StyleName *string
+	Zone      string
+	Booked    bool
+}
+
+// The studio's tattoo requests since @since, and where each stands now, with nothing about who sent
+// it. booked is the rule of PilotWeeks: a session that was not called off, or the status booked.
+func (q *Queries) ListRequestOutcomes(ctx context.Context, since time.Time) ([]ListRequestOutcomesRow, error) {
+	rows, err := q.db.Query(ctx, listRequestOutcomes, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRequestOutcomesRow{}
+	for rows.Next() {
+		var i ListRequestOutcomesRow
+		if err := rows.Scan(
+			&i.CreatedAt,
+			&i.RepliedAt,
+			&i.Status,
+			&i.Source,
+			&i.StyleID,
+			&i.StyleName,
+			&i.Zone,
+			&i.Booked,
 		); err != nil {
 			return nil, err
 		}

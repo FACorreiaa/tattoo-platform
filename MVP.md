@@ -110,7 +110,7 @@ becomes of them, and what sessions bring in.
 - [x] `pilot-report`: posts, requests and sessions per studio and week, staff last seen signed in
 - [ ] Give the pilot artist a sign-in to `loulopesbeta`, which is registered to the platform team
 - [x] Daily counters, because none of this can be recovered later: how often the studio's page, the request form and the booking form are opened, the days a studio's people used the console, and the first reply to a request (migration 00024). `pilot-report` shows them, with each studio against the pilot goal
-- [ ] "Pedidos" on `/app/insights`: received, answered and booked by month, source, style and placement; time to the first reply; requests waiting
+- [x] "Pedidos" on `/app/insights`: received, answered and booked by month, source, style and placement; time to the first reply; requests waiting
 - [ ] "Sessões e dinheiro", once a studio has closed its first sessions: done, missed and cancelled; for the owner alone, earnings, average per session and unpaid deposits
 - [ ] *(feedback)* Who looks at a style, by name, for clients who consented; which posts a client opened
 - [x] The number of accounts, for the owner's board of apps (#38)

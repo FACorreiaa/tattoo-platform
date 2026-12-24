@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
@@ -218,6 +219,55 @@ func (h *Handler) GetInsightsOverview(ctx context.Context, _ api.GetInsightsOver
 			StyleId: s.StyleID, Name: s.Name, Clients: s.Clients,
 			AttributedViews: s.AttributedViews, AnonymousViews: s.AnonymousViews,
 		})
+	}
+	return out, nil
+}
+
+// GetInsightsRequests is what became of the studio's tattoo requests, as staff.
+func (h *Handler) GetInsightsRequests(ctx context.Context, _ api.GetInsightsRequestsRequestObject) (api.GetInsightsRequestsResponseObject, error) {
+	p, ok := tenancy.PrincipalFrom(ctx)
+	if !ok {
+		return api.GetInsightsRequests401JSONResponse(errUnauthenticated), nil
+	}
+	if p.TenantID == uuid.Nil {
+		return api.GetInsightsRequests403JSONResponse(errNoActiveStudio), nil
+	}
+	r, err := h.svc.Requests(ctx, p.Scope())
+	if err != nil {
+		return nil, err
+	}
+	out := api.GetInsightsRequests200JSONResponse{
+		Months:  make([]api.RequestMonth, 0, len(r.Months)),
+		Sources: make([]api.RequestSource, 0, len(r.Sources)),
+		Styles:  make([]api.RequestStyle, 0, len(r.Styles)),
+		Zones:   make([]api.RequestZone, 0, len(r.Zones)),
+		Replies: r.Replies,
+		Waiting: r.Waiting,
+	}
+	if r.Replies > 0 {
+		minutes := int(r.MedianReply.Round(time.Minute) / time.Minute)
+		out.MedianReplyMinutes = &minutes
+	}
+	for _, m := range r.Months {
+		out.Months = append(out.Months, api.RequestMonth{Month: m.Month, Received: m.Received, Answered: m.Answered, Booked: m.Booked})
+	}
+	for _, g := range r.Sources {
+		row := api.RequestSource{Received: g.Received, Answered: g.Answered, Booked: g.Booked}
+		if g.Key != "" {
+			source := api.ClientSource(g.Key)
+			row.Source = &source
+		}
+		out.Sources = append(out.Sources, row)
+	}
+	for _, st := range r.Styles {
+		row := api.RequestStyle{StyleId: st.StyleID, Received: st.Received, Answered: st.Answered, Booked: st.Booked}
+		if st.StyleID != nil {
+			row.Name = &st.Name
+		}
+		out.Styles = append(out.Styles, row)
+	}
+	for _, g := range r.Zones {
+		out.Zones = append(out.Zones, api.RequestZone{Zone: api.Zone(g.Key), Received: g.Received, Answered: g.Answered, Booked: g.Booked})
 	}
 	return out, nil
 }

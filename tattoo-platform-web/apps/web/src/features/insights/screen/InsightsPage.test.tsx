@@ -18,11 +18,13 @@ import {
   COMPUTED_AT,
   ENGAGEMENT_BY_ORDER,
   LINKED_POST,
+  NO_REQUESTS,
   QUIET,
 } from "./overviewFixtures.ts";
 import { staleText } from "./staleText.ts";
 
 const OVERVIEW = "GET /insights/overview";
+const REQUESTS = "GET /insights/requests";
 const ENGAGEMENT = "GET /insights/engagement";
 const POSTS = "GET /posts";
 const MINT = `POST /clients/${ANA.clientId}/link`;
@@ -41,7 +43,13 @@ const posts = json(200, {
 });
 
 function show(role: Parameters<typeof insightsPageAs>[0], routes: Routes = {}): ReturnType<typeof stubApi> {
-  const seen = stubApi({ [OVERVIEW]: json(200, BUSY), [ENGAGEMENT]: engagement, [POSTS]: posts, ...routes });
+  const seen = stubApi({
+    [OVERVIEW]: json(200, BUSY),
+    [REQUESTS]: json(200, NO_REQUESTS),
+    [ENGAGEMENT]: engagement,
+    [POSTS]: posts,
+    ...routes,
+  });
   renderRoutes({ "/app/insights": insightsPageAs(role) }, "/app/insights");
   return seen;
 }
@@ -239,7 +247,7 @@ describe(InsightsPage, () => {
       expect(screen.getByRole("link", { name: m.insights_empty_action() }).getAttribute("href")).toBe("/app/clients");
     });
 
-    it("draws no chart and no table, and asks for no list", async () => {
+    it("draws no chart and no table, and asks for the requests but for no list", async () => {
       expect.assertions(3);
 
       const seen = show("owner", { [OVERVIEW]: json(200, QUIET) });
@@ -247,7 +255,7 @@ describe(InsightsPage, () => {
 
       expect(screen.queryByRole("figure", { name: m.insights_chart_label() })).toBeNull();
       expect(screen.queryByRole("table")).toBeNull();
-      expect(seen.map(({ key }) => key)).toStrictEqual([OVERVIEW]);
+      expect(seen.map(({ key }) => key)).toStrictEqual([REQUESTS, OVERVIEW]);
     });
 
     it("says the statuses were never worked out when `computedAt` is null", async () => {
