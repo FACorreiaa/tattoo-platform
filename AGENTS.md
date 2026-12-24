@@ -227,7 +227,8 @@ Source: `platform/infra/docs/llm-haiku-trial.md`. Read it before writing provide
 ```
 tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
   api/openapi.yaml                   contract
-  cmd/server/  cmd/seed/  cmd/migrate/  cmd/create-studio/  binaries; River's worker runs inside cmd/server (RUN_JOBS)
+  cmd/server/  cmd/seed/  cmd/migrate/  cmd/create-studio/  cmd/add-member/  cmd/pilot-report/
+                                     binaries; River's worker runs inside cmd/server (RUN_JOBS)
   db/bootstrap/roles.sql             creates app_owner and app_runtime
   db/migrations/  db/queries/        goose SQL, sqlc queries
   internal/api/                      generated server (committed)
@@ -420,6 +421,8 @@ task db:up      # Postgres 18 + roles
 task migrate    # goose, as app_owner
 task seed       # demo studio, idempotent
 task studio -- -slug … -name … -owner …   # a real studio, its owner, default tiers, styles and tag groups; run again to add what a release added
+task member -- -slug … -email … -role artist   # a sign-in for another owner, an artist or an assistant
+task pilot -- -weeks 8 -except-studio demo   # counts per studio and week, no names
 task gen        # sqlc + oapi-codegen + api-client
 task dev        # api on :8080, web on :5173
 task dev:api    # api only

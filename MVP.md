@@ -8,8 +8,18 @@ tracks it.
 tests, and write the PR beside it. Do not tick partial work; split the line instead. If the spec and
 this file disagree, the spec wins: fix this file in the same change.
 
-**MVP = 8 features + the pilot launch.** Done: 2 of 8 (feature 1, clients and VIP, and feature 6, the studio profile). Status on 2026-12-19. Feature 8 and the
-lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
+**The pilot comes first (owner decision, 2026-12-24).** The spec's MVP is 8 features + the pilot
+launch. Done: 3 of 8 (1, clients and VIP; 6, studio profile; 8, insights and polls). What a studio
+needs every day is built first; the AI chat, the placement sketch (croqui) and the design shop wait
+until the pilot goal is met, and what the artists ask for then decides which comes first.
+
+**Pilot goal.** Both artists keep the studio link in their Instagram bio, use the app every week for 4
+weeks, and each gets at least 2 real requests a week. `task pilot` shows the numbers; the bio link is
+checked by eye.
+
+**Order now:** staff access and pilot numbers, public booking (2c slice 2), daily counters, Google
+Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram cross-post. Status on
+2026-12-24. Feature 8 and the lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
 **Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.
 
@@ -40,18 +50,20 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 ## Phase 2: intake, agenda, portfolio, studio profile
 
 **Feature 3: AI intake and croqui**
-- [ ] Public `/{slug}/intake` chat (Haiku 5.5, AI disclosure), quick-reply chips, four steps *(the plain form is in, 2b slice 1; the chat comes after 2c)*
+- [x] Public `/{slug}/intake` as a plain form, five steps (2b slice 1, #29)
+- [ ] *(after the pilot goal)* The same as a chat (Haiku 5.5, AI disclosure), with quick-reply chips
 - [x] Hard no's (`intake_rules`) and minimum session price, checked by the server too; each studio sets its own budget amounts and privacy text (2b slice 1)
 - [x] Reference uploads to R2 (presigned, max 3 × 10 MB) and sweep job
-- [ ] Croqui canvas: body views, zones, move/scale/rotate, size estimate in cm, own chunk and budget
-- [ ] Cost and abuse limits, budget from `llm_usage`; plain-form fallback with the same fields
+- [ ] *(after the pilot goal)* Croqui canvas: body views, zones, move/scale/rotate, size estimate in cm, own chunk and budget
+- [x] Abuse limits on the form, per address (2b slice 1, #29)
+- [ ] *(after the pilot goal, with the chat)* Cost limits, budget from `llm_usage`, and the fall back to the plain form
 - [x] Lead card with prefilled `wa.me` quote; inbox new → replied → booked → archived; lead → client
 - [x] *(feedback)* Style step: pick a style from the catalogue, see the studio's posts in it, confirm before the idea step; a personal link prefills a known client
 
 **Feature 4: agenda**
 - [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
 - [ ] Public booking request confirmed by the artist
-- [ ] Google Calendar: push events, free/busy job into `busy_blocks`
+- [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(next after public booking: the pilot artist uses several Google calendars)*
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [ ] *(feedback)* A booking request names a service (concept page)
@@ -66,6 +78,7 @@ lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feed
 
 **Feature 6: studio profile**
 - [x] Logo, cover, bio, social links, delivered with the public studio data; the owner edits them in the console (#15)
+- [x] The owner renames the studio on the same screen; its address stays (#40)
 
 ## Phase 2d: insights and polls (pilot feedback, 2026-12-17)
 
@@ -87,7 +100,22 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Polls: public poll page and the console screens
 - [x] Polls: show and edit a poll's last day to vote (`closesOn`) in the console editor
 
-## Phase 3: design shop
+## Pilot numbers (owner decision, 2026-12-24)
+
+What the insights screen does not say: whether the pilot works, where requests come from and what
+becomes of them, and what sessions bring in.
+
+- [x] `add-member`: a sign-in for another owner, an artist or an assistant. Until then nobody but the first owner and guests could sign in
+- [x] Signed-in people no longer count as visitors or stand for a client whose link they open, and filter chips that were never applied no longer count as views
+- [x] `pilot-report`: posts, requests and sessions per studio and week, staff last seen signed in
+- [ ] Give the pilot artist a sign-in to `loulopesbeta`, which is registered to the platform team
+- [ ] Daily counters, right after 2c slice 2 and before the artists start, because none of this can be recovered later: studio page visits, intake forms opened, days a studio used the console, and the first reply to a request. `pilot-report` then shows each studio against the pilot goal
+- [ ] "Pedidos" on `/app/insights`: received, answered and booked by month, source, style and placement; time to the first reply; requests waiting
+- [ ] "Sessões e dinheiro", once a studio has closed its first sessions: done, missed and cancelled; for the owner alone, earnings, average per session and unpaid deposits
+- [ ] *(feedback)* Who looks at a style, by name, for clients who consented; which posts a client opened
+- [x] The number of accounts, for the owner's board of apps (#38)
+
+## Phase 3: design shop *(after the pilot goal)*
 
 **Feature 7: design shop**
 - [ ] Stripe Connect Express onboarding, destination charges, platform fee
@@ -103,10 +131,11 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Infra: Postgres, backups, network policies, secrets, Ingress; live at `https://www.betastudio.facorreia.com` (infra LuminaVault/LuminaVaultInfra#769, image tag #771, mail settings #793)
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
-- [ ] Live Stripe
+- [ ] *(after the pilot goal, with the shop)* Live Stripe
 - [ ] GDPR export and erase per client. Once Google Calendar is in (2c slice 6), the erase must delete the client's Google events before the cascade takes the sessions. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
 - [ ] Load test and accessibility pass
-- [ ] One real artist live in production
+- [ ] One real artist using it every week in production. Three studios exist, one of them the platform team's own test
+- [ ] Delete old requests by themselves: 12 months after the last change, for those with no client. Nothing is due before 2027-12-23
 - [x] Second beta studio, `hugorochabeta`, created on 2026-12-23
 - [x] Its own address, `https://www.hugorochaart.facorreia.com`: DNS record, R2 CORS origin and ingress host, live on 2026-12-23 (infra #871)
 
@@ -117,12 +146,12 @@ Plan: `docs/superpowers/plans/2026-12-17-phase-2d-insights-and-polls.md`.
 - [x] Client search ignores accents in names: `jose` finds `José`, and `josé` finds `Jose` (#27)
 - [x] Vet River v0.51.2 and tidwall gjson v1.20.0, match v1.2.0, pretty v1.2.1, sjson v1.2.5: on 2026-12-22 no known vulnerabilities (govulncheck, Go vulnerability database, GitHub advisories), MPL-2.0 and MIT, all maintained, no upgrade needed (#25); Recharts 3.11.3 (shadcn chart, Phase 2d) is vetted: MIT, trusted publishing, no install scripts
 - [x] Bump `getkin/kin-openapi` to v0.149.0 and `golang.org/x/net` to v0.64.0, past their known advisories; neither was reachable in production (#31)
-- [ ] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
+- [x] `INFRA_TOKEN` secret in this repo, so the Image workflow opens promote PRs itself
 - [ ] Client-facing consent form (staff record consent by hand in Phase 1)
 - [x] After promoting the styles release (PR #8): run `task studio -- -slug <live slug> -name … -owner …` once, so the live studio gets its default styles (ARCHITECTURE.md, Infra). Done for `loulopesbeta` on 2026-12-19, after the promotion of `99b6a08`
 - [x] After promoting the gallery tags release: run `task studio` for each live studio (`loulopesbeta`), in the same sitting (#28). Done for `loulopesbeta` on 2026-12-22, right after the promotion of `f5069d5`: Estilo 8, Assunto 3, Tipo 4, nothing skipped, nothing ungrouped
 - [ ] Try the gallery filter on a real iPhone, opened from Instagram: it is tested in Chromium only, and that in-app browser is WebKit. The live studio needs a published, tagged post first
-- [ ] When promoting the intake release, in the same sitting: the owner of each live studio (`loulopesbeta`, `hugorochabeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Every live studio's form is public from that moment, because the studio page links to it (2b slice 1)
+- [ ] **Overdue:** the owner of each live studio (`loulopesbeta`, `hugorochabeta`) sets the budget amounts and a privacy text checked by a lawyer, in `/app/studio`. Their forms have been public since 2026-12-23 without either (2b slice 1)
 - [ ] Promoting the intake release, if it must be undone: once leads are a week old, the previous image cannot finish that studio's nightly media sweep, until rolling forward again. No image is lost (2b slice 1)
 - [x] **Required before real clients:** erase a lead that has no client, with its images (a visitor's request, spam, unlawful images)
 - [x] WhatsApp `{page}`: the queue screen opens messages through `openCampaignMessage` (web Task 11; ARCHITECTURE.md, Known issues)
@@ -183,12 +212,14 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 
 ## Intake follow-ups (Phase 2b slice 1 final review, not blocking)
 
-- [ ] The confirmation survives a reload
-- [ ] A second tab cannot send the request twice
+- [x] The confirmation survives a reload
+- [x] A second tab cannot send the request twice
 - [ ] One store per visit in `features/intake`, before the chat slice
-- [ ] A phone number without a prefix takes the studio's country
+- [x] A phone number without a prefix takes the studio's country (by its time zone: Portugal and Spain; elsewhere the prefix is still asked for)
 - [ ] The stuck-media sweep skips media whose job is still queued
 - [ ] Undo a wrong client link on a lead
+- [ ] An image added in a second tab does not go with a request sent from the first, and the page does not say so
+- [ ] Two tabs that send one draft at almost the same moment, each before the other's session is known, still store two leads
 
 ## Agenda follow-ups (Phase 2c slice 1 final review, not blocking)
 

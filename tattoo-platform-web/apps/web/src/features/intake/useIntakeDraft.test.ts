@@ -17,7 +17,7 @@ function stored(): string {
 function comeBackAfter(days: number): ReturnType<typeof useIntakeDraft> {
   const before = renderHook(() => useIntakeDraft("demo", STYLES));
   act(() => {
-    before.result.current.update({ idea: "Uma andorinha", token: "tok", references: ["m1"] });
+    before.result.current.update({ id: "d1", idea: "Uma andorinha", token: "tok", references: ["m1"] });
   });
   before.unmount();
   vi.setSystemTime(START.getTime() + days * DAY_MS);
@@ -39,6 +39,7 @@ describe(useIntakeDraft, () => {
   it("keeps the answers, the token and the media ids for the next visit", () => {
     expect(comeBackAfter(6.9).draft).toStrictEqual({
       ...EMPTY_DRAFT,
+      id: "d1",
       idea: "Uma andorinha",
       token: "tok",
       references: ["m1"],
@@ -111,6 +112,7 @@ describe(useIntakeDraft, () => {
 
   it("leaves out stored answers the form does not offer", () => {
     const draft = {
+      id: "d1",
       idea: "Uma andorinha",
       zone: "tail",
       source: 3,
@@ -121,17 +123,19 @@ describe(useIntakeDraft, () => {
 
     expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toStrictEqual({
       ...EMPTY_DRAFT,
+      id: "d1",
       idea: "Uma andorinha",
       preferredDays: ["mon"],
     });
   });
 
   it("keeps the style chosen and the one looked at while the studio offers them, and drops them after", () => {
-    const draft = { idea: "Uma andorinha", styleId: "gone", stylePick: "fineline" };
+    const draft = { id: "d1", idea: "Uma andorinha", styleId: "gone", stylePick: "fineline" };
     localStorage.setItem(KEY, JSON.stringify({ savedAt: START.getTime(), draft }));
 
     expect(renderHook(() => useIntakeDraft("demo", STYLES)).result.current.draft).toStrictEqual({
       ...EMPTY_DRAFT,
+      id: "d1",
       idea: "Uma andorinha",
       stylePick: "fineline",
     });

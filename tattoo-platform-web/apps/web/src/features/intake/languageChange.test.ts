@@ -108,7 +108,11 @@ describe("a change of language", () => {
     expect.assertions(1);
 
     const replyDays = 2;
-    keepSent("visit", { already: false, answers: EMPTY_DRAFT, references: [], client: undefined, replyDays });
+    keepSent("visit", {
+      already: false,
+      replyDays,
+      shown: { answers: EMPTY_DRAFT, references: [], client: undefined },
+    });
     keepSent("visit", { already: true, missed: 1, replyDays });
 
     expect(renderHook(() => useSent("visit")).result.current?.already).toBe(false);

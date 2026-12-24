@@ -102,7 +102,7 @@ async function fillToContact(page: Page): Promise<void> {
   await goOn(page);
 }
 
-test("a visitor fills every step with two images, sends it, and the owner has the lead", async ({
+test("a visitor fills every step with two images, sends it once from two tabs, and the owner has the lead", async ({
   browser,
   page,
 }, testInfo) => {
@@ -127,12 +127,27 @@ test("a visitor fills every step with two images, sends it, and the owner has th
     await goOn(visitor);
     await expect(heading(visitor, "intake_step_contact")).toBeVisible();
     await visitor.getByLabel(say("intake_name_label")).fill("Rita Visitante");
-    await visitor.getByLabel(say("intake_phone_label")).fill("+44 7700 900 398");
+    await visitor.getByLabel(say("intake_phone_label")).fill("912 345 398");
     await goOn(visitor);
     await expect(heading(visitor, "intake_step_summary")).toBeVisible();
     await expect(visitor.getByText("12,5 × 6 cm")).toBeVisible();
+    // Without its code it is a number of the studio's country.
+    await expect(visitor.getByText("+351 912 345 398")).toBeVisible();
+    const otherTab = await phone.newPage();
+    await otherTab.goto(`${FORM}#summary`);
+    await expect(heading(otherTab, "intake_step_summary")).toBeVisible();
     await visitor.getByRole("button", { name: say("intake_submit") }).click();
     await expect(heading(visitor, "intake_sent_title")).toBeVisible();
+    await expect(visitor.getByText("12,5 × 6 cm")).toBeVisible();
+    // The other tab has the same request, and cannot send it again.
+    await expect(heading(otherTab, "intake_sent_title")).toBeVisible();
+    await expect(otherTab.getByText(say("intake_sent_already", { studio: STUDIO_NAME }))).toBeVisible();
+    await otherTab.close();
+    // A reload still says that it was sent, and no longer what was in it.
+    await visitor.reload();
+    await expect(heading(visitor, "intake_sent_title")).toBeVisible();
+    await expect(visitor.getByText(say("intake_sent_body", { studio: STUDIO_NAME }))).toBeVisible();
+    await expect(visitor.getByText("12,5 × 6 cm")).toHaveCount(0);
     // Sent: back leaves the form, and does not open its steps again.
     await visitor.goBack();
     await visitor.waitForURL("**/demo");
@@ -146,7 +161,7 @@ test("a visitor fills every step with two images, sends it, and the owner has th
   expect(others).toStrictEqual([]);
   expect(await lead(page.request, sent?.["id"])).toMatchObject({
     name: "Rita Visitante",
-    phone: "+447700900398",
+    phone: "+351912345398",
     styleName: "Fineline",
     idea: IDEA,
     placement: { view: "front", zone: "forearm", side: "left" },

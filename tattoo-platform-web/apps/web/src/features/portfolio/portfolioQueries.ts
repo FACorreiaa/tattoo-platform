@@ -45,6 +45,7 @@ const PORTFOLIO_REFUSALS: Readonly<Record<string, () => string>> = {
   invalid_style: () => m.post_error_style(),
   too_many_tags: () => m.post_error_too_many_tags(),
   invalid_photo_style: () => m.post_error_photo_style(),
+  invalid_name: () => m.profile_error_name(),
   invalid_bio: () => m.profile_error_bio(),
   invalid_links: () => m.profile_error_links(),
   post_not_found: () => m.post_not_found_console(),

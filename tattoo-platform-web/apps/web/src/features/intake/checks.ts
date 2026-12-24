@@ -5,6 +5,7 @@ import { m } from "@/paraglide/messages.js";
 import { chosenCents, parseCm, parseEuros } from "./amounts.ts";
 import type { IntakeAnswers } from "./answers.ts";
 import { BUDGET_MORE, BUDGET_UNSURE } from "./answers.ts";
+import type { PhoneCountry } from "./contact.ts";
 import { isEmail, isInstagram, isPhone } from "./contact.ts";
 import type { StepId } from "./steps.ts";
 import { zonesOf } from "./zones.ts";
@@ -20,6 +21,8 @@ interface CheckContext {
   minSessionCents: number;
   /** The visitor is a client the studio knows, so there are no contact details to ask for. */
   known: boolean;
+  /** Whose numbers need no code; undefined when every number does. */
+  phoneCountry?: PhoneCountry | undefined;
 }
 
 const MAX_IDEA = 1000;
@@ -101,7 +104,7 @@ const CHECKS: Readonly<Record<StepId, Check>> = {
       budgetEuros: when(unanswered && typed, () => budgetProblem(answers, minSessionCents, m.intake_euros_error)),
     };
   },
-  contact: (answers, { known }) => {
+  contact: (answers, { known, phoneCountry }) => {
     const { phone, instagram, email, availabilityNote } = answers;
     const note = when(availabilityNote.trim() !== "" && !fits(availabilityNote, MAX_NOTE), m.intake_note_error);
     if (known) {
@@ -111,7 +114,9 @@ const CHECKS: Readonly<Record<StepId, Check>> = {
     const noInstagram = instagram.trim() === "";
     return {
       name: when(!fits(answers.name, MAX_NAME), m.intake_name_error),
-      phone: noPhone ? when(noInstagram, m.intake_reach_error) : when(!isPhone(phone), m.intake_phone_error),
+      phone: noPhone
+        ? when(noInstagram, m.intake_reach_error)
+        : when(!isPhone(phone, phoneCountry), m.intake_phone_error),
       instagram: when(!noInstagram && !isInstagram(instagram), m.intake_instagram_error),
       email: when(email.trim() !== "" && !isEmail(email), m.intake_email_error),
       availabilityNote: note,

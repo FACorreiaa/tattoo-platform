@@ -48,16 +48,16 @@ interface ConfirmationProps extends Pick<StepProps, "intake" | "uploads"> {
   sent: SentIntake;
 }
 
-/** The studio has it: when it answers, and what was sent, unless that may not be what is on the page now. */
+/** The studio has it: when it answers, and what was sent, unless that is not known, or may not be what is on the page now. */
 function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): ReactElement {
   const { studioName } = intake;
   const studio = useMemo(() => ({ slug, name: studioName }), [slug, studioName]);
   const reply = replyText(sent.replyDays);
+  const shown = sent.already ? undefined : sent.shown;
   // As they are on the page, with their local files, unless it was remounted since.
   const references = useMemo(
-    () =>
-      sent.already ? [] : sent.references.map((image) => uploads.items.find(({ id }) => id === image.id) ?? image),
-    [sent, uploads.items],
+    () => (shown?.references ?? []).map((image) => uploads.items.find(({ id }) => id === image.id) ?? image),
+    [shown, uploads.items],
   );
   const missed = sent.already ? missedText(sent.missed) : undefined;
   return (
@@ -73,8 +73,8 @@ function Confirmation({ slug, intake, uploads, sent }: ConfirmationProps): React
         {reply !== undefined && <p className="text-base">{reply}</p>}
         <BackToStudio studio={studio} />
       </div>
-      {!sent.already && (
-        <SummaryList answers={sent.answers} references={references} client={sent.client} intake={intake} />
+      {shown !== undefined && (
+        <SummaryList answers={shown.answers} references={references} client={shown.client} intake={intake} />
       )}
     </>
   );

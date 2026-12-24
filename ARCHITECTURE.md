@@ -387,7 +387,7 @@ so there are no studio subdomains. Everything is one origin:
 | `styles` | tenant, read | The studio's tag values: `name` (1 to 40 characters, unique per studio ignoring case, across groups), `position`, `archived_at`, `group_id` (its `style_groups` row; `NULL` for an ungrouped value, which tags posts). Staff and an active guest read; only staff write. Archived, never deleted (`app_runtime` has no `DELETE`) |
 | `client_signals` | tenant, denied | Append-only: what a client did through their link. `kind` `link_open`/`style_view`/`post_view`/`poll_vote`/`intake`, `style_id` (style views only), `subject_id` (post views and poll votes only), `day`. One row per client, kind, subject and day (`UNIQUE NULLS NOT DISTINCT`); a repeat is ignored |
 | `client_engagement` | tenant, denied | `score`, `status` `never`/`new`/`active`/`fading`/`lost`, `first_at`, `last_at`, `computed_at`. Written by the engagement recompute |
-| `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day |
+| `style_view_daily` | tenant, denied | Anonymous style views: one counter per style and day. Nobody signed in to the console is counted here or in `post_view_daily`, or stands for a client: `insights.Service.visitor` ignores the `tp_c` cookie for them, so they cannot consent, vote or send a request in a client's name, and `/c/:token` gives them no cookie. Only people who run a studio have an account. A filter tag counts once it is applied, not when its chip is tapped |
 | `client_links` | global | pk `token_hash` (SHA-256), `studio_id`, `client_id`, `revoked_at`. Ids only; `app_runtime` may insert and stamp `revoked_at`, never delete |
 
 `consents.channel` also accepts `insights`, the opt-in to be tracked through the personal link.
@@ -415,7 +415,7 @@ so there are no studio subdomains. Everything is one origin:
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's tags, post-group values only, at most 10 (the API's rule). A new tag must be an active value; one archived since the post got it is kept while it is sent back, and the public page hides it. Deleting a post removes these rows |
 | `post_view_daily` | tenant, denied | Anonymous post views: one counter per post and day. Deleting a post removes them. A `post_view` beacon (published posts only) also counts a `style_view` for each active tag, as signals for a consenting client or on `style_view_daily` otherwise, and spends one of the caller's 120 signals a minute |
-| `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. Deleting the logo or cover media clears only that column |
+| `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. The same save can rename the studio (`tenants.name`, 1 to 80 characters on one line), never its slug. Deleting the logo or cover media clears only that column |
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
 (by source, last visit and so on), which the spec names, are deferred past Phase 1.
@@ -536,6 +536,13 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   stored. It lives 7 days, travels in the `X-Tp-Intake` header, never in a URL, and ends with
   the submit. A missing, malformed, unknown, expired or foreign token all get the same 401
   `intake_session_invalid`.
+- **Intake phones.** A number without a country code is one of the studio's country, which its
+  time zone names (`contact.CountryIn`: Portugal and Spain); one of another shape, or a zone we
+  have no country for, is `invalid_phone`. The form gets the rule in `phoneCountry`.
+- **What the form keeps in the browser.** The draft, contact details included, in
+  `localStorage` for 7 days. Once sent: the draft's random name, so that no other tab sends it
+  again, and in `sessionStorage` that it was sent and when the studio replies, nothing of what
+  was in it.
 - **Intake limits.** Per address (an IPv4 address or an IPv6 /64), in memory, per pod, in a
   fixed window of an hour: 10 sessions started (429 `too_many_sessions`), 5 leads stored and
   30 submits sent, refused ones included (429 `too_many_intakes` for both). A refused submit
@@ -780,8 +787,17 @@ Nothing deploys from this repo by itself. Manifests live in
   not a host per studio: every studio's page answers on it, and links the app writes (sign-in,
   mail) still use `PUBLIC_BASE_URL`. Each one needs a DNS record before the ingress change, and its
   origin in the R2 bucket's CORS rule, or uploads from it fail.
-- The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio` and the web
-  build. One pod serves everything, because the node has few pod slots. The seed is not in it.
+- The root `Dockerfile` builds one image with `server`, `migrate`, `create-studio`, `add-member`,
+  `pilot-report` and the web build. One pod serves everything, because the node has few pod slots.
+  The seed is not in it.
+- **Who can sign in to a studio** is decided by the platform team: `create-studio` makes the first
+  owner, and `add-member` adds another owner, an artist or an assistant. It never changes a role that
+  exists, and nothing removes a member yet. The console invites guests only.
+- **`pilot-report`** prints, per studio and week, the posts, requests and sessions, and when each of
+  its people was last seen signed in, on any page: `sessions.last_seen_at` does not tell the console
+  from a public page. It reads each studio through `rls.System` and shows counts,
+  dates and roles, never a name or a contact. It is a command and not a route: `/api/internal/metrics`
+  answers to a secret that every app on the board shares.
 - **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table
   empty, and only `create-studio` and the seed write the ten default styles. Run
   `task studio -- -slug <live slug> -name … -owner …` once, with the studio's own slug and

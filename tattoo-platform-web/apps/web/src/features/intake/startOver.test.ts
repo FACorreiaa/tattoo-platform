@@ -27,13 +27,13 @@ describe("the images when their session is over", () => {
     async (...[, status, code, text]) => {
       expect.assertions(5);
 
-      writeDraft("demo", { ...EMPTY_DRAFT, idea: "Uma andorinha", token: "old", references: ["m0"] });
+      writeDraft("demo", { ...EMPTY_DRAFT, id: "d1", idea: "Uma andorinha", token: "old", references: ["m0"] });
       const refuse = json(status, { code, message: "x" });
       const form = open({ ...working(), [UPLOADS]: onceThen(refuse, uploads("m1")) });
       await add(form, image());
 
       expect(form.uploads()).toMatchObject({ items: [], lost: text() });
-      expect(readDraft("demo")).toStrictEqual({ ...EMPTY_DRAFT, idea: "Uma andorinha" });
+      expect(readDraft("demo")).toStrictEqual({ ...EMPTY_DRAFT, id: "d1", idea: "Uma andorinha" });
 
       await add(form, image());
 

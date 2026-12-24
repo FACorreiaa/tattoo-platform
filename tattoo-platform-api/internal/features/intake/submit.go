@@ -134,6 +134,10 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 		}
 	}
 
+	country, err := s.country(ctx, studioID)
+	if err != nil {
+		return nil, err
+	}
 	var rules Rules
 	var styles []sqlc.Style
 	var uploads []sqlc.Media
@@ -149,7 +153,7 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 		return nil, fmt.Errorf("intake: submit: %w", err)
 	}
 
-	lead, err := checkIntake(in, clientID, styles, uploads)
+	lead, err := checkIntake(in, clientID, country, styles, uploads)
 	if err != nil {
 		return nil, err
 	}
@@ -227,12 +231,12 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 	return rules.ReplyDays, nil
 }
 
-// checkIntake validates a submission's fields against the styles of the studio and the
-// session's uploads, and returns the lead to store, without its tenant. clientID is the
+// checkIntake validates a submission's fields against the country and the styles of the
+// studio and the session's uploads, and returns the lead to store, without its tenant. clientID is the
 // visitor's client, nil for anyone else: a known client's lead keeps no contact details,
 // whatever was sent. The database ties neither an asset's kind to its media's nor its
 // position to one image, so both are checked here.
-func checkIntake(in api.SubmitIntake, clientID *uuid.UUID, styles []sqlc.Style, uploads []sqlc.Media) (sqlc.CreateIntakeParams, error) {
+func checkIntake(in api.SubmitIntake, clientID *uuid.UUID, country contact.Country, styles []sqlc.Style, uploads []sqlc.Media) (sqlc.CreateIntakeParams, error) {
 	var out sqlc.CreateIntakeParams
 	referrer, note := trimmed(in.ReferrerName), trimmed(in.AvailabilityNote)
 	switch {
@@ -273,7 +277,7 @@ func checkIntake(in api.SubmitIntake, clientID *uuid.UUID, styles []sqlc.Style, 
 		return out, refusedBudget
 	}
 	if clientID == nil {
-		if err := checkContacts(in, &out); err != nil {
+		if err := checkContacts(in, country, &out); err != nil {
 			return out, err
 		}
 	}
@@ -304,9 +308,10 @@ func checkIntake(in api.SubmitIntake, clientID *uuid.UUID, styles []sqlc.Style, 
 }
 
 // checkContacts validates the typed contact details of a visitor who is no known client,
-// and puts their stored forms in out. A visitor who asked to be a known client and is not
+// and puts their stored forms in out. A phone number without a code is one of country, the
+// studio's. A visitor who asked to be a known client and is not
 // never saw the contact step, so what is missing there is contact_required.
-func checkContacts(in api.SubmitIntake, out *sqlc.CreateIntakeParams) error {
+func checkContacts(in api.SubmitIntake, country contact.Country, out *sqlc.CreateIntakeParams) error {
 	name, phone := trimmed(in.Name), trimmed(in.Phone)
 	handle, email := trimmed(in.Instagram), trimmed(in.Email)
 	reachable := phone != "" || handle != ""
@@ -318,7 +323,7 @@ func checkContacts(in api.SubmitIntake, out *sqlc.CreateIntakeParams) error {
 	}
 	out.Name = &name
 	if phone != "" {
-		v, ok := contact.NormalizePhone(phone)
+		v, ok := country.NormalizePhone(phone)
 		if !ok {
 			return refusedPhone
 		}

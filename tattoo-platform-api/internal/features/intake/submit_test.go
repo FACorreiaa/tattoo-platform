@@ -482,7 +482,7 @@ func TestSubmitValidates(t *testing.T) {
 		{"no name", "invalid_name", ack("name", nil)},
 		{"name of 81 runes", "invalid_name", ack("name", long(81))},
 		{"name with a newline", "invalid_name", ack("name", "Ana\nBcc")},
-		{"phone with no country", "invalid_phone", ack("phone", "912345678")},
+		{"phone of another country without its code", "invalid_phone", ack("phone", "612345678")},
 		{"handle with a space", "invalid_instagram", ack("instagram", "ana tattoo")},
 		{"email", "invalid_email", ack("email", "ana@nowhere")},
 		{"neither phone nor handle", "contact_required", ack("phone", nil)},
@@ -532,6 +532,38 @@ func TestSubmitValidates(t *testing.T) {
 	// Every limit, met exactly.
 	s.send201(t, raw, "", ack("idea", long(1000), "widthCm", 1, "heightCm", 200, "name", long(80),
 		"referrerName", long(80), "availabilityNote", long(200), "phone", nil, "instagram", "ana"))
+}
+
+// A number without its code is one of the studio's country, which the form is told; a studio
+// in a zone we have no country for asks for the code.
+func TestSubmitPhoneOfStudioCountry(t *testing.T) {
+	s := newSite(t)
+	for _, c := range []struct {
+		zone, prefix, typed, stored string
+	}{
+		{"Europe/Lisbon", "+351", "912 345 678", "+351912345678"},
+		{"Europe/Madrid", "+34", "600 000 117", "+34600000117"},
+		{"Europe/Madrid", "+34", "+351 912 345 678", "+351912345678"},
+		{"Europe/London", "", "912 345 678", ""},
+	} {
+		if _, err := s.d.Owner.Exec(t.Context(), `UPDATE tenants SET time_zone = $2 WHERE id = $1`, s.a.ID, c.zone); err != nil {
+			t.Fatal(err)
+		}
+		public := s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil).Body.String()
+		if told := strings.Contains(public, `"phoneCountry":{`); told != (c.prefix != "") ||
+			told && !strings.Contains(public, `"prefix":"`+c.prefix+`"`) {
+			t.Errorf("%s: the form is told %s; want the prefix %q", c.zone, public, c.prefix)
+		}
+		b := with("phone", c.typed)
+		if c.stored == "" {
+			wantError(t, s.submit(t, "alpha", s.session(t), "", address(), b), 422, "invalid_phone")
+			continue
+		}
+		s.send201(t, s.session(t), "", b)
+		if got := s.text(t, `SELECT phone_e164 FROM intakes ORDER BY created_at DESC LIMIT 1`); got != c.stored {
+			t.Errorf("%s: %q is stored as %s; want %s", c.zone, c.typed, got, c.stored)
+		}
+	}
 }
 
 // The idea comes from a multi-line box: its line breaks are kept, as "\n".

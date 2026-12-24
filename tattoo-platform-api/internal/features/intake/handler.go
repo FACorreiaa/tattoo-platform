@@ -158,6 +158,10 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 	if err != nil {
 		return nil, err
 	}
+	country, err := h.svc.country(ctx, st.ID)
+	if err != nil {
+		return nil, err
+	}
 	out := api.GetPublicIntake200JSONResponse{
 		StudioName: st.Name, Locale: st.DefaultLocale, Styles: make([]api.IntakeStyle, 0, len(styles)),
 		ExcludedZones: zonesToAPI(rules.ExcludedZones), AcceptsCoverUps: rules.AcceptsCoverUps,
@@ -165,6 +169,9 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 		BudgetOptionsCents: append([]int32{}, rules.BudgetOptionsCents...), PrivacyText: rules.PrivacyText,
 		Currency: api.PublicIntakeCurrencyEUR,
 		Chat:     false, // no chat yet
+	}
+	if country.Prefix() != "" {
+		out.PhoneCountry = &api.IntakePhoneCountry{Prefix: country.Prefix(), National: country.National()}
 	}
 	for _, s := range styles {
 		out.Styles = append(out.Styles, api.IntakeStyle{Id: s.ID, Name: s.Name, GroupName: s.GroupName})

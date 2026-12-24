@@ -181,7 +181,7 @@ A Tipo id where a post-group value is expected gets 422 `invalid_style`.
 ### Signals and insights
 
 - `post_view`, `post_view_daily` and `topPosts` stay exactly as Phase 2d Task 9 specified. Its view also counts for each of the post's post-group tags.
-- A filter-chip tap on a post-group value records `style_view`, through the same limiter.
+- A post-group value records `style_view`, through the same limiter, when a filter with it is applied (since 2026-12-24; it was the chip's tap before).
 
 ## Order and slices
 

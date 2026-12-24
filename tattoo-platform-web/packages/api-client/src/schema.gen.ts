@@ -540,7 +540,7 @@ export interface paths {
         get: operations["getStudioProfile"];
         /**
          * Replace the active studio's public profile (owner only)
-         * @description Replaces the whole profile: a logo or cover left out or null is cleared. The first save creates it. Send X-Tp-Tenant.
+         * @description Replaces the whole profile: a logo or cover left out or null is cleared. The first save creates it. A name renames the studio everywhere, never its address (slug); left out or null, the name stays. Send X-Tp-Tenant.
          */
         put: operations["updateStudioProfile"];
         post?: never;
@@ -2525,6 +2525,8 @@ export interface components {
             sources: components["schemas"]["MediaSource"][];
         };
         StudioProfileInput: {
+            /** @description The studio's new name, 1 to 80 characters on one line; null or left out keeps the current one. */
+            name?: string | null;
             /** @description At most 600 characters; line breaks are kept. */
             bio: string;
             /** @description At most 5, in the order shown. */
@@ -3243,8 +3245,16 @@ export interface components {
             replyDays?: number;
             budgetOptionsCents: components["schemas"]["IntakeBudgetOptions"];
             privacyText?: components["schemas"]["IntakePrivacyText"];
+            phoneCountry?: components["schemas"]["IntakePhoneCountry"];
             /** @description Whether step 1 can be a chat. */
             chat: boolean;
+        };
+        /** @description The country whose phone numbers the studio takes without a country code, by the studio's time zone. Left out when that names none: every number then needs its code. */
+        IntakePhoneCountry: {
+            /** @description The country code, such as "+351". */
+            prefix: string;
+            /** @description A regular expression for a number without its code, once spaces, "-", ".", "(" and ")" are taken out. */
+            national: string;
         };
         SubmitIntake: {
             /**
@@ -3289,6 +3299,7 @@ export interface components {
             asKnownClient: boolean;
             /** @description 1 to 80 characters. */
             name?: string;
+            /** @description With its country code, unless it is a number of the studio's phoneCountry (PublicIntake). */
             phone?: string;
             instagram?: string;
             email?: string;
@@ -5678,7 +5689,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A bio over 600 characters or with a control character other than a line break (code invalid_bio); more than 5 links (invalid_links); a link of an unknown kind or whose value is not a handle, an https:// address or an email of that kind (invalid_link, the message names it as links[i]); or a logo or cover that is not a ready image uploaded as this studio's logo or cover (media_not_found). */
+            /** @description A name that is blank, over 80 characters or with a control character (code invalid_name); a bio over 600 characters or with a control character other than a line break (invalid_bio); more than 5 links (invalid_links); a link of an unknown kind or whose value is not a handle, an https:// address or an email of that kind (invalid_link, the message names it as links[i]); or a logo or cover that is not a ready image uploaded as this studio's logo or cover (media_not_found). */
             422: {
                 headers: {
                     [name: string]: unknown;

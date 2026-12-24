@@ -1,4 +1,7 @@
 import { CENTS_PER_EURO } from "@/lib/euros.ts";
+import { getLocale } from "@/paraglide/runtime.js";
+
+import type { IntakeAnswers } from "./answers.ts";
 
 const MIN_CM = 1;
 const MAX_CM = 200;
@@ -32,4 +35,15 @@ function chosenCents(budget: string): number | undefined {
   return CENTS.test(budget) ? Number(budget) : undefined;
 }
 
-export { chosenCents, parseCm, parseEuros };
+function cmText(text: string): string {
+  const size = parseCm(text);
+  return size === undefined ? "" : new Intl.NumberFormat(getLocale()).format(size);
+}
+
+/** The tattoo's size as the visitor reads it; empty without one. */
+function sizeOf({ widthCm, heightCm }: IntakeAnswers): string {
+  const sides = [cmText(widthCm), cmText(heightCm)].filter((side) => side !== "");
+  return sides.length === 0 ? "" : `${sides.join(" × ")} cm`;
+}
+
+export { chosenCents, parseCm, parseEuros, sizeOf };

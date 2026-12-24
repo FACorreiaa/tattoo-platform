@@ -24,13 +24,15 @@ interface UseReferenceUploads {
   remove: (id: string) => void;
   /** Lets every image go, saying why: they belonged to a session that is over. */
   startOver: (why: string) => void;
+  /** The intake turned out to have arrived: lets the images and the draft go, and tells `onArrived`. */
+  arrived: () => void;
 }
 
 interface ReferenceOptions {
   /** Where the ids of the images sent are kept. */
   draft: IntakeDraftStore;
   /**
-   * An upload found out that the intake had arrived (`hasArrived`): how many images here did not go with it.
+   * An upload (`hasArrived`), or another tab, said that the intake had arrived: how many images here did not go with it.
    * The draft is cleared by then.
    */
   onArrived: (missed: number) => void;
@@ -267,7 +269,7 @@ function useReferenceUploads(
     },
     [removeItem],
   );
-  return { items, refusal, lost, unavailable, add, remove, startOver };
+  return { items, refusal, lost, unavailable, add, remove, startOver, arrived };
 }
 
 export type { UseReferenceUploads };

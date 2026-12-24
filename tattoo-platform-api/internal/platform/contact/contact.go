@@ -47,11 +47,14 @@ func NormalizeEmail(s string) (email string, ok bool) {
 	return email, true
 }
 
+// bareNumber is s without the space around it and the separators in it.
+func bareNumber(s string) string { return phoneSeparators.Replace(strings.TrimSpace(s)) }
+
 // NormalizePhone returns s in E.164: spaces, "-", ".", "(" and ")" are removed and a
 // leading "00" becomes "+". A number without a country code ("912345678") is not
-// accepted: there is no default country to guess.
+// accepted here: Country.NormalizePhone takes one for a studio whose country is known.
 func NormalizePhone(s string) (phone string, ok bool) {
-	phone = phoneSeparators.Replace(strings.TrimSpace(s))
+	phone = bareNumber(s)
 	if rest, found := strings.CutPrefix(phone, "00"); found {
 		phone = "+" + rest
 	}

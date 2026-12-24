@@ -13,10 +13,11 @@ import { TextField } from "@/ui/TextField.tsx";
 
 /** How the studio answers: a name and WhatsApp or Instagram. */
 function ContactFields({
+  intake: { phoneCountry },
   answers,
   errors,
   onChange,
-}: Pick<StepProps, "answers" | "errors" | "onChange">): ReactElement {
+}: Pick<StepProps, "answers" | "errors" | "intake" | "onChange">): ReactElement {
   const changeName = useCallback(
     (name: string) => {
       onChange({ name });
@@ -60,7 +61,11 @@ function ContactFields({
         value={answers.phone}
         onChange={changePhone}
         error={errors.phone}
-        description={m.intake_phone_hint()}
+        description={
+          phoneCountry === undefined
+            ? m.intake_phone_hint()
+            : m.intake_phone_hint_other({ prefix: phoneCountry.prefix })
+        }
       />
       <HandleField
         label={m.intake_instagram_label()}
@@ -106,7 +111,7 @@ function ContactStep({ intake, answers, errors, onChange, client }: StepProps): 
     <>
       <ContactNotice studioName={intake.studioName} privacyText={intake.privacyText} />
       {client === undefined ? (
-        <ContactFields answers={answers} errors={errors} onChange={onChange} />
+        <ContactFields intake={intake} answers={answers} errors={errors} onChange={onChange} />
       ) : (
         <KnownClient client={client} onNotMe={notMe} />
       )}

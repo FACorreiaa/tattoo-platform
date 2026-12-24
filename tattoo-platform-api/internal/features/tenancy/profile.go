@@ -23,6 +23,7 @@ import (
 
 // Profile limits (Phase 2a, Global Constraints).
 const (
+	maxName        = 80
 	maxBio         = 600
 	maxLinks       = 5
 	maxWebsiteLink = 200
@@ -40,6 +41,9 @@ const (
 var tiktokHandle = regexp.MustCompile(`^[a-z0-9._]{2,24}$`)
 
 var (
+	// ErrInvalidName is a studio name that is blank, over 80 characters or not one line of
+	// text.
+	ErrInvalidName = fmt.Errorf("tenancy: a studio name is 1 to %d characters on one line", maxName)
 	// ErrInvalidBio is a bio over 600 characters or with a control character other than a
 	// line break.
 	ErrInvalidBio = errors.New("tenancy: invalid bio")
@@ -83,8 +87,10 @@ type Profile struct {
 	Logo, Cover *Image
 }
 
-// ProfileInput is a profile save. A nil logo or cover clears it.
+// ProfileInput is a profile save. A nil logo or cover clears it; a nil name keeps the
+// studio's.
 type ProfileInput struct {
+	Name        *string
 	Bio         string
 	Links       []Link
 	Logo, Cover *uuid.UUID
@@ -148,10 +154,18 @@ func (s *Service) Profile(ctx context.Context, p Principal) (Profile, error) {
 
 // UpdateProfile replaces the owner's studio's profile; the first save creates it. The bio
 // is trimmed and keeps its line breaks; links are stored in normal form. The logo and
-// cover must be ready media of kind logo and cover in the studio.
+// cover must be ready media of kind logo and cover in the studio. A name renames the
+// studio in the same transaction; its slug stays.
 func (s *Service) UpdateProfile(ctx context.Context, p Principal, in ProfileInput) (Profile, error) {
 	if p.Role != string(rls.RoleOwner) {
 		return Profile{}, ErrNotOwner
+	}
+	var name string
+	if in.Name != nil {
+		var err error
+		if name, err = NormalizeName(*in.Name); err != nil {
+			return Profile{}, err
+		}
 	}
 	bio, err := normalizeBio(in.Bio)
 	if err != nil {
@@ -189,6 +203,11 @@ func (s *Service) UpdateProfile(ctx context.Context, p Principal, in ProfileInpu
 			TenantID: p.TenantID, Bio: bio, Links: raw, LogoMediaID: in.Logo, CoverMediaID: in.Cover,
 		}); err != nil {
 			return err
+		}
+		if in.Name != nil {
+			if err := q.RenameTenant(ctx, sqlc.RenameTenantParams{Name: name, ID: p.TenantID}); err != nil {
+				return err
+			}
 		}
 		out, err = readProfile(ctx, q, p.TenantID)
 		return err
@@ -253,6 +272,18 @@ func readImage(ctx context.Context, q *sqlc.Queries, id *uuid.UUID) (*Image, err
 		MediaID: m.ID, Width: int(*m.Width), Height: int(*m.Height),
 		Variants: media.Variants(m.Widths, m.VariantWidths, m.VariantHeights, *m.VariantFormat),
 	}, nil
+}
+
+// NormalizeName trims a studio's name. It is 1 to 80 characters of valid UTF-8 on one line,
+// at least one of them visible. Mail puts it in the sender's name, so no control character.
+func NormalizeName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > maxName ||
+		strings.ContainsFunc(name, func(r rune) bool { return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) }) ||
+		!strings.ContainsFunc(name, func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) }) {
+		return "", ErrInvalidName
+	}
+	return name, nil
 }
 
 // normalizeBio trims bio and turns CRLF into LF. It is at most 600 characters of valid
