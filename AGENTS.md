@@ -252,7 +252,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio, intake, agenda
+                                     styles, insights, polls, portfolio, intake, agenda, calendars
                                      (one package per feature), and sharing (what a shared link
                                      shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery

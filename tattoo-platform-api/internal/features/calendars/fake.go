@@ -33,6 +33,7 @@ type Fake struct {
 	lisbon *time.Location
 
 	mu         sync.Mutex
+	made       map[string][]Info           // the app's calendars, by the refresh token they were made with
 	events     map[string]map[string]Event // by calendar and event id
 	dropped    map[string]bool             // calendars, by id
 	unreadable map[string]bool             // calendars, by id
@@ -51,7 +52,7 @@ func NewFake(now func() time.Time) *Fake {
 		panic("calendars: Europe/Lisbon is not in the time zone data: " + err.Error())
 	}
 	return &Fake{
-		now: now, lisbon: lisbon,
+		now: now, lisbon: lisbon, made: map[string][]Info{},
 		events: map[string]map[string]Event{}, dropped: map[string]bool{}, unreadable: map[string]bool{},
 		revoked: map[string]bool{}, issued: map[string]bool{},
 	}
@@ -114,28 +115,37 @@ func (f *Fake) Revoke(_ context.Context, t Token) error {
 	return nil
 }
 
-// ListCalendars returns the three calendars, never the app's own.
+// ListCalendars returns the three calendars, and then those the app made with t since the
+// last restart: a real list may hold them too, so whoever shows it must leave them out.
 func (f *Fake) ListCalendars(_ context.Context, t Token) ([]Info, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.check(t); err != nil {
 		return nil, err
 	}
-	return []Info{
+	list := []Info{
 		{ID: fakePrincipal, Name: "Principal", Primary: true},
 		{ID: fakePessoal, Name: "Pessoal"},
 		{ID: fakeFamilia, Name: "Família"},
-	}, nil
+	}
+	for _, c := range f.made[t.Refresh] {
+		if !f.dropped[c.ID] {
+			list = append(list, c)
+		}
+	}
+	return list, nil
 }
 
 // CreateCalendar gives a new id with the fake's prefix.
-func (f *Fake) CreateCalendar(_ context.Context, t Token, _, _ string) (string, error) {
+func (f *Fake) CreateCalendar(_ context.Context, t Token, name, _ string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.check(t); err != nil {
 		return "", err
 	}
-	return fakePrefix + strings.ToLower(rand.Text()), nil
+	id := fakePrefix + strings.ToLower(rand.Text())
+	f.made[t.Refresh] = append(f.made[t.Refresh], Info{ID: id, Name: name})
+	return id, nil
 }
 
 // PutEvent stores e, in place of the one with its id.
@@ -169,11 +179,15 @@ func (f *Fake) DeleteEvent(_ context.Context, t Token, calendarID, eventID strin
 // FreeBusy computes the busy times from the dates, whole spans even where they reach outside
 // the range: "Pessoal" is busy every weekday from 10:00 to 12:00 in Lisbon and "Família"
 // every Saturday from 14:00 to 16:00. The primary never is, nor is a calendar the app made.
+// An empty range has no answer, not even failed.
 func (f *Fake) FreeBusy(_ context.Context, t Token, calendarIDs []string, from, to time.Time) (busy []Busy, failed []string, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.check(t); err != nil {
 		return nil, nil, err
+	}
+	if !from.Before(to) {
+		return nil, nil, nil
 	}
 	read := map[string]bool{}
 	for _, id := range calendarIDs {

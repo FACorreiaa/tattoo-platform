@@ -105,6 +105,25 @@ func Run(t *testing.T, newSubject func(t *testing.T) Subject) {
 		}
 	})
 
+	// Not a rule of the port: a vendor may leave the app's calendar out of the list, so the
+	// caller must cope with both. When it is there, it is there as itself.
+	t.Run("a calendar the app made may be listed", func(t *testing.T) {
+		s := newSubject(t)
+		tok := connect(t, s)
+		before, err := s.Calendar.ListCalendars(t.Context(), tok)
+		if err != nil {
+			t.Fatalf("ListCalendars: %v", err)
+		}
+		made := calendars.Info{ID: create(t, s, tok), Name: "Estúdio Demo"}
+		after, err := s.Calendar.ListCalendars(t.Context(), tok)
+		if err != nil {
+			t.Fatalf("ListCalendars: %v", err)
+		}
+		if !slices.Equal(after, before) && !slices.Equal(after, append(slices.Clone(before), made)) {
+			t.Errorf("after making %+v the list is %+v, want %+v with or without it", made, after, before)
+		}
+	})
+
 	t.Run("put twice is one event with the last times", func(t *testing.T) {
 		s := newSubject(t)
 		tok := connect(t, s)
@@ -185,6 +204,20 @@ func Run(t *testing.T, newSubject func(t *testing.T) Subject) {
 		wantBusy(t, s, tok, []string{ids["Família"], ids["Principal"], ids["Pessoal"]}, want, nil)
 		wantBusy(t, s, tok, []string{ids["Principal"]}, nil, nil)
 		wantBusy(t, s, tok, nil, nil, nil)
+	})
+
+	t.Run("no range, nothing busy", func(t *testing.T) {
+		s := newSubject(t)
+		tok := connect(t, s)
+		ids := idsByName(t, s, tok)
+		monday := time.Date(2027, 3, 22, 0, 0, 0, 0, time.UTC)
+		early, late := monday.Add(10*time.Hour+30*time.Minute), monday.Add(11*time.Hour+30*time.Minute) // Pessoal is busy at both
+		for name, r := range map[string][2]time.Time{"inverted": {late, early}, "empty": {early, early}} {
+			busy, failed, err := s.Calendar.FreeBusy(t.Context(), tok, []string{ids["Pessoal"], "nobody@example.com"}, r[0], r[1])
+			if len(busy) != 0 || len(failed) != 0 || err != nil {
+				t.Errorf("%s: %v, %q, %v; want nothing", name, busy, failed, err)
+			}
+		}
 	})
 
 	t.Run("one unreadable calendar", func(t *testing.T) {

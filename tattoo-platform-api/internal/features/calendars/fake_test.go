@@ -114,6 +114,32 @@ func TestFakeSurvivesRestart(t *testing.T) {
 	}
 }
 
+// The list holds the calendars this person's app made, so that whoever shows it has to leave
+// them out, until they are dropped. Someone else's are not in it.
+func TestFakeListsMadeCalendars(t *testing.T) {
+	f := newFake()
+	tok, _ := connected(t, f)
+	other, _ := connected(t, f)
+	id, err := f.CreateCalendar(t.Context(), tok, "Estúdio", "Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	made := calendars.Info{ID: id, Name: "Estúdio"}
+	lists := func(tok calendars.Token) bool {
+		list, err := f.ListCalendars(t.Context(), tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.Contains(list, made)
+	}
+	if !lists(tok) || lists(other) {
+		t.Errorf("listed for its owner: %t, for another: %t; want true, false", lists(tok), lists(other))
+	}
+	if f.DropCalendar(id); lists(tok) {
+		t.Error("a dropped calendar is still listed")
+	}
+}
+
 // A span that only partly falls in the range counts, and one that touches it does not.
 func TestFakeBusyAtTheEdges(t *testing.T) {
 	f := newFake()
@@ -127,7 +153,6 @@ func TestFakeBusyAtTheEdges(t *testing.T) {
 		{"inside it", pessoal.Start.Add(30 * time.Minute), pessoal.Start.Add(time.Hour), 1},
 		{"ends as it starts", pessoal.Start.Add(-time.Hour), pessoal.Start, 0},
 		{"starts as it ends", pessoal.End, pessoal.End.Add(time.Hour), 0},
-		{"empty", pessoal.End, pessoal.Start, 0},
 	} {
 		busy, _, err := f.FreeBusy(t.Context(), tok, []string{ids["Pessoal"], ids["Pessoal"]}, tc.from, tc.to)
 		if err != nil || len(busy) != tc.want {

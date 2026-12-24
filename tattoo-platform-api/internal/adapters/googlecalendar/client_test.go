@@ -59,7 +59,8 @@ func reason(r string) string {
 
 // google is a stand-in for the parts of Google the adapter uses. It keeps a deleted event as
 // cancelled: its id stays taken, and an update brings it back. Google's docs do not say
-// either, nor what a second revoke answers: those are the answers we expect.
+// either, nor what a second revoke answers, nor whether a calendar the app made is in the
+// list: those are the answers we expect.
 type google struct {
 	t          *testing.T
 	mux        *http.ServeMux
@@ -67,6 +68,7 @@ type google struct {
 	access     string // the one that works now
 	revoked    bool
 	calendars  map[string]map[string]*stored // the app's, by id
+	made       []map[string]string           // the app's, as the list shows them
 	unreadable map[string]bool
 	busy       map[string][]calendars.Busy
 	listPages  int
@@ -146,13 +148,21 @@ func (g *google) list(w http.ResponseWriter, r *http.Request) {
 	if got := r.URL.Query().Get("pageToken"); got != "page&2" {
 		g.t.Errorf("pageToken = %q", got)
 	}
-	_, _ = io.WriteString(w, `{"items":[{"id":"familia#2@group.google.com","summary":"Família","accessRole":"reader"}]}`)
+	items := append([]map[string]string{{"id": "familia#2@group.google.com", "summary": "Família", "accessRole": "reader"}}, g.made...)
+	_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
 }
 
 func (g *google) create(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Summary string `json:"summary"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		g.t.Errorf("calendar: %v", err)
+	}
 	g.n++
 	id := fmt.Sprintf("app/%d#x@group.calendar.google.com", g.n)
 	g.calendars[id] = map[string]*stored{}
+	g.made = append(g.made, map[string]string{"id": id, "summary": in.Summary, "accessRole": "owner"})
 	_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
 }
 
@@ -291,6 +301,38 @@ func TestListCalendarsReadsEveryPage(t *testing.T) {
 	}
 	if !slices.Equal(list, want) || g.listPages != 2 || !slices.Equal(queries, []string{"250", "250"}) {
 		t.Errorf("list = %+v after %d pages with maxResults %v", list, g.listPages, queries)
+	}
+}
+
+// A list that does not end is given up: after 20 pages, or on a page token seen before.
+func TestListCalendarsEnds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		next func(page int) string // the token page number page gives, "" on the last
+		want string
+		read int
+	}{
+		{"20 pages", func(page int) string { return strings.TrimPrefix(strconv.Itoa(page), "20") }, "ok", 20},
+		{"21 pages", func(page int) string { return strings.TrimPrefix(strconv.Itoa(page), "21") }, "permanent bad_answer", 20},
+		{"one token again and again", func(int) string { return "same" }, "permanent bad_answer", 2},
+		{"two tokens in turn", func(page int) string { return strconv.Itoa(page % 2) }, "permanent bad_answer", 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			read := 0
+			list, err := newClient(serve(func(w http.ResponseWriter, _ *http.Request) {
+				if read++; read > 100 {
+					w.WriteHeader(http.StatusTeapot) // so that a list without an end fails the test
+					return
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"nextPageToken": tc.next(read), "items": []map[string]string{{"id": "c"}}})
+			})).ListCalendars(t.Context(), calendars.Token{Access: "a"})
+			if got := kind(err); got != tc.want || read != tc.read {
+				t.Errorf("%s after %d pages, want %s after %d", got, read, tc.want, tc.read)
+			}
+			if err != nil && list != nil {
+				t.Errorf("half a list came with the error: %v", list)
+			}
+		})
 	}
 }
 
@@ -664,8 +706,14 @@ func TestErrorMapping(t *testing.T) {
 		{"DeleteEvent", 404, reason("notFound"), "ok"},
 		{"DeleteEvent", 410, reason("deleted"), "ok"},
 		{"DeleteEvent", 403, reason("forbidden"), "ok"},
-		// Without a reason nobody can say it is no rate limit.
-		{"PutEvent DeleteEvent", 403, "<html>", "permanent forbidden"},
+		// Without a reason it is neither a calendar gone nor a refusal for good.
+		{api, 403, "", "retry 15m0s"},
+		{api, 403, "<html>", "retry 15m0s"},
+		{api, 403, `{"error":{"errors":[]}}`, "retry 15m0s"},
+		{api, 403, reason(""), "retry 15m0s"},
+		// These are about the grant and the project, not about the calendar.
+		{api, 403, reason("insufficientPermissions"), "permanent insufficient_permissions"},
+		{api, 403, reason("accessNotConfigured"), "permanent api_not_enabled"},
 		{"PutEvent", 409, reason("duplicate"), "permanent request_refused"}, // the update is refused too
 		{"PutEvent", 410, "", "permanent request_refused"},
 
@@ -702,7 +750,8 @@ func TestErrorMapping(t *testing.T) {
 	}
 }
 
-// The update after a 409 has the same answers as the insert.
+// The update after a 409 has the same answers as the insert, but for a 404: the 409 has just
+// shown that the calendar is there, so it is the event that is not.
 func TestUpdateErrors(t *testing.T) {
 	for _, tc := range []struct {
 		status int
@@ -710,8 +759,10 @@ func TestUpdateErrors(t *testing.T) {
 		want   string
 	}{
 		{401, "", "expired"},
-		{404, reason("notFound"), "gone"},
+		{404, reason("notFound"), "permanent event_gone"},
 		{403, reason("forbidden"), "gone"},
+		{403, reason("insufficientPermissions"), "permanent insufficient_permissions"},
+		{403, "", "retry 15m0s"},
 		{403, reason("rateLimitExceeded"), "retry 1m0s"},
 		{500, "", "retry 1m0s"},
 	} {

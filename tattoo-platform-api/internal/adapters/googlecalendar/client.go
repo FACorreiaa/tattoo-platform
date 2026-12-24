@@ -40,6 +40,8 @@ const (
 
 	// pageSize is the most calendarList.list gives at once.
 	pageSize = "250"
+	// maxPages is our own limit, so that a list that never ends does not hold a worker.
+	maxPages = 20
 	// maxFreeBusyIDs is the most calendars one freebusy.query may expand to.
 	maxFreeBusyIDs = 50
 	// maxFreeBusyRange is our own limit: Google documents none.
@@ -53,6 +55,12 @@ const (
 	codeNotFound     = "not_found"
 	codeRefused      = "request_refused"
 	codeOAuthRefused = "oauth_refused"
+	// codeNoPermission is about the grant and codeAPIOff about the app's project at Google:
+	// neither says anything of the calendar.
+	codeNoPermission = "insufficient_permissions"
+	codeAPIOff       = "api_not_enabled"
+	// codeEventGone: an event whose id is taken, and which is not there to update.
+	codeEventGone = "event_gone"
 	// codeBadAnswer: Google said yes, and what came with it makes no sense.
 	codeBadAnswer = "bad_answer"
 )
@@ -169,11 +177,13 @@ func (c *Client) Revoke(ctx context.Context, t calendars.Token) error {
 	return nil
 }
 
-// ListCalendars reads every page of the list.
+// ListCalendars reads every page of the list. One that goes past maxPages, or comes back to
+// a page already read, is an error, never half a list.
 func (c *Client) ListCalendars(ctx context.Context, t calendars.Token) ([]calendars.Info, error) {
 	var out []calendars.Info
 	query := url.Values{"maxResults": {pageSize}}
-	for {
+	seen := map[string]bool{}
+	for range maxPages {
 		var page struct {
 			Next  string `json:"nextPageToken"`
 			Items []struct {
@@ -196,8 +206,13 @@ func (c *Client) ListCalendars(ctx context.Context, t calendars.Token) ([]calend
 		if page.Next == "" {
 			return out, nil
 		}
+		if seen[page.Next] {
+			break
+		}
+		seen[page.Next] = true
 		query.Set("pageToken", page.Next)
 	}
+	return nil, fmt.Errorf("googlecalendar: list calendars: no last page: %w", &vendorapi.PermanentError{Code: codeBadAnswer})
 }
 
 // CreateCalendar makes a calendar the app may write to.
@@ -235,7 +250,8 @@ type event struct {
 
 // PutEvent inserts e. When its id is taken, by an earlier try or by an event since deleted,
 // it updates that one instead. Status confirmed is there to bring a deleted one back, which
-// Google's docs neither promise nor rule out.
+// Google's docs neither promise nor rule out. A taken id also shows that the calendar is
+// there, so a 404 on the update is about the event.
 func (c *Client) PutEvent(ctx context.Context, t calendars.Token, calendarID string, e calendars.Event) error {
 	in := event{
 		ID: e.ID, Summary: e.Title, Status: "confirmed",
@@ -244,10 +260,14 @@ func (c *Client) PutEvent(ctx context.Context, t calendars.Token, calendarID str
 	}
 	path := eventsPath(calendarID)
 	err := c.api(ctx, t, http.MethodPost, path, in, nil)
-	if status, _ := refused(err); status == http.StatusConflict {
+	taken := refusedWith(err) == http.StatusConflict
+	if taken {
 		err = c.api(ctx, t, http.MethodPut, path+"/"+url.PathEscape(e.ID), in, nil)
 	}
-	if calendarRefused(err) {
+	switch {
+	case taken && refusedWith(err) == http.StatusNotFound:
+		err = &vendorapi.PermanentError{Code: codeEventGone}
+	case calendarRefused(err):
 		err = calendars.ErrCalendarGone
 	}
 	if err != nil {
@@ -259,7 +279,7 @@ func (c *Client) PutEvent(ctx context.Context, t calendars.Token, calendarID str
 // DeleteEvent deletes an event of the app's calendar.
 func (c *Client) DeleteEvent(ctx context.Context, t calendars.Token, calendarID, eventID string) error {
 	err := c.api(ctx, t, http.MethodDelete, eventsPath(calendarID)+"/"+url.PathEscape(eventID), nil, nil)
-	if status, _ := refused(err); err == nil || status == http.StatusGone || calendarRefused(err) {
+	if err == nil || refusedWith(err) == http.StatusGone || calendarRefused(err) {
 		return nil
 	}
 	return fmt.Errorf("googlecalendar: delete event: %w", err)
@@ -363,32 +383,30 @@ func merge(spans []calendars.Busy) []calendars.Busy {
 	return out
 }
 
-// apiRefusal is a PermanentError from the Calendar API, with what PutEvent and DeleteEvent
-// need to know to read it otherwise.
+// apiRefusal is a PermanentError from the Calendar API, with the status PutEvent and
+// DeleteEvent need to read it otherwise.
 type apiRefusal struct {
-	status    int
-	hasReason bool // Google said why
-	err       *vendorapi.PermanentError
+	status int
+	err    *vendorapi.PermanentError
 }
 
 func (e *apiRefusal) Error() string { return fmt.Sprintf("answered %d: %v", e.status, e.err) }
 func (e *apiRefusal) Unwrap() error { return e.err }
 
-// refused returns the status of an apiRefusal and whether it had a reason, or 0.
-func refused(err error) (status int, hasReason bool) {
+// refusedWith returns the status of an apiRefusal, or 0.
+func refusedWith(err error) int {
 	var r *apiRefusal
 	if errors.As(err, &r) {
-		return r.status, r.hasReason
+		return r.status
 	}
-	return 0, false
+	return 0
 }
 
 // calendarRefused reports whether err says the calendar is not there, or not the app's: a
-// 404, or a 403 with a reason (one about a rate limit is no refusal). A 403 without a
-// reason may be about anything.
+// 404, or a 403 that api found to be about nothing else.
 func calendarRefused(err error) bool {
-	status, hasReason := refused(err)
-	return status == http.StatusNotFound || (status == http.StatusForbidden && hasReason)
+	var r *apiRefusal
+	return errors.As(err, &r) && (r.status == http.StatusNotFound || r.err.Code == codeForbidden)
 }
 
 // api calls the Calendar API with in as JSON, and decodes the answer into out unless it is
@@ -416,20 +434,29 @@ func (c *Client) api(ctx context.Context, t calendars.Token, method, path string
 	case a.status == http.StatusUnauthorized:
 		return calendars.ErrTokenExpired
 	}
-	reasons := a.reasons()
-	if a.status == http.StatusForbidden && slices.ContainsFunc(reasons, isRateLimit) {
-		return a.retry()
-	}
 	code := codeRefused
 	switch a.status {
 	case http.StatusBadRequest:
 		code = codeBadRequest
 	case http.StatusForbidden:
-		code = codeForbidden
+		reasons := a.reasons()
+		switch {
+		case len(reasons) == 0:
+			// Neither proof that the calendar is gone nor a refusal for good.
+			return fmt.Errorf("answered 403 without a reason: %w", &vendorapi.RetryAfterError{After: maxRetryAfter})
+		case slices.ContainsFunc(reasons, isRateLimit):
+			return a.retry()
+		case slices.Contains(reasons, "insufficientPermissions"):
+			code = codeNoPermission
+		case slices.Contains(reasons, "accessNotConfigured"):
+			code = codeAPIOff
+		default:
+			code = codeForbidden
+		}
 	case http.StatusNotFound:
 		code = codeNotFound
 	}
-	return &apiRefusal{status: a.status, hasReason: len(reasons) > 0, err: &vendorapi.PermanentError{Code: code}}
+	return &apiRefusal{status: a.status, err: &vendorapi.PermanentError{Code: code}}
 }
 
 func isRateLimit(reason string) bool {

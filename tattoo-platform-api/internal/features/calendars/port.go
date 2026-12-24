@@ -41,7 +41,8 @@ type Calendar interface {
 	Refresh(ctx context.Context, t Token) (Token, error)
 	// Revoke ends the access. Already revoked is success.
 	Revoke(ctx context.Context, t Token) error
-	// ListCalendars returns every calendar the person has, from every page.
+	// ListCalendars returns every calendar the person has, from every page. The ones the app
+	// made may be among them.
 	ListCalendars(ctx context.Context, t Token) ([]Info, error)
 	// CreateCalendar makes the app's own calendar. Two calls make two calendars.
 	CreateCalendar(ctx context.Context, t Token, name, timeZone string) (id string, err error)
@@ -52,7 +53,7 @@ type Calendar interface {
 	// FreeBusy returns when the calendars are busy between from and to, taken together,
 	// sorted. A span may reach outside the range. The calendars that could not be read are in
 	// failed, in the order asked, and add nothing to busy. Ids are the ones ListCalendars
-	// gives: "primary" is not one, and fails.
+	// gives: "primary" is not one, and fails. A range that is empty or inverted answers nothing.
 	FreeBusy(ctx context.Context, t Token, calendarIDs []string, from, to time.Time) (busy []Busy, failed []string, err error)
 }
 
