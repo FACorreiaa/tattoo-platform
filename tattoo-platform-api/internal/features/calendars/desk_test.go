@@ -287,3 +287,39 @@ func (d *desk) takesBookings(t *testing.T) uuid.UUID {
 	}
 	return service.ID
 }
+
+// round queues the quarter-hourly work of alpha.
+func (d *desk) round(t *testing.T) {
+	t.Helper()
+	d.queue(t, calendars.ReadBusyStudioArgs{TenantID: d.a.ID})
+}
+
+// made is how many calendars the app has made in m's account and are still there.
+func (d *desk) made(t *testing.T, m member) int {
+	t.Helper()
+	list, err := d.fake.ListCalendars(context.Background(), d.token(t, m))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(list) - 3 // the person's own
+}
+
+// asOwner runs sql as the owner of the tables.
+func (d *desk) asOwner(t *testing.T, sql string) {
+	t.Helper()
+	if _, err := d.d.Owner.Exec(context.Background(), sql); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// elsewhere is another pod that works, whole, the jobs that wait.
+func (d *desk) elsewhere(t *testing.T) {
+	t.Helper()
+	d.sql(t, `UPDATE river_job SET state = 'completed', finalized_at = now() WHERE state = 'available'`)
+}
+
+// drain works every job that is ready, however many.
+func (d *desk) drain(t *testing.T) {
+	t.Helper()
+	jobstest.WorkAvailable(t, d.d.Runtime, d.workers)
+}

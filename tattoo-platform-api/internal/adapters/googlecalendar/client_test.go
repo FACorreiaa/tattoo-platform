@@ -779,6 +779,38 @@ func TestUpdateErrors(t *testing.T) {
 	}
 }
 
+// Only a clear answer says that nothing was made: after any other the app has to wait before it
+// asks for a calendar again, and must remember that an event may be there.
+func TestRefused(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		body   string
+		want   bool
+	}{
+		{429, "", true},
+		{403, reason("rateLimitExceeded"), true},
+		{403, "", true},
+		{403, reason("insufficientPermissions"), true},
+		{400, reason("invalid"), true},
+		{404, reason("notFound"), true},
+		{408, "", false},
+		{500, "", false},
+		{503, "<html>", false},
+		{307, "", false},
+		{200, "not json", false},
+		{200, "{}", false},
+	} {
+		_, err := newClient(answer(tc.status, tc.body)).CreateCalendar(t.Context(), secretToken, "n", "Europe/Lisbon")
+		if got := errors.Is(err, vendorapi.ErrRefused); err == nil || got != tc.want {
+			t.Errorf("%d %s: refused = %t (%v), want %t", tc.status, tc.body, got, err, tc.want)
+		}
+	}
+	lost := newClient(roundTrip(func(*http.Request) (*http.Response, error) { return nil, errors.New("lost") }))
+	if _, err := lost.CreateCalendar(t.Context(), secretToken, "n", "Europe/Lisbon"); err == nil || errors.Is(err, vendorapi.ErrRefused) {
+		t.Errorf("no answer: %v, want an error that leaves it open", err)
+	}
+}
+
 func TestRetryAfter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) { // so that now stands still
 		date := func(d time.Duration) string { return time.Now().Add(d).UTC().Format(http.TimeFormat) }

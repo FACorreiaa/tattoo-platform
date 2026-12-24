@@ -51,6 +51,20 @@ type hooked struct {
 		from, to time.Time
 	}
 	busy []calendars.Busy
+	// lost, when set, is what the next CreateCalendar or PutEvent answers though it was done.
+	lost error
+	// puts are the ids of the events written, in order.
+	puts []string
+}
+
+// answer is what a call that came to err answers: err, or that the answer was lost.
+func (h *hooked) answer(err error) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if err == nil && h.lost != nil {
+		err, h.lost = h.lost, nil
+	}
+	return err
 }
 
 func (h *hooked) during(call string, fn func()) {
@@ -104,14 +118,20 @@ func (h *hooked) ListCalendars(ctx context.Context, t calendars.Token) ([]calend
 func (h *hooked) CreateCalendar(ctx context.Context, t calendars.Token, name, timeZone string) (string, error) {
 	id, err := h.Fake.CreateCalendar(ctx, t, name, timeZone)
 	h.run("create")
-	return id, err
+	if err := h.answer(err); err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 func (h *hooked) PutEvent(ctx context.Context, t calendars.Token, calendarID string, e calendars.Event) error {
 	h.run("put")
 	err := h.Fake.PutEvent(ctx, t, calendarID, e)
+	h.mu.Lock()
+	h.puts = append(h.puts, e.ID)
+	h.mu.Unlock()
 	h.run("after put")
-	return err
+	return h.answer(err)
 }
 
 func (h *hooked) DeleteEvent(ctx context.Context, t calendars.Token, calendarID, eventID string) error {
@@ -315,6 +335,7 @@ func (s *site) connect(t *testing.T, m member) {
 type status struct {
 	Status                string
 	CanWrite, CanReadBusy bool
+	CalendarReady         bool
 	AccountLabel          *string
 	LastReadAt            *time.Time
 	Unreadable            []string

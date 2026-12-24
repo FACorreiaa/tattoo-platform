@@ -391,7 +391,18 @@ type apiRefusal struct {
 }
 
 func (e *apiRefusal) Error() string { return fmt.Sprintf("answered %d: %v", e.status, e.err) }
-func (e *apiRefusal) Unwrap() error { return e.err }
+func (e *apiRefusal) Unwrap() []error {
+	if refused(e.status) {
+		return []error{vendorapi.ErrRefused, e.err}
+	}
+	return []error{e.err}
+}
+
+// refused reports whether Google's answer with this status says that it did nothing. A 408 is
+// about a request it may have, and a 5xx says nothing of what was done.
+func refused(status int) bool {
+	return status >= 400 && status <= 499 && status != http.StatusRequestTimeout
+}
 
 // refusedWith returns the status of an apiRefusal, or 0.
 func refusedWith(err error) int {
@@ -443,7 +454,7 @@ func (c *Client) api(ctx context.Context, t calendars.Token, method, path string
 		switch {
 		case len(reasons) == 0:
 			// Neither proof that the calendar is gone nor a refusal for good.
-			return fmt.Errorf("answered 403 without a reason: %w", &vendorapi.RetryAfterError{After: maxRetryAfter})
+			return fmt.Errorf("answered 403 without a reason: %w: %w", vendorapi.ErrRefused, &vendorapi.RetryAfterError{After: maxRetryAfter})
 		case slices.ContainsFunc(reasons, isRateLimit):
 			return a.retry()
 		case slices.Contains(reasons, "insufficientPermissions"):
@@ -507,7 +518,11 @@ func (a answer) retry() error {
 	} else if at, err := http.ParseTime(v); err == nil {
 		wait = time.Until(at)
 	}
-	return fmt.Errorf("answered %d: %w", a.status, &vendorapi.RetryAfterError{After: min(max(wait, minRetryAfter), maxRetryAfter)})
+	err := &vendorapi.RetryAfterError{After: min(max(wait, minRetryAfter), maxRetryAfter)}
+	if refused(a.status) {
+		return fmt.Errorf("answered %d: %w: %w", a.status, vendorapi.ErrRefused, err)
+	}
+	return fmt.Errorf("answered %d: %w", a.status, err)
 }
 
 // do sends one request. No answer, half an answer, a 408, a 429 and any 5xx are a

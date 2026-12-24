@@ -99,6 +99,7 @@ type CalendarConnection struct {
 	AccountLabel          *string
 	AppCalendarID         *string
 	AppCalendarCreatedAt  *time.Time
+	AppCalendarAskedAt    *time.Time
 	BusyCalendarIds       []string
 	UnreadableCalendarIds []string
 	LastReadAt            *time.Time

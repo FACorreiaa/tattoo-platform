@@ -340,7 +340,8 @@ func TestUpdateRefusesOwnAndUnknown(t *testing.T) {
 	}
 }
 
-// A calendar that is no longer chosen is not named as unreadable any more.
+// A calendar that is no longer chosen is not named as unreadable any more. With none chosen
+// there is no reading either (ruling R77).
 func TestUpdateForgetsUnreadable(t *testing.T) {
 	s := newSite(t)
 	s.connect(t, s.artist)
@@ -351,8 +352,8 @@ func TestUpdateForgetsUnreadable(t *testing.T) {
 	for _, ids := range [][]string{{principalID, pessoalID}, {}} {
 		got := want[status](t, s.choose(t, s.artist, ids...), http.StatusOK)
 		still := slices.DeleteFunc([]string{pessoalID}, func(id string) bool { return !slices.Contains(ids, id) })
-		if !slices.Equal(got.Unreadable, still) || got.LastReadAt == nil {
-			t.Errorf("choosing %v: unreadable %v, read %v; want %v and the reading kept", ids, got.Unreadable, got.LastReadAt, still)
+		if !slices.Equal(got.Unreadable, still) || (got.LastReadAt == nil) != (len(ids) == 0) {
+			t.Errorf("choosing %v: unreadable %v, read %v; want %v, and a reading while any is chosen", ids, got.Unreadable, got.LastReadAt, still)
 		}
 	}
 }

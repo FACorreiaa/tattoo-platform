@@ -28,8 +28,8 @@ SELECT * FROM calendar_connections WHERE user_id = @user_id;
 -- A sign-in that succeeded. The state columns stay: another sign-in may have started since.
 UPDATE calendar_connections
 SET status = 'active', token_sealed = @token_sealed::bytea, scopes = @scopes, account_label = @account_label,
-    app_calendar_id = @app_calendar_id, app_calendar_created_at = @app_calendar_created_at, busy_calendar_ids = @busy_calendar_ids,
-    unreadable_calendar_ids = @unreadable_calendar_ids, last_read_at = @last_read_at, updated_at = now()
+    app_calendar_id = @app_calendar_id, app_calendar_created_at = @app_calendar_created_at, app_calendar_asked_at = @app_calendar_asked_at,
+    busy_calendar_ids = @busy_calendar_ids, unreadable_calendar_ids = @unreadable_calendar_ids, last_read_at = @last_read_at, updated_at = now()
 WHERE id = @id;
 
 -- name: SaveCalendarToken :one
@@ -55,11 +55,24 @@ RETURNING *;
 DELETE FROM calendar_connections WHERE user_id = @user_id
 RETURNING *;
 
+-- name: AskAppCalendar :one
+-- Before the app asks for its calendar: from now on, nobody knows whether there is one. The
+-- time names this one try, as it is stored.
+UPDATE calendar_connections SET app_calendar_asked_at = @asked_at::timestamptz, updated_at = now()
+WHERE id = @id
+RETURNING app_calendar_asked_at::timestamptz;
+
+-- name: ForgetAskedCalendar :exec
+-- The try made no calendar.
+UPDATE calendar_connections SET app_calendar_asked_at = NULL, updated_at = now()
+WHERE id = @id AND app_calendar_asked_at = @asked_at::timestamptz;
+
 -- name: SaveAppCalendar :exec
--- The calendar the app has made for the sessions.
+-- The calendar a try made, unless the try no longer counts: another account has connected.
 UPDATE calendar_connections
-SET app_calendar_id = @app_calendar_id::text, app_calendar_created_at = @created_at::timestamptz, updated_at = now()
-WHERE id = @id;
+SET app_calendar_id = @app_calendar_id::text, app_calendar_created_at = @created_at::timestamptz,
+    app_calendar_asked_at = NULL, updated_at = now()
+WHERE id = @id AND app_calendar_id IS NULL AND app_calendar_asked_at = @asked_at::timestamptz;
 
 -- name: ClearAppCalendar :execrows
 -- The app's calendar is gone, unless it has another by now. When it was made stays.
@@ -80,7 +93,7 @@ SET last_read_at = @last_read_at, unreadable_calendar_ids = @unreadable_calendar
 WHERE id = @id;
 
 -- name: ListActiveCalendarConnections :many
-SELECT id FROM calendar_connections WHERE status = 'active' ORDER BY id;
+SELECT * FROM calendar_connections WHERE status = 'active' ORDER BY id;
 
 -- name: ListCalendarsOfAppointment :many
 -- The active connections a session concerns: its artist's, and any its event may be in. Its

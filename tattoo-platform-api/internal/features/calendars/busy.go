@@ -6,6 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
+
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/platform/rls"
@@ -25,7 +27,7 @@ func (s *Service) readBusyWith(ctx context.Context, on access) error {
 	asked := slices.DeleteFunc(slices.Clone(on.conn.BusyCalendarIds), func(id string) bool { return isOwn(on.conn, id) })
 	if !on.tok.CanReadBusy() || len(asked) == 0 {
 		return s.storeRead(ctx, on, func(q *sqlc.Queries, c *sqlc.CalendarConnection) error {
-			return q.DeleteCalendarBlocks(ctx, c.ID)
+			return forgetReading(ctx, q, c.ID)
 		})
 	}
 	var from, to time.Time
@@ -52,6 +54,15 @@ func (s *Service) readBusyWith(ctx context.Context, on access) error {
 		}
 		return q.SetCalendarRead(ctx, read)
 	})
+}
+
+// forgetReading takes away what a connection's last reading said, when nothing is read any more:
+// the blocks, when it was and what could not be read (ruling R77).
+func forgetReading(ctx context.Context, q *sqlc.Queries, connectionID uuid.UUID) error {
+	if err := q.DeleteCalendarBlocks(ctx, connectionID); err != nil {
+		return err
+	}
+	return q.SetCalendarRead(ctx, sqlc.SetCalendarReadParams{ID: connectionID, UnreadableCalendarIds: []string{}})
 }
 
 // storeRead runs fn in a transaction, with the connection as it is now, if it still has the

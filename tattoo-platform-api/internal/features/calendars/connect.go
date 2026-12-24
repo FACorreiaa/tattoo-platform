@@ -154,7 +154,7 @@ func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUI
 		}
 		next := sqlc.ActivateCalendarConnectionParams{
 			ID: id, TokenSealed: sealed, Scopes: orEmpty(tok.Scopes), AccountLabel: account,
-			AppCalendarID: c.AppCalendarID, AppCalendarCreatedAt: c.AppCalendarCreatedAt,
+			AppCalendarID: c.AppCalendarID, AppCalendarCreatedAt: c.AppCalendarCreatedAt, AppCalendarAskedAt: c.AppCalendarAskedAt,
 			BusyCalendarIds: c.BusyCalendarIds, UnreadableCalendarIds: []string{},
 		}
 		switch {
@@ -162,8 +162,8 @@ func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUI
 		case sameLabel(c.AccountLabel, account):
 			next.UnreadableCalendarIds, next.LastReadAt = keep(c.UnreadableCalendarIds, c.BusyCalendarIds), c.LastReadAt
 		case c.AccountLabel != nil:
-			// It gets a calendar at once, whenever the other account's was made.
-			next.AppCalendarID, next.AppCalendarCreatedAt = nil, nil
+			// It gets a calendar at once, whenever the other account's was made or asked for.
+			next.AppCalendarID, next.AppCalendarCreatedAt, next.AppCalendarAskedAt = nil, nil, nil
 			next.BusyCalendarIds = []string{*account}
 		default:
 			next.BusyCalendarIds = firstChoice(c.BusyCalendarIds, list, *account)

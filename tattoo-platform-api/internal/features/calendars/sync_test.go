@@ -216,10 +216,13 @@ func TestCatchUpDoesNotLoop(t *testing.T) {
 	}
 	d.book(t, d.artist, monday.Add(24*time.Hour))
 	d.silent(t, 1)
-	// A day after the first was made there may be another.
+	d.offset.Store(int64(23 * time.Hour))
+	d.round(t)
+	d.works(t, 2) // the studio and its reading
+	// A day after the first was made the round makes another (ruling R76).
 	d.offset.Store(int64(24 * time.Hour))
-	d.queue(t, calendars.CatchUpArgs{TenantID: d.a.ID, ConnectionID: d.row(t, d.artist).ID})
-	d.works(t, 3)
+	d.round(t)
+	d.works(t, 5) // and the catch-up and both sessions
 	if n := len(d.fake.Events(d.calendar(t, d.artist))); n != 2 {
 		t.Errorf("%d events, want both sessions", n)
 	}
@@ -524,6 +527,83 @@ func TestAnotherPodDuringCall(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The session goes to another artist while its event is written, and the job of that is done by
+// another pod before this one has noted the event.
+func TestSessionLeavesDuringWrite(t *testing.T) {
+	d := linked(t)
+	d.connect(t, d.owner)
+	d.works(t, 2)
+	id := d.book(t, d.artist, monday)
+	d.fake.during("put", func() {
+		d.move(t, id, monday, d.owner)
+		d.elsewhere(t)
+	})
+	d.works(t, 1)
+	d.holds(t, d.artist)
+	d.holds(t, d.owner, id)
+	if a, o := d.synced(t, d.artist, id), d.synced(t, d.owner, id); a != -1 || o != 2 {
+		t.Errorf("synced: the artist's %d, the owner's %d; want none and 2", a, o)
+	}
+}
+
+// The event went to a calendar that is no longer the app's: what is noted is about the new one.
+func TestCalendarReplacedDuringWrite(t *testing.T) {
+	d := linked(t)
+	id := d.book(t, d.artist, monday)
+	d.fake.during("put", func() {
+		second, err := d.fake.Fake.CreateCalendar(context.Background(), d.token(t, d.artist), "Alpha", "Europe/Lisbon")
+		if err != nil {
+			t.Error(err)
+		}
+		d.exec(t, d.artist, `UPDATE calendar_connections SET app_calendar_id = $1`, second)
+	})
+	d.works(t, 1)
+	d.holds(t, d.artist, id)
+}
+
+// Another pod takes the event out, and its row with it, before the first write lands. Its answer
+// is lost, so only the row can say that there is an event again.
+func TestLostWriteAfterCancel(t *testing.T) {
+	setup := func(t *testing.T) *desk {
+		t.Helper()
+		d := linked(t)
+		id := d.book(t, d.artist, monday)
+		d.fake.during("put", func() {
+			d.cancel(t, id)
+			d.exec(t, d.artist, `DELETE FROM calendar_events`)
+			d.elsewhere(t)
+		})
+		return d
+	}
+	t.Run("landed", func(t *testing.T) {
+		d := setup(t)
+		d.fake.lost = &vendorapi.RetryAfterError{After: time.Minute}
+		d.works(t, 1)
+		d.wake(t)
+		d.works(t, 1)
+		d.holds(t, d.artist)
+	})
+	t.Run("refused", func(t *testing.T) {
+		d := setup(t)
+		d.fake.FailNext(refused(&vendorapi.RetryAfterError{After: time.Minute}))
+		d.works(t, 1)
+		if n := d.count(t, d.artist, `SELECT count(*) FROM calendar_events`); n != 0 {
+			t.Errorf("%d events noted, want none: the vendor said no", n)
+		}
+		d.wake(t)
+		d.silent(t, 1)
+	})
+	t.Run("the token was renewed meanwhile", func(t *testing.T) {
+		d := setup(t)
+		d.fake.during("after put", func() {
+			d.fake.FailNext(calendars.ErrTokenExpired)
+			d.list(t, d.artist)
+		})
+		d.works(t, 1)
+		d.holds(t, d.artist)
+	})
 }
 
 func TestAccountChangesDuringCall(t *testing.T) {

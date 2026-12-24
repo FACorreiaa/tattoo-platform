@@ -17,6 +17,10 @@ import (
 )
 
 const (
+	// priorityLater is River's priority of the work that can wait: reading busy times every
+	// quarter of an hour, and writing a whole agenda again. A session just changed, and what the
+	// artist does, go first (ruling R83), at River's default, 1.
+	priorityLater = 2
 	// readEvery is how often the busy times are read.
 	readEvery = 15 * time.Minute
 	// refusedRetry is the wait after the vendor refused a token it had just renewed.
@@ -43,7 +47,7 @@ func (SyncEventArgs) InsertOpts() river.InsertOpts {
 }
 
 // CatchUpArgs makes the app's calendar if a connection has none, and queues every session that
-// belongs in it (ruling R57). Not unique, as SyncEventArgs.
+// belongs in it (ruling R57). Not unique, as SyncEventArgs, but for the round's (onceUntilDone).
 type CatchUpArgs struct {
 	TenantID     uuid.UUID `json:"tenant_id"`
 	ConnectionID uuid.UUID `json:"connection_id"`
@@ -114,6 +118,15 @@ func (ReconnectMailArgs) InsertOpts() river.InsertOpts {
 func onceWaiting() river.InsertOpts {
 	return river.InsertOpts{MaxAttempts: 1, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
 		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+	}}}
+}
+
+// onceUntilDone keeps one of the round's catch-ups until it is done or given up. It is tried
+// again when it fails, so one that waits for that counts too, or every round would add another.
+// One that an artist's sign-in queued is no part of this, and is never held up by it.
+func onceUntilDone() *river.InsertOpts {
+	return &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+		rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled, rivertype.JobStateRetryable,
 	}}}
 }
 
@@ -278,20 +291,28 @@ func (s *Service) eachStudio(ctx context.Context) error {
 	})
 }
 
-// eachConnection queues the reading of busy times for a studio's active connections.
+// eachConnection queues the reading of busy times for a studio's active connections, and the
+// catch-up of those that could have the app's calendar by now and do not (ruling R76).
 func (s *Service) eachConnection(ctx context.Context, tenantID uuid.UUID) error {
 	return s.db.WithTenantJobs(ctx, rls.System(tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		cal, err := s.calendarOf(ctx, q, tenantID)
 		if err != nil || cal == nil {
 			return err
 		}
-		ids, err := q.ListActiveCalendarConnections(ctx)
+		active, err := q.ListActiveCalendarConnections(ctx)
 		if err != nil {
 			return err
 		}
 		once := onceWaiting()
-		for _, id := range ids {
-			if err := enq.Enqueue(ctx, ReadBusyArgs{TenantID: tenantID, ConnectionID: id}, &once); err != nil {
+		once.Priority = priorityLater
+		for i := range active {
+			if err := enq.Enqueue(ctx, ReadBusyArgs{TenantID: tenantID, ConnectionID: active[i].ID}, &once); err != nil {
+				return err
+			}
+			if c := &active[i]; c.AppCalendarID != nil || !(Token{Scopes: c.Scopes}).CanWrite() || calendarWait(c, s.now()) != "" {
+				continue
+			}
+			if err := enq.Enqueue(ctx, CatchUpArgs{TenantID: tenantID, ConnectionID: active[i].ID}, onceUntilDone()); err != nil {
 				return err
 			}
 		}

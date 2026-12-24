@@ -3769,6 +3769,8 @@ export interface components {
             canWrite: boolean;
             /** @description Whether the caller allowed busy times to be read. */
             canReadBusy: boolean;
+            /** @description Whether the app has its calendar in the account. With canWrite and without it, the sessions are not there yet. */
+            calendarReady: boolean;
             /** @description The address of the account, when it is known. */
             accountLabel?: string;
             /**

@@ -261,17 +261,27 @@ func TestNoCalendarsDropsBlocks(t *testing.T) {
 	if n := len(d.blocks(t, d.artist)); n != 0 { // before any job
 		t.Errorf("%d blocks, want none", n)
 	}
+	if at := d.row(t, d.artist).LastReadAt; at != nil {
+		t.Errorf("last read at %v, want nothing that looks current", at)
+	}
 	d.silent(t, 1)
 }
 
 // The permission to read busy times is gone: what was read with it goes too.
 func TestNoPermissionToRead(t *testing.T) {
-	d := chosen(t, pessoalID)
+	d := chosen(t, pessoalID, familiaID)
+	d.fake.MarkUnreadable(familiaID)
+	d.read(t, d.artist)
+	d.works(t, 1)
 	d.fake.Untick(calendars.ScopeFreeBusy)
 	d.connect(t, d.artist)
 	d.silent(t, 2) // the calendar is there, so the catch-up has nothing to ask either
 	if n := len(d.blocks(t, d.artist)); n != 0 {
 		t.Errorf("%d blocks, want none", n)
+	}
+	// Ruling R77: nothing old is shown as if it were current.
+	if c := d.row(t, d.artist); c.LastReadAt != nil || len(c.UnreadableCalendarIds) != 0 {
+		t.Errorf("last read at %v, unreadable %v, want neither", c.LastReadAt, c.UnreadableCalendarIds)
 	}
 }
 

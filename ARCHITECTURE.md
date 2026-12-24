@@ -445,7 +445,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). `requested_at`: when a visitor asked for it, `NULL` for what staff booked. `decline_message` (≤ 500): the studio's words to a client it turns down. `client_mail_revision`: the `revision` at the last mail queued for the client (Jobs, Appointment mail). `app_runtime` has `DELETE`, but the RESTRICTIVE policy `appointments_delete` leaves it to the `system` role, for the nightly purge below: from staff or a guest a `DELETE` finds no row |
 | `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that a form can name the text a client accepted; no form does yet. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
 | `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
-| `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
+| `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `app_calendar_asked_at` (when it asked for one, while nobody knows whether it was made), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
 | `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. 0 means that what is in the calendar is not known: a write or a deletion is under way, or has to be done again. Goes with its session and with its connection. Only `sync_calendar_event` and `calendar_catch_up` write it (Jobs) |
 
 No agenda operation is open to a guest artist yet, so the scoped policies only hold the line in the
@@ -895,14 +895,15 @@ is configuration plus a `main`.
     to 14, and owners already reached are mailed again when a later owner's send fails. The queue is
     shared, so a confirmation can wait behind a large campaign.
 - **Connected calendars** (`calendars/jobs.go`, queue `integrations`, but for the mail). No transaction is
-  open while Google is asked. What comes back is stored only if the connection still has the token it was
-  asked with (`current`); if not, the job runs again a second later.
+  open while Google is asked. Busy times and the account's name are stored only if the connection still has
+  the token they were asked with (`current`), and an event is noted only if the app's calendar is still the
+  one it went to and the session is as it was sent; if not, the job runs again a second later.
 
   | Job | Queued by | Does |
   |---|---|---|
   | `sync_calendar_event` | A change of a session that was or is now confirmed, and a booking staff make, in its transaction | Makes the event match the session as it is now |
-  | `calendar_catch_up` | A sign-in that succeeded; a write that found the calendar gone | Makes the app's calendar if there is none, and queues a sync for every session that belongs in it |
-  | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when some studio may have a calendar | Fan out one `read_busy` per active connection |
+  | `calendar_catch_up` | A sign-in that succeeded; a write that found the calendar gone; the 15-minute round, for a connection that may write, has no calendar and may get one | Makes the app's calendar if there is none, and queues a sync for every session that belongs in it |
+  | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when some studio may have a calendar | Fan out one `read_busy` per active connection, and the catch-ups above |
   | `read_busy` | Those, a sign-in, a new choice of calendars | Replaces the connection's `google` blocks |
   | `send_calendar_reconnect` (`email`) | The change from `active` to `needs_reauth`, in its transaction, so once per break | Mails the artist a link to `/app/agenda/settings` |
 
@@ -914,20 +915,28 @@ is configuration plus a `main`.
   - *A write that is cut short.* The `calendar_events` row is there, at revision 0, before Google is asked,
     and gets the revision that was sent after the answer, only over that 0. So an event whose answer was
     lost is written again, or deleted when the session is cancelled, and when two pods wrote the same
-    session at once it is written once more.
+    session at once it is written once more. An error that does not say whether the event was written puts
+    the row back if another job deleted it meanwhile.
+  - *Making the calendar.* Google has no way to ask twice for the same one, so `app_calendar_asked_at` is set
+    before the call, and cleared only by the answer or by a clear refusal (`vendorapi.ErrRefused`, a 401).
+    While it is set the app asks again after an hour at the soonest, so each lost answer can leave one spare
+    empty calendar. The id is stored in a transaction of its own, before the sessions are queued.
   - *A calendar the artist deleted* is made again with everything in it, at most once in 24 hours for each
-    account (`app_calendar_created_at`). Within that time the catch-up is cancelled with a warning, and
-    nothing is written until the artist connects again.
+    account (`app_calendar_created_at`). Until one of these waits is over a catch-up is cancelled with a
+    warning; then the round queues another. `calendarReady` in the API says whether there is a calendar.
+  - *Order.* The queue has one worker, so River's priority decides: a session just changed and what the artist
+    does come before the round's `read_busy` and the syncs a catch-up queued.
   - *Busy times in.* From the start of today to the last day a visitor can book, in the studio's zone
     (`agenda.BookingDays`). The app's own calendar is never asked about. An error leaves the old blocks. A
     calendar that cannot be read is named in `unreadable_calendar_ids` while the others count; when none
-    can be read the old blocks stay. A block over a confirmed session only sets its `conflict`.
+    can be read the old blocks stay, and `last_read_at` with them. With no calendar chosen, or no permission,
+    the blocks, `last_read_at` and `unreadable_calendar_ids` are emptied. A block over a confirmed session only sets its `conflict`.
   - *The account's name.* When the list of calendars failed at sign-in, `calendar_catch_up` asks again and
     then chooses the primary, apart from the sessions, so neither holds up the other.
   - *Failures.* A `RetryAfterError` snoozes the job, which spends no attempt. A `PermanentError` cancels it,
     with its code in the log. A token refused right after it was renewed waits 15 minutes. A connection that
     is gone or `needs_reauth` leaves a job nothing to do, and Google is not asked. The quarter-hourly jobs
-    are not retried, and one waits or runs at a time; what an artist does is never dropped for one of them.
+    are not retried, but for a catch-up, and one waits or runs at a time; what an artist does is never dropped for one of them.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

@@ -108,6 +108,7 @@ type Connection struct {
 	Status       string // off, none, active or needs_reauth
 	CanWrite     bool
 	CanReadBusy  bool
+	Ready        bool    // the app has its calendar in the account
 	AccountLabel *string // nil while it is not known
 	LastReadAt   *time.Time
 	Unreadable   []string // the chosen calendars that could not be read the last time, by id
@@ -219,12 +220,13 @@ func (s *Service) Update(ctx context.Context, p tenancy.Principal, in UpdateInpu
 		if err != nil {
 			return err
 		}
-		out = toConnection(&c)
 		if len(busy) == 0 {
-			if err := q.DeleteCalendarBlocks(ctx, c.ID); err != nil {
+			if err := forgetReading(ctx, q, c.ID); err != nil {
 				return err
 			}
+			c.LastReadAt = nil
 		}
+		out = toConnection(&c)
 		return enq.Enqueue(ctx, ReadBusyArgs{TenantID: p.TenantID, ConnectionID: c.ID}, nil)
 	})
 	return out, wrap("update", err)
@@ -571,8 +573,17 @@ func toConnection(c *sqlc.CalendarConnection) Connection {
 	granted := Token{Scopes: c.Scopes}
 	return Connection{
 		Status: c.Status, CanWrite: granted.CanWrite(), CanReadBusy: granted.CanReadBusy(),
+		Ready:        c.AppCalendarID != nil,
 		AccountLabel: c.AccountLabel, LastReadAt: c.LastReadAt, Unreadable: orEmpty(c.UnreadableCalendarIds),
 	}
+}
+
+// appCalendar is the id of the calendar the app made for c, "" when there is none.
+func appCalendar(c *sqlc.CalendarConnection) string {
+	if c.AppCalendarID == nil {
+		return ""
+	}
+	return *c.AppCalendarID
 }
 
 // isOwn reports whether id is the calendar the app made for c.

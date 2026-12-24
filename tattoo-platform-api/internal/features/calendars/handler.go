@@ -64,7 +64,7 @@ func principal(ctx context.Context) (p tenancy.Principal, signedIn, hasStudio bo
 
 func connectionToAPI(c Connection) api.CalendarConnection {
 	return api.CalendarConnection{
-		Status: api.CalendarConnectionStatus(c.Status), CanWrite: c.CanWrite, CanReadBusy: c.CanReadBusy,
+		Status: api.CalendarConnectionStatus(c.Status), CanWrite: c.CanWrite, CanReadBusy: c.CanReadBusy, CalendarReady: c.Ready,
 		AccountLabel: c.AccountLabel, LastReadAt: c.LastReadAt, Unreadable: c.Unreadable,
 	}
 }

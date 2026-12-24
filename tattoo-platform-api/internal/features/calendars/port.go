@@ -27,7 +27,9 @@ var ErrCalendarGone = errors.New("calendars: calendar gone")
 // No method but Refresh ever renews a token. When one answers ErrTokenExpired, the caller
 // calls Refresh once, saves the new token and tries again, so that a refreshed token is
 // always saved. The other failures are vendorapi's: ErrReconnect when the person has to
-// connect again, *RetryAfterError and *PermanentError. No error holds a token, a calendar's
+// connect again, *RetryAfterError and *PermanentError. Those two come with ErrRefused when the
+// vendor said clearly that it did nothing; without it, an event may have been written, or a
+// calendar made, all the same. No error holds a token, a calendar's
 // id or anything the vendor wrote.
 type Calendar interface {
 	// AuthorizeURL is where the person's browser goes to say yes. It comes back to
