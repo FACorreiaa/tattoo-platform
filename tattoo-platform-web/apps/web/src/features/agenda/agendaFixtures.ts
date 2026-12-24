@@ -1,5 +1,7 @@
 // `displayName` and `note` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
+import type { CalendarConnection } from "@/features/integrations/calendarQueries.ts";
+
 import type { Agenda, AgendaArtist, Appointment, BusyBlock } from "./agendaQueries.ts";
 import type { Policies } from "./policyQueries.ts";
 import type { Service } from "./serviceQueries.ts";
@@ -86,6 +88,17 @@ const POLICIES: Policies = {
   aftercare: "Lava com água morna.",
 };
 
+const READ_CALENDAR = "GET /agenda/calendar";
+
+/** The answer in a studio with no calendar to connect to. */
+const CALENDAR_OFF: CalendarConnection = {
+  status: "off",
+  canWrite: false,
+  canReadBusy: false,
+  calendarReady: false,
+  unreadable: [],
+};
+
 /** What a session has instead; undefined takes a field away, as it is not in the JSON. */
 type SessionPatch = { [Field in keyof Appointment]?: Appointment[Field] | undefined };
 
@@ -129,4 +142,19 @@ function agenda(patch: Partial<Agenda> = {}): Agenda {
 }
 
 export type { SessionPatch };
-export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, POLICIES, session, SETTINGS };
+export {
+  AGENDA,
+  agenda,
+  CALENDAR_OFF,
+  FLASH,
+  FROM_CALENDAR,
+  HOLIDAY,
+  LONG,
+  OLD,
+  OTHER,
+  OWN,
+  POLICIES,
+  READ_CALENDAR,
+  session,
+  SETTINGS,
+};

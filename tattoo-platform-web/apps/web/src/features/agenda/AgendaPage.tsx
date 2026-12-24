@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
+import { CalendarBanner } from "@/features/integrations/CalendarBanner.tsx";
 import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 import { m } from "@/paraglide/messages.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
@@ -33,6 +34,7 @@ function renderWeek({ studio }: ActiveSession): ReactElement {
           </Link>
         </div>
       </div>
+      <CalendarBanner studioSlug={studio.slug} />
       <Week key={studio.slug} studioSlug={studio.slug} />
     </section>
   );

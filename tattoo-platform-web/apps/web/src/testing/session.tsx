@@ -41,9 +41,9 @@ function asMember(role: MemberRole, page: RouteComponent): RouteComponent {
   };
 }
 
-/** Mounts `page` at `path` inside the console's session context, signed in as `role`. Stub fetch first. */
-function renderAsMember(role: MemberRole, page: RouteComponent, path: string): RenderedRoutes {
-  return renderRoutes({ [path]: asMember(role, page) }, path);
+/** Mounts `page` at `address`, a path that can carry a search or a hash, signed in as `role`. Stub fetch first. */
+function renderAsMember(role: MemberRole, page: RouteComponent, address: string): RenderedRoutes {
+  return renderRoutes({ [address.replace(/[?#].*$/u, "")]: asMember(role, page) }, address);
 }
 
 export { asMember, renderAsMember, sessionAs };

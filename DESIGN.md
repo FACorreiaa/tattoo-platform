@@ -362,10 +362,12 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 - **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
   artist when several are shown. The whole row opens the session.
 - **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
-  "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+  "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off or on
+  a busy time from their own calendar.
   For up to 15 minutes, a request that has just run out is still in its day, as "Expirado".
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
-  the note.
+  the note. A busy time read from the artist's Google Calendar is the same row, as "Ocupado (Google
+  Calendar)", with no note: it is not time off, so the list of time off in the settings leaves it out.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
   and hours, the service, the contact (or a link to the client's record), the client's note and the
   time left. "Confirmar" and "Recusar" are both ghost `Button`s, because "Nova sessão" is the screen's
@@ -375,6 +377,32 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 - **Message by hand.** A session's page offers "Preparar mensagem" for as long as a client without an
   email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
   plain "Abrir WhatsApp" is ghost.
+- **A calendar to connect again.** When Google has ended the access, the artist whose calendar it is, and
+  nobody else, gets one line over the requests, with the warning icon and the link "Ligar de novo" to the card
+  below. While that is not known, nothing.
+
+### Google Calendar
+
+On the agenda's settings, between the artist's own hours and their time off, for that artist alone. A
+studio that cannot connect one sees nothing, not even the heading. Its buttons are secondary and ghost,
+because "Guardar" for the hours is the page's primary.
+
+- **Not connected.** Three short lines in `muted-foreground` (where the sessions go, what stops being offered
+  online, that Google will ask) and a secondary "Ligar Google Calendar".
+- **Connected.** The account, then "Última leitura" in the studio's time zone; the calendars as checkboxes
+  under "Bloqueiam a tua agenda" with a ghost "Guardar"; a ghost "Desligar" last. The calendars come from
+  Google, so they load, fail and are asked for again by themselves, with the rest in place.
+- **On its way.** A calendar still being made, or not read yet, is a plain line in `muted-foreground`. It is
+  never an error, and the line goes by itself.
+- **Something to put right.** The warning icon, what does not work and what it means online, then what to do:
+  a permission left out and a calendar that cannot be read, one note each. An access that ended takes the
+  whole card, on a `card` surface, and says that the last busy times still count. "Ligar de novo" is
+  secondary.
+- **What just happened.** Back from Google, or once disconnected, one line under the heading, which has the
+  focus and is at the top of the screen. Only a connection that failed has the error icon and
+  `destructive`. The address is cleaned, so a reload does not say it again.
+- **Disconnecting** asks in a `ModalDialog` that says what stops counting, what stays in Google, and that the
+  same account in another studio goes too.
 
 ### Public booking
 

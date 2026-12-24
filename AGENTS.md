@@ -287,6 +287,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      `/$slug/book` form and the private link's page),
                                      agenda (`/app/agenda`, `/app/services`, today's sessions on
                                      the home and the session on the lead card),
+                                     integrations (an artist's own Google Calendar: the card on
+                                     `/app/agenda/settings` and the line on `/app/agenda`),
                                      styles (`/app/styles`), insights (a client's interest and
                                      personal link on the client page; `screen/` is `/app/insights`,
                                      the only code that may import Recharts))
