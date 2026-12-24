@@ -49,4 +49,4 @@ async function archiveService(serviceId: string): Promise<Service> {
 }
 
 export type { Service, ServiceInput };
-export { archiveService, saveService, servicesQuery };
+export { fetchServices, archiveService, saveService, servicesQuery };

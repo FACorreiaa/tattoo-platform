@@ -40,4 +40,4 @@ function rulesQuery(studioSlug: string) {
 }
 
 export type { IntakeRules, IntakeRulesInput };
-export { rulesQuery, saveRules };
+export { fetchRules, rulesQuery, saveRules };

@@ -73,10 +73,12 @@ test("the guest sees only their own clients, and switches to their studio and ba
   expect(await seriousViolations(page), "axe with the studio menu open").toStrictEqual([]);
   await own.click();
   await expect(switcher(page, say, GUEST_STUDIO)).toBeVisible();
-  await expect(page.getByTestId("client-row").filter({ hasText: "Helena Duarte" })).toBeVisible();
-  await expect(page.getByText(ASSIGNED[0] ?? "")).toHaveCount(0);
   // A switch made here is not a switch from another tab.
   await expect(page.getByText(say("studio_changed"))).toHaveCount(0);
+  // The guest owns this one, so its clients are on their own page.
+  await page.goto("/app/clients");
+  await expect(page.getByTestId("client-row").filter({ hasText: "Helena Duarte" })).toBeVisible();
+  await expect(page.getByText(ASSIGNED[0] ?? "")).toHaveCount(0);
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
     say("nav_agenda"),
@@ -116,7 +118,7 @@ interface Journey {
 async function ownerInvites(owner: Page, journey: Journey): Promise<void> {
   await signIn(owner, say);
   await owner.waitForURL("**/app");
-  await owner.goto(`/app?q=${encodeURIComponent(NOT_ASSIGNED)}`);
+  await owner.goto(`/app/clients?q=${encodeURIComponent(NOT_ASSIGNED)}`);
   const seeded = owner.getByTestId("client-row").filter({ hasText: NOT_ASSIGNED }).getByRole("link");
   const href = (await seeded.getAttribute("href")) ?? "";
   journey.ownerClientId = CLIENT_PAGE.exec(href)?.groups?.["id"] ?? "";

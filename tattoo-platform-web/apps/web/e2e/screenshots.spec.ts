@@ -24,7 +24,7 @@ test("design review screenshots", async ({ page }) => {
 
   await signIn(page, say);
   await page.waitForURL("**/app");
-  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: say("agenda_today_title") })).toBeVisible();
   await page.screenshot({ path: path.join(directory, "app-mobile.png") });
   await page.screenshot({ path: path.join(directory, "app-mobile-full.png"), fullPage: true });
 
@@ -57,7 +57,7 @@ test("design review screenshots in light mode", async ({ page }) => {
 
   await signIn(page, say);
   await page.waitForURL("**/app");
-  await expect(page.getByTestId("client-row").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: say("agenda_today_title") })).toBeVisible();
   await page.screenshot({ path: path.join(directory, "app-mobile-light.png") });
 
   await page.setViewportSize(DESKTOP);

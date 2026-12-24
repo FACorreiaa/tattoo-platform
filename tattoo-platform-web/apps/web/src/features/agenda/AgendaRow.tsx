@@ -13,7 +13,11 @@ import type { BlockOfDay } from "./weekRows.ts";
 
 /** Read between the two hours; the eye has the column. */
 const UNTIL = " – ";
-const ROW = "flex min-h-14 items-start gap-4 py-3";
+const ROW = "flex min-h-14 flex-wrap items-start gap-x-4 gap-y-1 py-3";
+/** All after the hours: under them, rather than out of the page, when large text leaves less than this. */
+const REST = "flex min-w-0 flex-1 basis-24 flex-wrap items-start gap-x-4 gap-y-1";
+/** What the row is about. The badges go under it, not under the hours, when there is no room beside it. */
+const ABOUT = "flex min-w-0 flex-1 basis-24 flex-col gap-1";
 
 interface TimesProps {
   startsAt: string;
@@ -58,16 +62,18 @@ function SessionRow({ session, timeZone, names, today }: SessionRowProps): React
         className={`group transition-colors duration-fast ease-out hover:bg-card ${ROW}`}
       >
         <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className="text-base font-semibold wrap-anywhere text-foreground group-hover:text-primary-text">
-            {personOf(session)}
+        <span className={REST}>
+          <span className={ABOUT}>
+            <span className="text-base font-semibold wrap-anywhere text-foreground group-hover:text-primary-text">
+              {personOf(session)}
+            </span>
+            <span className="text-sm wrap-anywhere text-muted-foreground">
+              {facts.filter((fact) => fact !== undefined).join(" · ")}
+            </span>
           </span>
-          <span className="text-sm wrap-anywhere text-muted-foreground">
-            {facts.filter((fact) => fact !== undefined).join(" · ")}
+          <span className="flex max-w-full shrink-0 flex-col items-end gap-1">
+            <SessionBadges session={session} />
           </span>
-        </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          <SessionBadges session={session} />
         </span>
       </Link>
     </li>
@@ -91,7 +97,7 @@ function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
       ) : (
         <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
       )}
-      <span className="flex min-w-0 flex-1 flex-col gap-1">
+      <span className={ABOUT}>
         <span className="text-base">{m.agenda_block()}</span>
         {facts.length === 0 ? undefined : <span className="text-sm wrap-anywhere">{facts.join(" · ")}</span>}
       </span>
