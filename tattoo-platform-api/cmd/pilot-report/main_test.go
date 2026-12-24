@@ -1,0 +1,251 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/testdb"
+)
+
+// now is a Wednesday. The studios are in São Paulo, three hours behind UTC, so their week starts
+// at 03:00 UTC on Monday.
+var now = time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+
+type studio struct {
+	id, owner, client uuid.UUID
+}
+
+// newStudio makes a studio with an owner, owner@<slug>.test, and one client.
+func newStudio(t *testing.T, d testdb.DB, slug string) studio {
+	t.Helper()
+	ctx := context.Background()
+	var s studio
+	err := d.Owner.QueryRow(ctx, `INSERT INTO tenants (slug, name, time_zone) VALUES ($1, 'Casa '||$1, 'America/Sao_Paulo') RETURNING id`, slug).Scan(&s.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO users (email) VALUES ($1) RETURNING id`, "owner@"+slug+".test").Scan(&s.owner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, s.owner, s.id); err != nil {
+		t.Fatal(err)
+	}
+	s.exec(t, d, `INSERT INTO clients (tenant_id, name, email) VALUES ($1, 'Segredo', 'segredo@x.test')`, s.id)
+	s.query(t, d, &s.client, `SELECT id FROM clients`)
+	return s
+}
+
+// tx runs fn as the system scope of the studio.
+func (s studio) tx(t *testing.T, d testdb.DB, fn func(tx pgx.Tx) error) {
+	t.Helper()
+	ctx := context.Background()
+	err := pgx.BeginFunc(ctx, d.Owner, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, s.id.String()); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (s studio) exec(t *testing.T, d testdb.DB, sql string, args ...any) {
+	t.Helper()
+	s.tx(t, d, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), sql, args...)
+		return err
+	})
+}
+
+func (s studio) query(t *testing.T, d testdb.DB, dst any, sql string, args ...any) {
+	t.Helper()
+	s.tx(t, d, func(tx pgx.Tx) error { return tx.QueryRow(context.Background(), sql, args...).Scan(dst) })
+}
+
+func (s studio) post(t *testing.T, d testdb.DB, state, at string) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO posts (tenant_id, artist_user_id, state, published_at) VALUES ($1, $2, $3, $4)`, s.id, s.owner, state, at)
+}
+
+func (s studio) request(t *testing.T, d testdb.DB, status, at string) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO intakes (tenant_id, status, name, phone_e164, locale, idea, view, zone, side, width_cm, budget_acknowledged, mode, created_at)
+		VALUES ($1, $2, 'Segredo', '+351912345398', 'pt-PT', 'Uma rosa', 'front', 'forearm', 'left', 10, true, 'form', $3)`, s.id, status, at)
+}
+
+// session is an hour long; made is when it was put in the agenda.
+func (s studio) session(t *testing.T, d testdb.DB, status, made, starts string) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status, created_at)
+		VALUES ($1, $2, $3, 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $4, $6)`, s.id, s.owner, s.client, status, starts, made)
+}
+
+func (s studio) consent(t *testing.T, d testdb.DB, status, at string) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO consents (tenant_id, client_id, channel, status, proof, wording_version, created_at)
+		VALUES ($1, $2, 'insights', $3, 'teste', 'insights-v1', $4)`, s.id, s.client, status, at)
+}
+
+func (s studio) link(t *testing.T, d testdb.DB, hash byte, revoked bool) {
+	t.Helper()
+	_, err := d.Owner.Exec(context.Background(), `INSERT INTO client_links (token_hash, studio_id, client_id, revoked_at)
+		VALUES ($1, $2, $3, CASE WHEN $4 THEN now() END)`, bytes.Repeat([]byte{hash}, 32), s.id, s.client, revoked)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func signIn(t *testing.T, d testdb.DB, user uuid.UUID, hash byte, seen time.Time) {
+	t.Helper()
+	_, err := d.Owner.Exec(context.Background(), `INSERT INTO sessions (token_hash, user_id, expires_at, last_seen_at)
+		VALUES ($1, $2, now() + interval '30 days', $3)`, bytes.Repeat([]byte{hash}, 32), user, seen)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Everything here is read on the runtime pool: a production pod holds no other credentials.
+func TestCollect(t *testing.T) {
+	d := testdb.New(t)
+	a, b := newStudio(t, d, "alpha"), newStudio(t, d, "bravo")
+
+	a.post(t, d, "published", "2026-12-21T02:59:00Z") // still Sunday there: the week before
+	a.post(t, d, "published", "2026-12-21T03:00:00Z")
+	a.post(t, d, "unpublished", "2026-12-22T12:00:00Z")
+	a.request(t, d, "new", "2026-12-22T12:00:00Z")
+	a.request(t, d, "replied", "2026-12-22T12:00:00Z")
+	a.request(t, d, "booked", "2026-12-16T12:00:00Z")
+	a.request(t, d, "archived", "2026-12-16T12:00:00Z")
+	a.request(t, d, "new", "2026-12-07T02:00:00Z") // the week before the two shown
+	a.session(t, d, "completed", "2026-12-15T12:00:00Z", "2026-12-22T12:00:00Z")
+	a.session(t, d, "no_show", "2026-12-15T12:00:00Z", "2026-12-22T15:00:00Z")
+	a.session(t, d, "cancelled", "2026-12-15T12:00:00Z", "2026-12-22T18:00:00Z")
+	a.session(t, d, "confirmed", "2026-12-22T12:00:00Z", "2027-01-10T12:00:00Z")
+	a.consent(t, d, "withdrawn", "2026-12-01T12:00:00Z")
+	a.consent(t, d, "granted", "2026-12-02T12:00:00Z")
+	a.link(t, d, 1, true)
+	a.link(t, d, 2, false)
+	a.link(t, d, 3, false) // the same client's second
+	b.consent(t, d, "granted", "2026-12-01T12:00:00Z")
+	b.consent(t, d, "withdrawn", "2026-12-02T12:00:00Z")
+	b.link(t, d, 4, true)
+
+	got, err := collect(context.Background(), rls.New(d.Runtime), options{Weeks: 2}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Slug != "alpha" || got[1].Slug != "bravo" {
+		t.Fatalf("got %d studios, want alpha and bravo", len(got))
+	}
+	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
+	want := []sqlc.PilotWeeksRow{
+		{Monday: day(14), PostsPublished: 1, Received: 2, Booked: 1, Archived: 1, SessionsBooked: 2},
+		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 1, Done: 1, Missed: 1, Cancelled: 1},
+	}
+	if !slices.Equal(got[0].Weeks, want) {
+		t.Errorf("alpha's weeks =\n%+v\nwant\n%+v", got[0].Weeks, want)
+	}
+	if !slices.Equal(got[1].Weeks, []sqlc.PilotWeeksRow{{Monday: day(14)}, {Monday: day(21)}}) {
+		t.Errorf("bravo's weeks = %+v, want none of alpha's", got[1].Weeks)
+	}
+	if r := got[0]; r.Totals != (sqlc.PilotTotalsRow{Posts: 2, Clients: 1, InsightsGranted: 1}) || r.WithLink != 1 {
+		t.Errorf("alpha today = %+v, %d with a link", r.Totals, r.WithLink)
+	}
+	if r := got[1]; r.Totals != (sqlc.PilotTotalsRow{Clients: 1}) || r.WithLink != 0 {
+		t.Errorf("bravo today = %+v, %d with a link", r.Totals, r.WithLink)
+	}
+}
+
+// The team's own studio and accounts are left out, and nobody else.
+func TestCollectExceptions(t *testing.T) {
+	d := testdb.New(t)
+	a, b := newStudio(t, d, "alpha"), newStudio(t, d, "bravo")
+	ctx := context.Background()
+	if _, err := d.Owner.Exec(ctx, `INSERT INTO memberships (user_id, tenant_id, role) VALUES ($1, $2, 'artist')`, b.owner, a.id); err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, d, a.owner, 1, now.AddDate(0, 0, -9))
+	signIn(t, d, a.owner, 2, now.AddDate(0, 0, -2)) // on another device
+	signIn(t, d, b.owner, 3, now)
+	r := rls.New(d.Runtime)
+
+	got, err := collect(ctx, r, options{Weeks: 1}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := staff(got[0]); s != "artist 2026-12-23, owner 2026-12-21" {
+		t.Errorf("staff = %q", s)
+	}
+	got, err = collect(ctx, r, options{Weeks: 1, ExceptStudios: []string{"bravo"}, ExceptUsers: []string{"Owner@Bravo.Test"}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Slug != "alpha" || staff(got[0]) != "owner 2026-12-21" {
+		t.Errorf("got %d studios, the first with %q, want alpha with its owner alone", len(got), staff(got[0]))
+	}
+}
+
+// A typing mistake in an exception would count the team's own use, so it is an error.
+func TestCollectRefuses(t *testing.T) {
+	d := testdb.New(t)
+	newStudio(t, d, "alpha")
+	for name, tc := range map[string]struct {
+		opt  options
+		want error
+	}{
+		"no weeks":       {options{Weeks: 0}, errBadWeeks},
+		"too many weeks": {options{Weeks: maxWeeks + 1}, errBadWeeks},
+		"unknown studio": {options{Weeks: 1, ExceptStudios: []string{"alfa"}}, errUnknownStudio},
+		"unknown user":   {options{Weeks: 1, ExceptUsers: []string{"owner@alfa.test"}}, errUnknownUser},
+		"not an address": {options{Weeks: 1, ExceptUsers: []string{"owner"}}, errUnknownUser},
+	} {
+		if _, err := collect(context.Background(), rls.New(d.Runtime), tc.opt, now); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err = %v, want %v", name, err, tc.want)
+		}
+	}
+}
+
+// The report is read over the operator's shoulder: it never says who anybody is.
+func TestWriteNamesNobody(t *testing.T) {
+	d := testdb.New(t)
+	a := newStudio(t, d, "alpha")
+	a.request(t, d, "new", "2026-12-22T12:00:00Z")
+	got, err := collect(context.Background(), rls.New(d.Runtime), options{Weeks: 1}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := write(&out, got); err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"Segredo", "@", "351912345398"} {
+		if strings.Contains(out.String(), secret) {
+			t.Errorf("the report shows %q:\n%s", secret, out.String())
+		}
+	}
+	for _, want := range []string{"alpha (Casa alpha)", "owner not signed in", "2026-12-21"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("the report lacks %q:\n%s", want, out.String())
+		}
+	}
+}
+
+func TestList(t *testing.T) {
+	if got := list(" Alpha, ,bravo,"); !slices.Equal(got, []string{"alpha", "bravo"}) {
+		t.Errorf("list = %q", got)
+	}
+	if got := list(""); got == nil || len(got) != 0 {
+		t.Errorf("list of nothing = %#v, want empty and not nil: NULL would match no address at all", got)
+	}
+}

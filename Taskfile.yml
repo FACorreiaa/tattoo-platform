@@ -36,6 +36,18 @@ tasks:
     cmds:
       - go run ./cmd/create-studio {{.CLI_ARGS}}
 
+  member:
+    desc: 'Give someone a sign-in at a studio: task member -- -slug casa-negra -email artist@example.com -role artist'
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/add-member {{.CLI_ARGS}}
+
+  pilot:
+    desc: 'How much each studio uses the platform, per week: task pilot -- -weeks 8 -except-studio demo'
+    dir: tattoo-platform-api
+    cmds:
+      - go run ./cmd/pilot-report {{.CLI_ARGS}}
+
   gen:
     desc: oapi-codegen, sqlc and the web api-client
     cmds:
