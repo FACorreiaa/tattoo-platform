@@ -91,14 +91,22 @@ func (s *Service) Callback(ctx context.Context, p tenancy.Principal, code, state
 		logVendor(ctx, "calendar sign-in refused", p.TenantID, err)
 		return errExchange
 	}
+	// The code is used up and this is the only token for it, so from here on nothing hangs on the
+	// request. The list and the storing have a limit each: a slow list must not cost the token.
+	ctx = context.WithoutCancel(ctx)
 	var list []Info
 	if canList(tok) {
-		if list, err = cal.ListCalendars(ctx, tok); err != nil {
+		listCtx, cancel := context.WithTimeout(ctx, listTimeout)
+		list, err = cal.ListCalendars(listCtx, tok)
+		cancel()
+		if err != nil {
 			// The connection is good without it; only the account stays unknown.
 			logVendor(ctx, "calendars not listed at sign-in", p.TenantID, err)
 			list = nil
 		}
 	}
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
+	defer cancel()
 	return wrap("callback", s.activate(ctx, p, id, tok, list))
 }
 
@@ -127,7 +135,8 @@ func (s *Service) claimState(ctx context.Context, p tenancy.Principal, state str
 //
 // The account is its primary calendar's id. A different one than before starts afresh. One
 // that was not known before, or is not now, keeps the app's calendar: whether it is still
-// there is found out when a session is written to it.
+// there is found out when a session is written to it. What the last reading said stays only
+// when the account is known to be the same one.
 func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUID, tok Token, list []Info) error {
 	sealed, err := s.sealToken(tok, p.TenantID, id)
 	if err != nil {
@@ -148,14 +157,14 @@ func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUI
 		}
 		next := sqlc.ActivateCalendarConnectionParams{
 			ID: id, TokenSealed: sealed, Scopes: orEmpty(tok.Scopes), AccountLabel: account,
-			AppCalendarID: c.AppCalendarID, BusyCalendarIds: c.BusyCalendarIds,
-			UnreadableCalendarIds: c.UnreadableCalendarIds, LastReadAt: c.LastReadAt,
+			AppCalendarID: c.AppCalendarID, BusyCalendarIds: c.BusyCalendarIds, UnreadableCalendarIds: []string{},
 		}
 		switch {
-		case account == nil || sameLabel(c.AccountLabel, account):
+		case account == nil:
+		case sameLabel(c.AccountLabel, account):
+			next.UnreadableCalendarIds, next.LastReadAt = keep(c.UnreadableCalendarIds, c.BusyCalendarIds), c.LastReadAt
 		case c.AccountLabel != nil:
-			next.AppCalendarID, next.LastReadAt = nil, nil
-			next.BusyCalendarIds, next.UnreadableCalendarIds = []string{*account}, []string{}
+			next.AppCalendarID, next.BusyCalendarIds = nil, []string{*account}
 		default:
 			// The first time the account is known: what was chosen stays as far as it is this
 			// account's, and with nothing chosen its primary is.

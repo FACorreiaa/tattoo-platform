@@ -176,6 +176,37 @@ func TestRevokedNeedsReauth(t *testing.T) {
 	}
 }
 
+// The vendor ends the access while the connection changes under the call. What the row says by
+// then is the answer: only a token that has not had its turn is worth another try.
+func TestRefusedWhileConnectionChanges(t *testing.T) {
+	for name, c := range map[string]struct {
+		change       func(*testing.T, *site)
+		status       int
+		code, stored string // the answer, and the connection's status afterwards
+	}{
+		"replaced": {func(t *testing.T, s *site) { s.connect(t, s.artist) }, http.StatusServiceUnavailable, "calendar_unavailable", "active"},
+		"deleted": {func(t *testing.T, s *site) {
+			if rec := s.call(t, s.artist, http.MethodDelete, "/agenda/calendar", nil); rec.Code != http.StatusNoContent {
+				t.Errorf("disconnect: %d %s", rec.Code, rec.Body)
+			}
+		}, http.StatusConflict, "calendar_not_connected", "none"},
+		"already broken": {func(t *testing.T, s *site) {
+			s.exec(t, s.artist, `UPDATE calendar_connections SET status = 'needs_reauth'`)
+		}, http.StatusConflict, "calendar_needs_reauth", "needs_reauth"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSite(t)
+			s.connect(t, s.artist)
+			s.fake.FailNext(vendorapi.ErrReconnect)
+			s.fake.during("list", func() { c.change(t, s) })
+			wantError(t, s.call(t, s.artist, http.MethodGet, "/agenda/calendar/calendars", nil), c.status, c.code)
+			if got := s.status(t, s.artist); got.Status != c.stored {
+				t.Errorf("status = %q, want %q", got.Status, c.stored)
+			}
+		})
+	}
+}
+
 func TestLostKeyNeedsReauth(t *testing.T) {
 	s := newSite(t)
 	s.connect(t, s.artist)
@@ -306,6 +337,23 @@ func TestUpdateRefusesOwnAndUnknown(t *testing.T) {
 	}
 	if rec := s.choose(t, s.artist); rec.Code != http.StatusOK || len(s.row(t, s.artist).BusyCalendarIds) != 0 {
 		t.Errorf("choosing none: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A calendar that is no longer chosen is not named as unreadable any more.
+func TestUpdateForgetsUnreadable(t *testing.T) {
+	s := newSite(t)
+	s.connect(t, s.artist)
+	if rec := s.choose(t, s.artist, familiaID, pessoalID); rec.Code != http.StatusOK {
+		t.Fatalf("choose: %d %s", rec.Code, rec.Body)
+	}
+	s.exec(t, s.artist, `UPDATE calendar_connections SET unreadable_calendar_ids = busy_calendar_ids, last_read_at = now()`)
+	for _, ids := range [][]string{{principalID, pessoalID}, {}} {
+		got := want[status](t, s.choose(t, s.artist, ids...), http.StatusOK)
+		still := slices.DeleteFunc([]string{pessoalID}, func(id string) bool { return !slices.Contains(ids, id) })
+		if !slices.Equal(got.Unreadable, still) || got.LastReadAt == nil {
+			t.Errorf("choosing %v: unreadable %v, read %v; want %v and the reading kept", ids, got.Unreadable, got.LastReadAt, still)
+		}
 	}
 }
 

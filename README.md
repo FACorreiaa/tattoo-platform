@@ -117,7 +117,7 @@ Read by `tattoo-platform-api/internal/config`.
 | `GOOGLE_CLIENT_ID` | none | The app's OAuth client at Google, for artists who connect their calendar; its redirect address is `PUBLIC_BASE_URL` + `/api/oauth/google/callback`. Goes with the secret and the key: with neither id nor secret Google is off, with only some the server stops. Not used in `dev` (the fake) |
 | `GOOGLE_CLIENT_SECRET` | none | Its secret |
 | `TOKEN_ENCRYPTION_KEY` | none; a fixed development key in `dev` | 32 bytes in base64 (`openssl rand -base64 32`): encrypts the tokens of connected accounts. With another key everybody has to connect again |
-| `INTEGRATIONS_FAKE_SLUGS` | `demo` | Studios, by slug and separated by commas, that get the fake of every integration outside `dev` too, when there is a `TOKEN_ENCRYPTION_KEY` |
+| `INTEGRATIONS_FAKE_SLUGS` | `demo` | Studios, by slug and separated by commas, that get the fake of every integration outside `dev` too, when there is a `TOKEN_ENCRYPTION_KEY`. Empty means `demo` too; to have none, set it to a single comma (`,`) |
 | `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 
 The dev values (with `ENV=dev`) are in `tattoo-platform-api/.env.example`. The local

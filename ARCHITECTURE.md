@@ -549,11 +549,13 @@ database. The public ones run as `rls.System` for the studio the slug names.
   checks the role. The state must be on that user's row in that studio. It is used up by the `UPDATE`
   that finds it, before Google is asked. The answer is always 303 to
   `/app/agenda/settings?calendar=connected`, `denied` or `failed`, and no log has the code or the state.
-  Until a sign-in succeeds, the connection that was there keeps working.
+  Until a sign-in succeeds, the connection that was there keeps working. Once Google has given a token,
+  the rest does not hang on the request: the code works once, and the browser may have left.
 - **What was granted.** A person can untick any permission, so `scopes` says what the app may do:
   `canWrite` and `canReadBusy` are separate. The account is known by its primary calendar's id, when the
   list may be read. Another account than before starts with its own primary as the only calendar whose
-  busy times count, and with no calendar of the app's.
+  busy times count, and with no calendar of the app's. `unreadable_calendar_ids` holds chosen calendars
+  only, and it and `last_read_at` stay only when the account is known to be the same.
 - **Tokens.** They are sealed with `TOKEN_ENCRYPTION_KEY` (`secretbox`), bound to the studio and the row:
   copied to another row they do not open. One that does not open makes the connection `needs_reauth`,
   as access that Google ended does. `calendars.Service.withToken` is the only way to use one. No

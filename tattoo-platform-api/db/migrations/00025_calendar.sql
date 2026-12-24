@@ -99,6 +99,12 @@ ALTER TABLE busy_blocks
 CREATE INDEX busy_blocks_calendar ON busy_blocks (tenant_id, connection_id);
 
 -- +goose Down
+-- The blocks read from Google go with their connections. app_owner sees no row of a FORCE table,
+-- so without lifting it the DELETE would find none, and neither would the check of the foreign
+-- key when this runs Up again: it would take their dead ids.
+ALTER TABLE busy_blocks NO FORCE ROW LEVEL SECURITY;
+DELETE FROM busy_blocks WHERE source = 'google';
+ALTER TABLE busy_blocks FORCE ROW LEVEL SECURITY;
 DROP INDEX busy_blocks_calendar;
 ALTER TABLE busy_blocks DROP CONSTRAINT busy_blocks_connection_fkey;
 DROP TABLE calendar_events;

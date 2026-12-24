@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/calendars"
+	"tt-platform-api/internal/features/identity/identitytest"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/platform/token"
 	"tt-platform-api/internal/platform/vendorapi"
@@ -184,11 +186,16 @@ func TestDenied(t *testing.T) {
 	s := newSite(t)
 	query := s.start(t, s.artist)
 	refused := url.Values{"error": {"access_denied"}, "state": query["state"]}
+	if _, err := sqlc.New(s.d.Owner).EnsureUserByEmail(t.Context(), "nowhere@example.test"); err != nil {
+		t.Fatal(err)
+	}
+	nowhere := identitytest.SignIn(t, s.d, s.idSvc, s.outbox, "nowhere@example.test") // in no studio
 	for name, c := range map[string]struct {
 		session string
 		query   url.Values
 	}{
 		"no session":      {"", refused},
+		"no studio":       {nowhere, refused},
 		"unknown session": {"x", refused},
 		"no state":        {s.artist.session, url.Values{"error": {"access_denied"}}},
 		"wrong state":     {s.artist.session, url.Values{"error": {"access_denied"}, "state": {"x"}}},
@@ -292,14 +299,26 @@ func TestOtherAccountSwitchesSelection(t *testing.T) {
 	s.connect(t, s.artist)
 	check("the same account", principalID, "app", mine, mine, true)
 
-	// Unknown: nothing is thrown away, and the label does not claim the old account.
+	// A calendar that is no longer chosen does not stay among the unreadable ones.
+	s.exec(t, s.artist, `UPDATE calendar_connections SET unreadable_calendar_ids = '{principal@example.com,pessoal@example.com}'`)
+	s.connect(t, s.artist)
+	check("the same account with a stale id", principalID, "app", mine, mine, true)
+
+	// Unknown: what was chosen stays, and neither the label nor the last reading claims the old
+	// account.
 	s.fake.Untick(calendars.ScopeCalendarList)
 	s.connect(t, s.artist)
-	check("an unknown account", "", "app", mine, mine, true)
+	check("an unknown account", "", "app", mine, []string{}, false)
+	used()
+	s.connect(t, s.artist)
+	check("an unknown account again", "", "app", mine, []string{}, false)
+	// What was read in between was read from an account nobody could name.
+	used()
 	s.fake.Untick()
 	s.connect(t, s.artist)
-	check("known again", principalID, "app", mine, mine, true)
+	check("known again", principalID, "app", mine, []string{}, false)
 
+	used()
 	s.fake.UseAccount(otherID)
 	s.connect(t, s.artist)
 	check("another account", otherID, "", []string{otherID}, []string{}, false)
@@ -342,6 +361,25 @@ func TestDisconnectDuringCallback(t *testing.T) {
 	}
 	if c := s.row(t, s.artist); c != nil {
 		t.Errorf("a connection is left: %s", c.Status)
+	}
+}
+
+// The code works once, so once there is a token for it, it is stored though the browser left.
+func TestCallbackAfterBrowserLeft(t *testing.T) {
+	s := newSite(t)
+	query := s.start(t, s.artist)
+	ctx, leave := context.WithCancel(context.Background())
+	defer leave()
+	s.fake.during("exchange", leave)
+	p := tenancy.Principal{UserID: s.artist.id, TenantID: s.artist.studio, Role: "artist"}
+	if err := s.service(s.config()).Callback(ctx, p, query.Get("code"), query.Get("state"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.status(t, s.artist); got.Status != "active" || got.AccountLabel == nil {
+		t.Errorf("status = %+v, want it active with its account", got)
+	}
+	if !s.fake.limited.Load() {
+		t.Error("the list of the calendars has no limit on its time")
 	}
 }
 

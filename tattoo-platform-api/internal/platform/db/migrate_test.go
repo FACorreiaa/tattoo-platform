@@ -4,8 +4,80 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
+	"tt-platform-api/db/migrations"
 	"tt-platform-api/internal/platform/testdb"
 )
+
+// Taking 00025 back removes the blocks read from Google: their connections go, and a later Up
+// would take the dead ids, because row-level security hides the rows from the check of the new
+// foreign key too.
+func TestCalendarDownRemovesGoogleBlocks(t *testing.T) {
+	d, ctx := testdb.New(t), context.Background()
+	conn := stdlib.OpenDBFromPool(d.Owner)
+	defer conn.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tenant string
+	err = d.Owner.QueryRow(ctx, `INSERT INTO tenants (slug, name) VALUES ('alpha', 'alpha') RETURNING id`).Scan(&tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// in runs fn in the studio, as the system.
+	in := func(fn func(tx pgx.Tx) error) {
+		t.Helper()
+		err := pgx.BeginFunc(ctx, d.Owner, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, tenant); err != nil {
+				return err
+			}
+			return fn(tx)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	in(func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+			WITH u AS (INSERT INTO users (email) VALUES ('a@alpha.test') RETURNING id),
+			     c AS (INSERT INTO calendar_connections (tenant_id, user_id) SELECT $1, id FROM u RETURNING id, user_id)
+			INSERT INTO busy_blocks (tenant_id, artist_user_id, starts_at, ends_at, source, connection_id)
+			SELECT $1::uuid, user_id, now(), now() + interval '1 hour', 'google', id FROM c
+			UNION ALL SELECT $1::uuid, user_id, now(), now() + interval '1 hour', 'manual', NULL FROM c`, tenant)
+		return err
+	})
+	check := func(when string) {
+		t.Helper()
+		var google, manual int
+		in(func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE source = 'google'), count(*) FILTER (WHERE source = 'manual')
+				FROM busy_blocks`).Scan(&google, &manual)
+		})
+		if google != 0 || manual != 1 {
+			t.Errorf("%s: %d blocks from Google and %d by hand, want 0 and 1", when, google, manual)
+		}
+		var enabled, forced bool
+		if err := d.Owner.QueryRow(ctx, `SELECT relrowsecurity, relforcerowsecurity FROM pg_class
+			WHERE oid = 'busy_blocks'::regclass`).Scan(&enabled, &forced); err != nil {
+			t.Fatal(err)
+		}
+		if !enabled || !forced {
+			t.Errorf("%s: row-level security enabled %t, forced %t; want both", when, enabled, forced)
+		}
+	}
+	if _, err := provider.DownTo(ctx, 24); err != nil {
+		t.Fatal(err)
+	}
+	check("down")
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check("up again")
+}
 
 func TestMigrateCreatesTablesOwnedByAppOwner(t *testing.T) {
 	d := testdb.New(t)

@@ -43,6 +43,8 @@ type hooked struct {
 	*calendars.Fake
 	mu    sync.Mutex
 	hooks map[string]func()
+	// limited says whether the last ListCalendars had a limit on its time.
+	limited atomic.Bool
 }
 
 func (h *hooked) during(call string, fn func()) {
@@ -83,6 +85,11 @@ func (h *hooked) Revoke(ctx context.Context, t calendars.Token) error {
 }
 
 func (h *hooked) ListCalendars(ctx context.Context, t calendars.Token) ([]calendars.Info, error) {
+	_, ok := ctx.Deadline()
+	h.limited.Store(ok)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	list, err := h.Fake.ListCalendars(ctx, t)
 	h.run("list")
 	return list, err

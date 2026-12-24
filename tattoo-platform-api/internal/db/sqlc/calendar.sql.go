@@ -228,18 +228,20 @@ func (q *Queries) SaveCalendarToken(ctx context.Context, arg SaveCalendarTokenPa
 }
 
 const setBusyCalendars = `-- name: SetBusyCalendars :one
-UPDATE calendar_connections SET busy_calendar_ids = $1, updated_at = now()
-WHERE id = $2
+UPDATE calendar_connections
+SET busy_calendar_ids = $1, unreadable_calendar_ids = $2, updated_at = now()
+WHERE id = $3
 RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
 `
 
 type SetBusyCalendarsParams struct {
-	BusyCalendarIds []string
-	ID              uuid.UUID
+	BusyCalendarIds       []string
+	UnreadableCalendarIds []string
+	ID                    uuid.UUID
 }
 
 func (q *Queries) SetBusyCalendars(ctx context.Context, arg SetBusyCalendarsParams) (CalendarConnection, error) {
-	row := q.db.QueryRow(ctx, setBusyCalendars, arg.BusyCalendarIds, arg.ID)
+	row := q.db.QueryRow(ctx, setBusyCalendars, arg.BusyCalendarIds, arg.UnreadableCalendarIds, arg.ID)
 	var i CalendarConnection
 	err := row.Scan(
 		&i.TenantID,

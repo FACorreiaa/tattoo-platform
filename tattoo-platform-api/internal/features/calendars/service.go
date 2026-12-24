@@ -49,8 +49,10 @@ const (
 	tokenPurpose = "calendar_token"
 	// revokeTimeout bounds the wait for a vendor to end an access.
 	revokeTimeout = 5 * time.Second
-	// deleteTimeout bounds the deletion before it, which does not hang on the request either.
-	deleteTimeout = 5 * time.Second
+	// listTimeout bounds the wait for the list of calendars that ends a sign-in.
+	listTimeout = 10 * time.Second
+	// writeTimeout bounds a write of our own that does not hang on the request.
+	writeTimeout = 5 * time.Second
 )
 
 // Config is what the calendars are connected with.
@@ -201,7 +203,9 @@ func (s *Service) Update(ctx context.Context, p tenancy.Principal, in UpdateInpu
 			slices.ContainsFunc(busy, func(id string) bool { return isOwn(c, id) }) {
 			return ErrInvalidCalendars
 		}
-		c, err = q.SetBusyCalendars(ctx, sqlc.SetBusyCalendarsParams{ID: c.ID, BusyCalendarIds: busy})
+		c, err = q.SetBusyCalendars(ctx, sqlc.SetBusyCalendarsParams{
+			ID: c.ID, BusyCalendarIds: busy, UnreadableCalendarIds: keep(c.UnreadableCalendarIds, busy),
+		})
 		out = toConnection(&c)
 		return err
 	})
@@ -238,7 +242,7 @@ func (s *Service) Disconnect(ctx context.Context, p tenancy.Principal) error {
 // forget deletes the caller's connection and returns it as it was, nil if there was none, with
 // the calendar of their studio, nil if it has none.
 func (s *Service) forget(ctx context.Context, p tenancy.Principal) (*sqlc.CalendarConnection, Calendar, error) {
-	ctx, cancel := context.WithTimeout(ctx, deleteTimeout)
+	ctx, cancel := context.WithTimeout(ctx, writeTimeout)
 	defer cancel()
 	var (
 		out *sqlc.CalendarConnection
@@ -371,6 +375,10 @@ func (s *Service) withToken(ctx context.Context, tenantID, connectionID uuid.UUI
 		case broken:
 			return ErrNeedsReauth
 		}
+		// The row changed meanwhile. Without a connection that works, that is the answer.
+		if _, err := s.open(ctx, tenantID, connectionID); err != nil {
+			return err
+		}
 		// Another token has been stored since. It gets its turn with the next try.
 		return &vendorapi.RetryAfterError{After: time.Second}
 	}
@@ -460,7 +468,7 @@ func (s *Service) refresh(ctx context.Context, a access) (access, error) {
 }
 
 // giveUp marks a's connection as needing to be connected again, and reports whether it did:
-// not when a's token is no longer the one stored.
+// not when a's token is no longer the one stored, or the connection is gone or broken already.
 func (s *Service) giveUp(ctx context.Context, a access) (bool, error) {
 	var broken bool
 	err := s.db.WithTenantJobs(ctx, rls.System(a.tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
@@ -530,6 +538,17 @@ func isOwn(c sqlc.CalendarConnection, id string) bool {
 
 func sameLabel(a, b *string) bool {
 	return (a == nil) == (b == nil) && (a == nil || *a == *b)
+}
+
+// keep is those of ids that are in of, never nil.
+func keep(ids, of []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if slices.Contains(of, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // orEmpty is s, or an empty slice for nil, which the columns do not take.

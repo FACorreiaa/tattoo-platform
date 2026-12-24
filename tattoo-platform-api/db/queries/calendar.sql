@@ -43,7 +43,8 @@ UPDATE calendar_connections SET status = 'needs_reauth', updated_at = now()
 WHERE id = @id AND status = 'active' AND token_sealed = @used::bytea;
 
 -- name: SetBusyCalendars :one
-UPDATE calendar_connections SET busy_calendar_ids = @busy_calendar_ids, updated_at = now()
+UPDATE calendar_connections
+SET busy_calendar_ids = @busy_calendar_ids, unreadable_calendar_ids = @unreadable_calendar_ids, updated_at = now()
 WHERE id = @id
 RETURNING *;
 

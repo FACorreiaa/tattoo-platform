@@ -88,18 +88,19 @@ func TestDevelopmentKeyIsFixed(t *testing.T) {
 func TestLoadFakeSlugs(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://x")
 	t.Setenv("ENV", "dev")
-	t.Setenv("INTEGRATIONS_FAKE_SLUGS", "")
-	os.Unsetenv("INTEGRATIONS_FAKE_SLUGS") // t.Setenv restores the original value afterwards
 	for _, c := range []struct {
 		value string
 		want  []string
 	}{
-		{"", []string{"demo"}},
+		{"unset", []string{"demo"}},
+		{"", []string{"demo"}}, // set to nothing
+		{",", nil},             // how to have none
 		{"alpha", []string{"alpha"}},
 		{" Demo, alpha ,", []string{"demo", "alpha"}},
 	} {
-		if c.value != "" {
-			t.Setenv("INTEGRATIONS_FAKE_SLUGS", c.value)
+		t.Setenv("INTEGRATIONS_FAKE_SLUGS", c.value)
+		if c.value == "unset" {
+			os.Unsetenv("INTEGRATIONS_FAKE_SLUGS") // t.Setenv restores the original value afterwards
 		}
 		cfg, err := config.Load()
 		if err != nil || !slices.Equal(cfg.IntegrationsFakeSlugs, c.want) {
