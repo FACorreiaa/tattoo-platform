@@ -226,3 +226,30 @@ func TestPersonalLinksReachTheAPIUnstripped(t *testing.T) {
 		}
 	}
 }
+
+// The path of a booking's page is its key: it stays out of other sites' logs and of search engines.
+func TestABookingsPageKeepsItsAddress(t *testing.T) {
+	for _, target := range []string{"/demo/booking/tok3n", "/demo/booking/tok3n/", "/demo/booking/tok3n/later?x=1"} {
+		res := serve(t, http.MethodGet, target)
+		if res.Code != http.StatusOK || res.Body.String() != indexHTML {
+			t.Fatalf("GET %s = %d %q, want the shell", target, res.Code, res.Body)
+		}
+		if got := res.Header().Get("Referrer-Policy"); got != "same-origin" {
+			t.Errorf("GET %s: Referrer-Policy = %q, want same-origin", target, got)
+		}
+		if got := res.Header().Get("X-Robots-Tag"); got != "noindex" {
+			t.Errorf("GET %s: X-Robots-Tag = %q, want noindex", target, got)
+		}
+	}
+}
+
+func TestOtherPagesSetNoReferrerPolicy(t *testing.T) {
+	for _, target := range []string{"/", "/demo", "/demo/book", "/demo/booking", "/demo/bookings/x", "/booking/x", "/app/x/booking/y"} {
+		res := serve(t, http.MethodGet, target)
+		for _, name := range []string{"Referrer-Policy", "X-Robots-Tag"} {
+			if got := res.Header().Get(name); got != "" {
+				t.Errorf("GET %s: %s = %q, want none", target, name, got)
+			}
+		}
+	}
+}

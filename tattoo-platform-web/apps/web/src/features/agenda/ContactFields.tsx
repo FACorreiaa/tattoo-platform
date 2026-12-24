@@ -1,9 +1,10 @@
 import type { ReactElement } from "react";
 
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import { m } from "@/paraglide/messages.js";
 import { TextField } from "@/ui/TextField.tsx";
 
-import type { BookDraft, BookErrors } from "./bookSession.ts";
+import type { BookDraft, BookErrors } from "./bookDraft.ts";
 import type { ChangeField } from "./useDraftForm.ts";
 import { useSetField } from "./useDraftForm.ts";
 
@@ -11,12 +12,14 @@ interface ContactFieldsProps {
   draft: BookDraft;
   change: ChangeField<BookDraft>;
   errors: BookErrors;
+  /** Whose numbers need no code; undefined when every number does. */
+  phoneCountry: PhoneCountry | undefined;
 }
 
 const HINT_ID = "session-contact-hint";
 
 /** Someone who may not be a client yet: a name and one way to reach them. */
-function ContactFields({ draft, change, errors }: ContactFieldsProps): ReactElement {
+function ContactFields({ draft, change, errors, phoneCountry }: ContactFieldsProps): ReactElement {
   const setName = useSetField(change, "name");
   const setPhone = useSetField(change, "phone");
   const setEmail = useSetField(change, "email");
@@ -41,6 +44,11 @@ function ContactFields({ draft, change, errors }: ContactFieldsProps): ReactElem
         value={draft.phone}
         onChange={setPhone}
         error={errors.phone}
+        description={
+          phoneCountry === undefined
+            ? m.intake_phone_hint()
+            : m.intake_phone_hint_other({ prefix: phoneCountry.prefix })
+        }
       />
       <TextField
         label={m.client_email_label()}

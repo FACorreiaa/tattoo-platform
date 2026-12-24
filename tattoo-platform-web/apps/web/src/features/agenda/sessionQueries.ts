@@ -73,9 +73,11 @@ async function moveSession(appointmentId: string, body: AppointmentMove): Promis
   return data;
 }
 
-async function cancelSession(appointmentId: string): Promise<Appointment> {
+/** Calls a session off; without `notifyClient` the API decides whether the client gets a mail. */
+async function cancelSession(appointmentId: string, notifyClient: boolean | undefined): Promise<Appointment> {
   const { data, error, response } = await apiClient.POST("/agenda/appointments/{appointmentId}/cancel", {
     params: { path: { appointmentId } },
+    ...(notifyClient === undefined ? {} : { body: { notifyClient } }),
   });
   if (data === undefined) {
     throw new ApiFailureError("POST /agenda/appointments/{appointmentId}/cancel", response, error);

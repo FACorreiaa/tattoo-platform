@@ -8,7 +8,7 @@ import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
 import type { PublicImage, PublicPostList, PublicStudio, StudioPageLookup } from "./loadStudio.ts";
-import { StudioRoute } from "./StudioPage.tsx";
+import { StudioRoute } from "./StudioRoute.tsx";
 
 const COVER: PublicImage = {
   width: 1600,

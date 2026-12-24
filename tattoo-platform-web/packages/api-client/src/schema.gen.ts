@@ -1761,7 +1761,7 @@ export interface paths {
         };
         /**
          * The agenda between two instants (staff only)
-         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these three to one artist; artists is always all of them.
+         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all.
          */
         get: operations["listAgenda"];
         put?: never;
@@ -1783,7 +1783,7 @@ export interface paths {
         put?: never;
         /**
          * Book a session (staff only)
-         * @description The session is confirmed at once, and may start in the past. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId, contact and intakeId. A contact, or the sender of the lead intakeId, is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. The session keeps the lead's name and contacts, and the lead becomes booked; one already booked may have another session. Warnings do not stop the booking. Send X-Tp-Tenant.
+         * @description The session is confirmed at once, and may start in the past. The client gets a mail unless notifyClient is false or the session has started. It needs a serviceId or a serviceName; what the request leaves out of name, price and deposit comes from the service, and a priceCents it gives is an agreed price (priceFrom false). It is for exactly one of clientId, contact and intakeId. A contact, or the sender of the lead intakeId, is matched with a client by email, phone, then Instagram, or becomes a new client, assigned to the artist. The session keeps the lead's name and contacts, and the lead becomes booked; one already booked may have another session. Warnings do not stop the booking. Send X-Tp-Tenant.
          */
         post: operations["createAppointment"];
         delete?: never;
@@ -1799,7 +1799,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One session (staff only) */
+        /**
+         * One session (staff only)
+         * @description A request past its expiresAt is expired from that moment.
+         */
         get: operations["getAppointment"];
         put?: never;
         post?: never;
@@ -1824,7 +1827,7 @@ export interface paths {
         put?: never;
         /**
          * Move a session (staff only)
-         * @description A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Warnings do not stop the move. Send X-Tp-Tenant.
+         * @description A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Any other mails the client, unless notifyClient is false or the new time is past. Warnings do not stop the move. Send X-Tp-Tenant.
          */
         post: operations["moveAppointment"];
         delete?: never;
@@ -1844,9 +1847,69 @@ export interface paths {
         put?: never;
         /**
          * Cancel a session (staff only)
-         * @description Calls off a requested or confirmed session for the studio. Send X-Tp-Tenant.
+         * @description Calls off a requested or confirmed session for the studio. The client gets a mail unless notifyClient is false or the session has started. The body may be left out. Send X-Tp-Tenant.
          */
         post: operations["cancelAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/appointments/{appointmentId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm a request (staff only)
+         * @description The request becomes a confirmed session at the time it holds. One made through a personal link is that client's. Any other is matched with a client by email, phone, then Instagram, or becomes a new client (source website), assigned to the artist. The client gets a mail. Send X-Tp-Tenant.
+         */
+        post: operations["confirmBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/appointments/{appointmentId}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline a request (staff only)
+         * @description Its time is free again. The client gets a mail, with message in it if there is one. The body may be left out. Send X-Tp-Tenant.
+         */
+        post: operations["declineBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/appointments/{appointmentId}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What to tell the client by hand, with a fresh private link (staff only)
+         * @description The text of the mail of this kind, in the client's language, for a client whose session has contactByHand, or one staff would rather write to. Every call mints a new private link to the session, which is in this answer only. The studio's old requests are marked expired first, as for a new request, so that the message of kind expired opens as soon as a request is over. Nothing is sent. Send X-Tp-Tenant.
+         */
+        post: operations["openAppointmentMessage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1888,6 +1951,127 @@ export interface paths {
          */
         put: operations["updateAgendaSettings"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The studio's policies in force (staff only) */
+        get: operations["getPolicies"];
+        /**
+         * Save the studio's policies as a new version (owner only)
+         * @description Every save is a version of its own; the earlier ones stay. Send X-Tp-Tenant.
+         */
+        put: operations["putPolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a studio sells, who takes bookings online, and its policies
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. services and policies are there even when booking is closed.
+         */
+        get: operations["getPublicBooking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/booking/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When a service can start with an artist
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The free starts on days calendar days from the day from, in the studio's time zone, in order. A start is at least the studio's notice from now, and never less than 3 hours. The last day is the studio's horizon after today. Days outside that have none.
+         */
+        get: operations["listPublicSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for a session at a free start
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. The request holds the time for 48 hours, or until 2 hours before the start if that is sooner. The answer has the token of the private link to the session, which nothing returns again. It is the same for every stored request, and no answer says whether the studio knows a contact. Checked in this order: the caller's rate limits (at most 5 stored requests an hour, and 30 attempts, refused ones included); the fields; the offer; the time; the studio's open requests and the contact's. asKnownClient is for a visitor with a live personal link of this studio: the session is that client's, and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required.
+         */
+        post: operations["requestBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The session a private link opens
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. It changes nothing. The link opens until 30 days after the session's end. The answer never names the client.
+         */
+        get: operations["getPublicAppointment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings/{token}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a session through its private link
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is. At most 10 calls a minute from one address.
+         */
+        post: operations["cancelPublicAppointment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3360,6 +3544,11 @@ export interface components {
         /** @enum {string} */
         AppointmentStatus: "requested" | "confirmed" | "declined" | "expired" | "cancelled" | "completed" | "no_show";
         /**
+         * @description Why visitors cannot make another request. open_requests: 20 are open, until some are answered. daily_requests: 40 came in the last 24 hours, whatever became of them; it ends by itself, and it is the one given when both hold.
+         * @enum {string}
+         */
+        BookingPauseReason: "open_requests" | "daily_requests";
+        /**
          * @description outside_hours: not wholly inside one of the artist's openings that day. over_busy: over time off.
          * @enum {string}
          */
@@ -3367,6 +3556,7 @@ export interface components {
         /** @description Who a session is for, as it was given when it was booked. A new one needs a phone, an email or an Instagram handle. */
         AppointmentContact: {
             name: string;
+            /** @description With its country code. A new one may leave it out when the number is of the studio's phoneCountry (Agenda). */
             phone?: string;
             email?: string;
             instagram?: string;
@@ -3394,6 +3584,13 @@ export interface components {
             status: components["schemas"]["AppointmentStatus"];
             /** @description A requested or confirmed session over its artist's time off. */
             conflict: boolean;
+            /**
+             * Format: date-time
+             * @description Only of a request: when it ends if nobody answers.
+             */
+            expiresAt?: string;
+            /** @description Neither the session nor its client has an email, so no mail reaches the client. openAppointmentMessage has what to tell them. */
+            contactByHand: boolean;
             clientNote?: string;
             internalNote?: string;
             /** Format: uuid */
@@ -3423,6 +3620,8 @@ export interface components {
              */
             intakeId?: string;
             internalNote?: string;
+            /** @description Whether the client gets a mail. Left out, they do. */
+            notifyClient?: boolean;
         };
         AppointmentUpdate: {
             internalNote?: string;
@@ -3436,6 +3635,37 @@ export interface components {
             durationMinutes: number;
             /** Format: uuid */
             artistId?: string;
+            /** @description Whether the client gets a mail. Left out, they do. */
+            notifyClient?: boolean;
+        };
+        AppointmentCancel: {
+            /** @description Whether the client gets a mail. Left out, they do. */
+            notifyClient?: boolean;
+        };
+        BookingDecline: {
+            /** @description For the client, at most 500 characters. It is only in the mail, or the text of openAppointmentMessage. */
+            message?: string;
+        };
+        BookingConfirmed: {
+            appointment: components["schemas"]["Appointment"];
+            client: components["schemas"]["ConfirmedClient"];
+        };
+        ConfirmedClient: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @description The client is new: the studio had none with these contacts. */
+            created: boolean;
+        };
+        /** @enum {string} */
+        AppointmentMessageKind: "request_received" | "confirmed" | "declined" | "expired" | "moved" | "cancelled_by_studio";
+        AppointmentMessageInput: {
+            kind: components["schemas"]["AppointmentMessageKind"];
+        };
+        AppointmentMessage: {
+            text: string;
+            /** @description Opens WhatsApp with the text typed in. Absent when neither the session nor its client has a phone. */
+            whatsappUrl?: string;
         };
         AppointmentOutcome: {
             /** @enum {string} */
@@ -3453,9 +3683,12 @@ export interface components {
         Agenda: {
             /** @description The studio's IANA time zone, which every time is shown in. */
             timeZone: string;
+            phoneCountry?: components["schemas"]["IntakePhoneCountry"];
             artists: components["schemas"]["AgendaArtist"][];
             appointments: components["schemas"]["Appointment"][];
             busy: components["schemas"]["BusyBlock"][];
+            requests: components["schemas"]["Appointment"][];
+            bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
         };
         AgendaSettings: {
@@ -3468,6 +3701,105 @@ export interface components {
             bookingEnabled: boolean;
             minNoticeHours: number | null;
             horizonDays: number | null;
+        };
+        /** @description What a client should know before a session, in the studio's own words. An empty text, and an age of 0, say nothing and are not shown. */
+        StudioPolicies: {
+            /** @description Goes up with every save. 0 if never saved. */
+            version: number;
+            deposit: string;
+            cancellation: string;
+            minAge: number;
+            preCare: string;
+            aftercare: string;
+        };
+        /** @description Send every field; an empty text says nothing. They are nullable only so that a missing one is not read as empty or 0: it is a 422 invalid_policy. */
+        StudioPoliciesInput: {
+            deposit: string | null;
+            cancellation: string | null;
+            minAge: number | null;
+            preCare: string | null;
+            aftercare: string | null;
+        };
+        PublicBooking: {
+            /** @description Whether the studio takes bookings online. */
+            open: boolean;
+            /** @description The studio's IANA time zone, which every time is shown in. */
+            timeZone: string;
+            services: components["schemas"]["PublicService"][];
+            /** @description Who can be booked online, by name: the artists who take bookings and have weekly hours. Empty when booking is closed. */
+            artists: components["schemas"]["PublicArtist"][];
+            policies?: components["schemas"]["StudioPolicies"];
+        };
+        PublicService: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            priceCents: number;
+            /** @description priceCents is a starting price. */
+            priceFrom: boolean;
+            durationMinutes: number;
+            depositCents: number;
+            /** @description Without it the visitor asks for a quote instead. */
+            bookableOnline: boolean;
+        };
+        PublicArtist: {
+            /** Format: uuid */
+            id: string;
+            displayName: string;
+        };
+        PublicSlots: {
+            slots: string[];
+        };
+        BookingRequest: {
+            /** Format: uuid */
+            serviceId: string;
+            /** Format: uuid */
+            artistId: string;
+            /**
+             * Format: date-time
+             * @description One of the starts listPublicSlots gives.
+             */
+            startsAt: string;
+            /** @description Ask as the client of the visitor's personal link. */
+            asKnownClient: boolean;
+            /** @description 1 to 80 characters. Needed, with one of phone, email and instagram, unless asKnownClient holds. */
+            name?: string;
+            /** @description With its country code, unless it is a number of the studio's phoneCountry (PublicIntake). */
+            phone?: string;
+            email?: string;
+            instagram?: string;
+            /** @description For the artist, at most 500 characters. */
+            note?: string;
+            locale: components["schemas"]["ClientLocale"];
+            /** @description Not for people: the form hides it, and a request that fills it is answered 201 and thrown away. */
+            website?: string;
+        };
+        BookingRequested: {
+            /** @description Of the private link. Whoever has it can see and cancel the session. */
+            token: string;
+            /**
+             * Format: date-time
+             * @description When the request ends if the studio does not answer.
+             */
+            expiresAt: string;
+        };
+        PublicAppointment: {
+            status: components["schemas"]["AppointmentStatus"];
+            serviceName: string;
+            /** @description The artist's public name; absent when they have none. */
+            artistName?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            /** @description The studio's IANA time zone, which every time is shown in. */
+            timeZone: string;
+            depositCents: number;
+            depositPaid: boolean;
+            policies?: components["schemas"]["StudioPolicies"];
+            /** @description Whether cancelPublicAppointment would call it off now. */
+            canCancel: boolean;
         };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
@@ -3497,6 +3829,8 @@ export interface components {
         SpotId: string;
         EventId: string;
         CampaignId: string;
+        /** @description The raw token of a session's private link. */
+        BookingToken: string;
         /** @description The raw token from the unsubscribe link. */
         UnsubscribeToken: string;
     };
@@ -9880,7 +10214,7 @@ export interface operations {
                 from: string;
                 /** @description The end of the range: after from, and at most 42 days later. */
                 to: string;
-                /** @description Only this artist's sessions and time off. */
+                /** @description Only this artist's sessions, requests and time off. */
                 artistId?: string;
             };
             header?: never;
@@ -10259,7 +10593,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AppointmentCancel"];
+            };
+        };
         responses: {
             /** @description The session. */
             200: {
@@ -10307,6 +10645,224 @@ export interface operations {
                 };
             };
             /** @description The session is over or was called off already (code invalid_transition), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    confirmBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: components["parameters"]["AppointmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session and its client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingConfirmed"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such session (code appointment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request was answered, called off or has expired (code invalid_transition), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    declineBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: components["parameters"]["AppointmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["BookingDecline"];
+            };
+        };
+        responses: {
+            /** @description The request, declined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appointment"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such session (code appointment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request was answered, called off or has expired (code invalid_transition), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_message (at most 500 characters). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openAppointmentMessage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: components["parameters"]["AppointmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppointmentMessageInput"];
+            };
+        };
+        responses: {
+            /** @description The text, and the wa.me link with it typed in when there is a phone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentMessage"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such session (code appointment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The kind does not say what the session is now (code invalid_transition): request_received needs a request still open, moved a request or a confirmed session, and the others the status they name. Or the active studio changed in another tab (studio_changed). No link is minted. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10504,6 +11060,382 @@ export interface operations {
             };
             /** @description invalid_min_notice (0 to 336 hours) or invalid_horizon (7 to 90 days); a missing one is refused the same way. */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policies; version 0, with nothing in them, if never saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioPolicies"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    putPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudioPoliciesInput"];
+            };
+        };
+        responses: {
+            /** @description The policies as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudioPolicies"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_policy (a missing field, a text over 2000 characters or with a control character other than a line break, or an age outside 0 to 99). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The studio's offer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBooking"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listPublicSlots: {
+        parameters: {
+            query: {
+                serviceId: string;
+                artistId: string;
+                /** @description The first day, a date in the studio's time zone. */
+                from: string;
+                /** @description How many days, 1 to 31. */
+                days: number;
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The free starts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSlots"];
+                };
+            };
+            /** @description A parameter is missing or does not bind (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). booking_closed: the studio takes no bookings online, or not for this service, or not with this artist; an id it does not have gets the same answer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description invalid_days (days is not 1 to 31). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description More than 60 reads a minute from this caller (code too_many_requests). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    requestBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+            };
+            cookie?: {
+                /** @description The visitor's personal link token, set by GET /c/{token}. */
+                tp_c?: components["parameters"]["VisitorCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingRequest"];
+            };
+        };
+        responses: {
+            /** @description The studio has the request. */
+            201: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingRequested"];
+                };
+            };
+            /** @description A body that does not bind, or a locale that does not exist (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). booking_closed: as for listPublicSlots. A serviceId or artistId left out is answered as a wrong one. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description slot_taken: startsAt is not, or no longer, one of the starts listPublicSlots gives; one left out is none of them. booking_paused: the studio has 20 open requests, or was sent 40 in the last 24 hours, whatever became of them. too_many_open_requests: 2 open requests have this phone, email or Instagram handle, or are of this client, or 4 made in the last 24 hours do, whatever became of them. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A field the studio cannot take (invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, invalid_note). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This caller has stored 5 requests this hour, or sent 30 (code too_many_bookings, the same for both). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointment"];
+                };
+            };
+            /** @description No studio has this slug (code studio_not_found). appointment_not_found: an unknown or malformed token, another studio's, or one that no longer opens. */
+            404: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    cancelPublicAppointment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session, cancelled. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicAppointment"];
+                };
+            };
+            /** @description As for getPublicAppointment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session has started, or was declined, expired, completed or a no-show (code invalid_transition). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 10 calls this minute from this address (code too_many_requests). */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

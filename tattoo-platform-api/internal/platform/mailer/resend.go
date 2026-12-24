@@ -39,7 +39,7 @@ type resendPayload struct {
 // body may echo the recipient, so it is neither logged nor returned. A 429 is a rate
 // limit (RateLimited, carrying Retry-After), logged at Warn, unless its body names a
 // spent daily or monthly quota: that is an ordinary failure, as waiting seconds will not
-// help.
+// help. Refused tells the answers that say no from the failures that say nothing.
 func (r Resend) Send(ctx context.Context, m Message) error {
 	if err := validate(m); err != nil {
 		return err
@@ -81,6 +81,10 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		slog.ErrorContext(ctx, "resend mail failed", "status", resp.StatusCode, "request_id", requestid.From(ctx), "recipient", RedactEmail(m.To), "purpose", purpose(m))
+		// A 408 or a server error may come after the message was taken.
+		if resp.StatusCode >= 400 && resp.StatusCode <= 499 && resp.StatusCode != http.StatusRequestTimeout {
+			return fmt.Errorf("%w: resend answered %d", ErrRefused, resp.StatusCode)
+		}
 		return fmt.Errorf("mailer: resend answered %d", resp.StatusCode)
 	}
 	id := "unknown"

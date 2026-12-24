@@ -11,9 +11,16 @@ interface WhoFieldsProps extends ClientFieldsProps {
 }
 
 /** Who the session is for: the lead it was opened from, else whoever is chosen or typed. */
-function WhoFields({ lead, studioSlug, draft, change, patch, errors }: WhoFieldsProps): ReactElement {
+function WhoFields({ lead, studioSlug, draft, change, patch, errors, phoneCountry }: WhoFieldsProps): ReactElement {
   return lead === undefined ? (
-    <ClientFields studioSlug={studioSlug} draft={draft} change={change} patch={patch} errors={errors} />
+    <ClientFields
+      studioSlug={studioSlug}
+      draft={draft}
+      change={change}
+      patch={patch}
+      errors={errors}
+      phoneCountry={phoneCountry}
+    />
   ) : (
     <LeadSummary lead={lead} />
   );

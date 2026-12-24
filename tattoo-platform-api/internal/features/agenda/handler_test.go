@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/features/identity/identitytest"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -33,13 +35,18 @@ type member struct {
 	studio  uuid.UUID
 }
 
-// testNow is the agenda's and the ledger's clock: noon in Lisbon on a Tuesday.
+// testNow is the agenda's and the ledger's clock until a test moves it (site.offset): noon in
+// Lisbon on a Tuesday.
 var testNow = time.Date(2027, 1, 12, 12, 0, 0, 0, time.UTC)
 
 type site struct {
-	server *echo.Echo
-	svc    *agenda.Service
-	jobs   *river.Workers // the ledger's
+	server   *echo.Echo
+	svc      *agenda.Service
+	visitors *insights.Service
+	jobs     *river.Workers // the ledger's and the agenda's
+	mail     *mailer.Outbox // the agenda's; the sign-in links are not in it
+	// offset moves the clock forward from testNow.
+	offset *atomic.Int64
 	d      testdb.DB
 	a, b   sqlc.Tenant
 	// Of studio alpha.
@@ -53,16 +60,19 @@ func newSite(t *testing.T) site {
 	ctx := context.Background()
 	d := testdb.New(t)
 	runtime := jobstest.Runner(t, d.Runtime)
-	outbox := mailer.NewOutbox()
+	outbox, mail := mailer.NewOutbox(), mailer.NewOutbox()
 	idSvc := identity.NewService(runtime, outbox, identity.Config{PublicBaseURL: "http://app.test"}, time.Now)
-	clock := func() time.Time { return testNow }
+	offset := &atomic.Int64{}
+	clock := func() time.Time { return testNow.Add(time.Duration(offset.Load())) }
 	ledger := vip.NewService(runtime, clock)
 	tenSvc := tenancy.NewService(runtime)
+	visitors := insights.NewService(runtime, clock, "http://app.test")
 	leads := intake.NewService(runtime, nil, nil, outbox, intake.Config{PublicBaseURL: "http://app.test"}, clock)
-	svc, workers := agenda.NewService(runtime, clock, ledger, leads), river.NewWorkers()
+	svc, workers := agenda.NewService(runtime, clock, ledger, leads, visitors, mail, agenda.Config{PublicBaseURL: "http://app.test/"}), river.NewWorkers()
 	ledger.AddWorkers(workers)
-	s := site{d: d, svc: svc, jobs: workers, server: httpx.NewServer(httpx.Deps{
-		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc),
+	svc.AddWorkers(workers)
+	s := site{d: d, svc: svc, mail: mail, visitors: visitors, offset: offset, jobs: workers, server: httpx.NewServer(httpx.Deps{
+		Env: "dev", Tenancy: tenSvc, Identity: idSvc, Outbox: outbox, Agenda: agenda.NewHandler(svc, tenSvc),
 		Intake: intake.NewHandler(leads, tenSvc),
 	})}
 	q := sqlc.New(d.Owner)

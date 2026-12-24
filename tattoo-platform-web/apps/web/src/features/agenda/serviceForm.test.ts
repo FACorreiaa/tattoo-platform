@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { formatDuration } from "@/lib/studioText.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { FLASH, LONG } from "./agendaFixtures.ts";
 import type { ServiceDraft } from "./serviceForm.ts";
-import { checkService, draftOfService, durationOptions, formatDuration } from "./serviceForm.ts";
+import { checkService, draftOfService, durationOptions } from "./serviceForm.ts";
 
 function draft(patch: Partial<ServiceDraft> = {}): ServiceDraft {
   return { ...draftOfService(FLASH), ...patch };

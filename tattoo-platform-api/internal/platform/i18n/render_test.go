@@ -191,3 +191,118 @@ func TestRenderBody(t *testing.T) {
 		t.Errorf("RenderBody(login_link) differs from Render's bodies (err %v)", err)
 	}
 }
+
+// A time is written in the zone given, whatever the one it carries, and says which it is.
+func TestWhen(t *testing.T) {
+	in := func(name string) *time.Location {
+		loc, err := time.LoadLocation(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return loc
+	}
+	// In Lisbon the clocks went forward two days before.
+	at := time.Date(2027, 3, 30, 9, 0, 0, 0, time.UTC)
+	end := at.Add(2 * time.Hour)
+	for _, tc := range []struct{ locale, zone, want string }{
+		{"pt-PT", "Europe/Lisbon", "terça, 30 de março, 10:00 às 12:00 (hora de Lisboa)"},
+		{"en", "Europe/Lisbon", "Tuesday 30 March, 10:00 to 12:00 (Lisbon time)"},
+		{"es", "Europe/Lisbon", "martes, 30 de marzo, de 10:00 a 12:00 (hora de Lisboa)"},
+		{"pt-PT", "Atlantic/Azores", "terça, 30 de março, 09:00 às 11:00 (hora dos Açores)"},
+		{"es", "Atlantic/Canary", "martes, 30 de marzo, de 10:00 a 12:00 (hora de Canarias)"},
+		// Any other zone is known by its city.
+		{"pt-PT", "Europe/Madrid", "terça, 30 de março, 11:00 às 13:00 (hora de Madrid)"},
+		{"en", "America/Argentina/Buenos_Aires", "Tuesday 30 March, 06:00 to 08:00 (Buenos Aires time)"},
+		{"fr", "Asia/Tokyo", "terça, 30 de março, 18:00 às 20:00 (hora de Tokyo)"},
+	} {
+		if got, err := When(tc.locale, at, end, in(tc.zone)); err != nil || got != tc.want {
+			t.Errorf("When(%s, %s) = %q, %v; want %q", tc.locale, tc.zone, got, err, tc.want)
+		}
+	}
+	// One that ends on another day, in that zone, says which.
+	late := time.Date(2027, 3, 30, 21, 0, 0, 0, time.UTC)
+	for _, tc := range []struct{ locale, zone, want string }{
+		{"pt-PT", "Europe/Lisbon", "terça, 30 de março, 22:00, até quarta, 31 de março, 01:00 (hora de Lisboa)"},
+		{"en", "Europe/Lisbon", "Tuesday 30 March, 22:00, to Wednesday 31 March, 01:00 (Lisbon time)"},
+		{"es", "Europe/Lisbon", "martes, 30 de marzo, 22:00, hasta el miércoles, 31 de marzo, 01:00 (hora de Lisboa)"},
+		{"en", "America/New_York", "Tuesday 30 March, 17:00 to 20:00 (New York time)"},
+	} {
+		if got, err := When(tc.locale, late, late.Add(3*time.Hour), in(tc.zone)); err != nil || got != tc.want {
+			t.Errorf("When(%s, %s) = %q, %v; want %q", tc.locale, tc.zone, got, err, tc.want)
+		}
+	}
+	// Every day of a week has its name.
+	names := map[string]bool{}
+	for day := range 7 {
+		for _, loc := range Locales {
+			got, err := When(loc, at.AddDate(0, 0, day), end.AddDate(0, 0, day), time.UTC)
+			if err != nil {
+				t.Fatal(err)
+			}
+			names[loc+strings.Fields(got)[0]] = true
+		}
+	}
+	if len(names) != 21 {
+		t.Errorf("%d names of days, want 7 in each language: %v", len(names), names)
+	}
+}
+
+func TestEuros(t *testing.T) {
+	for _, tc := range []struct {
+		locale string
+		cents  int
+		want   string
+	}{
+		{"pt-PT", 2000, "20 €"},
+		{"pt-PT", 2050, "20,50 €"},
+		{"pt-PT", 5, "0,05 €"},
+		{"en", 2000, "€20"},
+		{"en", 2050, "€20.50"},
+		{"es", 2050, "20,50 €"},
+	} {
+		if got, err := Euros(tc.locale, tc.cents); err != nil || got != tc.want {
+			t.Errorf("Euros(%s, %d) = %q, %v; want %q", tc.locale, tc.cents, got, err, tc.want)
+		}
+	}
+}
+
+// Every text of the appointment mail exists in every language, and both parts say the same.
+func TestRenderAppointment(t *testing.T) {
+	texts := []string{
+		"request_received", "confirmed", "declined", "expired", "moved", "moved_request", "cancelled_by_studio",
+		"request_new", "cancelled_by_client",
+	}
+	for _, loc := range Locales {
+		for _, text := range texts {
+			data := AppointmentData{
+				Greeting: "Olá Eva!", Text: text, Who: "Tinta <& Co>", Message: []string{"Um <b>", "", "dois"}, Service: "Flash", Artist: "Rui",
+				When: "terça", Deposit: "20 €", Cancel: true, Button: "see", URL: "https://app.test/alpha/booking/abc",
+			}
+			if subject, err := Message(loc, "appointment."+text+".subject"); err != nil || subject == "" {
+				t.Errorf("%s %s: subject %q, %v", loc, text, subject, err)
+			}
+			plain, html, err := RenderBody(loc, "appointment", data)
+			if err != nil {
+				t.Fatalf("%s %s: %v", loc, text, err)
+			}
+			for _, want := range []string{"Olá Eva!", "Tinta <& Co>", "Um <b>\n\ndois", "Flash", "Rui", "terça", "20 €", data.URL} {
+				if !strings.Contains(plain, want) {
+					t.Errorf("%s %s: the text has no %q:\n%s", loc, text, want, plain)
+				}
+			}
+			for _, want := range []string{"Olá Eva!", "Tinta &lt;&amp; Co&gt;", "Um &lt;b&gt;<br><br>dois", "Flash", "Rui", "terça", "20 €", `href="` + data.URL} {
+				if !strings.Contains(html, want) {
+					t.Errorf("%s %s: the html has no %q:\n%s", loc, text, want, html)
+				}
+			}
+			if strings.Contains(plain, "%!") || strings.Contains(html, "%!") {
+				t.Errorf("%s %s: a text with the wrong verbs:\n%s", loc, text, plain)
+			}
+		}
+	}
+	// What is not given leaves no trace, and no blank line.
+	plain, _, err := RenderBody("en", "appointment", AppointmentData{Text: "request_new", Who: "Eva", Service: "Flash", When: "Tuesday", Button: "open", URL: "https://app.test/x"})
+	if want := "Eva asked for a booking.\n\nService: Flash\nWhen: Tuesday\n\nOpen in the agenda:\nhttps://app.test/x\n"; err != nil || plain != want {
+		t.Errorf("text = %q, %v; want %q", plain, err, want)
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Message is one email. Purpose labels it in logs ("login_link").
@@ -50,6 +51,12 @@ func validate(m Message) error {
 		}
 	}
 	return nil
+}
+
+// SenderName makes a studio's name, which is user input, fit for FromName: control characters
+// and white space become single spaces, none at the ends. "" leaves MAIL_FROM_NAME in place.
+func SenderName(name string) string {
+	return strings.Join(strings.FieldsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 }
 
 // formatFrom renders "Name <address>", quoting the name per RFC 5322 when it holds
@@ -100,6 +107,17 @@ func RetryAfter(err error) (time.Duration, bool) {
 		return rl.RetryAfter, true
 	}
 	return 0, false
+}
+
+// ErrRefused means the provider answered that it does not take the message.
+var ErrRefused = errors.New("mailer: refused")
+
+// Refused reports whether err says that the message was certainly not sent: the provider
+// refused it, for good or for now, or the adapter did. Any other failure, such as a timeout or
+// a server error, leaves that open, so a link in the message may be in someone's inbox.
+func Refused(err error) bool {
+	_, limited := RetryAfter(err)
+	return limited || errors.Is(err, ErrRefused) || errors.Is(err, ErrBadHeader)
 }
 
 // Mailer delivers a message.

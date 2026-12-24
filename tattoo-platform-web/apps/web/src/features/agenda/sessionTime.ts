@@ -1,9 +1,8 @@
 import type { CalendarDate } from "@internationalized/date";
 
+import { clockTime } from "@/lib/studioText.ts";
 import { formatInStudio, toInstant } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
-
-import { clockTime } from "./agendaText.ts";
 
 /** With whom and when a session is, as it is typed in the studio's zone. */
 interface TimeDraft {
@@ -17,6 +16,11 @@ interface TimeDraft {
 }
 
 type TimeErrors = Partial<Record<keyof TimeDraft, string>>;
+
+/** The instant typed, or undefined while the day or the hour is missing. */
+function startOf({ day, time }: Pick<TimeDraft, "day" | "time">, timeZone: string): string | undefined {
+  return day === null || time === "" ? undefined : toInstant(day.toString(), time, timeZone);
+}
 
 /** What was typed, or why it is not a time. */
 function checkTime(
@@ -37,10 +41,10 @@ function checkTime(
 
 /** The hour the session will start at, when the clocks skip the one typed; undefined when they do not. */
 function jumpNote({ day, time }: TimeDraft, timeZone: string): string | undefined {
-  if (day === null || time === "") {
+  const startsAt = startOf({ day, time }, timeZone);
+  if (startsAt === undefined) {
     return undefined;
   }
-  const startsAt = toInstant(day.toString(), time, timeZone);
   // As the native input writes it, whatever the page's language.
   const starts = formatInStudio(startsAt, timeZone, "en-GB", { hour: "2-digit", minute: "2-digit" });
   return starts === time ? undefined : m.session_time_jump({ time: clockTime(startsAt, timeZone) });
@@ -55,4 +59,4 @@ const TIME_REFUSALS: Readonly<Record<string, () => TimeErrors>> = {
 };
 
 export type { TimeDraft, TimeErrors };
-export { checkTime, jumpNote, TIME_REFUSALS };
+export { checkTime, jumpNote, startOf, TIME_REFUSALS };

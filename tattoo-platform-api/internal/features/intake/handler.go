@@ -188,7 +188,7 @@ func (h *Handler) StartIntakeSession(ctx context.Context, req api.StartIntakeSes
 	if err != nil {
 		return nil, err
 	}
-	raw, expiresAt, err := h.svc.StartSession(ctx, st.ID, callerBucket(ctx))
+	raw, expiresAt, err := h.svc.StartSession(ctx, st.ID, clientip.Caller(ctx))
 	if errors.Is(err, ErrTooManySessions) {
 		return api.StartIntakeSession429JSONResponse(errTooManySessions), nil
 	}
@@ -281,7 +281,7 @@ func (h *Handler) SubmitIntake(ctx context.Context, req api.SubmitIntakeRequestO
 	if req.Params.TpC != nil {
 		cookie = *req.Params.TpC
 	}
-	replyDays, err := h.svc.submit(ctx, st.ID, sessionToken(req.Params.XTpIntake), callerBucket(ctx), cookie, *req.Body)
+	replyDays, err := h.svc.submit(ctx, st.ID, sessionToken(req.Params.XTpIntake), clientip.Caller(ctx), cookie, *req.Body)
 	var no *refusal
 	switch {
 	case err == nil:
@@ -412,12 +412,4 @@ func (h *Handler) DeleteIntake(ctx context.Context, req api.DeleteIntakeRequestO
 		return api.DeleteIntake409JSONResponse(errIntakeHasClient), nil
 	}
 	return nil, err
-}
-
-// callerBucket is the caller's rate-limit key; callers whose address is unknown share one.
-func callerBucket(ctx context.Context) string {
-	if bucket := clientip.Bucket(clientip.From(ctx)); bucket != "" {
-		return bucket
-	}
-	return clientip.From(ctx)
 }

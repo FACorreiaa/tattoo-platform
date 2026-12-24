@@ -616,15 +616,17 @@ func TestTimeZoneInUse(t *testing.T) {
 		name    string
 		status  string
 		start   time.Duration // from now; the session lasts an hour
+		expires time.Duration // from now, of a request
 		refused bool
 	}{
-		{"a confirmed session to come", "confirmed", 24 * hour, true},
-		{"a request to come", "requested", 24 * hour, true},
-		{"a session running now", "confirmed", -hour / 2, true},
-		{"a session just over", "confirmed", -hour, false},
-		{"a past session", "completed", -24 * hour, false},
-		{"a cancelled session to come", "cancelled", 24 * hour, false},
-		{"a declined request", "declined", 24 * hour, false},
+		{"a confirmed session to come", "confirmed", 24 * hour, 0, true},
+		{"a request to come", "requested", 24 * hour, time.Second, true},
+		{"a request past its expiry, not marked yet", "requested", 24 * hour, 0, false},
+		{"a session running now", "confirmed", -hour / 2, 0, true},
+		{"a session just over", "confirmed", -hour, 0, false},
+		{"a past session", "completed", -24 * hour, 0, false},
+		{"a cancelled session to come", "cancelled", 24 * hour, 0, false},
+		{"a declined request", "declined", 24 * hour, 0, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -640,7 +642,7 @@ func TestTimeZoneInUse(t *testing.T) {
 					Status: c.status, TimeSetAt: testNow, Name: &name, Email: &email,
 				}
 				if c.status == "requested" {
-					expires := testNow.Add(hour)
+					expires := testNow.Add(c.expires)
 					in.ExpiresAt = &expires
 				}
 				if c.status == "confirmed" || c.status == "completed" {

@@ -1,25 +1,15 @@
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
+import { ContactNotice } from "@/features/intake/ContactNotice.tsx";
 import { KnownClient } from "@/features/intake/KnownClient.tsx";
 import { weekdayOptions } from "@/features/intake/labels.ts";
-import { PrivacyText } from "@/features/intake/PrivacyText.tsx";
 import type { StepProps } from "@/features/intake/stepProps.ts";
 import type { Weekday } from "@/lib/intakeTerms.ts";
 import { m } from "@/paraglide/messages.js";
 import { ChipSet } from "@/ui/ChipGroup.tsx";
 import { HandleField } from "@/ui/HandleField.tsx";
 import { TextField } from "@/ui/TextField.tsx";
-
-/** Who receives what the visitor leaves here, and what for; the rest is in the studio's own words, if it wrote any. */
-function ContactNotice({ intake: { studioName, privacyText } }: Pick<StepProps, "intake">): ReactElement {
-  return (
-    <div className="flex flex-wrap items-center gap-4">
-      <p className="min-w-0 flex-1 basis-48 text-base">{m.intake_contact_notice({ studio: studioName })}</p>
-      {privacyText !== undefined && <PrivacyText text={privacyText} />}
-    </div>
-  );
-}
 
 /** How the studio answers: a name and WhatsApp or Instagram. */
 function ContactFields({
@@ -119,7 +109,7 @@ function ContactStep({ intake, answers, errors, onChange, client }: StepProps): 
   );
   return (
     <>
-      <ContactNotice intake={intake} />
+      <ContactNotice studioName={intake.studioName} privacyText={intake.privacyText} />
       {client === undefined ? (
         <ContactFields intake={intake} answers={answers} errors={errors} onChange={onChange} />
       ) : (

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { addDays } from "@/lib/studioTime.ts";
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import type { Handler, SeenRequest } from "@/testing/stubApi.ts";
 import { json, onceThen, stubApi } from "@/testing/stubApi.ts";
 
-import { addDays, fetchDays, mondayOf, oneDay, weekFrom } from "./agendaDays.ts";
+import { fetchDays, mondayOf, oneDay, weekFrom } from "./agendaDays.ts";
 import { AGENDA, OTHER, OWN } from "./agendaFixtures.ts";
 
 const READ = "GET /agenda";

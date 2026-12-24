@@ -108,4 +108,4 @@ function fieldOptions(): { locales: Option[]; sources: Option[] } {
 }
 
 export type { Errors, Field, TextFieldName, ValueName, Values };
-export { fieldOptions, filled, givenPhone, PHONE_PREFIX, placeFailure, startingValues, toInput };
+export { fieldOptions, filled, placeFailure, startingValues, toInput };

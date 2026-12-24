@@ -32,35 +32,38 @@ type AgendaSetting struct {
 }
 
 type Appointment struct {
-	TenantID        uuid.UUID
-	ID              uuid.UUID
-	ArtistUserID    uuid.UUID
-	ClientID        *uuid.UUID
-	ServiceID       *uuid.UUID
-	ServiceName     string
-	PriceCents      *int32
-	PriceFrom       bool
-	DepositCents    int32
-	DepositPaidAt   *time.Time
-	StartsAt        time.Time
-	EndsAt          time.Time
-	Status          string
-	ExpiresAt       *time.Time
-	ConfirmedAt     *time.Time
-	TimeSetAt       time.Time
-	Revision        int32
-	IntakeID        *uuid.UUID
-	Name            *string
-	PhoneE164       *string
-	InstagramHandle *string
-	Email           *string
-	Locale          *string
-	ClientNote      *string
-	InternalNote    *string
-	CancelledBy     *string
-	LedgerEventIds  []uuid.UUID
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	TenantID           uuid.UUID
+	ID                 uuid.UUID
+	ArtistUserID       uuid.UUID
+	ClientID           *uuid.UUID
+	ServiceID          *uuid.UUID
+	ServiceName        string
+	PriceCents         *int32
+	PriceFrom          bool
+	DepositCents       int32
+	DepositPaidAt      *time.Time
+	StartsAt           time.Time
+	EndsAt             time.Time
+	Status             string
+	ExpiresAt          *time.Time
+	ConfirmedAt        *time.Time
+	TimeSetAt          time.Time
+	Revision           int32
+	IntakeID           *uuid.UUID
+	Name               *string
+	PhoneE164          *string
+	InstagramHandle    *string
+	Email              *string
+	Locale             *string
+	ClientNote         *string
+	InternalNote       *string
+	CancelledBy        *string
+	LedgerEventIds     []uuid.UUID
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	RequestedAt        *time.Time
+	DeclineMessage     *string
+	ClientMailRevision *int32
 }
 
 type AvailabilityRule struct {
@@ -313,6 +316,18 @@ type Service struct {
 	ArchivedAt      *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type StudioPolicy struct {
+	TenantID     uuid.UUID
+	Version      int32
+	Deposit      string
+	Cancellation string
+	MinAge       int16
+	PreCare      string
+	Aftercare    string
+	CreatedBy    uuid.UUID
+	CreatedAt    time.Time
 }
 
 type StudioProfile struct {

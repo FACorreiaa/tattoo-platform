@@ -5,11 +5,11 @@
 -- A query that changes a session's status, time, artist, service name or client raises its
 -- revision in the same UPDATE (planning ruling 1).
 --
--- The three queries that return a session as the console shows it (GetAppointmentView,
--- ListAppointmentViews, ListAppointmentsWithoutOutcome) select the same columns, the
--- conflict expression included: sqlc shares no fragments. Change them together. The Go
--- conversion between their rows stops compiling when a column differs, but nothing notices
--- a different conflict expression.
+-- The four queries that return a session as the console shows it (GetAppointmentView,
+-- ListAppointmentViews, ListAppointmentsWithoutOutcome, ListOpenRequests) select the same
+-- columns, the conflict expression included: sqlc shares no fragments. Change them
+-- together. The Go conversion between their rows stops compiling when a column differs, but
+-- nothing notices a different conflict expression.
 
 -- name: ListServices :many
 -- Every service, the archived ones last.
@@ -48,6 +48,9 @@ RETURNING *;
 
 -- name: ListAgendaArtists :many
 SELECT * FROM agenda_artists ORDER BY lower(display_name), user_id;
+
+-- name: GetAgendaArtist :one
+SELECT * FROM agenda_artists WHERE user_id = @user_id;
 
 -- name: UpsertAgendaArtist :one
 INSERT INTO agenda_artists (tenant_id, user_id, display_name, bookable_online)
@@ -118,15 +121,16 @@ SELECT pg_advisory_xact_lock(hashtextextended('agenda.artist:' || CAST(@tenant_i
 
 -- name: CreateAppointment :one
 -- A request has an expires_at and any other status none; a confirmed session has a client.
+-- requested_at is set exactly for what a visitor asks for.
 INSERT INTO appointments (
     tenant_id, artist_user_id, client_id, service_id, service_name, price_cents, price_from,
     deposit_cents, starts_at, ends_at, status, expires_at, confirmed_at, time_set_at, intake_id,
-    name, phone_e164, instagram_handle, email, locale, client_note, internal_note
+    name, phone_e164, instagram_handle, email, locale, client_note, internal_note, requested_at
 )
 VALUES (
     @tenant_id, @artist_user_id, @client_id, @service_id, @service_name, @price_cents, @price_from,
     @deposit_cents, @starts_at, @ends_at, @status, @expires_at, @confirmed_at, @time_set_at, @intake_id,
-    @name, @phone_e164, @instagram_handle, @email, @locale, @client_note, @internal_note
+    @name, @phone_e164, @instagram_handle, @email, @locale, @client_note, @internal_note, @requested_at
 )
 RETURNING *;
 
@@ -134,9 +138,9 @@ RETURNING *;
 SELECT * FROM appointments WHERE id = @id;
 
 -- name: GetAppointmentView :one
--- One session as the console shows it: with its client's name, phone and language, all NULL
--- when it has none, and whether it is still open over a busy block of its artist.
-SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+-- One session as the console shows it: with its client's name, phone, email and language, all
+-- NULL when it has none, and whether it is still open over a busy block of its artist.
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -148,7 +152,7 @@ WHERE a.id = @id;
 -- name: ListAppointmentViews :many
 -- As GetAppointmentView, the sessions that overlap the span from_at to to_at and were not
 -- called off, of one artist or, with NULL, of all.
-SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -163,7 +167,7 @@ ORDER BY a.starts_at, a.id;
 -- name: ListAppointmentsWithoutOutcome :many
 -- As GetAppointmentView, the confirmed sessions that are over at now, the 50 oldest, of one
 -- artist or, with NULL, of all.
-SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.locale AS client_locale,
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (
            SELECT 1 FROM busy_blocks b
            WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
@@ -174,6 +178,20 @@ WHERE a.status = 'confirmed' AND a.ends_at <= sqlc.arg(now)::timestamptz
   AND (sqlc.narg(artist_user_id)::uuid IS NULL OR a.artist_user_id = sqlc.narg(artist_user_id)::uuid)
 ORDER BY a.starts_at, a.id
 LIMIT 50;
+
+-- name: ListOpenRequests :many
+-- As GetAppointmentView, the requests still open at now, the first to expire first, of one
+-- artist or, with NULL, of all.
+SELECT sqlc.embed(a), c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
+       (a.status IN ('requested', 'confirmed') AND EXISTS (
+           SELECT 1 FROM busy_blocks b
+           WHERE b.tenant_id = a.tenant_id AND b.artist_user_id = a.artist_user_id
+             AND b.starts_at < a.ends_at AND b.ends_at > a.starts_at))::bool AS conflict
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.status = 'requested' AND a.expires_at > sqlc.arg(now)::timestamptz
+  AND (sqlc.narg(artist_user_id)::uuid IS NULL OR a.artist_user_id = sqlc.narg(artist_user_id)::uuid)
+ORDER BY a.expires_at, a.id;
 
 -- name: LockAppointment :one
 -- One session, locked until the transaction ends, so that a transition reads the status it
@@ -207,6 +225,24 @@ SET status = 'cancelled', cancelled_by = @cancelled_by::text, expires_at = NULL,
 WHERE id = @id AND status IN ('requested', 'confirmed')
 RETURNING *;
 
+-- name: ConfirmAppointment :one
+-- A request becomes a session of client_id. No row: it is no request still open at now (or not
+-- visible).
+UPDATE appointments
+SET status = 'confirmed', client_id = @client_id::uuid, confirmed_at = sqlc.arg(now)::timestamptz,
+    expires_at = NULL, revision = revision + 1, updated_at = now()
+WHERE id = @id AND status = 'requested' AND expires_at > sqlc.arg(now)::timestamptz
+RETURNING *;
+
+-- name: DeclineAppointment :one
+-- decline_message is the studio's own words to the client, or NULL. No row: as
+-- ConfirmAppointment.
+UPDATE appointments
+SET status = 'declined', decline_message = @decline_message, expires_at = NULL,
+    revision = revision + 1, updated_at = now()
+WHERE id = @id AND status = 'requested' AND expires_at > sqlc.arg(now)::timestamptz
+RETURNING *;
+
 -- name: SetAppointmentOutcome :one
 -- Closes a confirmed session as completed or no_show, or corrects one into the other, with
 -- the ledger events the new status recorded; nil is none. No row: the session is not in
@@ -219,9 +255,11 @@ WHERE id = @id AND status IN ('confirmed', 'completed', 'no_show')
 RETURNING *;
 
 -- name: FutureAppointmentsExist :one
--- Whether the studio has a request or a confirmed session that is not over at now, one
--- running right now included: its time zone cannot change while it does.
+-- Whether the studio has a confirmed session that is not over at now, one running right now
+-- included, or a request still open then: its time zone cannot change while it does. A request
+-- past its expiry is over, whether or not it is marked expired yet.
 SELECT EXISTS (
     SELECT 1 FROM appointments
     WHERE status IN ('requested', 'confirmed') AND ends_at > sqlc.arg(now)::timestamptz
+      AND (status = 'confirmed' OR expires_at > sqlc.arg(now)::timestamptz)
 );

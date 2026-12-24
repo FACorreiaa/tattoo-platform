@@ -48,6 +48,13 @@ const POLL_BUDGET_KIB = 135;
  * pictures come in a chunk of their own.
  */
 const INTAKE_BUDGET_KIB = 160;
+/**
+ * The booking form, `/$slug/book`: public, opened from the studio page. Phase 2c gates it at its measured first
+ * load (149.0) rounded up to the next 5 KiB.
+ */
+const BOOK_BUDGET_KIB = 150;
+/** A booking's private page, `/$slug/booking/$token`: public, opened from an email. As above: 129.0. */
+const BOOKING_BUDGET_KIB = 130;
 const BYTES_PER_KIB = 1024;
 
 interface Chunk {
@@ -81,6 +88,12 @@ const ROUTES: Route[] = [
   { name: "/auth/verify", sources: ["src/routes/auth.verify.tsx"], budgetKiB: undefined },
   { name: "/$slug/poll/$pollId (public)", sources: ["src/routes/$slug.poll.$pollId.tsx"], budgetKiB: POLL_BUDGET_KIB },
   { name: "/$slug/intake (public)", sources: ["src/routes/$slug.intake.tsx"], budgetKiB: INTAKE_BUDGET_KIB },
+  { name: "/$slug/book (public)", sources: ["src/routes/$slug.book.tsx"], budgetKiB: BOOK_BUDGET_KIB },
+  {
+    name: "/$slug/booking/$token (public)",
+    sources: ["src/routes/$slug.booking.$token.index.tsx"],
+    budgetKiB: BOOKING_BUDGET_KIB,
+  },
 ];
 
 const distDirectory = new URL("../apps/web/dist/", import.meta.url);

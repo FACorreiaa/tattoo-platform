@@ -1,6 +1,7 @@
 const MINUTE = 60_000;
 const TWO_MINUTES = 120_000;
 const HOUR = 3_600_000;
+const DAY = 86_400_000;
 /** Zone changes are months apart, so the offsets a day and a half either side are those before and after any near one. */
 const EITHER_SIDE = 129_600_000;
 /** `2027-03-28`, the start of an ISO instant. */
@@ -47,6 +48,12 @@ function dayInStudio(iso: string, zone: string): string {
   return new Date(instant + offsetAt(instant, zone)).toISOString().slice(0, DAY_LENGTH);
 }
 
+/** The day `count` days after `day`, or before it; both are `2027-03-28`. */
+function addDays(day: string, count: number): string {
+  // In UTC every day is as long as the next.
+  return new Date(Date.parse(day) + count * DAY).toISOString().slice(0, DAY_LENGTH);
+}
+
 /**
  * The instant of a wall time in the studio's zone, with the same gap and overlap rules as Go's `WallTime`
  * (internal/features/agenda/slots.go): in a gap, the jump; if it happens twice, the first. `day` is
@@ -70,4 +77,9 @@ function toInstant(day: string, time: string, zone: string): string {
   return new Date(changeBetween(late, early, zone)).toISOString();
 }
 
-export { dayInStudio, formatInStudio, toInstant };
+/** The device's time zone: nearly always the studio's, which only the API's answer says. */
+function browserZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export { addDays, browserZone, dayInStudio, formatInStudio, toInstant };

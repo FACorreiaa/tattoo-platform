@@ -176,11 +176,12 @@ WHERE a.intake_id = @intake_id
 ORDER BY a.kind, a.position, a.media_id;
 
 -- name: GetIntakeAppointment :one
--- A lead's session: the one with the latest start among those not cancelled, for a lead can be
--- booked again for an earlier day; with none, the latest cancelled one. No row: it has none.
+-- A lead's session: the one with the latest start among those not cancelled, declined or
+-- expired, for a lead can be booked again for an earlier day; with none, the latest of those.
+-- No row: it has none.
 SELECT id, starts_at, status FROM appointments
 WHERE intake_id = @intake_id::uuid
-ORDER BY (status = 'cancelled'), starts_at DESC, id DESC
+ORDER BY (status IN ('cancelled', 'declined', 'expired')), starts_at DESC, id DESC
 LIMIT 1;
 
 -- name: SetIntakeStatus :one

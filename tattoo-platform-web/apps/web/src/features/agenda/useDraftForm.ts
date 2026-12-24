@@ -23,8 +23,13 @@ interface DraftFormOptions<Draft, Errors, Input, Saved> {
   refused: (code: string | undefined) => Errors | undefined;
   /** Keeps what the API stored, and gives the draft to go on from; `sent` leaves the form as it was sent. */
   onSaved: (saved: Saved, sent: Draft) => Draft;
-  /** Called with every refusal and failure, whoever says it. */
-  onFailed?: (error: Error) => void;
+  /**
+   * Called with every refusal and failure, whoever says it, and the draft as it was sent. The form waits for what it
+   * gives back.
+   */
+  onFailed?: (error: Error, sent: Draft) => Promise<void> | void;
+  /** `always` to fail without a connection, and not wait for one. */
+  networkMode?: "always" | "online";
   /** What to say for a failure that `refused` and the agenda's own refusals do not explain. */
   failed: (error: unknown) => string;
 }
@@ -77,13 +82,24 @@ function useFocusFault(errors: object): RefObject<HTMLDivElement | null> {
 }
 
 /**
+ * `next`, with what was typed since `sent` over it. A field that nobody touched takes what is stored: another tab
+ * may have changed it, and the next save would send the old one back.
+ */
+function withTyped<Draft extends object>(next: Draft, sent: Draft, current: Draft): Draft {
+  const before = new Map<string, unknown>(Object.entries(sent));
+  const typed = Object.entries(current).filter(([field, value]) => value !== before.get(field));
+  // `next` itself when there is none: that is how the form knows that it is saved.
+  return typed.length === 0 ? next : { ...next, ...Object.fromEntries(typed) };
+}
+
+/**
  * What is typed in a form, checked here and then sent. It stays as typed when the save fails, and when it is
  * changed while a save is on its way.
  */
 function useDraftForm<Draft extends object, Errors extends object, Input, Saved>(
   options: DraftFormOptions<Draft, Errors, Input, Saved>,
 ): DraftForm<Draft, Errors, Saved> {
-  const { start, check, send, refused, onSaved, onFailed, failed } = options;
+  const { start, check, send, refused, onSaved, onFailed, networkMode = "online", failed } = options;
   const flight = useSingleFlight();
   const [draft, setDraft] = useState(start);
   const [errors, setErrors] = useState<Partial<Errors>>({});
@@ -92,13 +108,14 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
     mutationFn: ({ input }: { input: Input; sent: Draft }) => send(input),
     onSuccess: (saved, { sent }) => {
       const next = onSaved(saved, sent);
-      setDraft((current) => (current === sent ? next : current));
+      setDraft((current) => withTyped(next, sent, current));
       setSavedDraft(next);
     },
-    onError: (failure) => {
+    onError: async (failure, { sent }) => {
       setErrors(refused(codeOf(failure)) ?? {});
-      onFailed?.(failure);
+      await onFailed?.(failure, sent);
     },
+    networkMode,
     onSettled: flight.end,
   });
   useRecheckWhenLost(error);

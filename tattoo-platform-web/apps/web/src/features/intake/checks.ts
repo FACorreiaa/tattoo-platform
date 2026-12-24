@@ -1,4 +1,5 @@
 import { formatCents } from "@/lib/euros.ts";
+import { CONTROL, fits, lengthOf, MAX_NAME } from "@/lib/textRules.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { chosenCents, parseCm, parseEuros } from "./amounts.ts";
@@ -25,24 +26,11 @@ interface CheckContext {
 }
 
 const MAX_IDEA = 1000;
-const MAX_NAME = 80;
 const MAX_NOTE = 200;
-const CONTROL = /\p{Cc}/u;
 
 /** A text as the API counts and stores it: line breaks as "\n", nothing blank around it. */
 function ideaOf(text: string): string {
   return text.replaceAll(/\r\n?/gu, "\n").trim();
-}
-
-/** How many characters `text` has, as the API counts them: an emoji is one. */
-function lengthOf(text: string): number {
-  return text.match(/./gsu)?.length ?? 0;
-}
-
-/** One line of 1 to `max` characters, none of them invisible. */
-function fits(text: string, max: number): boolean {
-  const line = text.trim();
-  return line !== "" && lengthOf(line) <= max && !CONTROL.test(line);
 }
 
 type BudgetAnswer = Pick<IntakeAnswers, "budget" | "budgetEuros">;
@@ -143,4 +131,4 @@ function problemsOf(step: StepId, answers: IntakeAnswers, context: CheckContext)
 }
 
 export type { CheckContext, FieldErrors };
-export { budgetOf, ideaOf, lengthOf, MAX_IDEA, problemsOf };
+export { budgetOf, ideaOf, MAX_IDEA, problemsOf };

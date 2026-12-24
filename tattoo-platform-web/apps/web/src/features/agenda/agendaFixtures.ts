@@ -1,7 +1,9 @@
 // `displayName` and `note` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
-import type { Agenda, AgendaArtist, AgendaSettings, Appointment, BusyBlock } from "./agendaQueries.ts";
+import type { Agenda, AgendaArtist, Appointment, BusyBlock } from "./agendaQueries.ts";
+import type { Policies } from "./policyQueries.ts";
 import type { Service } from "./serviceQueries.ts";
+import type { AgendaSettings } from "./settingsQueries.ts";
 
 const FLASH: Service = {
   id: "30000000-0000-4000-8000-000000000001",
@@ -75,9 +77,21 @@ const FROM_CALENDAR: BusyBlock = {
 
 const SETTINGS: AgendaSettings = { bookingEnabled: true, minNoticeHours: 24, horizonDays: 60 };
 
+const POLICIES: Policies = {
+  version: 3,
+  deposit: "O sinal reserva a hora.",
+  cancellation: "",
+  minAge: 18,
+  preCare: "",
+  aftercare: "Lava com água morna.",
+};
+
+/** What a session has instead; undefined takes a field away, as it is not in the JSON. */
+type SessionPatch = { [Field in keyof Appointment]?: Appointment[Field] | undefined };
+
 /** Monday 4 January 2027 from 11:00 to 12:00 in the studio, an hour after `pinClock`'s now. */
-function session(patch: Partial<Appointment> = {}): Appointment {
-  return {
+function session(patch: SessionPatch = {}): Appointment {
+  const all: SessionPatch = {
     id: "60000000-0000-4000-8000-000000000001",
     artistId: OWN.userId,
     client: { id: "00000000-0000-4000-8000-000000000009", name: "Rita Visitante" },
@@ -92,8 +106,11 @@ function session(patch: Partial<Appointment> = {}): Appointment {
     status: "confirmed",
     conflict: false,
     revision: 1,
+    contactByHand: false,
     ...patch,
   };
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the fields above are all there unless a test took one away
+  return all as Appointment;
 }
 
 /** The studio is an hour ahead of UTC in January. */
@@ -102,6 +119,7 @@ const AGENDA = {
   artists: [],
   appointments: [],
   busy: [HOLIDAY, FROM_CALENDAR],
+  requests: [],
   needsOutcome: [],
 };
 
@@ -110,4 +128,5 @@ function agenda(patch: Partial<Agenda> = {}): Agenda {
   return { ...AGENDA, artists: [OWN], busy: [], ...patch };
 }
 
-export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, session, SETTINGS };
+export type { SessionPatch };
+export { AGENDA, agenda, FLASH, FROM_CALENDAR, HOLIDAY, LONG, OLD, OTHER, OWN, POLICIES, session, SETTINGS };

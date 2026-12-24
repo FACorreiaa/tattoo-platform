@@ -15,10 +15,15 @@ function isClosed({ status }: Pick<Appointment, "status">): boolean {
   return status !== "requested" && status !== "confirmed" && status !== "completed" && status !== "no_show";
 }
 
+/** A booking request that is not a session: it waits for an answer, or ended without one. */
+function isRequest({ status }: Pick<Appointment, "status">): boolean {
+  return status === "requested" || status === "declined" || status === "expired";
+}
+
 function actionsOf({ status }: Pick<Appointment, "status">, hasStarted: boolean): SessionActions {
   const isWaiting = status === "confirmed" && hasStarted;
   return {
-    canChange: status === "requested" || status === "confirmed",
+    canChange: status === "confirmed",
     canComplete: isWaiting || status === "no_show",
     canMiss: isWaiting || status === "completed",
     isCorrection: status === "completed" || status === "no_show",
@@ -26,4 +31,4 @@ function actionsOf({ status }: Pick<Appointment, "status">, hasStarted: boolean)
 }
 
 export type { SessionActions };
-export { actionsOf, isClosed };
+export { actionsOf, isClosed, isRequest };

@@ -1,8 +1,8 @@
 import { characterCount } from "@/features/portfolio/portfolioQueries.ts";
 import { formatCents } from "@/lib/euros.ts";
+import { formatDuration } from "@/lib/studioText.ts";
 import { parseCents, typedEuros } from "@/lib/typedEuros.ts";
 import { m } from "@/paraglide/messages.js";
-import { getLocale } from "@/paraglide/runtime.js";
 
 import type { Service, ServiceInput } from "./serviceQueries.ts";
 import type { Checked } from "./useDraftForm.ts";
@@ -50,17 +50,6 @@ function draftOfService(service: Service): ServiceDraft {
     deposit: depositCents === 0 ? "" : typedEuros(depositCents),
     bookableOnline,
   };
-}
-
-function unit(value: number, name: "hour" | "minute"): string {
-  return new Intl.NumberFormat(getLocale(), { style: "unit", unit: name, unitDisplay: "short" }).format(value);
-}
-
-/** Minutes in words of the page's language: "45 min", "2 h", "2 h 30 min". */
-function formatDuration(minutes: number): string {
-  const rest = minutes % MINUTES_PER_HOUR;
-  const hours = (minutes - rest) / MINUTES_PER_HOUR;
-  return [hours > 0 ? unit(hours, "hour") : "", rest > 0 ? unit(rest, "minute") : ""].filter(Boolean).join(" ");
 }
 
 /** Every duration the API takes: a quarter of an hour to twelve, by the quarter. */
@@ -124,7 +113,6 @@ export {
   depositOf,
   draftOfService,
   durationOptions,
-  formatDuration,
   MAX_NAME,
   NEW_SERVICE,
   priceError,

@@ -1,13 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 
-import { codeOf } from "@/lib/apiFailure.ts";
-import { m } from "@/paraglide/messages.js";
-
 import type { AgendaArtist } from "./agendaQueries.ts";
+import type { BookContext, BookDraft, BookErrors } from "./bookDraft.ts";
+import { startBooking } from "./bookDraft.ts";
 import { rememberBooked } from "./bookedNote.ts";
-import type { BookContext, BookDraft, BookErrors } from "./bookSession.ts";
-import { bookErrorsOf, checkBooking, startBooking } from "./bookSession.ts";
+import { bookErrorsOf, bookFailure } from "./bookRefusals.ts";
+import { checkBooking } from "./bookSession.ts";
 import type { AppointmentInput, AppointmentSaved } from "./sessionQueries.ts";
 import { bookSession } from "./sessionQueries.ts";
 import type { DraftForm } from "./useDraftForm.ts";
@@ -19,11 +18,13 @@ interface Booking {
   /** The signed-in user's: `/me` gives no id, and an email is one user's alone. */
   email: string;
   timeZone: string;
+  phoneCountry: BookContext["phoneCountry"];
   /** At least one. */
   artists: readonly AgendaArtist[];
   /** The ones that can still be chosen. */
   services: BookContext["services"];
-  intakeId: string | undefined;
+  /** The lead it is for. */
+  lead: BookContext["lead"];
 }
 
 /** The new session as typed. Booked, its page opens in place of the form, so back does not return to it. */
@@ -31,25 +32,26 @@ function useBookForm({
   studioSlug,
   email,
   timeZone,
+  phoneCountry,
   artists,
   services,
-  intakeId,
+  lead,
 }: Booking): DraftForm<BookDraft, BookErrors, AppointmentSaved> {
   const navigate = useNavigate();
-  const refresh = useRefreshSessions(studioSlug, intakeId);
+  const refresh = useRefreshSessions(studioSlug, lead?.id);
   const own = artists.find((artist) => artist.email === email) ?? artists[0];
   const form = useDraftForm<BookDraft, BookErrors, AppointmentInput, AppointmentSaved>({
     start: startBooking(own?.userId ?? ""),
-    check: (draft) => checkBooking(draft, { timeZone, services, intakeId }),
+    check: (draft) => checkBooking(draft, { timeZone, phoneCountry, services, lead }),
     send: bookSession,
     // With one artist there is no field to say it on.
     refused: (code) => (code === "artist_not_found" && artists.length === 1 ? undefined : bookErrorsOf(code)),
     onSaved: (saved, sent) => {
-      rememberBooked(saved);
+      rememberBooked(saved, sent, { timeZone, lead });
       refresh();
       return sent;
     },
-    failed: (error) => (codeOf(error) === "invalid_transition" ? m.session_lead_archived() : m.session_book_failed()),
+    failed: bookFailure,
   });
   const appointmentId = form.savedValue?.appointment.id;
   // Here and not in the save: someone who has left the page is not taken to the session.

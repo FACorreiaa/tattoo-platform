@@ -1,0 +1,15 @@
+<!doctype html>
+<html>
+<body style="margin:0;padding:24px;background:#f6f6f6;font-family:-apple-system,Helvetica,Arial,sans-serif;color:#1a1a1a;">
+<div style="max-width:480px;margin:0 auto;background:#ffffff;padding:32px;border-radius:8px;">
+{{with .Greeting}}<p style="margin:0 0 16px;font-size:18px;font-weight:600;">{{.}}</p>
+{{end}}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{tf (printf "appointment.%s.body" .Text) .Who}}</p>
+{{with .Message}}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{t "appointment.message"}}{{range .}}<br>{{.}}{{end}}</p>
+{{end}}<p style="margin:0 0 24px;font-size:16px;line-height:1.5;">{{tf "appointment.service" .Service}}{{with .Artist}}<br>{{tf "appointment.artist" .}}{{end}}<br>{{tf "appointment.when" .When}}{{if .Deposit}}<br>{{if .Paid}}{{tf "appointment.deposit_paid" .Deposit}}{{else}}{{tf "appointment.deposit" .Deposit}}{{end}}{{end}}</p>
+{{if .Cancel}}<p style="margin:0 0 24px;font-size:16px;line-height:1.5;">{{t "appointment.cancel"}}</p>
+{{end}}<p style="margin:0 0 24px;"><a href="{{.URL}}" style="display:inline-block;padding:14px 28px;background:#1a1a1a;color:#ffffff;text-decoration:none;border-radius:6px;font-size:16px;">{{t (printf "appointment.%s" .Button)}}</a></p>
+<p style="margin:0 0 8px;font-size:14px;line-height:1.5;color:#555555;">{{t "appointment.fallback"}}</p>
+<p style="margin:0;font-size:14px;word-break:break-all;"><a href="{{.URL}}" style="color:#555555;">{{.URL}}</a></p>
+</div>
+</body>
+</html>

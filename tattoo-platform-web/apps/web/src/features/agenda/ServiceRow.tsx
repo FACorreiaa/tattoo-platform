@@ -3,11 +3,11 @@ import { useCallback } from "react";
 
 import { cn } from "@/lib/cn.ts";
 import { formatCents } from "@/lib/euros.ts";
+import { formatDuration } from "@/lib/studioText.ts";
 import { m } from "@/paraglide/messages.js";
 import { Badge } from "@/ui/Badge.tsx";
 import { Button } from "@/ui/Button.tsx";
 
-import { formatDuration } from "./serviceForm.ts";
 import type { Service } from "./serviceQueries.ts";
 import { editButtonId } from "./useOpenService.ts";
 

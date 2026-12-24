@@ -83,7 +83,7 @@ function ServiceFields({ draft, errors, onChange, nameRef }: ServiceFieldsProps)
       <div>
         <Checkbox
           label={m.services_online_label()}
-          description={m.agenda_online_soon()}
+          description={m.services_online_hint()}
           isSelected={draft.bookableOnline}
           onChange={setBookableOnline}
         />

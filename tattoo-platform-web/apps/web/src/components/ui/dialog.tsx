@@ -39,10 +39,13 @@ function DialogContent({
   className,
   children,
   closeLabel,
+  isCloseDisabled = false,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   /** Ours: the close button's accessible name, from Paraglide. Without it there is no close button. */
   closeLabel?: string | undefined;
+  /** Ours: the dialog cannot be left yet. */
+  isCloseDisabled?: boolean | undefined;
 }) {
   return (
     <DialogPortal data-slot="dialog-portal">
@@ -61,7 +64,8 @@ function DialogContent({
         {closeLabel !== undefined && (
           <DialogPrimitive.Close
             data-slot="dialog-close"
-            className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-out hover:bg-accent hover:text-foreground"
+            disabled={isCloseDisabled}
+            className="absolute top-2 right-2 inline-flex size-11 items-center justify-center rounded-md text-muted-foreground transition-colors duration-fast ease-out hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:text-subtle-foreground"
           >
             <XIcon aria-hidden="true" className="size-5" />
             <span className="sr-only">{closeLabel}</span>

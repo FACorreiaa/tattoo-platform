@@ -2,11 +2,12 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
+import { clockTime, dayTitle } from "@/lib/studioText.ts";
 import { dayInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { clockTime, dayTitle, personOf } from "./agendaText.ts";
+import { personOf } from "./agendaText.ts";
 import { SessionBadges } from "./SessionBadges.tsx";
 import type { BlockOfDay } from "./weekRows.ts";
 

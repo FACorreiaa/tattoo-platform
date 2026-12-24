@@ -65,6 +65,10 @@ const (
 // noDelete marks a table app_runtime may read, insert and update but never delete from
 // (rows are archived instead). TestTenantCannotModifyOtherTenant then expects permission
 // denied for DELETE, and still 0 rows for another studio's UPDATE.
+//
+// noUpdate marks a table app_runtime may read, insert and delete from but never update.
+// TestTenantCannotModifyOtherTenant then expects permission denied for UPDATE, proves the
+// cross-tenant refusal with an INSERT, and still expects 0 rows for another studio's DELETE.
 type fixture struct {
 	table        string
 	stance       stance
@@ -72,6 +76,7 @@ type fixture struct {
 	appendOnly   bool
 	onePerTenant bool
 	noDelete     bool
+	noUpdate     bool
 	insert       func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error)
 }
 
@@ -552,26 +557,63 @@ var fixtures = []fixture{
 		},
 	},
 	{
-		table:    "appointments",
-		stance:   scoped, // a guest sees their own sessions (artist_user_id)
-		noDelete: true,   // cancelled, never deleted by the app
+		// A guest sees their own sessions (artist_user_id). Only the system role deletes one:
+		// appointmentsDelete, proved by TestOnlySystemDeletesAppointments.
+		table:  appointmentsTable,
+		stance: scoped,
+		insert: fixtureAppointment,
+	},
+	{
+		table:      "studio_policies",
+		stance:     denied, // the studio's texts, kept by its owner; guests see none
+		idColumn:   "created_by",
+		appendOnly: true, // a save is a new version: a form names the text a client accepted
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
-			// A request, which needs no client. What a guest may put in client_id is proved
-			// by TestGuestAppointmentGuard, in internal/features/agenda.
 			user, err := userOrStranger(ctx, q, assignee)
 			if err != nil {
 				return uuid.Nil, err
 			}
-			start := time.Now().Add(72 * time.Hour)
-			expires := start.Add(-2 * time.Hour)
-			a, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
-				TenantID: tenantID, ArtistUserID: user, ServiceName: "Fixture", Status: "requested", ExpiresAt: &expires,
-				StartsAt: start, EndsAt: start.Add(time.Hour), TimeSetAt: time.Now(),
-				Name: ptr("Fixture"), PhoneE164: ptr("+351912345678"),
-			})
-			return a.ID, err
+			p, err := q.CreateStudioPolicies(ctx, sqlc.CreateStudioPoliciesParams{TenantID: tenantID, Deposit: "Fixture", CreatedBy: user})
+			return p.CreatedBy, err
 		},
 	},
+	{
+		table:    "appointment_links",
+		stance:   denied, // clients' private links; guests see none
+		idColumn: "appointment_id",
+		noUpdate: true, // a link is minted and deleted, never changed
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The session comes first (it is a foreign key), so a guest's refused write of
+			// this fixture is refused by appointments' policy; the appointment_links policy
+			// itself is proved by TestGuestCannotMintLink.
+			appointment, err := fixtureAppointment(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			hash := uuid.New() // any unique bytes: (tenant, token_hash) is unique
+			return appointment, q.CreateAppointmentLink(ctx, sqlc.CreateAppointmentLinkParams{
+				TenantID: tenantID, TokenHash: hash[:], AppointmentID: appointment,
+			})
+		},
+	},
+}
+
+// fixtureAppointment creates a request, which needs no client, of assignee, or for uuid.Nil
+// of a new user, and returns its id. What a guest may put in client_id is proved by
+// TestGuestAppointmentGuard, in internal/features/agenda.
+func fixtureAppointment(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	user, err := userOrStranger(ctx, q, assignee)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	start := time.Now().Add(72 * time.Hour)
+	expires := start.Add(-2 * time.Hour)
+	a, err := q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
+		TenantID: tenantID, ArtistUserID: user, ServiceName: "Fixture", Status: "requested", ExpiresAt: &expires,
+		StartsAt: start, EndsAt: start.Add(time.Hour), TimeSetAt: time.Now(),
+		Name: ptr("Fixture"), PhoneE164: ptr("+351912345678"),
+	})
+	return a.ID, err
 }
 
 // fixtureAgendaArtist gives assignee, or for uuid.Nil a new user, a public name in
@@ -751,13 +793,26 @@ const postMediaTable = "post_media"
 
 const postMediaOwnMediaExpr = `(EXISTS ( SELECT 1 FROM media m WHERE ((m.tenant_id = post_media.tenant_id) AND (m.id = post_media.media_id) AND (m.created_by = app_current_user_id()))))`
 
+// appointmentsTable is the one table with a third policy (Phase 2c ruling R31): app_runtime
+// holds DELETE on it for the purge of old requests alone, so appointmentsDelete, RESTRICTIVE
+// and for DELETE only, leaves that to the system role. A restrictive policy can only narrow
+// the two every table has, which are checked here as everywhere else. The whole policy is
+// pinned, its expression read back from pg_policies after db/migrations/00023_booking.sql.
+const appointmentsTable = "appointments"
+
+var appointmentsDelete = policy{
+	name: "appointments_delete", cmd: "DELETE", roles: "{public}", permissive: "RESTRICTIVE",
+	using: ptr(`(app_current_role() = 'system'::text)`),
+}
+
 // oneSpaced is s with every run of white space made one space.
 func oneSpaced(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // TestEveryTenantTableHasForcedRLS is the meta-test. For every table in public with a
 // tenant_id column, other than globalTables, it checks that RLS is enabled and forced,
 // that app_owner owns the table, that it has exactly two policies (the permissive
-// tenant policy and the restrictive guest policy, both for all commands and all roles)
+// tenant policy and the restrictive guest policy, both for all commands and all roles;
+// appointments also has appointmentsDelete)
 // and that it has a fixture with a stance. It also fails on a fixture that names no
 // such table.
 func TestEveryTenantTableHasForcedRLS(t *testing.T) {
@@ -798,7 +853,15 @@ func TestEveryTenantTableHasForcedRLS(t *testing.T) {
 			// behavioural tests, which run as app_runtime, would never see it. Restrictive
 			// policies are ANDed, so the guest policy only ever narrows the tenant one.
 			var tenantPolicies, guestPolicies []policy
-			for _, p := range tablePolicies(t, d.Runtime, table) {
+			policies := tablePolicies(t, d.Runtime, table)
+			if table == appointmentsTable {
+				if !slices.ContainsFunc(policies, appointmentsDelete.equal) {
+					t.Errorf("table %s: no policy is exactly %s %s FOR %s TO %s USING %s", table, appointmentsDelete.name,
+						appointmentsDelete.permissive, appointmentsDelete.cmd, appointmentsDelete.roles, show(appointmentsDelete.using))
+				}
+				policies = slices.DeleteFunc(policies, appointmentsDelete.equal)
+			}
+			for _, p := range policies {
 				if p.cmd != "ALL" {
 					t.Errorf("table %s: policy %s applies to %s, want ALL", table, p.name, p.cmd)
 				}
@@ -1012,7 +1075,7 @@ func TestTenantCannotWriteOtherTenant(t *testing.T) {
 // TestTenantCannotModifyOtherTenant: B's UPDATE and DELETE reach none of A's rows, and A
 // cannot move its own row to B. On an append-only table UPDATE and DELETE are refused
 // outright, and A cannot copy its row into B either. On a noDelete table DELETE is refused
-// outright, for A and B alike.
+// outright, for A and B alike, and so is UPDATE on a noUpdate one.
 func TestTenantCannotModifyOtherTenant(t *testing.T) {
 	d := testdb.New(t)
 	r := rls.New(d.Runtime)
@@ -1026,29 +1089,27 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 				return
 			}
 
-			if n := execAs(t, d.Runtime, b, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id"); n != 0 {
+			if f.noUpdate {
+				assertDenied(t, d, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id", a, b)
+			} else if n := execAs(t, d.Runtime, b, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id"); n != 0 {
 				t.Errorf("tenant B updated %d rows of %s belonging to tenant A, want 0", n, f.table)
 			}
 			if f.noDelete {
-				for _, tenant := range []uuid.UUID{b, a} {
-					err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
-						_, err := tx.Exec(context.Background(), "DELETE FROM "+ident(f.table))
-						return err
-					})
-					if !isPermissionDenied(err) {
-						t.Errorf("DELETE on noDelete %s: err = %v, want permission denied", f.table, err)
-					}
-				}
+				assertDenied(t, d, "DELETE FROM "+ident(f.table), a, b)
 			} else if n := execAs(t, d.Runtime, b, "DELETE FROM "+ident(f.table)); n != 0 {
 				t.Errorf("tenant B deleted %d rows of %s belonging to tenant A, want 0", n, f.table)
 			}
 
-			err := inTenantTx(t, d.Runtime, a, func(tx pgx.Tx) error {
-				_, err := tx.Exec(context.Background(), "UPDATE "+ident(f.table)+" SET tenant_id = $1", b)
-				return err
-			})
-			if !isRLSViolation(err) {
-				t.Errorf("tenant A moving its %s row to tenant B: err = %v, want a row-level security violation", f.table, err)
+			if f.noUpdate {
+				assertNoCopy(t, d, f, a, b)
+			} else {
+				err := inTenantTx(t, d.Runtime, a, func(tx pgx.Tx) error {
+					_, err := tx.Exec(context.Background(), "UPDATE "+ident(f.table)+" SET tenant_id = $1", b)
+					return err
+				})
+				if !isRLSViolation(err) {
+					t.Errorf("tenant A moving its %s row to tenant B: err = %v, want a row-level security violation", f.table, err)
+				}
 			}
 
 			if n := countAs(t, d.Runtime, a, f.table); n != 1 {
@@ -1058,31 +1119,27 @@ func TestTenantCannotModifyOtherTenant(t *testing.T) {
 	}
 }
 
-// assertAppendOnly is TestTenantCannotModifyOtherTenant for an append-only table: as B and
-// as A, UPDATE and DELETE are permission denied, and A inserting a copy of its row that
-// carries B's tenant_id fails the table's own WITH CHECK. A's row is left as it was.
-func assertAppendOnly(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
+// assertDenied is that sql is permission denied, for every one of tenants.
+func assertDenied(t *testing.T, d testdb.DB, sql string, tenants ...uuid.UUID) {
 	t.Helper()
-	ctx := context.Background()
-	for _, tenant := range []uuid.UUID{b, a} {
-		for _, sql := range []string{
-			"UPDATE " + ident(f.table) + " SET tenant_id = tenant_id",
-			"DELETE FROM " + ident(f.table),
-		} {
-			err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
-				_, err := tx.Exec(ctx, sql)
-				return err
-			})
-			if !isPermissionDenied(err) {
-				t.Errorf("%s on append-only %s: err = %v, want permission denied", sql, f.table, err)
-			}
+	for _, tenant := range tenants {
+		err := inTenantTx(t, d.Runtime, tenant, func(tx pgx.Tx) error {
+			_, err := tx.Exec(context.Background(), sql)
+			return err
+		})
+		if !isPermissionDenied(err) {
+			t.Errorf("%s: err = %v, want permission denied", sql, err)
 		}
 	}
+}
 
-	// The copy is built from A's own row, so only tenant_id differs and the policy is
-	// what refuses it: RLS WITH CHECK runs before foreign keys and unique indexes.
+// assertNoCopy is that A inserting a copy of its row that carries B's tenant_id fails the
+// table's own WITH CHECK. The copy is built from A's own row, so only tenant_id differs and
+// the policy is what refuses it: RLS WITH CHECK runs before foreign keys and unique indexes.
+func assertNoCopy(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
+	t.Helper()
 	err := inTenantTx(t, d.Runtime, a, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, "INSERT INTO "+ident(f.table)+
+		_, err := tx.Exec(context.Background(), "INSERT INTO "+ident(f.table)+
 			" SELECT (jsonb_populate_record(NULL::"+ident(f.table)+", to_jsonb(r) || jsonb_build_object('tenant_id', $1::uuid))).* FROM "+
 			ident(f.table)+" r", b)
 		return err
@@ -1090,6 +1147,16 @@ func assertAppendOnly(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
 	if !isRLSViolation(err) {
 		t.Errorf("tenant A copying its %s row to tenant B: err = %v, want a row-level security violation", f.table, err)
 	}
+}
+
+// assertAppendOnly is TestTenantCannotModifyOtherTenant for an append-only table: as B and
+// as A, UPDATE and DELETE are permission denied, and A cannot copy its row into B
+// (assertNoCopy). A's row is left as it was.
+func assertAppendOnly(t *testing.T, d testdb.DB, f fixture, a, b uuid.UUID) {
+	t.Helper()
+	assertDenied(t, d, "UPDATE "+ident(f.table)+" SET tenant_id = tenant_id", a, b)
+	assertDenied(t, d, "DELETE FROM "+ident(f.table), a, b)
+	assertNoCopy(t, d, f, a, b)
 
 	if n := countAs(t, d.Runtime, a, f.table); n != 1 {
 		t.Fatalf("tenant A has %d rows of %s afterwards, want its 1 row untouched", n, f.table)
@@ -1313,6 +1380,11 @@ func tenantTables(t *testing.T, pool *pgxpool.Pool) []string {
 type policy struct {
 	name, cmd, roles, permissive string
 	using, check                 *string // nil when the policy has no such expression
+}
+
+func (p policy) equal(o policy) bool {
+	return p.name == o.name && p.cmd == o.cmd && p.roles == o.roles && p.permissive == o.permissive &&
+		show(p.using) == show(o.using) && show(p.check) == show(o.check)
 }
 
 func show(expr *string) string {

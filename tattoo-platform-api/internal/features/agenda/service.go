@@ -9,10 +9,13 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/mailer"
+	"tt-platform-api/internal/platform/ratelimit"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -74,19 +77,37 @@ type Settings struct {
 // defaultSettings is the column defaults: what a studio that never saved has.
 var defaultSettings = Settings{MinNoticeHours: 24, HorizonDays: 60}
 
+// Config is the agenda's own configuration.
+type Config struct {
+	PublicBaseURL string // of the web app, for the links in mails
+}
+
 // Service holds a studio's agenda.
 type Service struct {
-	db     *rls.Runner
-	now    func() time.Time
-	ledger Ledger
-	leads  Leads
+	db       *rls.Runner
+	mail     mailer.Mailer
+	cfg      Config
+	now      func() time.Time
+	ledger   Ledger
+	leads    Leads
+	visitors Visitors
+	// The limits of the public routes, by clientip.Bucket.
+	slotReads, bookings, attempts, cancels *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
 // now is the clock; production passes time.Now. ledger takes what a finished session earns,
-// and leads are what a session can be booked from.
-func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads) *Service {
-	return &Service{db: r, now: now, ledger: ledger, leads: leads}
+// leads are what a session can be booked from, visitors say who asks for one, and mail takes
+// the mails its jobs send.
+func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads, visitors Visitors, mail mailer.Mailer, cfg Config) *Service {
+	cfg.PublicBaseURL = strings.TrimSuffix(cfg.PublicBaseURL, "/")
+	return &Service{
+		db: r, mail: mail, cfg: cfg, now: now, ledger: ledger, leads: leads, visitors: visitors,
+		slotReads: ratelimit.New(slotReadsPerMinute, time.Minute, now),
+		bookings:  ratelimit.New(bookingsPerHour, time.Hour, now),
+		attempts:  ratelimit.New(attemptsPerHour, time.Hour, now),
+		cancels:   ratelimit.New(cancelsPerMinute, time.Minute, now),
+	}
 }
 
 // Settings returns the studio's booking settings, as the owner. It writes nothing.
@@ -94,18 +115,22 @@ func (s *Service) Settings(ctx context.Context, p tenancy.Principal) (Settings, 
 	if p.Role != "owner" {
 		return Settings{}, ErrOwnerOnly
 	}
-	out := defaultSettings
+	var out Settings
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		row, err := q.GetAgendaSettings(ctx, p.TenantID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err == nil {
-			out = toSettings(row)
-		}
+		var err error
+		out, err = settingsIn(ctx, q, p.TenantID)
 		return err
 	})
 	return out, wrap("settings", err)
+}
+
+// settingsIn are a studio's booking settings, the defaults if it never saved.
+func settingsIn(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (Settings, error) {
+	row, err := q.GetAgendaSettings(ctx, tenantID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return defaultSettings, nil
+	}
+	return toSettings(row), err
 }
 
 // UpdateSettings saves the studio's booking settings, as the owner.

@@ -1,10 +1,11 @@
 import type { ReactElement } from "react";
 
+import { lengthOf } from "@/lib/textRules.ts";
 import { m } from "@/paraglide/messages.js";
 import type { TextAreaProps } from "@/ui/TextArea.tsx";
 import { TextArea } from "@/ui/TextArea.tsx";
 
-import { ideaOf, lengthOf, MAX_IDEA } from "./checks.ts";
+import { ideaOf, MAX_IDEA } from "./checks.ts";
 
 interface IdeaFieldProps extends Pick<TextAreaProps, "error" | "onChange"> {
   value: string;

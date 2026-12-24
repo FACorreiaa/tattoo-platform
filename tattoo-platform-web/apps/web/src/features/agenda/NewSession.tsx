@@ -27,13 +27,14 @@ function NewSession({ studioSlug, email }: { studioSlug: string; email: string }
   if (agenda.artists.length === 0) {
     return <p className="text-base text-muted-foreground">{m.agenda_no_artists()}</p>;
   }
-  const { artists, timeZone } = agenda;
+  const { artists, phoneCountry, timeZone } = agenda;
   return (
     <BookForm
       studioSlug={studioSlug}
       email={email}
       artists={artists}
       timeZone={timeZone}
+      phoneCountry={phoneCountry}
       services={services}
       lead={lead}
     />

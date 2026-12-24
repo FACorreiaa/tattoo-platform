@@ -22,7 +22,6 @@ function LeadSession({ studioSlug, appointment }: LeadSessionProps): ReactElemen
   const { id, startsAt, status } = appointment;
   const { data } = useQuery(todayQuery(studioSlug));
   const params = useMemo(() => ({ appointmentId: id }), [id]);
-  const label = STATUS_LABELS[status];
   return (
     <p className="flex flex-wrap items-center gap-x-3">
       <Link to="/app/agenda/$appointmentId" params={params} className={PAGE_LINK}>
@@ -30,7 +29,7 @@ function LeadSession({ studioSlug, appointment }: LeadSessionProps): ReactElemen
           ? m.session_open()
           : m.inbox_session({ when: startText(startsAt, data.timeZone, data.today) })}
       </Link>
-      {label === undefined ? undefined : <Badge>{label()}</Badge>}
+      <Badge>{STATUS_LABELS[status]()}</Badge>
     </p>
   );
 }

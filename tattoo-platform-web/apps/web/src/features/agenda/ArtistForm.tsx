@@ -58,7 +58,7 @@ function ArtistForm({ studioSlug, artist }: { studioSlug: string; artist: Agenda
         <div>
           <Checkbox
             label={m.agenda_bookable_label()}
-            description={m.agenda_online_soon()}
+            description={m.agenda_bookable_hint()}
             isSelected={draft.bookableOnline}
             onChange={setBookable}
           />

@@ -170,8 +170,8 @@ var operationAccess = map[string]access{
 	"ListPublicTags":  accessOpen,
 	"GetPublicPost":   accessOpen,
 	"GetPublicMedia":  accessOpen,
-	// The agenda (slice 1 is staff only). Services: staff read them, the owner changes
-	// them. An artist changes only their own hours and time off (agenda.Service).
+	// The agenda in the console is for staff only. Services: staff read them, the owner
+	// changes them. An artist changes only their own hours and time off (agenda.Service).
 	"ListServices":      accessStaff,
 	"CreateService":     accessOwner,
 	"UpdateService":     accessOwner,
@@ -181,15 +181,29 @@ var operationAccess = map[string]access{
 	"CreateBusyBlock":   accessStaff,
 	"DeleteBusyBlock":   accessStaff,
 	// Sessions: any of the staff, for any artist.
-	"ListAgenda":            accessStaff,
-	"CreateAppointment":     accessStaff,
-	"GetAppointment":        accessStaff,
-	"UpdateAppointment":     accessStaff,
-	"MoveAppointment":       accessStaff,
-	"CancelAppointment":     accessStaff,
-	"SetAppointmentOutcome": accessStaff,
-	"GetAgendaSettings":     accessOwner,
-	"UpdateAgendaSettings":  accessOwner,
+	"ListAgenda":             accessStaff,
+	"CreateAppointment":      accessStaff,
+	"GetAppointment":         accessStaff,
+	"UpdateAppointment":      accessStaff,
+	"MoveAppointment":        accessStaff,
+	"CancelAppointment":      accessStaff,
+	"SetAppointmentOutcome":  accessStaff,
+	"ConfirmBooking":         accessStaff,
+	"DeclineBooking":         accessStaff,
+	"OpenAppointmentMessage": accessStaff,
+	"GetAgendaSettings":      accessOwner,
+	"UpdateAgendaSettings":   accessOwner,
+	// The studio's policies: staff read them, the owner changes them. The public offer and
+	// its free slots name the studio by slug, so they are not in staleTabOps.
+	"GetPolicies":      accessStaff,
+	"PutPolicies":      accessOwner,
+	"GetPublicBooking": accessOpen,
+	"ListPublicSlots":  accessOpen,
+	// A visitor's request and its private link: the slug names the studio and the token the
+	// session, so they are not in staleTabOps either.
+	"RequestBooking":          accessOpen,
+	"GetPublicAppointment":    accessOpen,
+	"CancelPublicAppointment": accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they

@@ -33,3 +33,16 @@ func TestContext(t *testing.T) {
 		t.Fatalf("From = %q, want 203.0.113.9", got)
 	}
 }
+
+// A caller with no usable address still has a key, which all of them share.
+func TestCaller(t *testing.T) {
+	for _, tc := range []struct{ ip, want string }{
+		{"2001:db8:1:2:3:4:5:6", "2001:db8:1:2::/64"},
+		{"not-an-ip", "not-an-ip"},
+		{"", ""},
+	} {
+		if got := clientip.Caller(clientip.With(context.Background(), tc.ip)); got != tc.want {
+			t.Errorf("Caller(%q) = %q, want %q", tc.ip, got, tc.want)
+		}
+	}
+}

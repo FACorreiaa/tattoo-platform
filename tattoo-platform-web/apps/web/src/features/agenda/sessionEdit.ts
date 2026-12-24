@@ -11,15 +11,18 @@ import type { Checked } from "./useDraftForm.ts";
 /** What was agreed about a session, as it is typed. */
 interface EditDraft {
   price: string;
+  /** A starting price is agreed as it stands. */
+  isAgreed: boolean;
   deposit: string;
   note: string;
 }
 
-type EditErrors = Partial<EditDraft>;
+type EditErrors = Partial<Record<Exclude<keyof EditDraft, "isAgreed">, string>>;
 
 function draftOfSession({ priceCents, depositCents, internalNote = "" }: Appointment): EditDraft {
   return {
     price: priceCents === undefined ? "" : typedEuros(priceCents),
+    isAgreed: false,
     deposit: depositCents === 0 ? "" : typedEuros(depositCents),
     note: internalNote,
   };
@@ -34,7 +37,7 @@ function checkPrice(text: string, current: number | undefined): { error?: string
   return cents === undefined ? { error: priceError() } : { cents };
 }
 
-/** Only what is not as it was is sent: a price that is sent is an agreed one, even the same. */
+/** Only what is not as it was is sent. A price that is sent is an agreed one, so the same goes only when it was agreed. */
 function checkEdit(draft: EditDraft, session: Appointment): Checked<EditErrors, AppointmentUpdate> {
   const price = checkPrice(draft.price, session.priceCents);
   const depositCents = depositOf(draft.deposit, price.cents);
@@ -47,8 +50,9 @@ function checkEdit(draft: EditDraft, session: Appointment): Checked<EditErrors, 
   if (depositCents === undefined || Object.keys(errors).length > 0) {
     return { errors };
   }
+  const isAsItWas = price.cents === session.priceCents && !draft.isAgreed;
   const input: AppointmentUpdate = {
-    ...(price.cents === undefined || price.cents === session.priceCents ? {} : { priceCents: price.cents }),
+    ...(price.cents === undefined || isAsItWas ? {} : { priceCents: price.cents }),
     ...(depositCents === session.depositCents ? {} : { depositCents }),
     ...(internalNote === (session.internalNote ?? "") ? {} : { internalNote }),
   };

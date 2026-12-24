@@ -63,8 +63,8 @@ func TestBookIn(t *testing.T) {
 	}
 }
 
-// A lead shows its last session by start, one that is not cancelled before any that is, and
-// none of another's.
+// A lead shows its last session by start, one that stands before any that was cancelled, declined
+// or expired, and none of another's.
 func TestIntakeAppointment(t *testing.T) {
 	s := newSite(t)
 	artist, client := s.userID(t, "artist@alpha.test"), s.newClient(t, s.a.ID, sqlc.CreateClientFromIntakeParams{})
@@ -89,15 +89,24 @@ func TestIntakeAppointment(t *testing.T) {
 	seed(mine, 5, "cancelled")
 	live := seed(mine, 3, "confirmed") // booked again, for an earlier day
 	seed(mine, 1, "completed")
+	seed(mine, 6, "declined")
+	seed(mine, 8, "expired")
 	theirs := seed(other, 9, "no_show")
 	last := seed(given, 7, "cancelled")
 	seed(given, 2, "cancelled")
+	seed(given, 4, "expired")
+	refused := s.seedLead(t, sqlc.CreateIntakeParams{})
+	seed(refused, 3, "cancelled")
+	declined := seed(refused, 4, "declined")
 
 	if got := s.intake(t, mine).Appointment; got == nil || got.Id != live || got.Status != "confirmed" || !got.StartsAt.Equal(start.AddDate(0, 0, 3)) {
-		t.Errorf("appointment %+v, want the last one that is not cancelled", got)
+		t.Errorf("appointment %+v, want the last one that stands", got)
 	}
 	if got := s.intake(t, given).Appointment; got == nil || got.Id != last || got.Status != "cancelled" {
-		t.Errorf("appointment %+v, want the last of the two cancelled ones", got)
+		t.Errorf("appointment %+v, want the last of those called off", got)
+	}
+	if got := s.intake(t, refused).Appointment; got == nil || got.Id != declined || got.Status != "declined" {
+		t.Errorf("appointment %+v, want the declined one, the last of those called off", got)
 	}
 	if got := s.intake(t, other).Appointment; got == nil || got.Id != theirs {
 		t.Errorf("the other lead's appointment %+v", got)

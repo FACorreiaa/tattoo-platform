@@ -1,6 +1,5 @@
-import { toInstant } from "@/lib/studioTime.ts";
+import { toInstant, addDays } from "@/lib/studioTime.ts";
 
-import { addDays } from "./agendaDays.ts";
 import type { AgendaDays } from "./agendaDays.ts";
 import type { Appointment, BusyBlock } from "./agendaQueries.ts";
 

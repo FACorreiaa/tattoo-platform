@@ -7,7 +7,7 @@ import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { ArtistPanels } from "./ArtistPanels.tsx";
-import { BookingLimits } from "./BookingLimits.tsx";
+import { OwnerSettings } from "./OwnerSettings.tsx";
 import { PageHeader } from "./PageHeader.tsx";
 import { PAGE_LINK } from "./pageLink.ts";
 
@@ -22,8 +22,8 @@ const LEAD: Readonly<Record<MemberRole, () => string>> = {
 };
 
 /**
- * `/app/agenda/settings`: each artist's public name, weekly hours and time off, and for the owner the limits of
- * online booking. The owner edits everyone, an artist only themselves, and an assistant reads. A guest who opens it
+ * `/app/agenda/settings`: each artist's public name, weekly hours and time off, and for the owner online
+ * booking and the studio's policies. The owner edits everyone, an artist only themselves, and an assistant reads. A guest who opens it
  * directly is told it is not theirs, and nothing is asked of the API.
  */
 function AgendaSettingsPage(): ReactElement {
@@ -42,7 +42,7 @@ function AgendaSettingsPage(): ReactElement {
         ) : undefined}
       </PageHeader>
       {isStaff ? <ArtistPanels studioSlug={studio.slug} role={role} email={me.email} /> : undefined}
-      {role === "owner" ? <BookingLimits studioSlug={studio.slug} /> : undefined}
+      {role === "owner" ? <OwnerSettings studioSlug={studio.slug} /> : undefined}
     </section>
   );
 }

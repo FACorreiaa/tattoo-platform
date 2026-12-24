@@ -1,12 +1,15 @@
 package agenda
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
-)
 
-const hourLong = time.Hour
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/platform/rls"
+	"tt-platform-api/internal/platform/testdb"
+)
 
 func zone(t *testing.T, name string) *time.Location {
 	t.Helper()
@@ -104,7 +107,7 @@ func TestSlots(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if c.dur == 0 {
-				c.dur = hourLong
+				c.dur = time.Hour
 			}
 			if c.from.IsZero() {
 				c.from = when(11, 0, 0)
@@ -146,8 +149,8 @@ func TestSlotsClockChange(t *testing.T) {
 		month time.Month
 		day   int
 	}{{time.March, 28}, {time.October, 31}} {
-		before := slotsOn(change.month, change.day-1, 6, 10*60, 18*60, hourLong)
-		got := slotsOn(change.month, change.day, 7, 10*60, 18*60, hourLong)
+		before := slotsOn(change.month, change.day-1, 6, 10*60, 18*60, time.Hour)
+		got := slotsOn(change.month, change.day, 7, 10*60, 18*60, time.Hour)
 		if len(got) != 15 || !slices.Equal(clock(got), clock(before)) {
 			t.Errorf("%v %d: got %v, want the 15 of the day before %v", change.month, change.day, clock(got), clock(before))
 		}
@@ -158,7 +161,8 @@ func TestSlotsClockChange(t *testing.T) {
 		month            time.Month
 		day              int
 		startMin, endMin int
-		want             []string // UTC
+		dur              time.Duration // half an hour when not given
+		want             []string      // UTC
 	}{
 		{
 			name: "an hour less", month: time.March, day: 28, startMin: 30, endMin: 150,
@@ -169,6 +173,10 @@ func TestSlotsClockChange(t *testing.T) {
 			want: []string{"10-30 23:30", "10-31 00:00", "10-31 00:30", "10-31 01:00", "10-31 01:30", "10-31 02:00"},
 		},
 		{
+			name: "an hour's slot across the jump", month: time.March, day: 28, startMin: 30, endMin: 150, dur: time.Hour,
+			want: []string{"03-28 00:30"},
+		},
+		{
 			name: "an opening inside the gap is empty", month: time.March, day: 28, startMin: 75, endMin: 105,
 			want: []string{},
 		},
@@ -177,7 +185,10 @@ func TestSlotsClockChange(t *testing.T) {
 			want: []string{"10-31 00:30", "10-31 01:00", "10-31 01:30", "10-31 02:00"},
 		},
 	} {
-		got := slotsOn(c.month, c.day, 7, c.startMin, c.endMin, 30*time.Minute)
+		if c.dur == 0 {
+			c.dur = 30 * time.Minute
+		}
+		got := slotsOn(c.month, c.day, 7, c.startMin, c.endMin, c.dur)
 		if !slices.Equal(utcTimes(got), c.want) {
 			t.Errorf("%s: got %v, want %v", c.name, utcTimes(got), c.want)
 		}
@@ -205,6 +216,25 @@ func TestWallTimeMidnightGap(t *testing.T) {
 	}
 }
 
+// A wall time that happens twice is its first reading, on either side of the equator.
+func TestWallTimeTwice(t *testing.T) {
+	for _, c := range []struct {
+		zone              string
+		month             time.Month
+		day, hour, minute int
+		first             time.Time
+	}{
+		// 02:00–03:00 is first at UTC+11, then at UTC+10.
+		{"Australia/Sydney", time.April, 4, 2, 30, time.Date(2027, 4, 3, 15, 30, 0, 0, time.UTC)},
+		// 01:00–02:00 is first at UTC-4, then at UTC-5.
+		{"America/New_York", time.November, 7, 1, 30, time.Date(2027, 11, 7, 5, 30, 0, 0, time.UTC)},
+	} {
+		if got := WallTime(2027, c.month, c.day, c.hour*60+c.minute, zone(t, c.zone)); !got.Equal(c.first) {
+			t.Errorf("%s: got %v, want %v", c.zone, got.UTC(), c.first)
+		}
+	}
+}
+
 func TestInOpening(t *testing.T) {
 	loc := zone(t, "Europe/Lisbon")
 	at := func(month time.Month, day, hour, minute int) time.Time {
@@ -227,6 +257,45 @@ func TestInOpening(t *testing.T) {
 	} {
 		if got := (Span{c.start, c.end}).inOpening(week, loc); got != c.want {
 			t.Errorf("%s: %t, want %t", c.name, got, c.want)
+		}
+	}
+}
+
+// TestSlotsOnDayOf: in summer an instant of 23:30 UTC is the next day in Lisbon, so the day it
+// falls on is not the one its own date says.
+func TestSlotsOnDayOf(t *testing.T) {
+	d := testdb.New(t)
+	ctx := context.Background()
+	tenant, artist := newTenant(t, d, "studio-a"), newUser(t, d, "artist")
+	// The 2nd of July 2027 is a Friday, the only day with hours.
+	b := bookable{
+		service: StudioService{DurationMinutes: 60}, settings: defaultSettings, loc: zone(t, "Europe/Lisbon"),
+		artist: Artist{UserID: artist, Rules: []Range{{Weekday: 5, StartMin: 0, EndMin: 120}}},
+	}
+	now := time.Date(2027, 6, 28, 12, 0, 0, 0, time.UTC)
+	midnight := time.Date(2027, 7, 1, 23, 0, 0, 0, time.UTC) // of the 2nd, in Lisbon
+	for _, c := range []struct {
+		name string
+		at   time.Time
+		want int
+	}{
+		{"just before midnight", midnight.Add(-time.Second), 0},
+		{"midnight", midnight, 3},
+		{"half past midnight", midnight.Add(30 * time.Minute), 3},
+		{"half past midnight, written in Tokyo", midnight.Add(30 * time.Minute).In(time.FixedZone("", 9*3600)), 3},
+		{"the end of the day", midnight.Add(24*time.Hour - time.Second), 3},
+		{"the next midnight", midnight.Add(24 * time.Hour), 0},
+	} {
+		var got []time.Time
+		if err := rls.New(d.Runtime).WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
+			var err error
+			got, err = b.slotsOnDayOf(ctx, q, now, c.at)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != c.want || (c.want > 0 && !got[0].Equal(midnight)) {
+			t.Errorf("%s: %v, want %d starts from midnight", c.name, got, c.want)
 		}
 	}
 }

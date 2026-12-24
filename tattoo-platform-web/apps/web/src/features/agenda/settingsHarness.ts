@@ -7,7 +7,7 @@ import { renderAsMember } from "@/testing/session.tsx";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
-import { AGENDA, HOLIDAY, OTHER, OWN, SETTINGS } from "./agendaFixtures.ts";
+import { AGENDA, FLASH, HOLIDAY, LONG, OLD, OTHER, OWN, POLICIES, SETTINGS } from "./agendaFixtures.ts";
 import type { BusyBlock } from "./agendaQueries.ts";
 import { AgendaSettingsPage } from "./AgendaSettingsPage.tsx";
 import { formatBlock } from "./timeOffForm.ts";
@@ -18,6 +18,9 @@ const ARTISTS = "GET /agenda/artists";
 const READ_AGENDA = "GET /agenda";
 const READ_LIMITS = "GET /agenda/settings";
 const SAVE_LIMITS = "PUT /agenda/settings";
+const READ_POLICIES = "GET /agenda/policies";
+const SAVE_POLICIES = "PUT /agenda/policies";
+const READ_SERVICES = "GET /agenda/services";
 const SAVE_OWN = `PUT /agenda/artists/${OWN.userId}`;
 const SAVE_OTHER = `PUT /agenda/artists/${OTHER.userId}`;
 const ADD_BLOCK = "POST /agenda/busy-blocks";
@@ -57,6 +60,8 @@ function openSettings(
     [ARTISTS]: json(OK, { items: [OTHER, OWN] }),
     [READ_AGENDA]: json(OK, AGENDA),
     [READ_LIMITS]: json(OK, SETTINGS),
+    [READ_POLICIES]: json(OK, POLICIES),
+    [READ_SERVICES]: json(OK, { items: [FLASH, LONG, OLD] }),
     "GET /me": json(SERVER_ERROR, {}),
     ...routes,
   });
@@ -107,6 +112,9 @@ export {
   READ_AGENDA,
   READ_LIMITS,
   SAVE_LIMITS,
+  READ_POLICIES,
+  READ_SERVICES,
+  SAVE_POLICIES,
   SAVE_OWN,
   SAVE_OTHER,
   ADD_BLOCK,

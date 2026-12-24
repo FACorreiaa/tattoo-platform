@@ -10,7 +10,6 @@ import { m } from "@/paraglide/messages.js";
 type Agenda = components["schemas"]["Agenda"];
 type AgendaArtist = components["schemas"]["AgendaArtist"];
 type AgendaArtistInput = components["schemas"]["AgendaArtistInput"];
-type AgendaSettings = components["schemas"]["AgendaSettings"];
 type Appointment = components["schemas"]["Appointment"];
 type BusyBlock = components["schemas"]["BusyBlock"];
 type BusyBlockInput = components["schemas"]["BusyBlockInput"];
@@ -135,53 +134,14 @@ async function removeTimeOff(blockId: string): Promise<void> {
   }
 }
 
-async function fetchSettings(): Promise<AgendaSettings> {
-  const { data, error, response } = await apiClient.GET("/agenda/settings");
-  if (data === undefined) {
-    throw new ApiFailureError("GET /agenda/settings", response, error);
-  }
-  return data;
-}
-
-/** The studio's booking settings, the owner's alone. Read as `artistsQuery` is: a save replaces all of them. */
-// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- as above
-function agendaSettingsQuery(studioSlug: string) {
-  return queryOptions({
-    queryKey: ["agenda-settings", studioSlug],
-    queryFn: fetchSettings,
-    retry: retryOnlyFailures,
-    gcTime: 0,
-    staleTime: Infinity,
-  });
-}
-
-async function saveAgendaSettings(input: AgendaSettings): Promise<AgendaSettings> {
-  const { data, error, response } = await apiClient.PUT("/agenda/settings", { body: input });
-  if (data === undefined) {
-    throw new ApiFailureError("PUT /agenda/settings", response, error);
-  }
-  return data;
-}
-
-export type {
-  Agenda,
-  AgendaArtist,
-  AgendaArtistInput,
-  AgendaSettings,
-  Appointment,
-  BusyBlock,
-  BusyBlockInput,
-  TimeOffPage,
-};
+export type { Agenda, AgendaArtist, AgendaArtistInput, Appointment, BusyBlock, BusyBlockInput, TimeOffPage };
 export {
   addTimeOff,
   agendaFailureMessage,
   agendaKey,
-  agendaSettingsQuery,
   artistsQuery,
   fetchAgenda,
   removeTimeOff,
-  saveAgendaSettings,
   saveArtist,
   timeOffPagesQuery,
 };

@@ -2,10 +2,11 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
+import { addDays } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 
-import { addDays, DAYS_IN_WEEK } from "./agendaDays.ts";
+import { DAYS_IN_WEEK } from "./agendaDays.ts";
 import { agendaSearch } from "./agendaSearch.ts";
 
 // `isPresent` says when "Hoje" is current; by itself the router would mark it on every week.

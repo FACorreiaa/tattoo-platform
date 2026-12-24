@@ -1,8 +1,11 @@
 package agenda
 
 import (
+	"context"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/platform/contact"
@@ -89,8 +92,20 @@ func cleanNote(note *string) (*string, error) {
 	return &text, nil
 }
 
+// country is the studio's, by its time zone; the zero Country when that names none we know.
+func (s *Service) country(ctx context.Context, studioID uuid.UUID) (contact.Country, error) {
+	var zone string
+	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
+		var err error
+		zone, err = q.GetTenantTimeZone(ctx, studioID)
+		return err
+	})
+	return contact.CountryIn(zone), err
+}
+
 // cleanContact is in with its contacts in the form the database stores, blank ones left out.
-func cleanContact(in Contact) (Contact, error) {
+// A phone number without its code is one of country.
+func cleanContact(in Contact, country contact.Country) (Contact, error) {
 	var out Contact
 	var ok bool
 	if out.Name, ok = line(in.Name, maxContactName); !ok {
@@ -102,7 +117,7 @@ func cleanContact(in Contact) (Contact, error) {
 		normalize func(string) (string, bool)
 		refusal   error
 	}{
-		{in.Phone, &out.Phone, contact.NormalizePhone, ErrInvalidPhone},
+		{in.Phone, &out.Phone, country.NormalizePhone, ErrInvalidPhone},
 		{in.Email, &out.Email, contact.NormalizeEmail, ErrInvalidEmail},
 		{in.Instagram, &out.Instagram, contact.NormalizeInstagram, ErrInvalidInstagram},
 	} {
@@ -121,28 +136,40 @@ func cleanContact(in Contact) (Contact, error) {
 	return out, nil
 }
 
-// whatsApp is the link that opens a chat with the session's client, else its contact, with
-// a greeting typed in, in their language, else the studio's. "" when neither has a phone.
+// whatsApp is the link that opens a chat with who the session is for, with a greeting typed in,
+// in their language, else the studio's. "" when there is no phone.
 func whatsApp(row *sqlc.GetAppointmentViewRow, studioLocale string) (string, error) {
 	a := &row.Appointment
-	phone := firstSet(row.ClientPhoneE164, a.PhoneE164)
+	phone := clientPhone(row)
 	if phone == "" {
 		return "", nil
 	}
-	locale := firstSet(row.ClientLocale, a.Locale)
+	locale := firstSet(a.Locale, row.ClientLocale)
 	if locale == "" {
 		locale = studioLocale
 	}
-	key := "appointment_greeting"
-	first := contact.FirstName(firstSet(row.ClientName, a.Name))
+	text, err := greeting(locale, firstSet(a.Name, row.ClientName))
+	if err != nil {
+		return "", err
+	}
+	return contact.WhatsAppLink(phone, text), nil
+}
+
+// clientPhone is the phone on the session, else its client's, else "" (ruling R41): the one they
+// gave last. The name and the language go the same way, as in the mails: what is on the session
+// may be a stranger's, who is not told whose contact they gave.
+func clientPhone(row *sqlc.GetAppointmentViewRow) string {
+	return firstSet(row.Appointment.PhoneE164, row.ClientPhoneE164)
+}
+
+// greeting greets name by its first word in locale, or nobody when that is not like a name.
+func greeting(locale, name string) (string, error) {
+	key, first := "appointment_greeting", contact.FirstName(name)
 	if first == "" {
 		key += ".no_name"
 	}
 	text, err := i18n.Message(locale, key)
-	if err != nil {
-		return "", err
-	}
-	return contact.WhatsAppLink(phone, strings.ReplaceAll(text, "{first}", first)), nil
+	return strings.ReplaceAll(text, "{first}", first), err
 }
 
 // firstSet is the first of the two that is set, else "".
@@ -159,7 +186,7 @@ func toAppointment(r sqlc.GetAppointmentViewRow) Appointment {
 		ID: a.ID, ArtistID: a.ArtistUserID, ServiceID: a.ServiceID, ServiceName: a.ServiceName, PriceFrom: a.PriceFrom,
 		DepositCents: int(a.DepositCents), DepositPaid: a.DepositPaidAt != nil, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
 		Status: a.Status, Conflict: r.Conflict, ClientNote: a.ClientNote, InternalNote: a.InternalNote, IntakeID: a.IntakeID,
-		Revision: int(a.Revision),
+		Revision: int(a.Revision), ExpiresAt: a.ExpiresAt, ContactByHand: clientEmail(&r) == "",
 	}
 	if a.PriceCents != nil {
 		out.PriceCents = orElse(nil, *a.PriceCents)
@@ -169,6 +196,16 @@ func toAppointment(r sqlc.GetAppointmentViewRow) Appointment {
 	}
 	if a.Name != nil {
 		out.Contact = &Contact{Name: *a.Name, Phone: a.PhoneE164, Email: a.Email, Instagram: a.InstagramHandle}
+	}
+	return out
+}
+
+// seenAt is r as staff see it at now. A request past its expiry is over, as the client's link
+// says too, whether or not its row is marked so yet (ruling R48).
+func seenAt(r sqlc.GetAppointmentViewRow, now time.Time) Appointment {
+	out := toAppointment(r)
+	if out.Status == statusRequested && !out.ExpiresAt.After(now) {
+		out.Status, out.ExpiresAt, out.Conflict = statusExpired, nil, false
 	}
 	return out
 }

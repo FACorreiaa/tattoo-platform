@@ -6,7 +6,8 @@ import { m } from "@/paraglide/messages.js";
 import { Select } from "@/ui/Select.tsx";
 import { TextField } from "@/ui/TextField.tsx";
 
-import type { BookDraft, BookErrors } from "./bookSession.ts";
+import type { BookDraft, BookErrors } from "./bookDraft.ts";
+import { PriceField } from "./PriceField.tsx";
 import { priceOf } from "./serviceForm.ts";
 import type { Service } from "./serviceQueries.ts";
 import type { ChangeField } from "./useDraftForm.ts";
@@ -21,18 +22,11 @@ interface WorkFieldsProps {
   errors: BookErrors;
 }
 
-/** What the price means as it is now: a service's starting price is not an agreed one. */
-function priceHint({ price, servicePrice }: BookDraft, service: Service | undefined): string | undefined {
-  if (service === undefined) {
-    return m.session_price_hint();
-  }
-  return service.priceFrom && priceOf(price) === servicePrice ? m.session_price_from_hint() : undefined;
-}
-
 /** What the session is: a service, which fills its length and its price, or other work by its name. */
 function WorkFields({ services, draft, change, patch, errors }: WorkFieldsProps): ReactElement {
   const setServiceName = useSetField(change, "serviceName");
   const setPrice = useSetField(change, "price");
+  const setAgreed = useSetField(change, "isAgreed");
   const service = services.find(({ id }) => id === draft.service);
   const options = useMemo(
     () => [
@@ -45,12 +39,13 @@ function WorkFields({ services, draft, change, patch, errors }: WorkFieldsProps)
     (id: string) => {
       const chosen = services.find((each) => each.id === id);
       if (chosen === undefined) {
-        patch({ service: "", price: "", servicePrice: undefined });
+        patch({ service: "", price: "", servicePrice: undefined, isAgreed: false });
         return;
       }
       const { durationMinutes, priceCents } = chosen;
       const price = typedEuros(priceCents);
-      patch({ service: id, price, servicePrice: priceCents, duration: String(durationMinutes) });
+      const duration = String(durationMinutes);
+      patch({ service: id, price, servicePrice: priceCents, isAgreed: false, duration });
     },
     [patch, services],
   );
@@ -72,14 +67,14 @@ function WorkFields({ services, draft, change, patch, errors }: WorkFieldsProps)
           error={errors.serviceName}
         />
       ) : undefined}
-      <TextField
-        label={m.services_price_label()}
-        description={priceHint(draft, service)}
-        inputMode="decimal"
-        autoComplete="off"
+      <PriceField
         value={draft.price}
         onChange={setPrice}
         error={errors.price}
+        isStarting={service?.priceFrom === true && priceOf(draft.price) === draft.servicePrice}
+        description={service === undefined ? m.session_price_hint() : undefined}
+        isAgreed={draft.isAgreed}
+        onAgree={setAgreed}
       />
     </>
   );

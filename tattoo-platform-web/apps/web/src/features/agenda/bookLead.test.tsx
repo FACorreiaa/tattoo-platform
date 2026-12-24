@@ -75,6 +75,19 @@ describe("a session for a lead", () => {
     expect(screen.getByRole("button", { name: m.session_book() })).toBeDefined();
   });
 
+  it.each(["cancelled", "declined", "expired"] as const)(
+    "says nothing of a session that was %s, as the lead has none any more",
+    async (status) => {
+      expect.assertions(2);
+
+      const { id, startsAt } = session();
+      openWith({ status: "booked", appointment: { id, startsAt, status } });
+
+      await expect(screen.findByRole("button", { name: m.session_book() })).resolves.toBeDefined();
+      expect(screen.queryByText(m.session_lead_booked())).toBeNull();
+    },
+  );
+
   it("says that a lead was archived meanwhile, by the button", async () => {
     expect.assertions(1);
 

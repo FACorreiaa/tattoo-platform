@@ -104,6 +104,7 @@ func run() error {
 	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
 	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, insightsSvc, mail,
 		intake.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
+	agendaSvc := agenda.NewService(runner, time.Now, vipSvc, intakeSvc, insightsSvc, mail, agenda.Config{PublicBaseURL: cfg.PublicBaseURL})
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -113,6 +114,7 @@ func run() error {
 		insightsSvc.AddWorkers(workers)
 		portfolioSvc.AddWorkers(workers)
 		intakeSvc.AddWorkers(workers)
+		agendaSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -122,7 +124,7 @@ func run() error {
 			return err
 		}
 		stopJobs, err := jobs.Start(ctx, pool, workers,
-			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs()))
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs(), agenda.PeriodicJobs()))
 		if err != nil {
 			return err
 		}
@@ -152,7 +154,7 @@ func run() error {
 		Polls:          polls.NewHandler(polls.NewService(runner, time.Now, insightsSvc)),
 		Portfolio:      portfolio.NewHandler(portfolioSvc),
 		Intake:         intake.NewHandler(intakeSvc, tenSvc),
-		Agenda:         agenda.NewHandler(agenda.NewService(runner, time.Now, vipSvc, intakeSvc)),
+		Agenda:         agenda.NewHandler(agendaSvc, tenSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),

@@ -40,3 +40,13 @@ func Bucket(ip string) string {
 	}
 	return netip.PrefixFrom(addr.WithZone(""), ipv6Requester).Masked().String()
 }
+
+// Caller is the key the caller on ctx is limited under in memory: its Bucket, else its
+// address as it is, so that callers whose address is unknown share one.
+func Caller(ctx context.Context) string {
+	ip := From(ctx)
+	if bucket := Bucket(ip); bucket != "" {
+		return bucket
+	}
+	return ip
+}

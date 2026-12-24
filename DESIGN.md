@@ -340,17 +340,48 @@ Landmarks: `header`, `nav`, `main`.
 
 A day's sessions and time off are one list under the day's heading, by start; a day with nothing is
 left out, and today's heading carries a `Badge`. Sessions that are over and have no outcome are
-above the week instead, each row with its day. Cancelled sessions are in neither.
+above the week instead, each row with its day. Cancelled, declined and expired ones are in neither.
 
 - **Time column.** First, at a fixed width, so the hours of a day line up: the start at `text-base`
   weight 500, the end below it in `muted-foreground` at `text-sm`, both `tabular-nums` and in the
   studio's time zone.
 - **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
   artist when several are shown. The whole row opens the session.
-- **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Confirmada", "Feita",
-  "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+- **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
+  "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
+  For up to 15 minutes, a request that has just run out is still in its day, as "Expirado".
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note.
+- **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
+  and hours, the service, the contact (or a link to the client's record), the client's note and the
+  time left. "Confirmar" and "Recusar" are both ghost `Button`s, because "Nova sessão" is the screen's
+  primary; on the request's own page "Confirmar" is. Only the API ends a request: at zero the time left
+  goes and the buttons stay. What an answer did, and any message still to send by hand, stays above the
+  list.
+- **Message by hand.** A session's page offers "Preparar mensagem" for as long as a client without an
+  email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
+  plain "Abrir WhatsApp" is ghost.
+
+### Public booking
+
+- **Offer.** After the gallery on `/{slug}`, a lazy chunk: "Serviços" in the display face at `text-3xl`,
+  then a row per service between hairlines (name at weight 600, price, duration and deposit in
+  `muted-foreground`, the description) with one ghost link, "Marcar" or "Pedir orçamento": the hero has
+  the page's primary. Policies come after, in a `Collapsible` that starts closed. Nothing to show, or no
+  answer: nothing at all.
+- **Form.** `/{slug}/book` is one page and one form, in the order of the choices: artist (a line of text
+  when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
+  first, then "Ver mais dias", which shows a new day or says that there are no more; the hours come with the
+  day. Only free ones are there: a taken hour is left out, never shown disabled. The summary has the
+  deposit and the policies, open, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
+- **What went wrong** is said beside what it is about, with every answer kept: a taken hour in a note
+  over the days, which keeps the focus while they are read again, a contact on its field, the rest above the
+  button. A request without an answer is never called failed.
+- **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
+  another zone.
+- **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
+  session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
+  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
 
@@ -371,7 +402,8 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
   (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image
   loads, `loading="lazy"`. "Ver mais" adds the next 12 in place and moves focus to the first new
-  tile. Nothing published: no gallery at all. It is a lazy chunk, loaded after the hero.
+  tile. Nothing published: no gallery at all. It is a lazy chunk, loaded after the hero; when it does not
+  load, one line says so over a `primary-text` link, "Recarregar a página", and the rest of the page stays.
 - **Filter.** Above the grid, a ghost "Filtrar" with the number of applied tags, one removable
   ghost button per tag and "Limpar". "Filtrar" shows only when there is a tag to filter by, and
   opens a bottom `Sheet` (its own lazy chunk) with one group of toggles per tag group and "Ver

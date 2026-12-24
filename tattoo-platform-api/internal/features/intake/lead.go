@@ -69,8 +69,8 @@ func leadClient(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, lead *
 	return id, created, err
 }
 
-// lastSession is the lead's session with the latest start, a cancelled one only when all are,
-// or nil.
+// lastSession is the lead's session with the latest start, one called off (cancelled, declined
+// or expired) only when all are, or nil.
 func lastSession(ctx context.Context, q *sqlc.Queries, id uuid.UUID) (*api.IntakeAppointment, error) {
 	row, err := q.GetIntakeAppointment(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {

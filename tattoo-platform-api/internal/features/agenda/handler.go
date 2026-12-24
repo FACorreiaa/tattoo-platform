@@ -12,19 +12,27 @@ import (
 	"tt-platform-api/internal/features/vip"
 )
 
-// Handler serves the agenda's services, artists, time off, sessions and settings; httpx delegates to
-// it. The access guard has already applied each operation's role rule and the stale-tab
-// rule. The tenant comes from the principal, never from the request.
-type Handler struct{ svc *Service }
+// Handler serves the agenda's services, artists, time off, sessions, settings, policies and
+// public offer; httpx delegates to it. The access guard has already applied each console
+// operation's role rule and the stale-tab rule. The console's tenant comes from the
+// principal, the public routes' from the slug, never from a body.
+type Handler struct {
+	svc *Service
+	ten *tenancy.Service
+}
 
-// NewHandler returns a Handler on svc.
-func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+// NewHandler returns a Handler on svc; ten resolves the slug of the public routes.
+func NewHandler(svc *Service, ten *tenancy.Service) *Handler { return &Handler{svc: svc, ten: ten} }
 
 var (
 	errUnauthenticated = api.Error{Code: "unauthenticated", Message: "sign in required"}
 	errNoActiveStudio  = api.Error{Code: "no_active_studio", Message: "choose a studio first"}
 	errOwnerOnly       = api.Error{Code: "owner_only", Message: "only the studio owner can do this"}
 	errNoBody          = api.Error{Code: "invalid_request", Message: "a body is required"}
+	errTooManyRequests = api.Error{Code: "too_many_requests", Message: "too many requests, try again in a minute"}
+	errTooManyBookings = api.Error{Code: "too_many_bookings", Message: "too many attempts, try again later"}
+	errBadLocale       = api.Error{Code: "invalid_request", Message: "locale is pt-PT, en or es"}
+	errBadKind         = api.Error{Code: "invalid_request", Message: "kind is not one of a client's messages"}
 	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
@@ -37,12 +45,18 @@ var (
 
 		ErrAppointmentNotFound: {Code: "appointment_not_found", Message: "no such session"},
 		ErrClientNotFound:      {Code: "client_not_found", Message: "no such client"},
+		// Of the public routes.
+		tenancy.ErrStudioNotFound: {Code: "studio_not_found", Message: "studio not found"},
+		ErrBookingClosed:          {Code: "booking_closed", Message: "this cannot be booked online"},
 		// The intake's own refusals (Leads).
 		intake.ErrIntakeNotFound: {Code: "intake_not_found", Message: "no such request"},
 	}
 	conflict = map[error]api.Error{
 		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
+		// Of a visitor's request.
+		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio takes no more requests for now, try again later"},
+		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer, or made 4 in 24 hours"},
 
 		intake.ErrLeadArchived: {Code: "invalid_transition", Message: "the request is archived"},
 	}
@@ -58,6 +72,8 @@ var (
 		ErrInvalidNote:        {Code: "invalid_note", Message: "a note is at most 500 characters"},
 		ErrInvalidMinNotice:   {Code: "invalid_min_notice", Message: "the minimum notice is 0 to 336 hours"},
 		ErrInvalidHorizon:     {Code: "invalid_horizon", Message: "bookings open 7 to 90 days ahead"},
+		ErrInvalidPolicy:      {Code: "invalid_policy", Message: "send every field: each text is at most 2000 characters, and the age is 0 to 99"},
+		ErrInvalidDays:        {Code: "invalid_days", Message: "days is 1 to 31"},
 
 		ErrInvalidStart:       {Code: "invalid_time", Message: "a session starts within two years of now, and a request more than 2 hours from now"},
 		ErrInvalidRange:       {Code: "invalid_range", Message: "to is after from and at most 42 days later"},
@@ -68,9 +84,16 @@ var (
 		ErrInvalidEmail:       {Code: "invalid_email", Message: "email is not an address"},
 		ErrInvalidInstagram:   {Code: "invalid_instagram", Message: "instagram is not a handle"},
 		ErrTooEarly:           {Code: "too_early", Message: "the session has not started"},
+		ErrInvalidMessage:     {Code: "invalid_message", Message: "a message is at most 500 characters"},
 		ErrInvalidValue:       {Code: "invalid_value", Message: "only a completed session has a value"},
 		// The ledger's own limit, which it keeps (Ledger).
 		vip.ErrBadValue: {Code: "invalid_value", Message: "a value is 0 to 1000000000 cents"},
+	}
+	// visitorContact are the refusals of what a visitor types about themselves, in the codes
+	// the intake form has for the same fields.
+	visitorContact = map[error]api.Error{
+		ErrInvalidContactName: {Code: "invalid_name", Message: "give a name of 1 to 80 characters"},
+		ErrContactRequired:    {Code: "contact_required", Message: "give a name and a phone number, an email or an Instagram handle"},
 	}
 	errFromCalendar = api.Error{Code: "block_from_calendar", Message: "this time comes from a calendar; remove it there"}
 )

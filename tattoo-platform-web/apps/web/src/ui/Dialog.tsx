@@ -14,6 +14,8 @@ interface ModalDialogProps {
   closeLabel?: string | undefined;
   /** The content has a part that scrolls by itself (`min-h-0 overflow-y-auto`), so the title and the close button stay. */
   hasScrollingPart?: boolean | undefined;
+  /** Something it asked for is on its way: until then only `children`'s `close` shuts it. */
+  isBusy?: boolean | undefined;
   /** Controlled: open state and its changes. Leave both out to let the trigger open it. */
   isOpen?: boolean | undefined;
   onOpenChange?: ((isOpen: boolean) => void) | undefined;
@@ -35,6 +37,7 @@ function ModalDialog({
   trigger,
   closeLabel,
   hasScrollingPart = false,
+  isBusy = false,
   isOpen,
   onOpenChange,
   returnFocusRef,
@@ -53,6 +56,14 @@ function ModalDialog({
   const close = useCallback(() => {
     change(false);
   }, [change]);
+  const leave = useCallback(
+    (next: boolean) => {
+      if (next || !isBusy) {
+        change(next);
+      }
+    },
+    [change, isBusy],
+  );
   const giveFocusBack = useCallback(
     (event: Event) => {
       event.preventDefault();
@@ -61,12 +72,13 @@ function ModalDialog({
     [returnFocusRef],
   );
   return (
-    <Dialog open={open} onOpenChange={change}>
+    <Dialog open={open} onOpenChange={leave}>
       {trigger === undefined ? undefined : <DialogTrigger asChild>{trigger}</DialogTrigger>}
       {/* The title names the dialog; the content says the rest, so there is no separate description. */}
       <DialogContent
         aria-describedby={undefined}
         closeLabel={closeLabel}
+        isCloseDisabled={isBusy}
         // A grid's rows are as tall as their content; a column's parts give way to its height.
         className={hasScrollingPart ? "flex flex-col" : undefined}
         onCloseAutoFocus={returnFocusRef === undefined ? undefined : giveFocusBack}

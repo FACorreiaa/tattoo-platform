@@ -9,6 +9,7 @@ import { ZONE_LABELS } from "@/lib/intakeTerms.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { PAGE_LINK } from "./pageLink.ts";
+import { isClosed } from "./sessionActions.ts";
 
 /** To the lead's card, whose way back goes to the inbox it is in. */
 function LeadLink({ lead }: { lead: Intake }): ReactElement {
@@ -31,7 +32,7 @@ function LeadArchived({ lead }: { lead: Intake }): ReactElement {
   );
 }
 
-/** The session that the lead has already, when it was not cancelled. */
+/** The session that the lead has already, when that one was not called off. */
 function BookedAlready({ appointmentId }: { appointmentId: string }): ReactElement {
   const params = useMemo(() => ({ appointmentId }), [appointmentId]);
   return (
@@ -59,7 +60,7 @@ function LeadSummary({ lead }: { lead: Intake }): ReactElement {
       </p>
       <p className="line-clamp-3 text-base wrap-anywhere">{idea}</p>
       <LeadLink lead={lead} />
-      {appointment === undefined || appointment.status === "cancelled" ? undefined : (
+      {appointment === undefined || isClosed(appointment) ? undefined : (
         <BookedAlready appointmentId={appointment.id} />
       )}
     </section>

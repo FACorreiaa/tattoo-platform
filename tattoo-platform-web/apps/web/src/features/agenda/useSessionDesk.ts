@@ -1,28 +1,23 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 
 import { codeOf, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
 import { agendaFailureMessage } from "./agendaQueries.ts";
-import type { AppointmentWarning } from "./sessionQueries.ts";
+import type { Booked } from "./bookedNote.ts";
+import { outdatedText } from "./requestText.ts";
 import { isSessionGone, sessionQuery } from "./sessionQueries.ts";
 import { useRefreshSessions } from "./useRefreshSessions.ts";
-
-/** What the last change of the session came to. */
-interface Said {
-  text: string;
-  warnings?: readonly AppointmentWarning[];
-  isError?: boolean;
-  /** Counts up, so words said twice are new ones; 0 for the booking that led to the page. */
-  turn: number;
-}
+import type { Fate, Said } from "./useSaid.ts";
+import { useSaid } from "./useSaid.ts";
 
 /** The form that is open in place of the buttons. */
 type Panel = "complete" | "move";
 
 interface SessionDesk {
+  studioSlug: string;
   panel?: Panel;
   /** The form just left without saving: focus goes back to the button that opens it. */
   left?: Panel;
@@ -31,8 +26,10 @@ interface SessionDesk {
   said: Said | undefined;
   /** Shows a session as the API stored it, with every other page out of date. */
   store: (session: Appointment) => void;
-  /** After a change: closes the form and says what was done. */
-  finish: (text: string, warnings?: readonly AppointmentWarning[]) => void;
+  /** After a change: closes the form and says what was done, or what became of the session instead. */
+  finish: (fate: Fate) => void;
+  /** Reads again whatever a change leaves out of date. */
+  refresh: () => void;
   /** After a refusal: when someone else changed the session first, reads it again and says so. */
   recheck: (error: Error) => void;
   /** The same, for a change that has no form to say why it failed. */
@@ -43,28 +40,16 @@ function failureText(error: unknown): string {
   return agendaFailureMessage(error, m.session_change_failed);
 }
 
-interface SaidState {
-  said: Said | undefined;
-  say: (said: Omit<Said, "turn"> | undefined) => void;
-}
-
-function useSaid(booked: readonly AppointmentWarning[] | undefined): SaidState {
-  const turns = useRef(0);
-  const [said, setSaid] = useState<Said | undefined>(
-    booked === undefined ? undefined : { text: m.session_booked(), warnings: booked, turn: 0 },
-  );
-  const say = useCallback((next: Omit<Said, "turn"> | undefined) => {
-    turns.current += 1;
-    setSaid(next === undefined ? undefined : { ...next, turn: turns.current });
-  }, []);
-  return { said, say };
+/** `said`, without its message to the client once the session has changed since: it would tell them the old time. */
+function saidOf(said: Said | undefined, revision: number): Said | undefined {
+  return said?.news !== undefined && said.news.revision < revision ? { ...said, news: undefined } : said;
 }
 
 /** What is open on a session's page, and what its last change came to. */
 function useSessionDesk(
   studioSlug: string,
-  { id, intakeId }: Pick<Appointment, "id" | "intakeId">,
-  booked: readonly AppointmentWarning[] | undefined,
+  { id, intakeId, revision, status }: Pick<Appointment, "id" | "intakeId" | "revision" | "status">,
+  booked: Booked | undefined,
 ): SessionDesk {
   const queryClient = useQueryClient();
   const refresh = useRefreshSessions(studioSlug, intakeId);
@@ -78,16 +63,18 @@ function useSessionDesk(
     }
     await queryClient.invalidateQueries({ queryKey });
     // Asked before the rest is read again, which puts the session itself out of date once more.
-    const isShown = queryClient.getQueryState(queryKey)?.isInvalidated === false;
+    const now =
+      queryClient.getQueryState(queryKey)?.isInvalidated === false ? queryClient.getQueryData(queryKey) : undefined;
     refresh();
     if (isOutdated) {
       setPlace({});
-      say({ text: isShown ? m.session_changed_elsewhere() : m.session_changed_reload(), isError: true });
+      say({ text: outdatedText(status, now), isError: true });
     }
   };
   return {
+    studioSlug,
     ...place,
-    said,
+    said: saidOf(said, revision),
     open: (next) => {
       say(undefined);
       setPlace({ panel: next });
@@ -103,21 +90,23 @@ function useSessionDesk(
       }));
       refresh();
     },
-    finish: (text, warnings = []) => {
+    finish: (fate) => {
       setPlace({});
-      say({ text, warnings });
+      say(fate);
     },
+    refresh,
     recheck: (error) => {
       void recheck(error);
     },
     fail: (error) => {
       if (codeOf(error) !== "invalid_transition" && !isSessionGone(error) && !isStudioSwitch(error)) {
-        say({ text: failureText(error), isError: true });
+        const failed = status === "requested" ? m.request_answer_failed : m.session_change_failed;
+        say({ text: agendaFailureMessage(error, failed), isError: true });
       }
       void recheck(error);
     },
   };
 }
 
-export type { Panel, Said, SessionDesk };
+export type { Panel, SessionDesk };
 export { failureText, useSessionDesk };

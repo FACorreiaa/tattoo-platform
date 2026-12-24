@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -74,8 +75,8 @@ type Deps struct {
 	// media. Nil only in tests that do not
 	// reach it.
 	Portfolio *portfolio.Handler
-	// Agenda serves the services, the artists' hours, time off, sessions and the agenda settings;
-	// nil is for tests that do not call them.
+	// Agenda serves the services, the artists' hours, time off, sessions, the agenda settings,
+	// the policies and the public offer; nil is for tests that do not call them.
 	Agenda *agenda.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
@@ -697,11 +698,26 @@ var secretParams = map[string]bool{"token": true}
 // redacted replaces a secret path segment in a logged path.
 const redacted = "[redacted]"
 
+// tokenRun is what a token looks like inside a path segment, with whatever is stuck to it: 41
+// or more of its characters in a row. A token has 43 (internal/platform/token); a slug has at
+// most 40 and an id 36, so neither is ever hidden.
+var tokenRun = regexp.MustCompile(`[A-Za-z0-9_-]{41}`)
+
 // redactPath returns path with every segment that route binds to a secret parameter
 // replaced by [redacted]. If route has a secret parameter but the two do not line up
 // segment for segment (a wildcard, an encoded slash), the whole path is redacted rather
-// than risk logging the secret.
+// than risk logging the secret. A path that no route has says nothing about its segments, so
+// the ones with a tokenRun are replaced: a link typed with a slash too many has one.
 func redactPath(route, path string) string {
+	if route == "" {
+		segs := strings.Split(path, "/")
+		for i, seg := range segs {
+			if tokenRun.MatchString(seg) {
+				segs[i] = redacted
+			}
+		}
+		return strings.Join(segs, "/")
+	}
 	if !strings.Contains(route, ":") {
 		return path
 	}
@@ -922,6 +938,18 @@ func (h *handlers) CancelAppointment(ctx context.Context, req api.CancelAppointm
 	return h.agenda.CancelAppointment(ctx, req)
 }
 
+func (h *handlers) ConfirmBooking(ctx context.Context, req api.ConfirmBookingRequestObject) (api.ConfirmBookingResponseObject, error) {
+	return h.agenda.ConfirmBooking(ctx, req)
+}
+
+func (h *handlers) DeclineBooking(ctx context.Context, req api.DeclineBookingRequestObject) (api.DeclineBookingResponseObject, error) {
+	return h.agenda.DeclineBooking(ctx, req)
+}
+
+func (h *handlers) OpenAppointmentMessage(ctx context.Context, req api.OpenAppointmentMessageRequestObject) (api.OpenAppointmentMessageResponseObject, error) {
+	return h.agenda.OpenAppointmentMessage(ctx, req)
+}
+
 func (h *handlers) SetAppointmentOutcome(ctx context.Context, req api.SetAppointmentOutcomeRequestObject) (api.SetAppointmentOutcomeResponseObject, error) {
 	return h.agenda.SetAppointmentOutcome(ctx, req)
 }
@@ -932,4 +960,32 @@ func (h *handlers) GetAgendaSettings(ctx context.Context, req api.GetAgendaSetti
 
 func (h *handlers) UpdateAgendaSettings(ctx context.Context, req api.UpdateAgendaSettingsRequestObject) (api.UpdateAgendaSettingsResponseObject, error) {
 	return h.agenda.UpdateAgendaSettings(ctx, req)
+}
+
+func (h *handlers) GetPolicies(ctx context.Context, req api.GetPoliciesRequestObject) (api.GetPoliciesResponseObject, error) {
+	return h.agenda.GetPolicies(ctx, req)
+}
+
+func (h *handlers) PutPolicies(ctx context.Context, req api.PutPoliciesRequestObject) (api.PutPoliciesResponseObject, error) {
+	return h.agenda.PutPolicies(ctx, req)
+}
+
+func (h *handlers) GetPublicBooking(ctx context.Context, req api.GetPublicBookingRequestObject) (api.GetPublicBookingResponseObject, error) {
+	return h.agenda.GetPublicBooking(ctx, req)
+}
+
+func (h *handlers) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRequestObject) (api.ListPublicSlotsResponseObject, error) {
+	return h.agenda.ListPublicSlots(ctx, req)
+}
+
+func (h *handlers) RequestBooking(ctx context.Context, req api.RequestBookingRequestObject) (api.RequestBookingResponseObject, error) {
+	return h.agenda.RequestBooking(ctx, req)
+}
+
+func (h *handlers) GetPublicAppointment(ctx context.Context, req api.GetPublicAppointmentRequestObject) (api.GetPublicAppointmentResponseObject, error) {
+	return h.agenda.GetPublicAppointment(ctx, req)
+}
+
+func (h *handlers) CancelPublicAppointment(ctx context.Context, req api.CancelPublicAppointmentRequestObject) (api.CancelPublicAppointmentResponseObject, error) {
+	return h.agenda.CancelPublicAppointment(ctx, req)
 }

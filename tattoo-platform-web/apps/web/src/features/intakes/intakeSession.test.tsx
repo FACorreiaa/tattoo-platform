@@ -37,9 +37,12 @@ describe("a lead's session on its card", () => {
 
   it.each([
     ["confirmed", m.agenda_status_confirmed, []],
+    ["requested", m.agenda_status_requested, []],
     ["cancelled", m.agenda_status_cancelled, [`/app/agenda/new?lead=${LEAD_ID}`]],
+    ["declined", m.agenda_status_declined, [`/app/agenda/new?lead=${LEAD_ID}`]],
+    ["expired", m.agenda_status_expired, [`/app/agenda/new?lead=${LEAD_ID}`]],
   ] as const)(
-    "is linked from the card, in the studio's time, when it is %s, and another is booked only once it is cancelled",
+    "is linked from the card, in the studio's time, when it is %s, and another is booked only once it is called off",
     async (status, label, booking) => {
       expect.assertions(3);
 
