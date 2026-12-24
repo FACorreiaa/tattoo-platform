@@ -60,8 +60,8 @@ function useDeclineForm({
       onDeclined(declined, declinedNote(declined));
       return sent;
     },
-    onFailed: async (error) => {
-      const fate = await fateOf(request.id, error);
+    onFailed: async (error, { message }) => {
+      const fate = await fateOf(request.id, error, { status: "declined", message: message.trim() });
       if (fate !== undefined) {
         close();
         onOver(fate);

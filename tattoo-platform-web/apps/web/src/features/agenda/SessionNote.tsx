@@ -29,7 +29,7 @@ interface SessionNoteProps {
  * still has to be told. After a change made here the button that was pressed may be gone, so the words take focus.
  */
 function SessionNote({ said, variant = "ghost" }: SessionNoteProps): ReactElement {
-  const { text, warnings = [], news, client, isError = false, turn } = said;
+  const { text, warnings = [], news, client, isError = false, unsent, turn } = said;
   const words = (
     <>
       <span className="font-semibold">{text}</span>
@@ -58,6 +58,12 @@ function SessionNote({ said, variant = "ghost" }: SessionNoteProps): ReactElemen
   return isError ? (
     <div ref={takeFocus} tabIndex={-1} className="flex max-w-(--container-prose) flex-col gap-4 text-base">
       <ErrorNote>{text}</ErrorNote>
+      {unsent === undefined ? undefined : (
+        <div className="flex flex-col gap-3">
+          <p>{unsent.lead}</p>
+          <p className="border-y border-border py-3 wrap-anywhere whitespace-pre-line select-all">{unsent.text}</p>
+        </div>
+      )}
       {tell}
     </div>
   ) : (

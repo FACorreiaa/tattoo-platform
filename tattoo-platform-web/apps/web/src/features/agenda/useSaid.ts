@@ -22,10 +22,19 @@ interface Note {
   client?: ConfirmedClient | undefined;
 }
 
+/** A message to the client that did not go with what was done. */
+interface Unsent {
+  /** That it was not sent, or may not have been. */
+  lead: string;
+  text: string;
+}
+
 /** What became of something, whether it went through or not. */
 interface Fate extends Note {
   /** It did not go through. */
   isError?: boolean;
+  /** What staff wrote with it, given back. */
+  unsent?: Unsent | undefined;
 }
 
 interface Said extends Fate {

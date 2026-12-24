@@ -23,11 +23,11 @@ interface Answers extends State {
   failed: (request: Appointment, error: Error) => void;
 }
 
-/** Adds what was said last. The ones before it go, but for those with a message that is still to be sent. */
+/** Adds what was said last. The ones before it go, but for those with a message that is still to be sent, or was not. */
 function withSaid({ said, over }: State, next: Fate, overId?: string): State {
   const turn = (said[0]?.turn ?? 0) + 1;
   return {
-    said: [{ ...next, turn }, ...said.filter(({ news }) => news !== undefined)],
+    said: [{ ...next, turn }, ...said.filter(({ news, unsent }) => news !== undefined || unsent !== undefined)],
     over: overId === undefined ? over : new Set([...over, overId]),
   };
 }

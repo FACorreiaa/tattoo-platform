@@ -34,7 +34,7 @@ function useConfirmRequest(
       onConfirmed(answer.appointment, confirmedNote(answer, zone));
     },
     onError: async (failure) => {
-      const fate = await fateOf(requestId, failure);
+      const fate = await fateOf(requestId, failure, { status: "confirmed" });
       if (fate === undefined) {
         onFailed(failure);
       } else {

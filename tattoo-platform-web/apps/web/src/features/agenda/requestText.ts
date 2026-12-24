@@ -24,6 +24,14 @@ function overtakenText(status: Appointment["status"] | undefined): string {
   return status === "cancelled" ? m.request_was_cancelled() : m.request_was_answered();
 }
 
+/** The same for an answer that was lost, where someone at the studio gave the other one. */
+function crossedText(status: Appointment["status"]): string {
+  if (status === "confirmed") {
+    return m.request_crossed_confirmed();
+  }
+  return status === "declined" ? m.request_crossed_declined() : overtakenText(status);
+}
+
 /** Why a request was not there to be answered, or a session to be changed; `now` is it as it was read since. */
 function outdatedText(before: Appointment["status"], now: Appointment | undefined): string {
   if (before === "requested") {
@@ -44,4 +52,4 @@ function declineButtonId(requestId: string): string {
   return `request-${requestId}-decline`;
 }
 
-export { contactText, declineButtonId, outdatedText, overtakenText, timeLeftText };
+export { contactText, crossedText, declineButtonId, outdatedText, overtakenText, timeLeftText };

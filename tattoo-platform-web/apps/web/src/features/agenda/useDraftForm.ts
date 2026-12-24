@@ -23,8 +23,11 @@ interface DraftFormOptions<Draft, Errors, Input, Saved> {
   refused: (code: string | undefined) => Errors | undefined;
   /** Keeps what the API stored, and gives the draft to go on from; `sent` leaves the form as it was sent. */
   onSaved: (saved: Saved, sent: Draft) => Draft;
-  /** Called with every refusal and failure, whoever says it. The form waits for what it gives back. */
-  onFailed?: (error: Error) => Promise<void> | void;
+  /**
+   * Called with every refusal and failure, whoever says it, and the draft as it was sent. The form waits for what it
+   * gives back.
+   */
+  onFailed?: (error: Error, sent: Draft) => Promise<void> | void;
   /** `always` to fail without a connection, and not wait for one. */
   networkMode?: "always" | "online";
   /** What to say for a failure that `refused` and the agenda's own refusals do not explain. */
@@ -108,9 +111,9 @@ function useDraftForm<Draft extends object, Errors extends object, Input, Saved>
       setDraft((current) => withTyped(next, sent, current));
       setSavedDraft(next);
     },
-    onError: async (failure) => {
+    onError: async (failure, { sent }) => {
       setErrors(refused(codeOf(failure)) ?? {});
-      await onFailed?.(failure);
+      await onFailed?.(failure, sent);
     },
     networkMode,
     onSettled: flight.end,
