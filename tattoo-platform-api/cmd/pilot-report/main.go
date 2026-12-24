@@ -9,7 +9,7 @@
 //
 // How to read it: a request counts in the week it arrived, once, where it stands today: booked when
 // it has a session, even if archived since. The rest of received is still waiting. A session counts
-// as booked in the week it was put in the agenda, and as done, missed, cancelled or not closed in the
+// as booked in the week it was confirmed, and as done, missed, cancelled or not closed in the
 // week it was for. A request sent as a test counts too, until somebody erases it. Last seen says
 // that somebody signed in opened a page, any page: it does not prove they used the console.
 package main

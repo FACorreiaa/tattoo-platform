@@ -84,11 +84,11 @@ func (s studio) request(t *testing.T, d testdb.DB, status, at string) {
 		VALUES ($1, $2, 'Segredo', '+351912345398', 'pt-PT', 'Uma rosa', 'front', 'forearm', 'left', 10, true, 'form', $3)`, s.id, status, at)
 }
 
-// session is an hour long; made is when it was put in the agenda.
+// session is an hour long; made is when it was put in the agenda, confirmed.
 func (s studio) session(t *testing.T, d testdb.DB, status, made, starts string) {
 	t.Helper()
-	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status, created_at)
-		VALUES ($1, $2, $3, 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $4, $6)`, s.id, s.owner, s.client, status, starts, made)
+	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status, created_at, confirmed_at)
+		VALUES ($1, $2, $3, 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $4, $6, $6)`, s.id, s.owner, s.client, status, starts, made)
 }
 
 func (s studio) consent(t *testing.T, d testdb.DB, status, at string) {
@@ -134,6 +134,12 @@ func TestCollect(t *testing.T) {
 	a.session(t, d, "confirmed", "2026-12-22T12:00:00Z", "2027-01-10T12:00:00Z")
 	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-22T10:00:00Z") // over, and nobody said how it went
 	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-23T11:30:00Z") // still going on
+	// Asked for online two weeks ago and called off before anybody confirmed it: never a session.
+	a.session(t, d, "cancelled", "2026-12-08T12:00:00Z", "2026-12-23T18:00:00Z")
+	a.exec(t, d, `UPDATE appointments SET confirmed_at = NULL WHERE starts_at = '2026-12-23T18:00:00Z'`)
+	// Asked for two weeks ago and confirmed this week: made this week.
+	a.session(t, d, "confirmed", "2026-12-08T12:00:00Z", "2027-01-11T12:00:00Z")
+	a.exec(t, d, `UPDATE appointments SET confirmed_at = '2026-12-22T12:00:00Z' WHERE starts_at = '2027-01-11T12:00:00Z'`)
 	// Booked, done and tidied away: still a booking. The same with a session called off is not.
 	a.request(t, d, "archived", "2026-12-15T12:00:00Z")
 	a.request(t, d, "archived", "2026-12-15T13:00:00Z")
@@ -160,7 +166,7 @@ func TestCollect(t *testing.T) {
 	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
 	want := []sqlc.PilotWeeksRow{
 		{Monday: day(14), PostsPublished: 1, Received: 4, Booked: 2, Archived: 2, SessionsBooked: 2, Done: 1, Cancelled: 1},
-		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 1, Done: 1, Missed: 1, Cancelled: 1, NotClosed: 1},
+		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 2, Done: 1, Missed: 1, Cancelled: 1, NotClosed: 1},
 	}
 	if !slices.Equal(got[0].Weeks, want) {
 		t.Errorf("alpha's weeks =\n%+v\nwant\n%+v", got[0].Weeks, want)

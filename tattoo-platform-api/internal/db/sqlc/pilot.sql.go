@@ -115,7 +115,7 @@ SELECT w.monday::date AS monday,
        i.received, i.replied, i.booked, i.archived,
        (SELECT count(*) FROM appointments a
         WHERE a.status IN ('confirmed', 'completed', 'no_show')
-          AND date_trunc('week', a.created_at AT TIME ZONE $1::text)::date = w.monday) AS sessions_booked,
+          AND date_trunc('week', a.confirmed_at AT TIME ZONE $1::text)::date = w.monday) AS sessions_booked,
        s.done, s.missed, s.cancelled, s.not_closed
 FROM weeks w
 CROSS JOIN LATERAL (
@@ -135,7 +135,7 @@ CROSS JOIN LATERAL (
 CROSS JOIN LATERAL (
     SELECT count(*) FILTER (WHERE status = 'completed') AS done,
            count(*) FILTER (WHERE status = 'no_show') AS missed,
-           count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+           count(*) FILTER (WHERE status = 'cancelled' AND confirmed_at IS NOT NULL) AS cancelled,
            count(*) FILTER (WHERE status = 'confirmed' AND ends_at < $2::timestamptz) AS not_closed
     FROM appointments
     WHERE date_trunc('week', starts_at AT TIME ZONE $1::text)::date = w.monday
@@ -168,8 +168,9 @@ type PilotWeeksRow struct {
 // first, the week of @today last. Call it inside rls.WithTenant as rls.System. A request belongs
 // to the week it arrived and counts once, where it stands now: booked when it has a session that was
 // not called off, even if it was archived since; otherwise by its status. A session belongs to the
-// week it starts, except that sessions_booked counts, by the week they were put in the agenda, the
-// ones not called off; not_closed are the ones that ended before @now and nobody marked done or
+// week it starts, except that sessions_booked counts, by the week they were confirmed, the ones not
+// called off. A request withdrawn before anyone confirmed it was never a session, so it is not in
+// cancelled. not_closed are the ones that ended before @now and nobody marked done or
 // missed. An erased request or client takes its counts away.
 func (q *Queries) PilotWeeks(ctx context.Context, arg PilotWeeksParams) ([]PilotWeeksRow, error) {
 	rows, err := q.db.Query(ctx, pilotWeeks,
