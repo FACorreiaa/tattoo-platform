@@ -638,8 +638,8 @@ var fixtures = []fixture{
 			if err != nil {
 				return uuid.Nil, err
 			}
-			return appointment, q.SetCalendarEvent(ctx, sqlc.SetCalendarEventParams{
-				TenantID: tenantID, AppointmentID: appointment, ConnectionID: connection, SyncedRevision: 1,
+			return appointment, q.ClaimCalendarEvent(ctx, sqlc.ClaimCalendarEventParams{
+				TenantID: tenantID, AppointmentID: appointment, ConnectionID: connection,
 			})
 		},
 	},

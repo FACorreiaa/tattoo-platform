@@ -43,7 +43,7 @@ func TestGuestCannotTouchCalendarEvents(t *testing.T) {
 		t.Errorf("a guest's insert: err = %v, want a row-level security violation", err)
 	}
 	err = rls.New(d.Runtime).WithTenant(ctx, rls.System(a), func(q *sqlc.Queries) error {
-		return q.SetCalendarEvent(ctx, sqlc.SetCalendarEventParams{TenantID: a, AppointmentID: appointment, ConnectionID: connection, SyncedRevision: 1})
+		return q.ClaimCalendarEvent(ctx, sqlc.ClaimCalendarEventParams{TenantID: a, AppointmentID: appointment, ConnectionID: connection})
 	})
 	if err != nil {
 		t.Fatal(err)

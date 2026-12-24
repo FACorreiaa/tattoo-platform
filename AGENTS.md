@@ -145,7 +145,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail, new-lead mail and appointment mail),
+  `purge_expired_auth`), `email` (campaign mail, new-lead mail, appointment mail and the calendar's
+  reconnect mail),
   `auth_email` (sign-in links alone), `media` (image variants, one at a time) and
   `integrations` (calls to a connected vendor, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
@@ -269,7 +270,9 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
                                      in for handler tests; calendars an artist's own connected calendar:
                                      the `Calendar` port, its fake and calendartest, its contract
-                                     suite, the sign-in with Google and the sealed tokens
+                                     suite, the sign-in with Google and the sealed tokens, and the jobs
+                                     that write the sessions, read the busy times and mail about a broken
+                                     connection (agenda queues them through its `CalendarSync` port)
   internal/adapters/                 vendor code behind a feature's port: googlecalendar
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -302,7 +305,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals, only what
 another package exports for them: `intake` and `agenda` import `clients` (`MatchOrCreateIn`),
-and `agenda` imports `vip` and `intake` for the errors its ports return, nothing else. Vendor
+`agenda` imports `vip` and `intake` for the errors its ports return, and `calendars` imports `agenda`
+for `CalendarSync` and `BookingDays`, nothing else. Vendor
 code goes in `internal/adapters/`. Later phases add more platform packages (storage,
 llm, imaging); do not create them before a task needs them.
 
@@ -420,6 +424,9 @@ llm, imaging); do not create them before a task needs them.
 - **Taking `status = 'requested'` for an open request.** One past `expires_at` is over, and its row
   can say `requested` for 15 minutes more. A query compares `expires_at` with the service's clock, as
   `ListTakenTimes` and `CountOpenRequests` do, and an answer to staff goes through `seenAt`.
+- **Changing a confirmed session outside `agenda.Service.change`.** The artist's calendar is told there
+  and in `CreateAppointment`, nowhere else, and only when `revision` moved. A write that goes round it,
+  or leaves the revision alone, leaves the event as it was (`TestEveryWriteSyncs`).
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
   sent. A reminder needs a way of its own.

@@ -10,12 +10,13 @@
 --     and bound to this studio and row (internal/platform/secretbox). scopes are what the
 --     person granted, who may leave any of them out. account_label is the account's address,
 --     NULL while it is not known. app_calendar_id is the calendar the app made for the
---     sessions; busy_calendar_ids are the ones whose busy times count, and
---     unreadable_calendar_ids those of them that could not be read the last time. Guest
---     stance: denied.
+--     sessions, and app_calendar_created_at when it last made one: it makes at most one a day
+--     (ruling R66), so it stays when the calendar is gone; busy_calendar_ids are the ones whose
+--     busy times count, and unreadable_calendar_ids those of them that could not be read the
+--     last time. Guest stance: denied.
 --   * calendar_events: which sessions are in which connection's calendar, and the revision
---     each was written with. A row goes with its session and with its connection. Guest
---     stance: denied.
+--     each was written with; 0 while a write is under way, or to have it written again. A row
+--     goes with its session and with its connection. Guest stance: denied.
 --
 -- busy_blocks.connection_id gets the foreign key it was waiting for: the blocks read through a
 -- connection go with it.
@@ -35,6 +36,7 @@ CREATE TABLE calendar_connections (
     scopes                  text[] NOT NULL DEFAULT '{}',
     account_label           text,
     app_calendar_id         text,
+    app_calendar_created_at timestamptz,
     busy_calendar_ids       text[] NOT NULL DEFAULT '{}',
     unreadable_calendar_ids text[] NOT NULL DEFAULT '{}',
     last_read_at            timestamptz,

@@ -36,6 +36,13 @@ type GuestInviteData struct {
 	URL        string
 }
 
+// CalendarReconnectData is the data for the "calendar_reconnect" template, the mail to an artist
+// whose connected calendar no longer lets the app in. It does not name the account.
+type CalendarReconnectData struct {
+	StudioName string
+	URL        string
+}
+
 // NewIntakeData is the data for the "new_intake" template, the mail to a studio's owners
 // about a new lead. Zone is a body zone's code; Style is empty when none was chosen. It
 // holds no contact details and nothing the visitor wrote but a first name.

@@ -135,17 +135,14 @@ func (s *Service) claimState(ctx context.Context, p tenancy.Principal, state str
 //
 // The account is its primary calendar's id. A different one than before starts afresh. One
 // that was not known before, or is not now, keeps the app's calendar: whether it is still
-// there is found out when a session is written to it. What the last reading said stays only
-// when the account is known to be the same one.
+// there is found out when a session is written to it. What the last reading said, and the busy
+// blocks it left, stay only when the account is known to be the same one.
 func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUID, tok Token, list []Info) error {
 	sealed, err := s.sealToken(tok, p.TenantID, id)
 	if err != nil {
 		return err
 	}
-	var account *string
-	if i := slices.IndexFunc(list, func(i Info) bool { return i.Primary }); i >= 0 {
-		account = &list[i].ID
-	}
+	account := accountOf(list)
 	return s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		// Locked, so that of two sign-ins that end together the second sees what the first left.
 		c, err := q.GetCalendarConnectionForUpdate(ctx, id)
@@ -157,33 +154,57 @@ func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUI
 		}
 		next := sqlc.ActivateCalendarConnectionParams{
 			ID: id, TokenSealed: sealed, Scopes: orEmpty(tok.Scopes), AccountLabel: account,
-			AppCalendarID: c.AppCalendarID, BusyCalendarIds: c.BusyCalendarIds, UnreadableCalendarIds: []string{},
+			AppCalendarID: c.AppCalendarID, AppCalendarCreatedAt: c.AppCalendarCreatedAt,
+			BusyCalendarIds: c.BusyCalendarIds, UnreadableCalendarIds: []string{},
 		}
 		switch {
 		case account == nil:
 		case sameLabel(c.AccountLabel, account):
 			next.UnreadableCalendarIds, next.LastReadAt = keep(c.UnreadableCalendarIds, c.BusyCalendarIds), c.LastReadAt
 		case c.AccountLabel != nil:
-			next.AppCalendarID, next.BusyCalendarIds = nil, []string{*account}
+			// It gets a calendar at once, whenever the other account's was made.
+			next.AppCalendarID, next.AppCalendarCreatedAt = nil, nil
+			next.BusyCalendarIds = []string{*account}
 		default:
-			// The first time the account is known: what was chosen stays as far as it is this
-			// account's, and with nothing chosen its primary is.
-			next.BusyCalendarIds = slices.DeleteFunc(slices.Clone(c.BusyCalendarIds), func(id string) bool {
-				return !slices.ContainsFunc(list, func(i Info) bool { return i.ID == id })
-			})
-			if len(next.BusyCalendarIds) == 0 {
-				next.BusyCalendarIds = []string{*account}
-			}
+			next.BusyCalendarIds = firstChoice(c.BusyCalendarIds, list, *account)
 		}
 		if err := q.ActivateCalendarConnection(ctx, next); err != nil {
 			return err
+		}
+		if account == nil || !sameLabel(c.AccountLabel, account) {
+			if err := q.DeleteCalendarBlocks(ctx, id); err != nil {
+				return err
+			}
 		}
 		return s.onActive(ctx, q, enq, p.TenantID, id)
 	})
 }
 
-// onActive runs in the transaction that makes a connection active, each time an artist
-// connects. The jobs of the calendar fill it (writing the sessions, reading the busy times).
-func (s *Service) onActive(context.Context, *sqlc.Queries, rls.Enqueuer, uuid.UUID, uuid.UUID) error {
+// accountOf is whose calendars list are: the id of the primary, nil when there is none.
+func accountOf(list []Info) *string {
+	if i := slices.IndexFunc(list, func(i Info) bool { return i.Primary }); i >= 0 {
+		return &list[i].ID
+	}
 	return nil
+}
+
+// firstChoice is what counts the first time the account is known: of what was chosen before,
+// what is in its list, or else its primary.
+func firstChoice(chosen []string, list []Info, account string) []string {
+	mine := slices.DeleteFunc(slices.Clone(chosen), func(id string) bool {
+		return !slices.ContainsFunc(list, func(i Info) bool { return i.ID == id })
+	})
+	if len(mine) == 0 {
+		return []string{account}
+	}
+	return mine
+}
+
+// onActive queues writing the sessions and reading the busy times. It runs in the transaction
+// that makes a connection active, each time an artist connects.
+func (s *Service) onActive(ctx context.Context, _ *sqlc.Queries, enq rls.Enqueuer, tenantID, connectionID uuid.UUID) error {
+	if err := enq.Enqueue(ctx, CatchUpArgs{TenantID: tenantID, ConnectionID: connectionID}, nil); err != nil {
+		return err
+	}
+	return enq.Enqueue(ctx, ReadBusyArgs{TenantID: tenantID, ConnectionID: connectionID}, nil)
 }

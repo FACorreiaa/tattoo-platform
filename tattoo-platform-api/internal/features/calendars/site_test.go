@@ -45,6 +45,12 @@ type hooked struct {
 	hooks map[string]func()
 	// limited says whether the last ListCalendars had a limit on its time.
 	limited atomic.Bool
+	// asked is what the last FreeBusy was for. busy, when set, is what it answers instead.
+	asked struct {
+		ids      []string
+		from, to time.Time
+	}
+	busy []calendars.Busy
 }
 
 func (h *hooked) during(call string, fn func()) {
@@ -95,6 +101,36 @@ func (h *hooked) ListCalendars(ctx context.Context, t calendars.Token) ([]calend
 	return list, err
 }
 
+func (h *hooked) CreateCalendar(ctx context.Context, t calendars.Token, name, timeZone string) (string, error) {
+	id, err := h.Fake.CreateCalendar(ctx, t, name, timeZone)
+	h.run("create")
+	return id, err
+}
+
+func (h *hooked) PutEvent(ctx context.Context, t calendars.Token, calendarID string, e calendars.Event) error {
+	h.run("put")
+	err := h.Fake.PutEvent(ctx, t, calendarID, e)
+	h.run("after put")
+	return err
+}
+
+func (h *hooked) DeleteEvent(ctx context.Context, t calendars.Token, calendarID, eventID string) error {
+	h.run("delete")
+	return h.Fake.DeleteEvent(ctx, t, calendarID, eventID)
+}
+
+func (h *hooked) FreeBusy(ctx context.Context, t calendars.Token, ids []string, from, to time.Time) ([]calendars.Busy, []string, error) {
+	busy, failed, err := h.Fake.FreeBusy(ctx, t, ids, from, to)
+	h.mu.Lock()
+	h.asked.ids, h.asked.from, h.asked.to = ids, from, to
+	if h.busy != nil && err == nil {
+		busy = h.busy
+	}
+	h.mu.Unlock()
+	h.run("free busy")
+	return busy, failed, err
+}
+
 // member is a signed-in member of a studio.
 type member struct {
 	id      uuid.UUID
@@ -115,7 +151,8 @@ type site struct {
 	owner, artist, assistant, guest member
 
 	idSvc  *identity.Service
-	outbox *mailer.Outbox
+	outbox *mailer.Outbox // the sign-in links
+	mail   *mailer.Outbox // the calendars' and the agenda's
 	tenSvc *tenancy.Service
 }
 
@@ -134,7 +171,7 @@ func newSite(t *testing.T) *site {
 	ctx := context.Background()
 	d := testdb.New(t)
 	s := &site{
-		d: d, box: newBox(t, "k"), offset: &atomic.Int64{}, outbox: mailer.NewOutbox(),
+		d: d, box: newBox(t, "k"), offset: &atomic.Int64{}, outbox: mailer.NewOutbox(), mail: mailer.NewOutbox(),
 		fake: &hooked{Fake: newFake(), hooks: map[string]func(){}},
 	}
 	// One connection: a call to the vendor from inside a transaction would leave none for what
@@ -178,8 +215,10 @@ func (s *site) config() calendars.Config {
 	return calendars.Config{PublicBaseURL: "http://app.test/", Box: s.box, Fake: s.fake, FakeAll: true}
 }
 
+func (s *site) now() time.Time { return fakeNow.Add(time.Duration(s.offset.Load())) }
+
 func (s *site) service(cfg calendars.Config) *calendars.Service {
-	return calendars.NewService(s.db, func() time.Time { return fakeNow.Add(time.Duration(s.offset.Load())) }, cfg)
+	return calendars.NewService(s.db, s.now, s.mail, cfg)
 }
 
 // serve is the whole API with the calendars as cfg says.

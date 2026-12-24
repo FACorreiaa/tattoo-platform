@@ -440,13 +440,13 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `services` | tenant, denied | What the studio sells: `name` (1 to 80 characters), `description` (≤ 500), `price_cents` (0 to 1000000), `price_from` (a starting price), `duration_minutes` (15 to 720, in steps of 15), `deposit_cents` (at most the price), `bookable_online`, `position`, `archived_at`. Archived, never deleted (`app_runtime` has no `DELETE`): sessions point at them |
 | `agenda_artists` | tenant, denied | pk `(tenant_id, user_id)`: an artist's public `display_name` (1 to 60; `users` has only an email, which is never public) and `bookable_online`. An owner or artist with no row can still have sessions and time off |
 | `availability_rules` | tenant, scoped (`artist_user_id`) | An artist's weekly hours: `weekday` 1 (Monday) to 7, `starts_min` and `ends_min` in minutes from local midnight (an end of 1440 is the end of the day). At most 4 ranges a weekday (the API's rule). Saved as a whole week; cascades with the `agenda_artists` row |
-| `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`), and it goes with that connection, by the foreign key's cascade; only manual ones are written so far |
+| `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`), and it goes with that connection, by the foreign key's cascade. `read_busy` writes those (Jobs) |
 | `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three, which public booking follows, with `bookable_online`; nothing acts on the others until the health form exists |
 | `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). `requested_at`: when a visitor asked for it, `NULL` for what staff booked. `decline_message` (≤ 500): the studio's words to a client it turns down. `client_mail_revision`: the `revision` at the last mail queued for the client (Jobs, Appointment mail). `app_runtime` has `DELETE`, but the RESTRICTIVE policy `appointments_delete` leaves it to the `system` role, for the nightly purge below: from staff or a guest a `DELETE` finds no row |
 | `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that a form can name the text a client accepted; no form does yet. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
 | `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
-| `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
-| `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. Goes with its session and with its connection. Nothing writes it yet |
+| `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
+| `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. 0 means that what is in the calendar is not known: a write or a deletion is under way, or has to be done again. Goes with its session and with its connection. Only `sync_calendar_event` and `calendar_catch_up` write it (Jobs) |
 
 No agenda operation is open to a guest artist yet, so the scoped policies only hold the line in the
 database. The public ones run as `rls.System` for the studio the slug names.
@@ -555,7 +555,11 @@ database. The public ones run as `rls.System` for the studio the slug names.
   `canWrite` and `canReadBusy` are separate. The account is known by its primary calendar's id, when the
   list may be read. Another account than before starts with its own primary as the only calendar whose
   busy times count, and with no calendar of the app's. `unreadable_calendar_ids` holds chosen calendars
-  only, and it and `last_read_at` stay only when the account is known to be the same.
+  only, and it and `last_read_at` stay only when the account is known to be the same. So do the busy
+  blocks read before: otherwise they go in the sign-in's own transaction, and when no calendar is chosen
+  any more, in that change's. No later reading might come to replace them.
+- **What happens after** is work for jobs: writing the sessions, reading the busy times and the mail
+  that asks to connect again (Jobs, Connected calendars).
 - **Tokens.** They are sealed with `TOKEN_ENCRYPTION_KEY` (`secretbox`), bound to the studio and the row:
   copied to another row they do not open. One that does not open makes the connection `needs_reauth`,
   as access that Google ended does. `calendars.Service.withToken` is the only way to use one. No
@@ -685,7 +689,7 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 |---|---|---|---|
 | `Mailer` | In-memory outbox, readable at `/dev/outbox/latest` | Resend | 0 |
 | `ChatModel` | Scripted dialogue | Anthropic Messages API, `claude-haiku-5-5` | 2 |
-| `Calendar` (`calendars.Calendar`) | In memory, the same three calendars for everyone | Google Calendar | 2 |
+| `Calendar` (`calendars.Calendar`): confirmed sessions out, busy times in, both by jobs | In memory, the same three calendars for everyone | Google Calendar | 2 |
 | `SocialPublisher` | Marks the post published | Instagram | 2 |
 | `BlobStore` (`storage.Store`) | Local disk (`.blobs/`), dev-signed PUT at `/dev/blobs/*` | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
@@ -741,7 +745,7 @@ is configuration plus a `main`.
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
 - **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail (campaigns,
-  new leads, sessions), `auth_email` (2) for sign-in links alone, so a campaign never holds
+  new leads, sessions, a calendar to connect again), `auth_email` (2) for sign-in links alone, so a campaign never holds
   a sign-in up, `media` (1) for image variants, so two large decodes never share the pod's
   memory, and `integrations` (1) for jobs that call a connected vendor, so two jobs of one
   process never refresh one token at once. Two pods still can, during a rollout, and so can a
@@ -753,8 +757,8 @@ is configuration plus a `main`.
   second per team by default (checked 2026-12-13), whatever the API key, so the pace leaves
   the rest to sign-in links. It is kept per process: Resend's 429 stays the backstop. The
   adapter turns that into `mailer.RateLimited` carrying `Retry-After` (5 s when absent or
-  unusable, at most a minute), and all four mail jobs (sign-in links, campaign mail,
-  new-lead mail, appointment mail) snooze for it, which spends no attempt. A 429 for a spent
+  unusable, at most a minute), and all five mail jobs (sign-in links, campaign mail,
+  new-lead mail, appointment mail, the calendar's reconnect mail) snooze for it, which spends no attempt. A 429 for a spent
   daily or monthly quota is an ordinary failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 15, so 5 are left for requests; raise it with the
@@ -773,7 +777,8 @@ is configuration plus a `main`.
   example from the migration job.
 - **Schedules.** Periodic jobs are enqueued by the elected leader only.
   `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock, and `jobs.DailyAtTime`
-  at an hour and minute. The agenda's tick is an interval instead, every 15 minutes.
+  at an hour and minute. The agenda's tick and the reading of busy times are intervals instead, every
+  15 minutes.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
@@ -889,6 +894,40 @@ is configuration plus a `main`.
   - Delivery is at least once. A provider that takes every mail and never answers would send a client up
     to 14, and owners already reached are mailed again when a later owner's send fails. The queue is
     shared, so a confirmation can wait behind a large campaign.
+- **Connected calendars** (`calendars/jobs.go`, queue `integrations`, but for the mail). No transaction is
+  open while Google is asked. What comes back is stored only if the connection still has the token it was
+  asked with (`current`); if not, the job runs again a second later.
+
+  | Job | Queued by | Does |
+  |---|---|---|
+  | `sync_calendar_event` | A change of a session that was or is now confirmed, and a booking staff make, in its transaction | Makes the event match the session as it is now |
+  | `calendar_catch_up` | A sign-in that succeeded; a write that found the calendar gone | Makes the app's calendar if there is none, and queues a sync for every session that belongs in it |
+  | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when some studio may have a calendar | Fan out one `read_busy` per active connection |
+  | `read_busy` | Those, a sign-in, a new choice of calendars | Replaces the connection's `google` blocks |
+  | `send_calendar_reconnect` (`email`) | The change from `active` to `needs_reauth`, in its transaction, so once per break | Mails the artist a link to `/app/agenda/settings` |
+
+  - *Sessions out.* `agenda` queues through its port `CalendarSync`, in two places only:
+    `agenda.Service.change` and `CreateAppointment`. A confirmed session, and one that is over, is in its
+    artist's calendar; a request never is. A cancelled one is taken out, and so is one that is another
+    artist's now. The event has the service, the client's first name and the time, nothing else, and its id
+    is the session's. The order of the jobs does not matter, because each reads the session again.
+  - *A write that is cut short.* The `calendar_events` row is there, at revision 0, before Google is asked,
+    and gets the revision that was sent after the answer, only over that 0. So an event whose answer was
+    lost is written again, or deleted when the session is cancelled, and when two pods wrote the same
+    session at once it is written once more.
+  - *A calendar the artist deleted* is made again with everything in it, at most once in 24 hours for each
+    account (`app_calendar_created_at`). Within that time the catch-up is cancelled with a warning, and
+    nothing is written until the artist connects again.
+  - *Busy times in.* From the start of today to the last day a visitor can book, in the studio's zone
+    (`agenda.BookingDays`). The app's own calendar is never asked about. An error leaves the old blocks. A
+    calendar that cannot be read is named in `unreadable_calendar_ids` while the others count; when none
+    can be read the old blocks stay. A block over a confirmed session only sets its `conflict`.
+  - *The account's name.* When the list of calendars failed at sign-in, `calendar_catch_up` asks again and
+    then chooses the primary, apart from the sessions, so neither holds up the other.
+  - *Failures.* A `RetryAfterError` snoozes the job, which spends no attempt. A `PermanentError` cancels it,
+    with its code in the log. A token refused right after it was renewed waits 15 minutes. A connection that
+    is gone or `needs_reauth` leaves a job nothing to do, and Google is not asked. The quarter-hourly jobs
+    are not retried, and one waits or runs at a time; what an artist does is never dropped for one of them.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.

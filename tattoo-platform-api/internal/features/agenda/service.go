@@ -91,18 +91,19 @@ type Service struct {
 	ledger   Ledger
 	leads    Leads
 	visitors Visitors
+	calendar CalendarSync // nil: no session is in anyone's calendar
 	// The limits of the public routes, by clientip.Bucket.
 	slotReads, bookings, attempts, cancels *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
 // now is the clock; production passes time.Now. ledger takes what a finished session earns,
-// leads are what a session can be booked from, visitors say who asks for one, and mail takes
-// the mails its jobs send.
-func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads, visitors Visitors, mail mailer.Mailer, cfg Config) *Service {
+// leads are what a session can be booked from, visitors say who asks for one, calendar, which may
+// be nil, keeps the sessions in their artists' calendars, and mail takes the mails its jobs send.
+func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads, visitors Visitors, calendar CalendarSync, mail mailer.Mailer, cfg Config) *Service {
 	cfg.PublicBaseURL = strings.TrimSuffix(cfg.PublicBaseURL, "/")
 	return &Service{
-		db: r, mail: mail, cfg: cfg, now: now, ledger: ledger, leads: leads, visitors: visitors,
+		db: r, mail: mail, cfg: cfg, now: now, ledger: ledger, leads: leads, visitors: visitors, calendar: calendar,
 		slotReads: ratelimit.New(slotReadsPerMinute, time.Minute, now),
 		bookings:  ratelimit.New(bookingsPerHour, time.Hour, now),
 		attempts:  ratelimit.New(attemptsPerHour, time.Hour, now),

@@ -15,9 +15,9 @@ import (
 const activateCalendarConnection = `-- name: ActivateCalendarConnection :exec
 UPDATE calendar_connections
 SET status = 'active', token_sealed = $1::bytea, scopes = $2, account_label = $3,
-    app_calendar_id = $4, busy_calendar_ids = $5,
-    unreadable_calendar_ids = $6, last_read_at = $7, updated_at = now()
-WHERE id = $8
+    app_calendar_id = $4, app_calendar_created_at = $5, busy_calendar_ids = $6,
+    unreadable_calendar_ids = $7, last_read_at = $8, updated_at = now()
+WHERE id = $9
 `
 
 type ActivateCalendarConnectionParams struct {
@@ -25,6 +25,7 @@ type ActivateCalendarConnectionParams struct {
 	Scopes                []string
 	AccountLabel          *string
 	AppCalendarID         *string
+	AppCalendarCreatedAt  *time.Time
 	BusyCalendarIds       []string
 	UnreadableCalendarIds []string
 	LastReadAt            *time.Time
@@ -38,6 +39,7 @@ func (q *Queries) ActivateCalendarConnection(ctx context.Context, arg ActivateCa
 		arg.Scopes,
 		arg.AccountLabel,
 		arg.AppCalendarID,
+		arg.AppCalendarCreatedAt,
 		arg.BusyCalendarIds,
 		arg.UnreadableCalendarIds,
 		arg.LastReadAt,
@@ -65,6 +67,24 @@ func (q *Queries) BreakCalendarConnection(ctx context.Context, arg BreakCalendar
 	return result.RowsAffected(), nil
 }
 
+const claimCalendarEvent = `-- name: ClaimCalendarEvent :exec
+INSERT INTO calendar_events (tenant_id, appointment_id, connection_id, synced_revision)
+VALUES ($1, $2, $3, 0)
+ON CONFLICT (tenant_id, appointment_id, connection_id) DO UPDATE SET synced_revision = 0
+`
+
+type ClaimCalendarEventParams struct {
+	TenantID      uuid.UUID
+	AppointmentID uuid.UUID
+	ConnectionID  uuid.UUID
+}
+
+// Before an event is written or deleted: from now on, what is in the calendar is not known.
+func (q *Queries) ClaimCalendarEvent(ctx context.Context, arg ClaimCalendarEventParams) error {
+	_, err := q.db.Exec(ctx, claimCalendarEvent, arg.TenantID, arg.AppointmentID, arg.ConnectionID)
+	return err
+}
+
 const claimCalendarState = `-- name: ClaimCalendarState :one
 UPDATE calendar_connections SET state_hash = NULL, updated_at = now()
 WHERE user_id = $1 AND state_hash = $2::bytea
@@ -90,9 +110,82 @@ func (q *Queries) ClaimCalendarState(ctx context.Context, arg ClaimCalendarState
 	return i, err
 }
 
+const clearAppCalendar = `-- name: ClearAppCalendar :execrows
+UPDATE calendar_connections SET app_calendar_id = NULL, updated_at = now()
+WHERE id = $1 AND app_calendar_id = $2::text
+`
+
+type ClearAppCalendarParams struct {
+	ID   uuid.UUID
+	Used string
+}
+
+// The app's calendar is gone, unless it has another by now. When it was made stays.
+func (q *Queries) ClearAppCalendar(ctx context.Context, arg ClearAppCalendarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, clearAppCalendar, arg.ID, arg.Used)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createCalendarBlocks = `-- name: CreateCalendarBlocks :exec
+INSERT INTO busy_blocks (tenant_id, artist_user_id, source, connection_id, starts_at, ends_at)
+SELECT $1::uuid, $2::uuid, 'google', $3::uuid,
+       unnest($4::timestamptz[]), unnest($5::timestamptz[])
+`
+
+type CreateCalendarBlocksParams struct {
+	TenantID     uuid.UUID
+	ArtistUserID uuid.UUID
+	ConnectionID uuid.UUID
+	StartsAt     []time.Time
+	EndsAt       []time.Time
+}
+
+// One block for each pair of starts_at and ends_at.
+func (q *Queries) CreateCalendarBlocks(ctx context.Context, arg CreateCalendarBlocksParams) error {
+	_, err := q.db.Exec(ctx, createCalendarBlocks,
+		arg.TenantID,
+		arg.ArtistUserID,
+		arg.ConnectionID,
+		arg.StartsAt,
+		arg.EndsAt,
+	)
+	return err
+}
+
+const deleteCalendarBlocks = `-- name: DeleteCalendarBlocks :exec
+DELETE FROM busy_blocks WHERE connection_id = $1::uuid
+`
+
+func (q *Queries) DeleteCalendarBlocks(ctx context.Context, connectionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCalendarBlocks, connectionID)
+	return err
+}
+
+const deleteCalendarEvent = `-- name: DeleteCalendarEvent :execrows
+DELETE FROM calendar_events
+WHERE appointment_id = $1 AND connection_id = $2 AND synced_revision = 0
+`
+
+type DeleteCalendarEventParams struct {
+	AppointmentID uuid.UUID
+	ConnectionID  uuid.UUID
+}
+
+// The event was deleted. No row: as SettleCalendarEvent.
+func (q *Queries) DeleteCalendarEvent(ctx context.Context, arg DeleteCalendarEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCalendarEvent, arg.AppointmentID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteUserCalendarConnection = `-- name: DeleteUserCalendarConnection :one
 DELETE FROM calendar_connections WHERE user_id = $1
-RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
+RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
 `
 
 // The blocks read through it and its calendar_events go with it. It returns the row, because the
@@ -111,6 +204,7 @@ func (q *Queries) DeleteUserCalendarConnection(ctx context.Context, userID uuid.
 		&i.Scopes,
 		&i.AccountLabel,
 		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
 		&i.BusyCalendarIds,
 		&i.UnreadableCalendarIds,
 		&i.LastReadAt,
@@ -120,8 +214,18 @@ func (q *Queries) DeleteUserCalendarConnection(ctx context.Context, userID uuid.
 	return i, err
 }
 
+const forgetCalendarEvents = `-- name: ForgetCalendarEvents :exec
+UPDATE calendar_events SET synced_revision = 0 WHERE connection_id = $1
+`
+
+// Every event of a connection is to be written again.
+func (q *Queries) ForgetCalendarEvents(ctx context.Context, connectionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, forgetCalendarEvents, connectionID)
+	return err
+}
+
 const getCalendarConnection = `-- name: GetCalendarConnection :one
-SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE id = $1
+SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE id = $1
 `
 
 func (q *Queries) GetCalendarConnection(ctx context.Context, id uuid.UUID) (CalendarConnection, error) {
@@ -138,6 +242,7 @@ func (q *Queries) GetCalendarConnection(ctx context.Context, id uuid.UUID) (Cale
 		&i.Scopes,
 		&i.AccountLabel,
 		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
 		&i.BusyCalendarIds,
 		&i.UnreadableCalendarIds,
 		&i.LastReadAt,
@@ -148,7 +253,7 @@ func (q *Queries) GetCalendarConnection(ctx context.Context, id uuid.UUID) (Cale
 }
 
 const getCalendarConnectionForUpdate = `-- name: GetCalendarConnectionForUpdate :one
-SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCalendarConnectionForUpdate(ctx context.Context, id uuid.UUID) (CalendarConnection, error) {
@@ -165,6 +270,7 @@ func (q *Queries) GetCalendarConnectionForUpdate(ctx context.Context, id uuid.UU
 		&i.Scopes,
 		&i.AccountLabel,
 		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
 		&i.BusyCalendarIds,
 		&i.UnreadableCalendarIds,
 		&i.LastReadAt,
@@ -174,8 +280,29 @@ func (q *Queries) GetCalendarConnectionForUpdate(ctx context.Context, id uuid.UU
 	return i, err
 }
 
+const getCalendarEvent = `-- name: GetCalendarEvent :one
+SELECT tenant_id, appointment_id, connection_id, synced_revision FROM calendar_events WHERE appointment_id = $1 AND connection_id = $2
+`
+
+type GetCalendarEventParams struct {
+	AppointmentID uuid.UUID
+	ConnectionID  uuid.UUID
+}
+
+func (q *Queries) GetCalendarEvent(ctx context.Context, arg GetCalendarEventParams) (CalendarEvent, error) {
+	row := q.db.QueryRow(ctx, getCalendarEvent, arg.AppointmentID, arg.ConnectionID)
+	var i CalendarEvent
+	err := row.Scan(
+		&i.TenantID,
+		&i.AppointmentID,
+		&i.ConnectionID,
+		&i.SyncedRevision,
+	)
+	return i, err
+}
+
 const getUserCalendarConnection = `-- name: GetUserCalendarConnection :one
-SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE user_id = $1
+SELECT tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at FROM calendar_connections WHERE user_id = $1
 `
 
 func (q *Queries) GetUserCalendarConnection(ctx context.Context, userID uuid.UUID) (CalendarConnection, error) {
@@ -192,6 +319,7 @@ func (q *Queries) GetUserCalendarConnection(ctx context.Context, userID uuid.UUI
 		&i.Scopes,
 		&i.AccountLabel,
 		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
 		&i.BusyCalendarIds,
 		&i.UnreadableCalendarIds,
 		&i.LastReadAt,
@@ -201,9 +329,149 @@ func (q *Queries) GetUserCalendarConnection(ctx context.Context, userID uuid.UUI
 	return i, err
 }
 
-const saveCalendarToken = `-- name: SaveCalendarToken :execrows
+const listActiveCalendarConnections = `-- name: ListActiveCalendarConnections :many
+SELECT id FROM calendar_connections WHERE status = 'active' ORDER BY id
+`
+
+func (q *Queries) ListActiveCalendarConnections(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listActiveCalendarConnections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAppointmentsToSync = `-- name: ListAppointmentsToSync :many
+SELECT a.id FROM appointments a
+WHERE (a.artist_user_id = $1 AND a.status = 'confirmed' AND a.ends_at > $2::timestamptz)
+   OR EXISTS (SELECT 1 FROM calendar_events e
+              WHERE e.tenant_id = a.tenant_id AND e.appointment_id = a.id AND e.connection_id = $3)
+ORDER BY a.starts_at, a.id
+`
+
+type ListAppointmentsToSyncParams struct {
+	ArtistUserID uuid.UUID
+	Now          time.Time
+	ConnectionID uuid.UUID
+}
+
+// What a connection's calendar may have to hold: the confirmed sessions of its artist that are
+// not over at now, and those that have an event in it.
+func (q *Queries) ListAppointmentsToSync(ctx context.Context, arg ListAppointmentsToSyncParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listAppointmentsToSync, arg.ArtistUserID, arg.Now, arg.ConnectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCalendarBlocks = `-- name: ListCalendarBlocks :many
+SELECT starts_at, ends_at FROM busy_blocks WHERE connection_id = $1::uuid ORDER BY starts_at, ends_at
+`
+
+type ListCalendarBlocksRow struct {
+	StartsAt time.Time
+	EndsAt   time.Time
+}
+
+// The blocks read through a connection.
+func (q *Queries) ListCalendarBlocks(ctx context.Context, connectionID uuid.UUID) ([]ListCalendarBlocksRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarBlocks, connectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarBlocksRow{}
+	for rows.Next() {
+		var i ListCalendarBlocksRow
+		if err := rows.Scan(&i.StartsAt, &i.EndsAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCalendarsOfAppointment = `-- name: ListCalendarsOfAppointment :many
+SELECT c.id FROM calendar_connections c
+JOIN appointments a ON a.tenant_id = c.tenant_id AND a.id = $1
+WHERE c.status = 'active' AND (c.user_id = a.artist_user_id OR EXISTS (
+    SELECT 1 FROM calendar_events e
+    WHERE e.tenant_id = c.tenant_id AND e.connection_id = c.id AND e.appointment_id = a.id))
+ORDER BY c.user_id = a.artist_user_id, c.id
+`
+
+// The active connections a session concerns: its artist's, and any its event may be in. Its
+// artist's comes last.
+func (q *Queries) ListCalendarsOfAppointment(ctx context.Context, appointmentID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listCalendarsOfAppointment, appointmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saveAppCalendar = `-- name: SaveAppCalendar :exec
+UPDATE calendar_connections
+SET app_calendar_id = $1::text, app_calendar_created_at = $2::timestamptz, updated_at = now()
+WHERE id = $3
+`
+
+type SaveAppCalendarParams struct {
+	AppCalendarID string
+	CreatedAt     time.Time
+	ID            uuid.UUID
+}
+
+// The calendar the app has made for the sessions.
+func (q *Queries) SaveAppCalendar(ctx context.Context, arg SaveAppCalendarParams) error {
+	_, err := q.db.Exec(ctx, saveAppCalendar, arg.AppCalendarID, arg.CreatedAt, arg.ID)
+	return err
+}
+
+const saveCalendarToken = `-- name: SaveCalendarToken :one
 UPDATE calendar_connections SET token_sealed = $1::bytea, scopes = $2, updated_at = now()
 WHERE id = $3 AND status = 'active' AND token_sealed = $4::bytea
+RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
 `
 
 type SaveCalendarTokenParams struct {
@@ -213,25 +481,41 @@ type SaveCalendarTokenParams struct {
 	Used   []byte
 }
 
-// A refreshed token, unless the one it was made from is no longer the one stored.
-func (q *Queries) SaveCalendarToken(ctx context.Context, arg SaveCalendarTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveCalendarToken,
+// A refreshed token. No row: the one it was made from is no longer the one stored.
+func (q *Queries) SaveCalendarToken(ctx context.Context, arg SaveCalendarTokenParams) (CalendarConnection, error) {
+	row := q.db.QueryRow(ctx, saveCalendarToken,
 		arg.Fresh,
 		arg.Scopes,
 		arg.ID,
 		arg.Used,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var i CalendarConnection
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UserID,
+		&i.Status,
+		&i.StateHash,
+		&i.StateExpiresAt,
+		&i.TokenSealed,
+		&i.Scopes,
+		&i.AccountLabel,
+		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
+		&i.BusyCalendarIds,
+		&i.UnreadableCalendarIds,
+		&i.LastReadAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const setBusyCalendars = `-- name: SetBusyCalendars :one
 UPDATE calendar_connections
 SET busy_calendar_ids = $1, unreadable_calendar_ids = $2, updated_at = now()
 WHERE id = $3
-RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
+RETURNING tenant_id, id, user_id, status, state_hash, state_expires_at, token_sealed, scopes, account_label, app_calendar_id, app_calendar_created_at, busy_calendar_ids, unreadable_calendar_ids, last_read_at, created_at, updated_at
 `
 
 type SetBusyCalendarsParams struct {
@@ -254,6 +538,7 @@ func (q *Queries) SetBusyCalendars(ctx context.Context, arg SetBusyCalendarsPara
 		&i.Scopes,
 		&i.AccountLabel,
 		&i.AppCalendarID,
+		&i.AppCalendarCreatedAt,
 		&i.BusyCalendarIds,
 		&i.UnreadableCalendarIds,
 		&i.LastReadAt,
@@ -263,28 +548,67 @@ func (q *Queries) SetBusyCalendars(ctx context.Context, arg SetBusyCalendarsPara
 	return i, err
 }
 
-const setCalendarEvent = `-- name: SetCalendarEvent :exec
-INSERT INTO calendar_events (tenant_id, appointment_id, connection_id, synced_revision)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (tenant_id, appointment_id, connection_id) DO UPDATE SET synced_revision = EXCLUDED.synced_revision
+const setCalendarAccount = `-- name: SetCalendarAccount :exec
+UPDATE calendar_connections
+SET account_label = $1::text, busy_calendar_ids = $2,
+    unreadable_calendar_ids = $3, updated_at = now()
+WHERE id = $4
 `
 
-type SetCalendarEventParams struct {
-	TenantID       uuid.UUID
-	AppointmentID  uuid.UUID
-	ConnectionID   uuid.UUID
-	SyncedRevision int32
+type SetCalendarAccountParams struct {
+	AccountLabel          string
+	BusyCalendarIds       []string
+	UnreadableCalendarIds []string
+	ID                    uuid.UUID
 }
 
-// The revision a session was last written to a connection's calendar with.
-func (q *Queries) SetCalendarEvent(ctx context.Context, arg SetCalendarEventParams) error {
-	_, err := q.db.Exec(ctx, setCalendarEvent,
-		arg.TenantID,
-		arg.AppointmentID,
-		arg.ConnectionID,
-		arg.SyncedRevision,
+// The account of a connection whose sign-in could not tell, and what counts in it.
+func (q *Queries) SetCalendarAccount(ctx context.Context, arg SetCalendarAccountParams) error {
+	_, err := q.db.Exec(ctx, setCalendarAccount,
+		arg.AccountLabel,
+		arg.BusyCalendarIds,
+		arg.UnreadableCalendarIds,
+		arg.ID,
 	)
 	return err
+}
+
+const setCalendarRead = `-- name: SetCalendarRead :exec
+UPDATE calendar_connections
+SET last_read_at = $1, unreadable_calendar_ids = $2, updated_at = now()
+WHERE id = $3
+`
+
+type SetCalendarReadParams struct {
+	LastReadAt            *time.Time
+	UnreadableCalendarIds []string
+	ID                    uuid.UUID
+}
+
+// When the busy times were last read, and which calendars could not be.
+func (q *Queries) SetCalendarRead(ctx context.Context, arg SetCalendarReadParams) error {
+	_, err := q.db.Exec(ctx, setCalendarRead, arg.LastReadAt, arg.UnreadableCalendarIds, arg.ID)
+	return err
+}
+
+const settleCalendarEvent = `-- name: SettleCalendarEvent :execrows
+UPDATE calendar_events SET synced_revision = $1
+WHERE appointment_id = $2 AND connection_id = $3 AND synced_revision = 0
+`
+
+type SettleCalendarEventParams struct {
+	Revision      int32
+	AppointmentID uuid.UUID
+	ConnectionID  uuid.UUID
+}
+
+// The event was written with this revision. No row: another job wrote or deleted it meanwhile.
+func (q *Queries) SettleCalendarEvent(ctx context.Context, arg SettleCalendarEventParams) (int64, error) {
+	result, err := q.db.Exec(ctx, settleCalendarEvent, arg.Revision, arg.AppointmentID, arg.ConnectionID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const startCalendarConnection = `-- name: StartCalendarConnection :exec

@@ -114,6 +114,15 @@ type Leads interface {
 	BookIn(ctx context.Context, q *sqlc.Queries, tenantID, intakeID, artistID uuid.UUID) (clientID uuid.UUID, err error)
 }
 
+// CalendarSync keeps the sessions in their artists' own calendars; calendars.Service implements
+// it.
+type CalendarSync interface {
+	// EnqueueIn queues writing the session to its artist's calendar as it is by then, or taking
+	// it out, in the caller's transaction, which has changed it. That transaction may be a
+	// guest's. A studio with no calendars queues nothing.
+	EnqueueIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID, appointmentID uuid.UUID) error
+}
+
 // ClientRef names the client of a session.
 type ClientRef struct {
 	ID   uuid.UUID
@@ -423,6 +432,9 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		if err := s.tellClientIn(ctx, q, enq, &created, KindConfirmed, in.Quiet); err != nil {
 			return err
 		}
+		if err := s.syncIn(ctx, q, enq, &created); err != nil {
+			return err
+		}
 		out, err = saved(ctx, q, p.TenantID, created.ID)
 		return err
 	})
@@ -619,6 +631,10 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 // that has just expired starts it over once: if nothing marks it expired then either, it is
 // ErrInvalidTransition, and if it is still open, but not for this caller to change,
 // ErrAppointmentNotFound, as any session they cannot see.
+//
+// A change of a session that was or is now confirmed also goes to its artist's calendar. This,
+// and the booking staff make, are the only places that queue it (ruling R67), so what fn does
+// needs no thought of it but to raise the revision.
 func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to *uuid.UUID, fn func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error) error {
 	for again := false; ; {
 		if err := s.expireDue(ctx, scope.TenantID); err != nil {
@@ -655,7 +671,18 @@ func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to 
 					return errJustExpired
 				}
 			}
-			return fn(q, enq, &row)
+			before := row // fn may change row
+			if err := fn(q, enq, &row); err != nil {
+				return err
+			}
+			after, err := q.GetAppointment(ctx, id)
+			if err != nil {
+				return err
+			}
+			if after.Revision == before.Revision || (before.Status != statusConfirmed && after.Status != statusConfirmed) {
+				return nil
+			}
+			return s.syncIn(ctx, q, enq, &after)
 		})
 		switch {
 		case errors.Is(err, errArtistChanged):
@@ -669,6 +696,15 @@ func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to 
 			return ErrInvalidTransition
 		}
 	}
+}
+
+// syncIn queues writing the session row to its artist's own calendar, in the transaction that
+// changed it.
+func (s *Service) syncIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
+	if s.calendar == nil {
+		return nil
+	}
+	return s.calendar.EnqueueIn(ctx, q, enq, row.TenantID, row.ID)
 }
 
 // lockArtists holds the agendas of the artists ids until the transaction ends. Every write

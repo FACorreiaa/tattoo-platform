@@ -1,6 +1,7 @@
 package calendars
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -16,6 +17,7 @@ import (
 
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/tenancy"
+	"tt-platform-api/internal/platform/mailer"
 	"tt-platform-api/internal/platform/requestid"
 	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/secretbox"
@@ -80,18 +82,25 @@ func (c Config) provider(slug string) Calendar {
 	}
 }
 
+// on says that some studio may have a calendar.
+func (c Config) on() bool {
+	return c.Box != nil && (c.Vendor != nil || c.FakeAll || len(c.FakeSlugs) > 0)
+}
+
 // Service connects the calendars of a studio's artists, each their own.
 type Service struct {
-	db  *rls.Runner
-	now func() time.Time
-	cfg Config
+	db   *rls.Runner
+	mail mailer.Mailer
+	now  func() time.Time
+	cfg  Config
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
-// now is the clock; production passes time.Now.
-func NewService(r *rls.Runner, now func() time.Time, cfg Config) *Service {
+// now is the clock; production passes time.Now. mail takes the mail that asks an artist to
+// connect again.
+func NewService(r *rls.Runner, now func() time.Time, mail mailer.Mailer, cfg Config) *Service {
 	cfg.PublicBaseURL = strings.TrimSuffix(cfg.PublicBaseURL, "/")
-	return &Service{db: r, now: now, cfg: cfg}
+	return &Service{db: r, mail: mail, now: now, cfg: cfg}
 }
 
 // Connection is an artist's connected calendar, as it is stored.
@@ -161,7 +170,8 @@ func (s *Service) ListCalendars(ctx context.Context, p tenancy.Principal) ([]Cho
 	return out, nil
 }
 
-// Update replaces the calendars whose busy times count. Choosing none asks nobody.
+// Update replaces the calendars whose busy times count, and queues reading them. Choosing none
+// asks nobody, and what was read before counts no longer from that moment.
 func (s *Service) Update(ctx context.Context, p tenancy.Principal, in UpdateInput) (Connection, error) {
 	before, err := s.usable(ctx, p)
 	if err != nil {
@@ -186,7 +196,7 @@ func (s *Service) Update(ctx context.Context, p tenancy.Principal, in UpdateInpu
 		}
 	}
 	var out Connection
-	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
+	err = s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		c, err := q.GetCalendarConnectionForUpdate(ctx, before.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotConnected
@@ -206,8 +216,16 @@ func (s *Service) Update(ctx context.Context, p tenancy.Principal, in UpdateInpu
 		c, err = q.SetBusyCalendars(ctx, sqlc.SetBusyCalendarsParams{
 			ID: c.ID, BusyCalendarIds: busy, UnreadableCalendarIds: keep(c.UnreadableCalendarIds, busy),
 		})
+		if err != nil {
+			return err
+		}
 		out = toConnection(&c)
-		return err
+		if len(busy) == 0 {
+			if err := q.DeleteCalendarBlocks(ctx, c.ID); err != nil {
+				return err
+			}
+		}
+		return enq.Enqueue(ctx, ReadBusyArgs{TenantID: p.TenantID, ConnectionID: c.ID}, nil)
 	})
 	return out, wrap("update", err)
 }
@@ -249,11 +267,10 @@ func (s *Service) forget(ctx context.Context, p tenancy.Principal) (*sqlc.Calend
 		cal Calendar
 	)
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		slug, err := q.GetTenantSlug(ctx, p.TenantID)
-		if err != nil {
+		var err error
+		if cal, err = s.calendarOf(ctx, q, p.TenantID); err != nil {
 			return err
 		}
-		cal = s.cfg.provider(slug)
 		c, err := q.DeleteUserCalendarConnection(ctx, p.UserID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -262,6 +279,15 @@ func (s *Service) forget(ctx context.Context, p tenancy.Principal) (*sqlc.Calend
 		return err
 	})
 	return out, cal, err
+}
+
+// calendarOf is the calendar a studio connects to, nil if it has none.
+func (s *Service) calendarOf(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (Calendar, error) {
+	slug, err := q.GetTenantSlug(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return s.cfg.provider(slug), nil
 }
 
 // mayConnect says whether p can have a calendar connected: the artists of the studio.
@@ -278,11 +304,10 @@ func (s *Service) mine(ctx context.Context, p tenancy.Principal) (*sqlc.Calendar
 		cal Calendar
 	)
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		slug, err := q.GetTenantSlug(ctx, p.TenantID)
-		if err != nil {
+		var err error
+		if cal, err = s.calendarOf(ctx, q, p.TenantID); err != nil {
 			return err
 		}
-		cal = s.cfg.provider(slug)
 		c, err := q.GetUserCalendarConnection(ctx, p.UserID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
@@ -307,6 +332,27 @@ func (s *Service) usable(ctx context.Context, p tenancy.Principal) (sqlc.Calenda
 	return *c, usableStatus(c.Status)
 }
 
+// errChanged means the connection got another token, or another choice of calendars, while the
+// vendor was asked. What it answered may be about another account, so it counts for nothing and
+// everything is asked again.
+var errChanged = &vendorapi.RetryAfterError{After: time.Second}
+
+// current locks on's connection, in the transaction that acts on it or stores what came of a
+// call, and returns it as it is now. When it is no longer the one on was opened from, the answer
+// is ErrNotConnected, ErrNeedsReauth or errChanged, and nothing may be stored.
+func current(ctx context.Context, q *sqlc.Queries, on access) (sqlc.CalendarConnection, error) {
+	c, err := q.GetCalendarConnectionForUpdate(ctx, on.conn.ID)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return c, ErrNotConnected
+	case err != nil:
+		return c, err
+	case c.Status == statusActive && !bytes.Equal(c.TokenSealed, on.conn.TokenSealed):
+		return c, errChanged
+	}
+	return c, usableStatus(c.Status)
+}
+
 func usableStatus(status string) error {
 	switch status {
 	case statusActive:
@@ -322,31 +368,32 @@ func usableStatus(status string) error {
 // None when the person did not allow the list.
 func (s *Service) liveCalendars(ctx context.Context, tenantID, connectionID uuid.UUID) ([]Info, error) {
 	var live []Info
-	err := s.withToken(ctx, tenantID, connectionID, func(cal Calendar, tok Token) error {
+	err := s.withToken(ctx, tenantID, connectionID, func(on access) error {
 		live = nil
-		if !canList(tok) {
+		if !canList(on.tok) {
 			return nil
 		}
 		var err error
-		live, err = cal.ListCalendars(ctx, tok)
+		live, err = on.cal.ListCalendars(ctx, on.tok)
 		return err
 	})
 	return live, err
 }
 
-// access is an active connection with its token opened. sealed is that token as it is stored:
-// no two seals are alike, so it also says which token this is.
+// access is an active connection with its token opened. conn is the row the token was read from,
+// so that nobody uses it with another account's calendars. No two seals of a token are alike, so
+// conn.TokenSealed also says which token this is.
 type access struct {
-	tenantID, connectionID uuid.UUID
-	cal                    Calendar
-	tok                    Token
-	sealed                 []byte
+	cal  Calendar
+	tok  Token
+	conn sqlc.CalendarConnection
 }
 
-// withToken runs fn with a connection's calendar and token, outside any transaction. When fn
-// answers ErrTokenExpired, it refreshes the token once, saves it and runs fn again, so fn must
-// be safe to run twice. When the access is over, or the stored token does not open (ruling
-// R61), the connection becomes needs_reauth and the answer is ErrNeedsReauth.
+// withToken runs fn with access to a connection, outside any transaction. When fn answers
+// ErrTokenExpired, it refreshes the token once, saves it and runs fn again, so fn must be safe
+// to run twice, the second time maybe with another account. When the access is over, or the
+// stored token does not open (ruling R61), the connection becomes needs_reauth and the answer
+// is ErrNeedsReauth.
 //
 // Nothing keeps two callers from doing this at once: a request beside a job, or two pods
 // during a rollout, and the artist may connect again or disconnect meanwhile. So a token is
@@ -355,17 +402,17 @@ type access struct {
 //
 // It runs as the system, for the jobs' sake. A caller in a request has found connectionID in
 // the user's own scope.
-func (s *Service) withToken(ctx context.Context, tenantID, connectionID uuid.UUID, fn func(Calendar, Token) error) error {
+func (s *Service) withToken(ctx context.Context, tenantID, connectionID uuid.UUID, fn func(access) error) error {
 	a, err := s.open(ctx, tenantID, connectionID)
 	if err != nil {
 		return err
 	}
-	err = fn(a.cal, a.tok)
+	err = fn(a)
 	if errors.Is(err, ErrTokenExpired) {
 		if a, err = s.refresh(ctx, a); err != nil {
 			return err
 		}
-		err = fn(a.cal, a.tok)
+		err = fn(a)
 	}
 	if errors.Is(err, vendorapi.ErrReconnect) {
 		broken, breakErr := s.giveUp(ctx, a)
@@ -380,7 +427,7 @@ func (s *Service) withToken(ctx context.Context, tenantID, connectionID uuid.UUI
 			return err
 		}
 		// Another token has been stored since. It gets its turn with the next try.
-		return &vendorapi.RetryAfterError{After: time.Second}
+		return errChanged
 	}
 	return err
 }
@@ -388,15 +435,13 @@ func (s *Service) withToken(ctx context.Context, tenantID, connectionID uuid.UUI
 // open loads an active connection and opens its token.
 func (s *Service) open(ctx context.Context, tenantID, connectionID uuid.UUID) (access, error) {
 	for {
-		a := access{tenantID: tenantID, connectionID: connectionID}
-		var c sqlc.CalendarConnection
+		var a access
 		err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
-			slug, err := q.GetTenantSlug(ctx, tenantID)
-			if err != nil {
+			var err error
+			if a.cal, err = s.calendarOf(ctx, q, tenantID); err != nil {
 				return err
 			}
-			a.cal = s.cfg.provider(slug)
-			c, err = q.GetCalendarConnection(ctx, connectionID)
+			a.conn, err = q.GetCalendarConnection(ctx, connectionID)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotConnected
 			}
@@ -408,11 +453,10 @@ func (s *Service) open(ctx context.Context, tenantID, connectionID uuid.UUID) (a
 		if a.cal == nil {
 			return access{}, ErrOff
 		}
-		if err := usableStatus(c.Status); err != nil {
+		if err := usableStatus(a.conn.Status); err != nil {
 			return access{}, err
 		}
-		a.sealed = c.TokenSealed
-		if a.tok, err = s.openToken(c); err == nil {
+		if a.tok, err = s.openToken(a.conn); err == nil {
 			return a, nil
 		}
 		// A lost or changed key does not come back by trying again.
@@ -440,30 +484,30 @@ func (s *Service) refresh(ctx context.Context, a access) (access, error) {
 		case broken:
 			return access{}, ErrNeedsReauth
 		}
-		return s.open(ctx, a.tenantID, a.connectionID)
+		return s.open(ctx, a.conn.TenantID, a.conn.ID)
 	}
 	if err != nil {
 		return access{}, err
 	}
-	sealed, err := s.sealToken(fresh, a.tenantID, a.connectionID)
+	sealed, err := s.sealToken(fresh, a.conn.TenantID, a.conn.ID)
 	if err != nil {
 		return access{}, err
 	}
-	var saved int64
-	err = s.db.WithTenant(ctx, rls.System(a.tenantID), func(q *sqlc.Queries) error {
+	var saved sqlc.CalendarConnection
+	err = s.db.WithTenant(ctx, rls.System(a.conn.TenantID), func(q *sqlc.Queries) error {
 		var err error
 		saved, err = q.SaveCalendarToken(ctx, sqlc.SaveCalendarTokenParams{
-			ID: a.connectionID, Used: a.sealed, Fresh: sealed, Scopes: orEmpty(fresh.Scopes),
+			ID: a.conn.ID, Used: a.conn.TokenSealed, Fresh: sealed, Scopes: orEmpty(fresh.Scopes),
 		})
 		return err
 	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.open(ctx, a.conn.TenantID, a.conn.ID)
+	}
 	if err != nil {
 		return access{}, err
 	}
-	if saved == 0 {
-		return s.open(ctx, a.tenantID, a.connectionID)
-	}
-	a.tok, a.sealed = fresh, sealed
+	a.tok, a.conn = fresh, saved
 	return a, nil
 }
 
@@ -471,21 +515,21 @@ func (s *Service) refresh(ctx context.Context, a access) (access, error) {
 // not when a's token is no longer the one stored, or the connection is gone or broken already.
 func (s *Service) giveUp(ctx context.Context, a access) (bool, error) {
 	var broken bool
-	err := s.db.WithTenantJobs(ctx, rls.System(a.tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
-		n, err := q.BreakCalendarConnection(ctx, sqlc.BreakCalendarConnectionParams{ID: a.connectionID, Used: a.sealed})
+	err := s.db.WithTenantJobs(ctx, rls.System(a.conn.TenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		n, err := q.BreakCalendarConnection(ctx, sqlc.BreakCalendarConnectionParams{ID: a.conn.ID, Used: a.conn.TokenSealed})
 		if err != nil || n == 0 {
 			return err
 		}
 		broken = true
-		return s.onBroken(ctx, q, enq, a.tenantID, a.connectionID)
+		return s.onBroken(ctx, q, enq, a.conn.TenantID, a.conn.ID)
 	})
 	return broken && err == nil, err
 }
 
-// onBroken runs in the transaction that makes an active connection needs_reauth, and so once
-// each time one breaks. The jobs of the calendar fill it (the mail that asks to reconnect).
-func (s *Service) onBroken(context.Context, *sqlc.Queries, rls.Enqueuer, uuid.UUID, uuid.UUID) error {
-	return nil
+// onBroken queues the mail that asks to connect again. It runs in the transaction that makes an
+// active connection needs_reauth, and so once each time one breaks.
+func (s *Service) onBroken(ctx context.Context, _ *sqlc.Queries, enq rls.Enqueuer, tenantID, connectionID uuid.UUID) error {
+	return enq.Enqueue(ctx, ReconnectMailArgs{TenantID: tenantID, ConnectionID: connectionID}, nil)
 }
 
 // storedToken is a Token as it is sealed. Its names stay as they are: tokens are stored with

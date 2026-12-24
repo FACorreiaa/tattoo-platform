@@ -106,9 +106,8 @@ func run() error {
 	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
 	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, insightsSvc, mail,
 		intake.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
-	agendaSvc := agenda.NewService(runner, time.Now, vipSvc, intakeSvc, insightsSvc, mail, agenda.Config{PublicBaseURL: cfg.PublicBaseURL})
-
-	calendarsSvc := calendars.NewService(runner, time.Now, calendarConfig(cfg))
+	calendarsSvc := calendars.NewService(runner, time.Now, mail, calendarConfig(cfg))
+	agendaSvc := agenda.NewService(runner, time.Now, vipSvc, intakeSvc, insightsSvc, calendarsSvc, mail, agenda.Config{PublicBaseURL: cfg.PublicBaseURL})
 
 	if cfg.RunJobs {
 		workers := river.NewWorkers()
@@ -119,6 +118,7 @@ func run() error {
 		portfolioSvc.AddWorkers(workers)
 		intakeSvc.AddWorkers(workers)
 		agendaSvc.AddWorkers(workers)
+		calendarsSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -128,7 +128,7 @@ func run() error {
 			return err
 		}
 		stopJobs, err := jobs.Start(ctx, pool, workers,
-			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs(), agenda.PeriodicJobs()))
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs(), agenda.PeriodicJobs(), calendarsSvc.PeriodicJobs()))
 		if err != nil {
 			return err
 		}

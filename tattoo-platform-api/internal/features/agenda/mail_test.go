@@ -412,7 +412,7 @@ func (s site) with(t *testing.T, mail mailer.Mailer) site {
 	t.Helper()
 	clock := func() time.Time { return testNow.Add(time.Duration(s.offset.Load())) }
 	s.jobs = river.NewWorkers()
-	agenda.NewService(jobstest.Runner(t, s.d.Runtime), clock, nil, nil, nil, mail, agenda.Config{PublicBaseURL: "http://app.test"}).AddWorkers(s.jobs)
+	agenda.NewService(jobstest.Runner(t, s.d.Runtime), clock, nil, nil, nil, nil, mail, agenda.Config{PublicBaseURL: "http://app.test"}).AddWorkers(s.jobs)
 	return s
 }
 

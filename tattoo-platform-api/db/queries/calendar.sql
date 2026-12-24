@@ -28,14 +28,15 @@ SELECT * FROM calendar_connections WHERE user_id = @user_id;
 -- A sign-in that succeeded. The state columns stay: another sign-in may have started since.
 UPDATE calendar_connections
 SET status = 'active', token_sealed = @token_sealed::bytea, scopes = @scopes, account_label = @account_label,
-    app_calendar_id = @app_calendar_id, busy_calendar_ids = @busy_calendar_ids,
+    app_calendar_id = @app_calendar_id, app_calendar_created_at = @app_calendar_created_at, busy_calendar_ids = @busy_calendar_ids,
     unreadable_calendar_ids = @unreadable_calendar_ids, last_read_at = @last_read_at, updated_at = now()
 WHERE id = @id;
 
--- name: SaveCalendarToken :execrows
--- A refreshed token, unless the one it was made from is no longer the one stored.
+-- name: SaveCalendarToken :one
+-- A refreshed token. No row: the one it was made from is no longer the one stored.
 UPDATE calendar_connections SET token_sealed = @fresh::bytea, scopes = @scopes, updated_at = now()
-WHERE id = @id AND status = 'active' AND token_sealed = @used::bytea;
+WHERE id = @id AND status = 'active' AND token_sealed = @used::bytea
+RETURNING *;
 
 -- name: BreakCalendarConnection :execrows
 -- The person has to connect again, unless the token that failed is no longer the one stored.
@@ -54,8 +55,84 @@ RETURNING *;
 DELETE FROM calendar_connections WHERE user_id = @user_id
 RETURNING *;
 
--- name: SetCalendarEvent :exec
--- The revision a session was last written to a connection's calendar with.
+-- name: SaveAppCalendar :exec
+-- The calendar the app has made for the sessions.
+UPDATE calendar_connections
+SET app_calendar_id = @app_calendar_id::text, app_calendar_created_at = @created_at::timestamptz, updated_at = now()
+WHERE id = @id;
+
+-- name: ClearAppCalendar :execrows
+-- The app's calendar is gone, unless it has another by now. When it was made stays.
+UPDATE calendar_connections SET app_calendar_id = NULL, updated_at = now()
+WHERE id = @id AND app_calendar_id = @used::text;
+
+-- name: SetCalendarAccount :exec
+-- The account of a connection whose sign-in could not tell, and what counts in it.
+UPDATE calendar_connections
+SET account_label = @account_label::text, busy_calendar_ids = @busy_calendar_ids,
+    unreadable_calendar_ids = @unreadable_calendar_ids, updated_at = now()
+WHERE id = @id;
+
+-- name: SetCalendarRead :exec
+-- When the busy times were last read, and which calendars could not be.
+UPDATE calendar_connections
+SET last_read_at = @last_read_at, unreadable_calendar_ids = @unreadable_calendar_ids, updated_at = now()
+WHERE id = @id;
+
+-- name: ListActiveCalendarConnections :many
+SELECT id FROM calendar_connections WHERE status = 'active' ORDER BY id;
+
+-- name: ListCalendarsOfAppointment :many
+-- The active connections a session concerns: its artist's, and any its event may be in. Its
+-- artist's comes last.
+SELECT c.id FROM calendar_connections c
+JOIN appointments a ON a.tenant_id = c.tenant_id AND a.id = @appointment_id
+WHERE c.status = 'active' AND (c.user_id = a.artist_user_id OR EXISTS (
+    SELECT 1 FROM calendar_events e
+    WHERE e.tenant_id = c.tenant_id AND e.connection_id = c.id AND e.appointment_id = a.id))
+ORDER BY c.user_id = a.artist_user_id, c.id;
+
+-- name: ListAppointmentsToSync :many
+-- What a connection's calendar may have to hold: the confirmed sessions of its artist that are
+-- not over at now, and those that have an event in it.
+SELECT a.id FROM appointments a
+WHERE (a.artist_user_id = @artist_user_id AND a.status = 'confirmed' AND a.ends_at > sqlc.arg(now)::timestamptz)
+   OR EXISTS (SELECT 1 FROM calendar_events e
+              WHERE e.tenant_id = a.tenant_id AND e.appointment_id = a.id AND e.connection_id = @connection_id)
+ORDER BY a.starts_at, a.id;
+
+-- name: GetCalendarEvent :one
+SELECT * FROM calendar_events WHERE appointment_id = @appointment_id AND connection_id = @connection_id;
+
+-- name: ClaimCalendarEvent :exec
+-- Before an event is written or deleted: from now on, what is in the calendar is not known.
 INSERT INTO calendar_events (tenant_id, appointment_id, connection_id, synced_revision)
-VALUES (@tenant_id, @appointment_id, @connection_id, @synced_revision)
-ON CONFLICT (tenant_id, appointment_id, connection_id) DO UPDATE SET synced_revision = EXCLUDED.synced_revision;
+VALUES (@tenant_id, @appointment_id, @connection_id, 0)
+ON CONFLICT (tenant_id, appointment_id, connection_id) DO UPDATE SET synced_revision = 0;
+
+-- name: SettleCalendarEvent :execrows
+-- The event was written with this revision. No row: another job wrote or deleted it meanwhile.
+UPDATE calendar_events SET synced_revision = @revision
+WHERE appointment_id = @appointment_id AND connection_id = @connection_id AND synced_revision = 0;
+
+-- name: DeleteCalendarEvent :execrows
+-- The event was deleted. No row: as SettleCalendarEvent.
+DELETE FROM calendar_events
+WHERE appointment_id = @appointment_id AND connection_id = @connection_id AND synced_revision = 0;
+
+-- name: ForgetCalendarEvents :exec
+-- Every event of a connection is to be written again.
+UPDATE calendar_events SET synced_revision = 0 WHERE connection_id = @connection_id;
+
+-- name: ListCalendarBlocks :many
+-- The blocks read through a connection.
+SELECT starts_at, ends_at FROM busy_blocks WHERE connection_id = @connection_id::uuid ORDER BY starts_at, ends_at;
+
+-- name: DeleteCalendarBlocks :exec
+DELETE FROM busy_blocks WHERE connection_id = @connection_id::uuid;
+
+-- name: CreateCalendarBlocks :exec
+-- One block for each pair of starts_at and ends_at.
+INSERT INTO busy_blocks (tenant_id, artist_user_id, source, connection_id, starts_at, ends_at)
+SELECT @tenant_id::uuid, @artist_user_id::uuid, 'google', @connection_id::uuid,
+       unnest(@starts_at::timestamptz[]), unnest(@ends_at::timestamptz[]);

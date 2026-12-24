@@ -98,11 +98,19 @@ type CalendarConnection struct {
 	Scopes                []string
 	AccountLabel          *string
 	AppCalendarID         *string
+	AppCalendarCreatedAt  *time.Time
 	BusyCalendarIds       []string
 	UnreadableCalendarIds []string
 	LastReadAt            *time.Time
 	CreatedAt             time.Time
 	UpdatedAt             time.Time
+}
+
+type CalendarEvent struct {
+	TenantID       uuid.UUID
+	AppointmentID  uuid.UUID
+	ConnectionID   uuid.UUID
+	SyncedRevision int32
 }
 
 type Campaign struct {
