@@ -5,13 +5,21 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
 import { formatSpotDates } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
 import { Button } from "@/ui/Button.tsx";
 import { ModalDialog } from "@/ui/Dialog.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
+import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import type { GuestSpot } from "./guestQueries.ts";
-import { cancelSpot, groupSpots, guestFailureMessage, spotsKey, spotsQuery, spotStatusLabel } from "./guestQueries.ts";
+import {
+  cancelSpot,
+  groupSpots,
+  guestFailureMessage,
+  spotsKey,
+  spotsQuery,
+  spotStatusBadge,
+  spotStatusLabel,
+} from "./guestQueries.ts";
 
 interface RowProps {
   spot: GuestSpot;
@@ -123,7 +131,7 @@ function SpotRow({ spot, studioSlug, cancellable, onCancelled, onSessionLost }: 
         </span>
       </div>
       <div className="flex flex-wrap items-center gap-4">
-        <Badge>{spotStatusLabel(spot)}</Badge>
+        <StatusBadge state={spotStatusBadge(spot)}>{spotStatusLabel(spot)}</StatusBadge>
         {cancellable ? (
           <CancelSpot spot={spot} studioSlug={studioSlug} onCancelled={onCancelled} onSessionLost={onSessionLost} />
         ) : undefined}

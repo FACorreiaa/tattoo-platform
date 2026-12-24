@@ -1,5 +1,8 @@
-/** What a visitor looked at: a style chosen in the gallery, or a post opened. */
-type Signal = { kind: "style_view"; styleId: string } | { kind: "post_view"; postId: string };
+/** The public pages whose openings the API counts by day. */
+type Page = "studio_page" | "intake_open" | "booking_open";
+
+/** What a visitor looked at: a style chosen in the gallery, a post opened, or a page. */
+type Signal = { kind: "style_view"; styleId: string } | { kind: "post_view"; postId: string } | { kind: Page };
 
 /**
  * Tells the studio's API that the visitor viewed something, with `navigator.sendBeacon`: it is queued by
@@ -19,5 +22,5 @@ function beacon(slug: string, signal: Signal): void {
   );
 }
 
-export type { Signal };
+export type { Page, Signal };
 export { beacon };

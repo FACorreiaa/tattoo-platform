@@ -84,11 +84,31 @@ func (s studio) request(t *testing.T, d testdb.DB, status, at string) {
 		VALUES ($1, $2, 'Segredo', '+351912345398', 'pt-PT', 'Uma rosa', 'front', 'forearm', 'left', 10, true, 'form', $3)`, s.id, status, at)
 }
 
-// session is an hour long; made is when it was put in the agenda.
+// session is an hour long; made is when it was put in the agenda, confirmed.
 func (s studio) session(t *testing.T, d testdb.DB, status, made, starts string) {
 	t.Helper()
-	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status, created_at)
-		VALUES ($1, $2, $3, 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $4, $6)`, s.id, s.owner, s.client, status, starts, made)
+	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status, created_at, confirmed_at)
+		VALUES ($1, $2, $3, 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $4, $6, $6)`, s.id, s.owner, s.client, status, starts, made)
+}
+
+// asked is an hour-long session a visitor asked for on the booking page.
+func (s studio) asked(t *testing.T, d testdb.DB, status, requested, starts string) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO appointments (tenant_id, artist_user_id, name, phone_e164, service_name, starts_at, ends_at, status, requested_at, expires_at)
+		VALUES ($1, $2, 'Segredo', '+351912345398', 'Fineline', $5::timestamptz, $5::timestamptz + interval '1 hour', $3::text, $4::timestamptz,
+		CASE WHEN $3::text = 'requested' THEN $4::timestamptz + interval '2 days' END)`, s.id, s.owner, status, requested, starts)
+}
+
+func (s studio) visits(t *testing.T, d testdb.DB, kind, day string, n int) {
+	t.Helper()
+	s.exec(t, d, `INSERT INTO studio_visit_daily (tenant_id, day, kind, visits) VALUES ($1, $2, $3, $4)`, s.id, day, kind, n)
+}
+
+func (s studio) used(t *testing.T, d testdb.DB, user uuid.UUID, days ...string) {
+	t.Helper()
+	for _, day := range days {
+		s.exec(t, d, `INSERT INTO console_days (tenant_id, user_id, day) VALUES ($1, $2, $3)`, s.id, user, day)
+	}
 }
 
 func (s studio) consent(t *testing.T, d testdb.DB, status, at string) {
@@ -134,6 +154,12 @@ func TestCollect(t *testing.T) {
 	a.session(t, d, "confirmed", "2026-12-22T12:00:00Z", "2027-01-10T12:00:00Z")
 	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-22T10:00:00Z") // over, and nobody said how it went
 	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-23T11:30:00Z") // still going on
+	// Asked for online two weeks ago and called off before anybody confirmed it: never a session.
+	a.session(t, d, "cancelled", "2026-12-08T12:00:00Z", "2026-12-23T18:00:00Z")
+	a.exec(t, d, `UPDATE appointments SET confirmed_at = NULL WHERE starts_at = '2026-12-23T18:00:00Z'`)
+	// Asked for two weeks ago and confirmed this week: made this week.
+	a.session(t, d, "confirmed", "2026-12-08T12:00:00Z", "2027-01-11T12:00:00Z")
+	a.exec(t, d, `UPDATE appointments SET confirmed_at = '2026-12-22T12:00:00Z' WHERE starts_at = '2027-01-11T12:00:00Z'`)
 	// Booked, done and tidied away: still a booking. The same with a session called off is not.
 	a.request(t, d, "archived", "2026-12-15T12:00:00Z")
 	a.request(t, d, "archived", "2026-12-15T13:00:00Z")
@@ -160,7 +186,7 @@ func TestCollect(t *testing.T) {
 	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
 	want := []sqlc.PilotWeeksRow{
 		{Monday: day(14), PostsPublished: 1, Received: 4, Booked: 2, Archived: 2, SessionsBooked: 2, Done: 1, Cancelled: 1},
-		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 1, Done: 1, Missed: 1, Cancelled: 1, NotClosed: 1},
+		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 2, Done: 1, Missed: 1, Cancelled: 1, NotClosed: 1},
 	}
 	if !slices.Equal(got[0].Weeks, want) {
 		t.Errorf("alpha's weeks =\n%+v\nwant\n%+v", got[0].Weeks, want)
@@ -256,5 +282,61 @@ func TestList(t *testing.T) {
 	}
 	if got := list(""); got == nil || len(got) != 0 {
 		t.Errorf("list of nothing = %#v, want empty and not nil: NULL would match no address at all", got)
+	}
+}
+
+// What the pages and the console counted, by the studio's week: Sunday the 20th is the week before.
+func TestCollectUse(t *testing.T) {
+	d := testdb.New(t)
+	a, b := newStudio(t, d, "alpha"), newStudio(t, d, "bravo")
+	a.visits(t, d, "studio_page", "2026-12-20", 5)
+	a.visits(t, d, "studio_page", "2026-12-21", 7)
+	a.visits(t, d, "studio_page", "2026-12-23", 4)
+	a.visits(t, d, "intake_open", "2026-12-22", 3)
+	a.visits(t, d, "booking_open", "2026-12-22", 2)
+	b.visits(t, d, "studio_page", "2026-12-22", 90)
+	a.used(t, d, a.owner, "2026-12-20", "2026-12-21", "2026-12-22")
+	a.used(t, d, b.owner, "2026-12-22", "2026-12-23") // the platform team, helping
+	a.asked(t, d, "requested", "2026-12-22T12:00:00Z", "2027-01-05T12:00:00Z")
+	a.asked(t, d, "declined", "2026-12-21T03:00:00Z", "2027-01-06T12:00:00Z")
+	a.asked(t, d, "expired", "2026-12-21T02:59:00Z", "2027-01-07T12:00:00Z") // still Sunday there
+
+	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
+	for _, tc := range []struct {
+		except []string
+		days   int64
+	}{{nil, 3}, {[]string{"owner@bravo.test"}, 2}} {
+		got, err := collect(context.Background(), rls.New(d.Runtime), options{Weeks: 2, ExceptUsers: tc.except}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []sqlc.PilotWeeksRow{
+			{Monday: day(14), PageVisits: 5, DaysUsed: 1, AskedOnline: 1},
+			{Monday: day(21), PageVisits: 11, FormsOpened: 3, BookingOpened: 2, DaysUsed: tc.days, AskedOnline: 2},
+		}
+		if !slices.Equal(got[0].Weeks, want) {
+			t.Errorf("without %v, alpha's weeks =\n%+v\nwant\n%+v", tc.except, got[0].Weeks, want)
+		}
+	}
+}
+
+// The goal of a week is two requests, however they came, and the console used once. The week that
+// is still running can meet it already, but does not count as missed.
+func TestGoal(t *testing.T) {
+	week := func(received, asked, days int64) sqlc.PilotWeeksRow {
+		return sqlc.PilotWeeksRow{Received: received, AskedOnline: asked, DaysUsed: days}
+	}
+	for name, tc := range map[string]struct {
+		weeks []sqlc.PilotWeeksRow
+		want  string
+	}{
+		"met by both kinds":      {[]sqlc.PilotWeeksRow{week(2, 0, 1), week(1, 1, 3), week(0, 0, 0)}, "met in 2 of the last 2 whole weeks, not yet this week"},
+		"one request, or no use": {[]sqlc.PilotWeeksRow{week(1, 0, 5), week(4, 0, 0), week(0, 2, 1)}, "met in 0 of the last 2 whole weeks, and already this week"},
+		"only this week":         {[]sqlc.PilotWeeksRow{week(0, 0, 0)}, "not yet this week"},
+		"the last four only":     {[]sqlc.PilotWeeksRow{week(9, 0, 9), week(9, 0, 9), week(0, 0, 0), week(9, 0, 9), week(9, 0, 9), week(9, 0, 9)}, "met in 3 of the last 4 whole weeks, and already this week"},
+	} {
+		if got := goal(tc.weeks); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
 	}
 }

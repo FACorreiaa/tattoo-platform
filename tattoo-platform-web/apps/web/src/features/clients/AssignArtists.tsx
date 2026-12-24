@@ -144,7 +144,7 @@ function AddArtist({ members, assigned, pending, onAssign }: AddProps): ReactEle
         options={options}
         className="sm:flex-1"
       />
-      <Button variant="ghost" isDisabled={chosen === ""} isPending={pending} onPress={assign}>
+      <Button variant="secondary" isDisabled={chosen === ""} isPending={pending} onPress={assign}>
         {m.client_assign_submit()}
       </Button>
     </div>

@@ -52,6 +52,9 @@ const PAIRS: Pair[] = [
   { fg: "tier-foreground", bg: "tier-silver", min: TEXT },
   { fg: "tier-foreground", bg: "tier-gold", min: TEXT },
   { fg: "tier-black-foreground", bg: "tier-black", min: TEXT },
+  // The inverse band: its text, which is also its focus ring, and the one primary button on it.
+  { fg: "inverse-foreground", bg: "inverse", min: TEXT },
+  { fg: "primary", bg: "inverse", min: NON_TEXT },
 ];
 
 /**
@@ -73,6 +76,8 @@ const FALLBACKS: Record<string, string> = {
   "tier-silver": "muted",
   "tier-gold": "muted",
   "tier-black": "muted",
+  inverse: "foreground",
+  "inverse-foreground": "background",
 };
 
 type Rgb = [number, number, number];

@@ -16,7 +16,7 @@ function OpenIntake({ slug, intake, visitor, refreshRules, onGone }: IntakeFormP
       <main id={MAIN_ID} className="mx-auto w-full max-w-(--container-prose) flex-1 px-4 pt-8 sm:px-6 sm:pt-12">
         <IntakeForm slug={slug} intake={intake} visitor={visitor} refreshRules={refreshRules} onGone={onGone} />
       </main>
-      <PublicFooter slug={slug} studio={intake.studioName} />
+      <PublicFooter slug={slug} studio={intake.studioName} counted="intake_open" />
     </div>
   );
 }

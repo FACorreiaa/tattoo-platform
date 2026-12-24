@@ -101,7 +101,7 @@ VALUES (
     $18, $19, $20, $21, coalesce($22::text[], '{}'::text[]),
     $23, $24
 )
-RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at
+RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at
 `
 
 type CreateIntakeParams struct {
@@ -189,6 +189,7 @@ func (q *Queries) CreateIntake(ctx context.Context, arg CreateIntakeParams) (Int
 		&i.CreatedAt,
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
+		&i.RepliedAt,
 	)
 	return i, err
 }
@@ -288,7 +289,7 @@ func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID)
 }
 
 const getIntake = `-- name: GetIntake :one
-SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at,
+SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at,
        c.name AS client_name, c.email AS client_email, c.phone_e164 AS client_phone_e164,
        c.instagram_handle AS client_instagram_handle,
        s.name AS style_name
@@ -342,6 +343,7 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 		&i.Intake.CreatedAt,
 		&i.Intake.StatusChangedAt,
 		&i.Intake.UpdatedAt,
+		&i.Intake.RepliedAt,
 		&i.ClientName,
 		&i.ClientEmail,
 		&i.ClientPhoneE164,
@@ -570,7 +572,7 @@ func (q *Queries) ListIntakeUploads(ctx context.Context, intakeID uuid.UUID) ([]
 }
 
 const listIntakes = `-- name: ListIntakes :many
-SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, c.name AS client_name, s.name AS style_name
+SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at, c.name AS client_name, s.name AS style_name
 FROM intakes i
 LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
@@ -641,6 +643,7 @@ func (q *Queries) ListIntakes(ctx context.Context, arg ListIntakesParams) ([]Lis
 			&i.Intake.CreatedAt,
 			&i.Intake.StatusChangedAt,
 			&i.Intake.UpdatedAt,
+			&i.Intake.RepliedAt,
 			&i.ClientName,
 			&i.StyleName,
 		); err != nil {
@@ -701,7 +704,7 @@ func (q *Queries) ListSessionMedia(ctx context.Context, sessionID uuid.UUID) ([]
 }
 
 const lockIntake = `-- name: LockIntake :one
-SELECT tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at FROM intakes WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at FROM intakes WHERE id = $1 FOR UPDATE
 `
 
 // One lead, locked until the transaction ends: who reads client_id here is the only one
@@ -739,6 +742,7 @@ func (q *Queries) LockIntake(ctx context.Context, id uuid.UUID) (Intake, error) 
 		&i.CreatedAt,
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
+		&i.RepliedAt,
 	)
 	return i, err
 }
@@ -776,9 +780,10 @@ func (q *Queries) SetIntakeClient(ctx context.Context, arg SetIntakeClientParams
 
 const setIntakeStatus = `-- name: SetIntakeStatus :one
 UPDATE intakes
-SET status = $1, status_changed_at = now(), updated_at = now()
+SET status = $1, status_changed_at = now(), updated_at = now(),
+    replied_at = CASE WHEN $1 IN ('replied', 'booked') THEN coalesce(replied_at, now()) ELSE replied_at END
 WHERE id = $2 AND status = $3
-RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at
+RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at
 `
 
 type SetIntakeStatusParams struct {
@@ -788,7 +793,8 @@ type SetIntakeStatusParams struct {
 }
 
 // No row: the lead is not in from_status (or not visible). The allowed moves are the
-// service's.
+// service's. replied_at is when the studio first answered, by a reply or by booking straight
+// away: later moves leave it alone, and archiving is no answer.
 func (q *Queries) SetIntakeStatus(ctx context.Context, arg SetIntakeStatusParams) (Intake, error) {
 	row := q.db.QueryRow(ctx, setIntakeStatus, arg.ToStatus, arg.ID, arg.FromStatus)
 	var i Intake
@@ -822,6 +828,7 @@ func (q *Queries) SetIntakeStatus(ctx context.Context, arg SetIntakeStatusParams
 		&i.CreatedAt,
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
+		&i.RepliedAt,
 	)
 	return i, err
 }

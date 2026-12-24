@@ -44,10 +44,12 @@
   --text-4xl--line-height: 3.25rem;
   --text-5xl: 4rem;
   --text-5xl--line-height: 4.125rem;
+  --text-6xl: 5.5rem;
+  --text-6xl--line-height: 5.625rem;
   --font-weight-normal: 400;
   --font-weight-medium: 500;
   --font-weight-semibold: 600;
-  --tracking-display: -0.01em;
+  --tracking-display: -0.02em;
   --tracking-caps: 0.08em;
 
   /* Space and size */
@@ -117,6 +119,8 @@
   --color-tier-foreground: var(--tier-foreground, var(--primary-foreground));
   --color-tier-black-foreground: var(--tier-black-foreground, var(--foreground));
   --color-scrim: var(--scrim, rgb(0 0 0 / 0.6));
+  --color-inverse: var(--inverse, var(--foreground));
+  --color-inverse-foreground: var(--inverse-foreground, var(--background));
 
   /*
    * Same names as the theme's own variables, as shadcn and tweakcn write them. Tailwind emits these into
@@ -147,6 +151,13 @@
 :root {
   --overlay-max-height: calc(100dvh - 2rem);
   --sheet-max-height: 85dvh;
+}
+
+/* The focus ring on an inverse band: the page's own ring is the band's colour in light mode, so it would vanish. */
+@layer base {
+  .bg-inverse {
+    --ring: var(--inverse-foreground, var(--background));
+  }
 }
 
 /* Every duration token becomes 0ms (DESIGN.md section 10). */

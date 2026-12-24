@@ -526,7 +526,11 @@ func NewServer(deps Deps) *echo.Echo {
 		intake:    deps.Intake,
 		agenda:    deps.Agenda,
 	}
-	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware()}))
+	var used func(context.Context, tenancy.Principal)
+	if deps.Identity != nil {
+		used = deps.Identity.RecordConsoleDay
+	}
+	api.RegisterHandlers(e, api.NewStrictHandler(h, []api.StrictMiddlewareFunc{accessMiddleware(used)}))
 
 	// The personal link: a cookie and a redirect, not JSON, so not in the OpenAPI contract.
 	// Slugs have 3 characters or more, so "c" shadows no studio.

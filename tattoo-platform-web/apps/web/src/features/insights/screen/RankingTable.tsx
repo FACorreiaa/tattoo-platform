@@ -1,10 +1,10 @@
 import type { ReactElement } from "react";
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.tsx";
-import { ENGAGEMENT_LABELS } from "@/features/insights/insightsQueries.ts";
+import { ENGAGEMENT_BADGES, ENGAGEMENT_LABELS } from "@/features/insights/insightsQueries.ts";
 import { formatNumber } from "@/features/vip/vipFormat.ts";
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
+import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import { ClientCell } from "./ClientCell.tsx";
 import type { EngagementItem } from "./overviewQueries.ts";
@@ -27,7 +27,7 @@ function RankingTable({ items }: { items: readonly EngagementItem[] }): ReactEle
           <TableRow key={item.clientId}>
             <ClientCell item={item} />
             <TableCell className="whitespace-normal">
-              <Badge>{ENGAGEMENT_LABELS[item.status]()}</Badge>
+              <StatusBadge state={ENGAGEMENT_BADGES[item.status]}>{ENGAGEMENT_LABELS[item.status]()}</StatusBadge>
             </TableCell>
             <TableCell className={NUMBER}>{formatNumber(item.score)}</TableCell>
           </TableRow>

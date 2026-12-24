@@ -109,7 +109,7 @@ becomes of them, and what sessions bring in.
 - [x] Signed-in people no longer count as visitors or stand for a client whose link they open, and filter chips that were never applied no longer count as views
 - [x] `pilot-report`: posts, requests and sessions per studio and week, staff last seen signed in
 - [ ] Give the pilot artist a sign-in to `loulopesbeta`, which is registered to the platform team
-- [ ] Daily counters, right after 2c slice 2 and before the artists start, because none of this can be recovered later: studio page visits, intake forms opened, days a studio used the console, and the first reply to a request. `pilot-report` then shows each studio against the pilot goal
+- [x] Daily counters, because none of this can be recovered later: how often the studio's page, the request form and the booking form are opened, the days a studio's people used the console, and the first reply to a request (migration 00024). `pilot-report` shows them, with each studio against the pilot goal
 - [ ] "Pedidos" on `/app/insights`: received, answered and booked by month, source, style and placement; time to the first reply; requests waiting
 - [ ] "Sessões e dinheiro", once a studio has closed its first sessions: done, missed and cancelled; for the owner alone, earnings, average per session and unpaid deposits
 - [ ] *(feedback)* Who looks at a style, by name, for clients who consented; which posts a client opened
@@ -235,7 +235,7 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 
 - [ ] Before a live studio opens online booking: a public name, weekly hours, services marked for online booking, and its policies
 - [ ] After the first deploy: the answer for a `/{slug}/booking/{token}` page still says `Referrer-Policy: same-origin`, which the ingress may replace (the page's `<meta>` says it too)
-- [ ] `pilot-report` counts booking requests: its "requests" are the intake's only, a request that was cancelled before an answer counts as a cancelled session, a confirmed one counts in the week it was asked for, and the nightly purge takes old cancelled ones out of past weeks (`db/queries/pilot.sql`)
+- [x] `pilot-report` counts booking requests ("asked online"), by the week they were asked for; one called off before an answer is no cancelled session, and a confirmed one counts in the week it was confirmed. The nightly purge still takes old ones that came to nothing out of past weeks
 - [ ] Owners already reached are mailed again when a later owner's mail fails; the new-lead mail does the same
 - [ ] An idempotency key with the mail provider, if it takes one: a provider that accepts and never answers could mail a client up to 14 times
 - [ ] A staff booking and a confirm at the same moment, for one new person with no email, can make two clients: `CreateAppointment` does not take the lock that confirming takes

@@ -4,12 +4,12 @@ import type { ReactElement } from "react";
 import { useMemo } from "react";
 
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
+import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import { PollLoadState } from "./PollLoadState.tsx";
 import type { Poll } from "./pollQueries.ts";
 import { pollsQuery } from "./pollQueries.ts";
-import { stateLabel } from "./pollState.ts";
+import { stateBadge, stateLabel } from "./pollState.ts";
 
 /** The question's link covers the whole row, so a tap anywhere opens the poll. */
 function PollRow({ poll }: { poll: Poll }): ReactElement {
@@ -23,7 +23,7 @@ function PollRow({ poll }: { poll: Poll }): ReactElement {
       >
         {poll.question}
       </Link>
-      <Badge>{stateLabel(poll.state)}</Badge>
+      <StatusBadge state={stateBadge(poll.state)}>{stateLabel(poll.state)}</StatusBadge>
     </li>
   );
 }

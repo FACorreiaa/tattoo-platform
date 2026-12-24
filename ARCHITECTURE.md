@@ -417,6 +417,8 @@ so there are no studio subdomains. Everything is one origin:
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's tags, post-group values only, at most 10 (the API's rule). A new tag must be an active value; one archived since the post got it is kept while it is sent back, and the public page hides it. Deleting a post removes these rows |
 | `post_view_daily` | tenant, denied | Anonymous post views: one counter per post and day. Deleting a post removes them. A `post_view` beacon (published posts only) also counts a `style_view` for each active tag, as signals for a consenting client or on `style_view_daily` otherwise, and spends one of the caller's 120 signals a minute |
+| `studio_visit_daily` | tenant, denied | How often the public pages were opened: one counter per page (`studio_page`, `intake_open`, `booking_open`) and day (migration 00024). A beacon moves it, from the footer's late part (`useCountVisit`), once per page in a browser session, which a mark in `sessionStorage` remembers; it spends one of the caller's 120 signals a minute. Nobody signed in to the console is counted, and a client's link changes nothing: no visitor is stored |
+| `console_days` | tenant, denied | pk `(tenant_id, day, user_id)`: the days an owner, artist or assistant used the console, in the studio's calendar (migration 00024). `httpx`'s access guard notes it when it lets somebody through to an operation that is not open, which only the console sends, so a studio's public page opened by its owner is no use of the console. One write per person and day (`identity.Service.RecordConsoleDay` remembers the last); a failed one is logged and costs nobody their request. A guest's days are not written. Kept 180 days |
 | `studio_profiles` | tenant, denied | pk `tenant_id`: `bio` (≤ 600), `links` (jsonb, at most 5), `logo_media_id`, `cover_media_id`. No row means the empty profile; the first save inserts it. The same save can rename the studio (`tenants.name`, 1 to 80 characters on one line), never its slug. Deleting the logo or cover media clears only that column |
 
 A campaign's audience is VIP tiers plus, optionally, the clients with no tier. Segments
@@ -428,7 +430,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 |---|---|---|
 | `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable), `budget_options_cents` (empty, or 2 to 4 ascending amounts from the minimum to 10000000), `privacy_text` (1 to 5000 characters, nullable). No row means the column defaults. Never deleted |
 | `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (uploads started, at most 9 each and never given back; a lead takes at most 3 references and 1 croqui), `expires_at`. Deleted on submit and once expired |
-| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
+| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
 **Phase 2c (migrations 00022, agenda, and 00023, public booking):**
@@ -570,7 +572,9 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   answer is 429 `too_many_requests` with `Retry-After`; it is in memory, per pod.
 - **Sign-in retention.** `purge_expired_auth`, daily at 04:00 UTC, deletes unused magic
   links a day after they expire, used ones after a year (the cap exemption above reads
-  them), and expired sessions. `requested_from` is personal data and goes with its row.
+  them), and expired sessions. `requested_from` is personal data and goes with its row. It
+  also deletes `console_days` older than 180 days, studio by studio, each in its own
+  scope.
 - **Intake sessions.** A visitor's draft has a token of 32 random bytes. Only its SHA-256 is
   stored. It lives 7 days, travels in the `X-Tp-Intake` header, never in a URL, and ends with
   the submit. A missing, malformed, unknown, expired or foreign token all get the same 401
@@ -880,9 +884,10 @@ Nothing deploys from this repo by itself. Manifests live in
 - **Who can sign in to a studio** is decided by the platform team: `create-studio` makes the first
   owner, and `add-member` adds another owner, an artist or an assistant. It never changes a role that
   exists, and nothing removes a member yet. The console invites guests only.
-- **`pilot-report`** prints, per studio and week, the posts, requests and sessions, and when each of
-  its people was last seen signed in, on any page: `sessions.last_seen_at` does not tell the console
-  from a public page. It reads each studio through `rls.System` and shows counts,
+- **`pilot-report`** prints, per studio and week, the days its people used the console, how often its
+  public pages were opened, the posts, requests, sessions asked for online and sessions, and how it
+  stands against the pilot goal (MVP.md, "Pilot numbers"). When each person was last seen signed in is
+  for any page: `sessions.last_seen_at` does not tell the console from a public one. It reads each studio through `rls.System` and shows counts,
   dates and roles, never a name or a contact. It is a command and not a route: `/api/internal/metrics`
   answers to a secret that every app on the board shares.
 - **Operator step after deploy (the styles release).** Migration 00015 adds the `styles` table

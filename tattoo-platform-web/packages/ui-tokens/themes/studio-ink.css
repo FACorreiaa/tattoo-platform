@@ -71,6 +71,8 @@
   --tier-foreground: #0f0d0b;
   --tier-black-foreground: #f2ece2;
   --scrim: rgb(26 22 18 / 0.48);
+  --inverse: #1a1612;
+  --inverse-foreground: #f2ece2;
 }
 
 :root.dark,
@@ -121,4 +123,6 @@
   --warning: #e5a54b;
   --tier-black-foreground: #f2ece2;
   --scrim: rgb(15 13 11 / 0.72);
+  --inverse: #211d19;
+  --inverse-foreground: #f2ece2;
 }

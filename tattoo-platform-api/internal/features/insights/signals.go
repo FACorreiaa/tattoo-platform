@@ -20,6 +20,14 @@ const (
 	kindIntake    = "intake"
 )
 
+// The public pages whose openings are counted by day (studio_visit_daily). They are no
+// client's signals.
+const (
+	visitStudioPage  = "studio_page"
+	visitIntakeOpen  = "intake_open"
+	visitBookingOpen = "booking_open"
+)
+
 // signalsPerMinute is how many signals one caller bucket may send a minute. Over it, a
 // signal is dropped.
 const signalsPerMinute = 120
@@ -191,6 +199,26 @@ func (s *Service) RecordPostView(ctx context.Context, slug, cookie, bucket strin
 		return nil
 	})
 	return wrap("post view", err)
+}
+
+// RecordVisit records that somebody opened one of the studio's public pages: a counter for
+// the studio's day, whoever they are. It spends one of the same allowance as a view. As
+// RecordStyleView, it returns no error for an unknown studio or a caller over the limit.
+func (s *Service) RecordVisit(ctx context.Context, slug, bucket, kind string) error {
+	if !s.limiter.Allow(bucket) {
+		return nil
+	}
+	st, err := s.publicStudio(ctx, slug)
+	if errors.Is(err, ErrStudioNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
+		return q.IncrementStudioVisit(ctx, sqlc.IncrementStudioVisitParams{TenantID: st.ID, Kind: kind, Day: st.today(s.now())})
+	})
+	return wrap("visit", err)
 }
 
 // logDropped is for failures a beacon cannot report: the handler still answers 204.

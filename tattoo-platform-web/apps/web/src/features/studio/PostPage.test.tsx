@@ -9,7 +9,7 @@ import { json, stubApi } from "@/testing/stubApi.ts";
 import type { PostPageLookup, PublicImage, PublicPost, PublicStudio } from "./loadStudio.ts";
 import { PostRoute } from "./PostRoute.tsx";
 
-// The view beacons go to a spy: the test DOM has no `navigator.sendBeacon`.
+// The view beacons go to a spy: tests have no `navigator.sendBeacon` (noBeacons.ts).
 const beacon = vi.hoisted(() => vi.fn<(slug: string, signal: Signal) => void>());
 vi.mock(import("@/features/visitor/beacon.ts"), () => ({ beacon }));
 

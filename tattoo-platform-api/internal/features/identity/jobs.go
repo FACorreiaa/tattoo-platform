@@ -39,7 +39,7 @@ func (SendLoginLinkArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueAuthEmail, MaxAttempts: sendLoginLinkAttempts}
 }
 
-// PurgeExpiredAuthArgs is the daily retention job for the sign-in tables.
+// PurgeExpiredAuthArgs is the daily retention job for the sign-in tables and console_days.
 type PurgeExpiredAuthArgs struct{}
 
 // Kind implements river.JobArgs.
@@ -147,7 +147,8 @@ func (w *purgeExpiredAuthWorker) Work(ctx context.Context, _ *river.Job[PurgeExp
 	return w.svc.purgeExpiredAuth(ctx)
 }
 
-// purgeExpiredAuth applies the sign-in tables' retention (ARCHITECTURE.md, Jobs).
+// purgeExpiredAuth applies the retention of the sign-in tables and of the days people used the
+// console (ARCHITECTURE.md, Jobs).
 func (s *Service) purgeExpiredAuth(ctx context.Context) error {
 	var links, sessions int64
 	err := s.db.Global(ctx, func(q *sqlc.Queries) error {
@@ -161,6 +162,10 @@ func (s *Service) purgeExpiredAuth(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("identity: purge expired auth: %w", err)
 	}
-	slog.InfoContext(ctx, "expired sign-in rows purged", "magic_links", links, "sessions", sessions)
+	days, err := s.purgeConsoleDays(ctx)
+	if err != nil {
+		return fmt.Errorf("identity: purge console days: %w", err)
+	}
+	slog.InfoContext(ctx, "expired sign-in rows purged", "magic_links", links, "sessions", sessions, "console_days", days)
 	return nil
 }

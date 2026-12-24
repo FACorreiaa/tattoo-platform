@@ -115,6 +115,19 @@ describe(GuestSpots, () => {
     expect(tomas?.textContent).toContain(m.guest_announced());
   });
 
+  it("marks an unanswered invitation and a confirmed spot, and leaves the past ones plain", async () => {
+    expect.assertions(4);
+
+    show({ [LIST]: json(200, { items: ALL, total: ALL.length }) });
+    const upcoming = await screen.findByRole("region", { name: m.guests_group_upcoming() });
+    const past = screen.getByRole("region", { name: m.guests_group_past() });
+
+    expect(within(upcoming).getByText(m.guest_status_invited()).dataset["variant"]).toBe("warning");
+    expect(within(upcoming).getByText(m.guest_status_confirmed()).dataset["variant"]).toBe("success");
+    expect(within(past).getByText(m.guest_status_ended()).dataset["variant"]).toBe("secondary");
+    expect(within(past).getByText(m.guest_status_cancelled()).dataset["variant"]).toBe("secondary");
+  });
+
   it("offers Cancelar on current and upcoming spots, never on past ones", async () => {
     expect.assertions(2);
 

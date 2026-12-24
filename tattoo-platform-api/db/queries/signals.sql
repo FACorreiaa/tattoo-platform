@@ -19,6 +19,12 @@ INSERT INTO post_view_daily (tenant_id, post_id, day, views)
 VALUES (@tenant_id, @post_id, @day, 1)
 ON CONFLICT (tenant_id, post_id, day) DO UPDATE SET views = post_view_daily.views + 1;
 
+-- name: IncrementStudioVisit :exec
+-- Somebody opened a public page of the studio (00024_daily_counters.sql).
+INSERT INTO studio_visit_daily (tenant_id, day, kind, visits)
+VALUES (@tenant_id, @day, @kind, 1)
+ON CONFLICT (tenant_id, day, kind) DO UPDATE SET visits = studio_visit_daily.visits + 1;
+
 -- name: IncrementStyleViewBy :exec
 -- Only the demo seed calls this, to give the anonymous counters more than one view.
 INSERT INTO style_view_daily (tenant_id, style_id, day, views)

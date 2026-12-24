@@ -4,11 +4,16 @@ import type { ReactElement } from "react";
 import { formatAgo, formatNumber, plural } from "@/features/vip/vipFormat.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
+import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import type { ClientInsights as Insights, ClientStyleViews } from "./insightsQueries.ts";
-import { clientInsightsQuery, ENGAGEMENT_LABELS, INSIGHTS_CONSENT_LABELS } from "./insightsQueries.ts";
+import {
+  clientInsightsQuery,
+  ENGAGEMENT_BADGES,
+  ENGAGEMENT_LABELS,
+  INSIGHTS_CONSENT_LABELS,
+} from "./insightsQueries.ts";
 import { PersonalLink } from "./PersonalLink.tsx";
 
 const SECTION_TITLE = "text-xl font-semibold";
@@ -52,7 +57,7 @@ function Engagement({ insights }: { insights: Insights }): ReactElement {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-3">
-        <Badge>{ENGAGEMENT_LABELS[insights.status]()}</Badge>
+        <StatusBadge state={ENGAGEMENT_BADGES[insights.status]}>{ENGAGEMENT_LABELS[insights.status]()}</StatusBadge>
         {typeof lastAt === "string" ? (
           <span className="text-sm text-muted-foreground">{m.client_insights_last({ when: formatAgo(lastAt) })}</span>
         ) : undefined}
