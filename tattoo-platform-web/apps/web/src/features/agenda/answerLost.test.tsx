@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
@@ -8,9 +8,18 @@ import { json, offline, onceThen } from "@/testing/stubApi.ts";
 import type { SessionPatch } from "./agendaFixtures.ts";
 import { agenda, session } from "./agendaFixtures.ts";
 import { bodies, press } from "./agendaHarness.ts";
-import { CONFIRM, DECLINE, MESSAGE, openAgenda, READ_AGENDA, READ_SESSION, reading } from "./agendaPagesHarness.ts";
+import {
+  CONFIRM,
+  DECLINE,
+  MESSAGE,
+  MOVE,
+  openAgenda,
+  READ_AGENDA,
+  READ_SESSION,
+  reading,
+} from "./agendaPagesHarness.ts";
 import { ASKED, askers, CONFIRMED, DECLINED, INES } from "./requestsHarness.ts";
-import { buttons, openSession, OVER, refusal } from "./sessionHarness.ts";
+import { buttons, openSession, OVER, refusal, typeField } from "./sessionHarness.ts";
 import { pinClock } from "./settingsHarness.ts";
 
 const TITLE = "Pedidos por responder";
@@ -200,5 +209,46 @@ describe("the message on the page of a confirmed session", () => {
     await waitFor(() => {
       expect(screen.queryByText(TEXT)).toBeNull();
     });
+  });
+
+  it("is taken back from what was just done too, and a new one is offered in its place", async () => {
+    expect.hasAssertions();
+
+    let current = session(BY_HAND);
+    const at = (day: string, revision: number): SessionPatch => ({
+      ...BY_HAND,
+      startsAt: `${day}T10:00:00Z`,
+      endsAt: `${day}T11:00:00Z`,
+      revision,
+    });
+    const move: Handler = () => {
+      current = session(at("2027-01-06", 2));
+      return Response.json({ appointment: current, warnings: [] });
+    };
+    const { seen, queryClient } = await openSession({
+      [READ_SESSION]: () => Response.json(current),
+      [MOVE]: move,
+      [MESSAGE]: json(200, { text: TEXT }),
+    });
+    press(m.session_move());
+    typeField(m.session_day(), "2027-01-06");
+    press(m.agenda_artist_save());
+    await screen.findByText(m.session_moved());
+    await prepare(seen);
+
+    expect(buttons()).not.toContain(m.session_message_prepare());
+
+    // The same session read again keeps it.
+    await act(() => queryClient.invalidateQueries());
+
+    expect(screen.queryByText(TEXT)).not.toBeNull();
+
+    current = session(at("2027-01-07", 3));
+    void queryClient.invalidateQueries();
+    await waitFor(() => {
+      expect(screen.queryByText(TEXT)).toBeNull();
+    });
+
+    await expect(prepare(seen)).resolves.toStrictEqual([{ kind: "moved" }, { kind: "confirmed" }]);
   });
 });

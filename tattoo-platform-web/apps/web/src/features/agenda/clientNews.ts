@@ -15,6 +15,8 @@ type Reach = "hand" | "mail" | "unknown";
 interface News {
   appointmentId: string;
   kind: MessageKind;
+  /** The session's when this was the news. Once it has a later one, there is something else to tell. */
+  revision: number;
 }
 
 function reachOf({ contactByHand }: Pick<Appointment, "contactByHand">): Reach {
@@ -40,8 +42,8 @@ function mailChoice(reach: Reach | undefined, isPast: boolean, isTold: boolean):
 }
 
 /** The message that staff have to send about what they did, when no mail can. */
-function newsByHand({ id, contactByHand, startsAt }: Appointment, kind: MessageKind): News | undefined {
-  return contactByHand && isAhead(startsAt) ? { appointmentId: id, kind } : undefined;
+function newsByHand({ id, contactByHand, startsAt, revision }: Appointment, kind: MessageKind): News | undefined {
+  return contactByHand && isAhead(startsAt) ? { appointmentId: id, kind, revision } : undefined;
 }
 
 /** What to send the client by hand. Every call mints a private link, so ask only when someone wants it. */

@@ -40,10 +40,15 @@ function failureText(error: unknown): string {
   return agendaFailureMessage(error, m.session_change_failed);
 }
 
+/** `said`, without its message to the client once the session has changed since: it would tell them the old time. */
+function saidOf(said: Said | undefined, revision: number): Said | undefined {
+  return said?.news !== undefined && said.news.revision < revision ? { ...said, news: undefined } : said;
+}
+
 /** What is open on a session's page, and what its last change came to. */
 function useSessionDesk(
   studioSlug: string,
-  { id, intakeId, status }: Pick<Appointment, "id" | "intakeId" | "status">,
+  { id, intakeId, revision, status }: Pick<Appointment, "id" | "intakeId" | "revision" | "status">,
   booked: Booked | undefined,
 ): SessionDesk {
   const queryClient = useQueryClient();
@@ -69,7 +74,7 @@ function useSessionDesk(
   return {
     studioSlug,
     ...place,
-    said,
+    said: saidOf(said, revision),
     open: (next) => {
       say(undefined);
       setPlace({ panel: next });
