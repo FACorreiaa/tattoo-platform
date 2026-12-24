@@ -15,11 +15,11 @@ const ROWS: readonly { key: keyof Counts; label: () => string }[] = [
   { key: "failed", label: () => m.campaign_counts_failed() },
 ];
 
-/** How many of a campaign's messages are queued, sent, skipped and failed, as a term list. */
+/** How many of a campaign's messages were sent, and how many are queued, skipped or failed when any are. */
 function CampaignCounts({ counts, dense = false }: { counts: Counts; dense?: boolean }): ReactElement {
   return (
     <dl className={cn("flex flex-wrap gap-x-6 gap-y-2", dense ? "text-sm" : "text-base")}>
-      {ROWS.map(({ key, label }) => (
+      {ROWS.filter(({ key }) => key === "sent" || counts[key] > 0).map(({ key, label }) => (
         <div key={key} className={cn("flex gap-2", dense ? "" : "flex-col")}>
           <dt className="text-muted-foreground">{label()}</dt>
           <dd className={cn("tabular-nums", dense ? "text-muted-foreground" : "text-xl font-semibold")}>

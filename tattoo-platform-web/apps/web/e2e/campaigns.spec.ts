@@ -135,7 +135,8 @@ test.describe("Phase 1 exit journeys", () => {
     await page.getByRole("link", { name: say("queue_back") }).click();
     await expect(page.getByRole("heading", { level: 2, name: say("campaign_counts_title") })).toBeVisible();
     await expect.poll(() => termValue(page, say("campaign_counts_sent"))).toBe(queued);
-    expect(await termValue(page, say("campaign_counts_queued"))).toBe(0);
+    // A count of zero is left out, so an emptied queue has no "Na fila" at all.
+    await expect(page.getByRole("term").filter({ hasText: say("campaign_counts_queued") })).toHaveCount(0);
     expect(await seriousViolations(page), "axe on the worked campaign").toStrictEqual([]);
   });
 

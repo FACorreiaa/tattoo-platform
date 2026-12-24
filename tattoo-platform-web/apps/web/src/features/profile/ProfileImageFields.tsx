@@ -21,7 +21,6 @@ function ProfileImageFields({ images, error }: { images: ProfileImages; error: s
       <ImageSlot
         upload={images.logo}
         title={m.profile_logo_title()}
-        hint={m.profile_logo_hint()}
         addLabel={m.profile_logo_add()}
         replaceLabel={m.profile_logo_replace()}
         removeLabel={m.profile_logo_remove()}

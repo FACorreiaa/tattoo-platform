@@ -90,8 +90,8 @@ interface MediaUploaderProps {
   upload: UseUpload;
   /** The picker's words: "Adicionar imagens", "Escolher capa"… */
   addLabel: string;
-  /** Under the picker: the accepted types and sizes. */
-  hint: string;
+  /** Under the picker, when there is something to know: the accepted types and sizes. */
+  hint?: string | undefined;
   /** Names the list of images for screen readers. */
   listLabel: string;
   multiple?: boolean | undefined;
@@ -136,10 +136,18 @@ function MediaUploader({
       ) : (
         !isFull && (
           <div className="flex flex-col items-start gap-2">
-            <FileButton label={addLabel} accept={ACCEPT} multiple={multiple} onFiles={add} describedBy={hintId} />
-            <p id={hintId} className="text-sm text-muted-foreground">
-              {hint}
-            </p>
+            <FileButton
+              label={addLabel}
+              accept={ACCEPT}
+              multiple={multiple}
+              onFiles={add}
+              describedBy={hint === undefined ? undefined : hintId}
+            />
+            {hint !== undefined && (
+              <p id={hintId} className="text-sm text-muted-foreground">
+                {hint}
+              </p>
+            )}
           </div>
         )
       )}

@@ -123,8 +123,7 @@ function PollOptions({
   const listed = useMemo(() => styles.data && new Set(styles.data.map(({ id }) => id)), [styles.data]);
   return (
     <fieldset className="flex flex-col gap-4">
-      <legend className="text-base font-semibold">{m.poll_editor_options_title()}</legend>
-      <p className="text-sm text-muted-foreground">{m.poll_editor_options_hint()}</p>
+      <legend className="pb-4 text-base font-semibold">{m.poll_editor_options_title()}</legend>
       <ul className="flex flex-col gap-4">
         {options.map((option, index) => (
           <OptionRow
