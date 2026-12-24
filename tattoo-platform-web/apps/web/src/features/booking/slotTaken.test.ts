@@ -117,27 +117,36 @@ describe("a time that was taken before the request came", () => {
   });
 
   it.each([
-    ["found nothing", mornings("2027-01-05", 2), [], 2],
-    ["found a new day, the last one", mornings("2027-01-05", 2), mornings("2027-02-05", 1), 3],
-    ["found new days, with more to come", mornings("2027-01-05", 15), mornings("2027-02-05", 15), 24],
-  ])("keeps the focus on it when more days were asked for before, and that %s", async (_what, first, second, shown) => {
-    expect.assertions(4);
+    ["found nothing", { first: mornings("2027-01-05", 2), second: [], shown: 2 }],
+    [
+      "found a new day, the last one",
+      { first: mornings("2027-01-05", 2), second: mornings("2027-02-05", 1), shown: 3 },
+    ],
+    [
+      "found new days, with more to come",
+      { first: mornings("2027-01-05", 15), second: mornings("2027-02-05", 15), shown: 24 },
+    ],
+  ])(
+    "keeps the focus on it when more days were asked for before, and that %s",
+    async (_what, { first, second, shown }) => {
+      expect.assertions(4);
 
-    const slots = turning(periods(first, second));
-    await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
-    await press(m.book_more_days());
+      const slots = turning(periods(first, second));
+      await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
+      await press(m.book_more_days());
 
-    expect(chips(m.book_day_label())).toHaveLength(shown);
+      expect(chips(m.book_day_label())).toHaveLength(shown);
 
-    fill();
-    // Read again, there are fewer: that there are no more is news, but not what the visitor waits for.
-    slots.turn(periods(first.slice(1, 2), []));
-    await press(m.book_submit());
+      fill();
+      // Read again, there are fewer: that there are no more is news, but not what the visitor waits for.
+      slots.turn(periods(first.slice(1, 2), []));
+      await press(m.book_submit());
 
-    expect(chips(m.book_day_label())).toHaveLength(1);
-    expect(screen.queryByText(m.book_slots_no_more())).not.toBeNull();
-    expect(focused()).toBe(m.book_slot_taken());
-  });
+      expect(chips(m.book_day_label())).toHaveLength(1);
+      expect(screen.queryByText(m.book_slots_no_more())).not.toBeNull();
+      expect(focused()).toBe(m.book_slot_taken());
+    },
+  );
 
   it("leaves the focus in a field that was gone to while more days were read", async () => {
     expect.assertions(2);

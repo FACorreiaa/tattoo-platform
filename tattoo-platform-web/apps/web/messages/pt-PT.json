@@ -65,6 +65,7 @@
   "studio_gallery_title": "Trabalhos",
   "studio_gallery_more": "Ver mais",
   "studio_gallery_more_failed": "Não foi possível carregar mais trabalhos. Tenta outra vez.",
+  "studio_gallery_missing": "Não foi possível carregar os trabalhos. Tenta outra vez, ou recarrega a página.",
   "studio_gallery_filter": "Filtrar",
   "studio_gallery_filter_count": "Filtrar ({count})",
   "studio_gallery_filter_title": "Filtrar trabalhos",

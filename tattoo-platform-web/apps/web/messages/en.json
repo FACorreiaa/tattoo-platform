@@ -65,6 +65,7 @@
   "studio_gallery_title": "Work",
   "studio_gallery_more": "See more",
   "studio_gallery_more_failed": "We couldn't load more work. Try again.",
+  "studio_gallery_missing": "We couldn't load the work. Try again, or reload the page.",
   "studio_gallery_filter": "Filter",
   "studio_gallery_filter_count": "Filter ({count})",
   "studio_gallery_filter_title": "Filter work",
