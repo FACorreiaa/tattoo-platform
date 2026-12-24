@@ -1,22 +1,19 @@
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
 
-import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet.tsx";
 import { m } from "@/paraglide/messages.js";
 
-import { Button } from "./Button.tsx";
 import { MAIN_ID } from "./mainId.ts";
 import { useMediaQuery } from "./useMediaQuery.ts";
 
 interface ShellProps {
-  /** Where a brand would go: the studio's name (DESIGN.md: there is no product wordmark). */
+  /** Where a brand would go: the studio's logo and name (DESIGN.md: there is no product wordmark). */
   brand: ReactNode;
-  /** The navigation's content; the shell supplies the `nav` landmark around it. */
-  nav: ReactNode;
-  /** Below the navigation: the locale switcher and sign-out. */
-  utilities: ReactNode;
-  /** Open the phone menu sheet on mount, so a remount (a locale change) does not close it. */
-  menuOpenOnMount?: boolean | undefined;
+  /** The sidebar's navigation; the shell supplies the `nav` landmark around it. Left out when there is nowhere to go. */
+  nav?: ReactNode;
+  /** The tab bar at the foot of a phone, with its own landmark. Left out when there is nowhere to go. */
+  tabs?: ReactNode;
+  /** The person's own menu: at the foot of the sidebar, and in a phone's top bar. */
+  account: ReactNode;
   children: ReactNode;
 }
 
@@ -34,63 +31,14 @@ function SkipLink(): ReactElement {
   );
 }
 
-/** 20 px, 1.5 px stroke, `currentColor`: three lines, and a cross. */
-function MenuIcon({ open }: { open: boolean }): ReactElement {
-  return (
-    <svg
-      aria-hidden="true"
-      className="size-5"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-      strokeWidth="1.5"
-      viewBox="0 0 20 20"
-    >
-      <path d={open ? "m5 5 10 10M15 5 5 15" : "M3.75 6h12.5M3.75 10h12.5M3.75 14h12.5"} />
-    </svg>
-  );
-}
-
-interface SheetProps {
-  nav: ReactNode;
-  utilities: ReactNode;
-}
-
-/** Below `lg`: the navigation, locale switcher and sign-out in the shadcn sheet, rising from the bottom edge. */
-function MenuSheet({ nav, utilities, openOnMount }: SheetProps & { openOnMount: boolean }): ReactElement {
-  const [isOpen, setIsOpen] = useState(openOnMount);
-  return (
-    <Sheet open={isOpen} onOpenChange={setIsOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost">
-          <MenuIcon open={false} />
-          {m.shell_menu_open()}
-        </Button>
-      </SheetTrigger>
-      {/* The title names the sheet; its links say the rest, so there is no separate description. */}
-      <SheetContent side="bottom" aria-describedby={undefined} className="gap-6 px-4 pt-3 pb-8">
-        <div className="flex items-center justify-between gap-4">
-          <SheetTitle>{m.shell_menu_open()}</SheetTitle>
-          <SheetClose asChild>
-            <Button variant="ghost" aria-label={m.shell_menu_close()} className="px-3">
-              <MenuIcon open />
-            </Button>
-          </SheetClose>
-        </div>
-        <nav aria-label={m.shell_nav_label()}>{nav}</nav>
-        <div className="flex flex-col gap-3 border-t border-border pt-6">{utilities}</div>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
 /**
- * The console frame (DESIGN.md sections 5 and 8). A skip link is the first focusable element. From `lg`
- * up, a fixed sidebar one surface step above the canvas holds the studio name, the `nav` and the
- * utilities; below it, a top bar holds the studio name and a menu button that opens the same content
- * in a bottom sheet. Only one of the two is mounted, so nothing in them renders twice.
+ * The console frame (DESIGN.md sections 5 and 8). A skip link is the first focusable element. From `lg` up, a
+ * fixed sidebar one surface step above the canvas holds the studio, the `nav`, which scrolls by itself on a short
+ * screen, and the account. Below it, a top bar holds the studio and the account, and the tabs stay at the foot of
+ * the screen: `sticky`, so they take their own room and never cover the end of a page, and `data-tab-bar` keeps
+ * what has focus clear of them (base.css). Only one of the two is mounted, so nothing in them renders twice.
  */
-function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: ShellProps): ReactElement {
+function Shell({ brand, nav, tabs, account, children }: ShellProps): ReactElement {
   const desktop = useMediaQuery(DESKTOP);
   const content = (
     <main
@@ -105,10 +53,14 @@ function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: She
     return (
       <div className="flex min-h-dvh bg-background text-foreground">
         <SkipLink />
-        <header className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col gap-8 overflow-y-auto bg-card px-4 py-6">
-          <div className="px-3">{brand}</div>
-          <nav aria-label={m.shell_nav_label()}>{nav}</nav>
-          <div className="mt-auto flex flex-col gap-3">{utilities}</div>
+        <header className="sticky top-0 flex h-dvh w-64 shrink-0 flex-col gap-6 bg-card py-6">
+          <div className="px-4">{brand}</div>
+          {nav === undefined ? undefined : (
+            <nav aria-label={m.shell_nav_label()} className="min-h-0 flex-1 overflow-y-auto px-4 py-1">
+              {nav}
+            </nav>
+          )}
+          <div className="mt-auto flex flex-col gap-3 px-4">{account}</div>
         </header>
         {content}
       </div>
@@ -117,11 +69,19 @@ function Shell({ brand, nav, utilities, menuOpenOnMount = false, children }: She
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <SkipLink />
-      <header className="flex items-center justify-between gap-4 bg-card py-2 pr-2 pl-4">
-        <div className="min-w-0">{brand}</div>
-        <MenuSheet nav={nav} utilities={utilities} openOnMount={menuOpenOnMount} />
+      <header className="flex flex-wrap items-center gap-2 bg-card py-2 pr-1 pl-4">
+        <div className="min-w-0 flex-1 basis-0">{brand}</div>
+        {account}
       </header>
       {content}
+      {tabs === undefined ? undefined : (
+        <div
+          data-tab-bar=""
+          className="sticky bottom-0 z-10 border-t border-border bg-card px-1 pt-1 pb-(--tab-bar-gap)"
+        >
+          {tabs}
+        </div>
+      )}
     </div>
   );
 }

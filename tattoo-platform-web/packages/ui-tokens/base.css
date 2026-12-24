@@ -158,12 +158,20 @@
   /* What a bar at a phone's foot keeps clear below it: the home indicator, which the page draws under. */
   --foot-inset: env(safe-area-inset-bottom, 0px);
   --foot-gap: max(1rem, var(--foot-inset));
+  --tab-bar-gap: max(0.25rem, var(--foot-inset));
 }
 
 /* A bar fixed to a phone's foot (`data-foot-bar`): what Tab moves to scrolls clear of it. */
 @media (width < 40rem) {
   :root:has([data-foot-bar]) {
     scroll-padding-bottom: 6rem;
+  }
+}
+
+/* The console's tab bar, up to `lg`, does the same. */
+@media (width < 64rem) {
+  :root:has([data-tab-bar]) {
+    scroll-padding-bottom: calc(5rem + var(--foot-inset));
   }
 }
 

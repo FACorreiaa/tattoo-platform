@@ -58,19 +58,19 @@ test.afterAll(async () => {
   await made.owner?.close();
 });
 
-test("the owner's navigation leads with Início and Portfólio, and ends with Estúdio", async () => {
+test("the owner's navigation leads with the day's work and ends with what the public sees", async () => {
   const page = await ownerPage();
   await page.goto("/app");
   expect(await navLinks(page, say)).toStrictEqual([
     say("nav_home"),
     say("nav_agenda"),
     say("nav_intakes"),
-    say("nav_portfolio"),
     say("nav_clients"),
     say("nav_vip"),
     say("nav_campaigns"),
     say("nav_insights"),
     say("nav_polls"),
+    say("nav_portfolio"),
     say("nav_styles"),
     say("nav_guests"),
     say("nav_studio"),

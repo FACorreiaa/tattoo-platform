@@ -4,16 +4,10 @@ import { useSyncExternalStore } from "react";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select.tsx";
 import { m } from "@/paraglide/messages.js";
 
-import type { ColorMode } from "./colorMode.ts";
 import { COLOR_MODES, parseMode, readMode, setMode, subscribeMode } from "./colorMode.ts";
+import { MODE_LABELS } from "./modeLabels.ts";
 
 const SWITCHER_ID = "mode-switcher";
-
-const MODE_LABELS: Record<ColorMode, () => string> = {
-  light: m.mode_light,
-  dark: m.mode_dark,
-  system: m.mode_system,
-};
 
 function choose(event: ChangeEvent<HTMLSelectElement>): void {
   setMode(parseMode(event.target.value));

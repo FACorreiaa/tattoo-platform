@@ -28,7 +28,7 @@ test("design review screenshots", async ({ page }) => {
   await page.screenshot({ path: path.join(directory, "app-mobile.png") });
   await page.screenshot({ path: path.join(directory, "app-mobile-full.png"), fullPage: true });
 
-  await page.getByRole("button", { name: say("shell_menu_open") }).click();
+  await page.getByRole("button", { name: say("nav_more") }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   // The sheet rises over `duration-slow`; shoot once no animation is running.
   await animationsSettled(page);

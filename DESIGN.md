@@ -253,8 +253,8 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
   edge. Text sits in `container-prose`; galleries in `container-page`. Sections are
   separated by space (steps 16 to 24), not by lines or boxes.
 - **Console.** From `lg` up: a fixed sidebar and a content column capped at
-  `container-page`. Below `lg`: a top bar, with navigation in a bottom sheet. Lists are
-  rows with a `border` divider, not a grid of cards.
+  `container-page`. Below `lg`: a top bar with the studio and the account, and a tab bar at the
+  foot of the screen, under the thumb. Lists are rows with a `border` divider, not a grid of cards.
 - Breakpoints are Tailwind's defaults (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem).
   Design the 390 px phone layout first.
 - Every interactive target is at least 44 by 44 px: `min-h-11` (11 × 0.25rem) on
@@ -292,11 +292,12 @@ the shared focus ring, the pending button below, error text linked with `aria-de
 labels and screen-reader text from Paraglide, never shadcn's built-in English. If shadcn has no
 component for a job, compose shadcn components in `src/ui/`; never build a control from scratch.
 
-Where we chose a native element over a shadcn widget: **Select** and the language and appearance
-pickers are shadcn's `native-select`, and **DateField** is a native `type="date"` on shadcn's Input.
+Where we chose a native element over a shadcn widget: **Select** and the public pages' language and
+appearance pickers are shadcn's `native-select`, and **DateField** is a native `type="date"` on shadcn's Input.
 Phones then open their own picker, and no menu or calendar code ships. The date's parts and picker
 follow the browser's locale, not the page's. There is no shadcn sidebar: the Shell is our own frame
-with a shadcn Sheet on phones.
+with a shadcn Sheet for "Mais" on phones, and a shadcn DropdownMenu for the account, where the language and
+the appearance are menu items.
 
 ### Button
 
@@ -335,10 +336,22 @@ and words.
 
 ### Shell
 
-The console frame: `nav` and `children`. Shows the studio name, the navigation, the
-language picker, the appearance picker (light, dark or the system's) and sign-out. The active nav item has a `primary-text` label at weight 600 on a
-`muted` fill, and `aria-current="page"`. The first focusable element is a "skip to content" link.
-Landmarks: `header`, `nav`, `main`.
+The console frame. Landmarks: `header`, `nav`, `main`; the first focusable element is a "skip to
+content" link.
+
+- **Studio.** Its logo at 36 px, or its initials (`background` on `foreground`), beside its name. For
+  someone in several studios this is the menu that switches.
+- **Navigation.** An icon and a word for each screen, in three groups: the day's work, which has no
+  title, then "Crescer" and "Montra". A guest has one short list. The current item has a
+  `primary-text` label at weight 600 on a `muted` fill, and `aria-current="page"`. New requests are
+  counted on "Pedidos" in `primary`, the one count in the navigation.
+- **Tab bar, below `lg`.** The first group as tabs of at least 56 px, and "Mais" for the other groups,
+  in a bottom sheet; "Mais" is current while one of its screens is. The bar takes its own room
+  (`sticky`), keeps clear of the home indicator, and what has focus is never under it.
+- **Account.** One menu for the language, the appearance and signing out: at the foot of the sidebar
+  under the person's email, and an icon in a phone's top bar.
+- **Icons.** `lucide-react`, 20 px at a 1.5 stroke, never without a word beside them or, for the
+  account, an accessible name.
 
 ### Lists, loading and empty states
 

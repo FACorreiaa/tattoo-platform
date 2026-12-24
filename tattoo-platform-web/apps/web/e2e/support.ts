@@ -176,23 +176,24 @@ async function switchStudio(page: Page, say: Copy, { from, to }: { from: string;
 }
 
 /**
- * The navigation's links. On a phone they live in the menu sheet: opens it, reads them, and closes it.
- * From `lg` up they sit in the sidebar.
+ * The navigation's links, in order. On a phone the everyday ones are the tabs at the foot and the rest sit
+ * behind "Mais": opens it, reads them, and closes it. From `lg` up they are all in the sidebar.
  */
 async function navLinks(page: Page, say: Copy): Promise<string[]> {
   const nav = page.getByRole("navigation", { name: say("shell_nav_label") });
-  const menu = page.getByRole("button", { name: say("shell_menu_open") });
-  // One of the two, never both: the menu button below `lg`, the sidebar's navigation from there up.
-  await expect(menu.or(nav)).toBeVisible();
-  if (!(await menu.isVisible())) {
-    return nav.getByRole("link").allTextContents();
-  }
-  await menu.click();
   await expect(nav).toBeVisible();
   const links = await nav.getByRole("link").allTextContents();
-  await page.getByRole("button", { name: say("shell_menu_close") }).click();
-  await expect(nav).toHaveCount(0);
-  return links;
+  const more = nav.getByRole("button", { name: say("nav_more") });
+  if (!(await more.isVisible())) {
+    return links;
+  }
+  await more.click();
+  const sheet = page.getByRole("dialog", { name: say("nav_more") });
+  await expect(sheet).toBeVisible();
+  const rest = await sheet.getByRole("link").allTextContents();
+  await sheet.getByRole("button", { name: say("shell_menu_close") }).click();
+  await expect(sheet).toHaveCount(0);
+  return [...links, ...rest];
 }
 
 type MaybeOptions = { [Key in keyof BrowserContextOptions]?: BrowserContextOptions[Key] | undefined };

@@ -62,7 +62,12 @@ async function seriousViolations(page: Page): Promise<string[]> {
   await animationsSettled(page);
   // Switching the scheme would fire every `transition-colors` and axe would measure the colours halfway
   // between the two modes. Transitions stay off while axe reads the page, and come back afterwards.
-  const noTransitions = await page.addStyleTag({ content: "*, *::before, *::after { transition: none !important; }" });
+  // The console's tab bar covers half of whatever row sits at the foot of the screen, which axe reports as a target
+  // too small. A scroll uncovers the row, so meanwhile the bar stands at the end of the page, where both are still
+  // checked. console-nav.spec.ts checks that focus is never under it.
+  const whileScanning = await page.addStyleTag({
+    content: "*, *::before, *::after { transition: none !important; } [data-tab-bar] { position: static !important; }",
+  });
   const found: string[] = [];
   const shipped = await page.evaluate(() => document.documentElement.dataset["theme"] ?? "");
   for (const theme of THEMES) {
@@ -74,7 +79,7 @@ async function seriousViolations(page: Page): Promise<string[]> {
   await page.evaluate((name) => {
     document.documentElement.dataset["theme"] = name;
   }, shipped);
-  await noTransitions.evaluate((style) => {
+  await whileScanning.evaluate((style) => {
     if (style instanceof HTMLStyleElement) {
       style.remove();
     }

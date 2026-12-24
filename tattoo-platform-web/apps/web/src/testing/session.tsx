@@ -13,8 +13,8 @@ import { renderRoutes } from "./renderRoutes.tsx";
 
 const DEMO = { slug: "demo", name: "Estúdio Tinta Demo", defaultLocale: "pt-PT" };
 
-/** Signed in to the demo studio as `role`, with no guest spot. */
-function sessionAs(role: MemberRole): ActiveSession {
+/** Signed in to the demo studio as `role`, with no guest spot, on a server that takes uploads unless told otherwise. */
+function sessionAs(role: MemberRole, uploadsAvailable = true): ActiveSession {
   return {
     me: {
       email: "a@b.test",
@@ -22,7 +22,7 @@ function sessionAs(role: MemberRole): ActiveSession {
       activeTenant: DEMO,
       activeTenantId: "7e6a09bb-d4bd-4bf7-8d18-075bc5e5c6fa",
       memberships: [{ tenant: DEMO, role }],
-      uploadsAvailable: true,
+      uploadsAvailable,
     },
     studio: DEMO,
   };
