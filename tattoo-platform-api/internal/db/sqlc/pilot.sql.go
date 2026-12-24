@@ -105,8 +105,8 @@ func (q *Queries) PilotTotals(ctx context.Context) (PilotTotalsRow, error) {
 
 const pilotWeeks = `-- name: PilotWeeks :many
 WITH weeks AS (
-    SELECT $2::date - (extract(isodow FROM $2::date)::int - 1) - 7 * n AS monday
-    FROM generate_series(0, $3::int - 1) AS n
+    SELECT $3::date - (extract(isodow FROM $3::date)::int - 1) - 7 * n AS monday
+    FROM generate_series(0, $4::int - 1) AS n
 )
 SELECT w.monday::date AS monday,
        (SELECT count(*) FROM posts p
@@ -116,20 +116,27 @@ SELECT w.monday::date AS monday,
        (SELECT count(*) FROM appointments a
         WHERE a.status IN ('confirmed', 'completed', 'no_show')
           AND date_trunc('week', a.created_at AT TIME ZONE $1::text)::date = w.monday) AS sessions_booked,
-       s.done, s.missed, s.cancelled
+       s.done, s.missed, s.cancelled, s.not_closed
 FROM weeks w
 CROSS JOIN LATERAL (
     SELECT count(*) AS received,
-           count(*) FILTER (WHERE status = 'replied') AS replied,
-           count(*) FILTER (WHERE status = 'booked') AS booked,
-           count(*) FILTER (WHERE status = 'archived') AS archived
-    FROM intakes
-    WHERE date_trunc('week', created_at AT TIME ZONE $1::text)::date = w.monday
+           count(*) FILTER (WHERE r.has_session OR r.status = 'booked') AS booked,
+           count(*) FILTER (WHERE NOT r.has_session AND r.status = 'replied') AS replied,
+           count(*) FILTER (WHERE NOT r.has_session AND r.status = 'archived') AS archived
+    FROM (
+        SELECT k.status, EXISTS (
+            SELECT 1 FROM appointments a
+            WHERE a.intake_id = k.id AND a.status IN ('confirmed', 'completed', 'no_show')
+        ) AS has_session
+        FROM intakes k
+        WHERE date_trunc('week', k.created_at AT TIME ZONE $1::text)::date = w.monday
+    ) r
 ) i
 CROSS JOIN LATERAL (
     SELECT count(*) FILTER (WHERE status = 'completed') AS done,
            count(*) FILTER (WHERE status = 'no_show') AS missed,
-           count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+           count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+           count(*) FILTER (WHERE status = 'confirmed' AND ends_at < $2::timestamptz) AS not_closed
     FROM appointments
     WHERE date_trunc('week', starts_at AT TIME ZONE $1::text)::date = w.monday
 ) s
@@ -138,6 +145,7 @@ ORDER BY w.monday
 
 type PilotWeeksParams struct {
 	Zone  string
+	Now   time.Time
 	Today time.Time
 	Weeks int32
 }
@@ -153,15 +161,23 @@ type PilotWeeksRow struct {
 	Done           int64
 	Missed         int64
 	Cancelled      int64
+	NotClosed      int64
 }
 
 // One row for each of the last @weeks weeks, Monday to Sunday in the studio's time zone, oldest
 // first, the week of @today last. Call it inside rls.WithTenant as rls.System. A request belongs
-// to the week it arrived, whatever became of it since; a session to the week it starts, except
-// that sessions_booked counts, by the week they were put in the agenda, the ones not called off. An erased request or client takes its
-// counts away.
+// to the week it arrived and counts once, where it stands now: booked when it has a session that was
+// not called off, even if it was archived since; otherwise by its status. A session belongs to the
+// week it starts, except that sessions_booked counts, by the week they were put in the agenda, the
+// ones not called off; not_closed are the ones that ended before @now and nobody marked done or
+// missed. An erased request or client takes its counts away.
 func (q *Queries) PilotWeeks(ctx context.Context, arg PilotWeeksParams) ([]PilotWeeksRow, error) {
-	rows, err := q.db.Query(ctx, pilotWeeks, arg.Zone, arg.Today, arg.Weeks)
+	rows, err := q.db.Query(ctx, pilotWeeks,
+		arg.Zone,
+		arg.Now,
+		arg.Today,
+		arg.Weeks,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +196,7 @@ func (q *Queries) PilotWeeks(ctx context.Context, arg PilotWeeksParams) ([]Pilot
 			&i.Done,
 			&i.Missed,
 			&i.Cancelled,
+			&i.NotClosed,
 		); err != nil {
 			return nil, err
 		}
@@ -213,9 +230,9 @@ type StaffLastSeenRow struct {
 	LastSeenAt time.Time
 }
 
-// The studio's people by role, without the accounts in @except_emails, and when each was last in
-// the console, at any studio. seen is false when they have no live session (never signed in, signed
-// out, or away for 30 days), and last_seen_at then means nothing. rls.Global; never says who they are.
+// The studio's people by role, without the accounts in @except_emails, and when each last opened any
+// page while signed in: the console of any studio, or a public page. seen is false when they have no
+// live session (never signed in, signed out, or away for 30 days), and last_seen_at then means nothing. rls.Global; never says who they are.
 func (q *Queries) StaffLastSeen(ctx context.Context, arg StaffLastSeenParams) ([]StaffLastSeenRow, error) {
 	rows, err := q.db.Query(ctx, staffLastSeen, arg.TenantID, arg.ExceptEmails)
 	if err != nil {

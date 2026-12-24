@@ -8,9 +8,11 @@ SELECT id, slug, name, time_zone FROM tenants ORDER BY slug;
 -- name: PilotWeeks :many
 -- One row for each of the last @weeks weeks, Monday to Sunday in the studio's time zone, oldest
 -- first, the week of @today last. Call it inside rls.WithTenant as rls.System. A request belongs
--- to the week it arrived, whatever became of it since; a session to the week it starts, except
--- that sessions_booked counts, by the week they were put in the agenda, the ones not called off. An erased request or client takes its
--- counts away.
+-- to the week it arrived and counts once, where it stands now: booked when it has a session that was
+-- not called off, even if it was archived since; otherwise by its status. A session belongs to the
+-- week it starts, except that sessions_booked counts, by the week they were put in the agenda, the
+-- ones not called off; not_closed are the ones that ended before @now and nobody marked done or
+-- missed. An erased request or client takes its counts away.
 WITH weeks AS (
     SELECT sqlc.arg(today)::date - (extract(isodow FROM sqlc.arg(today)::date)::int - 1) - 7 * n AS monday
     FROM generate_series(0, sqlc.arg(weeks)::int - 1) AS n
@@ -23,20 +25,27 @@ SELECT w.monday::date AS monday,
        (SELECT count(*) FROM appointments a
         WHERE a.status IN ('confirmed', 'completed', 'no_show')
           AND date_trunc('week', a.created_at AT TIME ZONE sqlc.arg(zone)::text)::date = w.monday) AS sessions_booked,
-       s.done, s.missed, s.cancelled
+       s.done, s.missed, s.cancelled, s.not_closed
 FROM weeks w
 CROSS JOIN LATERAL (
     SELECT count(*) AS received,
-           count(*) FILTER (WHERE status = 'replied') AS replied,
-           count(*) FILTER (WHERE status = 'booked') AS booked,
-           count(*) FILTER (WHERE status = 'archived') AS archived
-    FROM intakes
-    WHERE date_trunc('week', created_at AT TIME ZONE sqlc.arg(zone)::text)::date = w.monday
+           count(*) FILTER (WHERE r.has_session OR r.status = 'booked') AS booked,
+           count(*) FILTER (WHERE NOT r.has_session AND r.status = 'replied') AS replied,
+           count(*) FILTER (WHERE NOT r.has_session AND r.status = 'archived') AS archived
+    FROM (
+        SELECT k.status, EXISTS (
+            SELECT 1 FROM appointments a
+            WHERE a.intake_id = k.id AND a.status IN ('confirmed', 'completed', 'no_show')
+        ) AS has_session
+        FROM intakes k
+        WHERE date_trunc('week', k.created_at AT TIME ZONE sqlc.arg(zone)::text)::date = w.monday
+    ) r
 ) i
 CROSS JOIN LATERAL (
     SELECT count(*) FILTER (WHERE status = 'completed') AS done,
            count(*) FILTER (WHERE status = 'no_show') AS missed,
-           count(*) FILTER (WHERE status = 'cancelled') AS cancelled
+           count(*) FILTER (WHERE status = 'cancelled') AS cancelled,
+           count(*) FILTER (WHERE status = 'confirmed' AND ends_at < sqlc.arg(now)::timestamptz) AS not_closed
     FROM appointments
     WHERE date_trunc('week', starts_at AT TIME ZONE sqlc.arg(zone)::text)::date = w.monday
 ) s
@@ -60,9 +69,9 @@ SELECT (SELECT count(*) FROM posts WHERE state = 'published') AS posts,
 SELECT count(DISTINCT client_id) FROM client_links WHERE studio_id = @studio_id AND revoked_at IS NULL;
 
 -- name: StaffLastSeen :many
--- The studio's people by role, without the accounts in @except_emails, and when each was last in
--- the console, at any studio. seen is false when they have no live session (never signed in, signed
--- out, or away for 30 days), and last_seen_at then means nothing. rls.Global; never says who they are.
+-- The studio's people by role, without the accounts in @except_emails, and when each last opened any
+-- page while signed in: the console of any studio, or a public page. seen is false when they have no
+-- live session (never signed in, signed out, or away for 30 days), and last_seen_at then means nothing. rls.Global; never says who they are.
 SELECT m.role, (count(s.user_id) > 0)::bool AS seen,
        coalesce(max(s.last_seen_at), 'epoch')::timestamptz AS last_seen_at
 FROM memberships m

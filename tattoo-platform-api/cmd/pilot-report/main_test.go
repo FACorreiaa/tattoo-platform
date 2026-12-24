@@ -132,6 +132,15 @@ func TestCollect(t *testing.T) {
 	a.session(t, d, "no_show", "2026-12-15T12:00:00Z", "2026-12-22T15:00:00Z")
 	a.session(t, d, "cancelled", "2026-12-15T12:00:00Z", "2026-12-22T18:00:00Z")
 	a.session(t, d, "confirmed", "2026-12-22T12:00:00Z", "2027-01-10T12:00:00Z")
+	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-22T10:00:00Z") // over, and nobody said how it went
+	a.session(t, d, "confirmed", "2026-12-01T12:00:00Z", "2026-12-23T11:30:00Z") // still going on
+	// Booked, done and tidied away: still a booking. The same with a session called off is not.
+	a.request(t, d, "archived", "2026-12-15T12:00:00Z")
+	a.request(t, d, "archived", "2026-12-15T13:00:00Z")
+	for at, status := range map[string]string{"2026-12-15T12:00:00Z": "completed", "2026-12-15T13:00:00Z": "cancelled"} {
+		a.session(t, d, status, "2026-12-01T12:00:00Z", at)
+		a.exec(t, d, `UPDATE appointments SET intake_id = (SELECT id FROM intakes WHERE created_at = $1::timestamptz) WHERE starts_at = $1::timestamptz`, at)
+	}
 	a.consent(t, d, "withdrawn", "2026-12-01T12:00:00Z")
 	a.consent(t, d, "granted", "2026-12-02T12:00:00Z")
 	a.link(t, d, 1, true)
@@ -150,8 +159,8 @@ func TestCollect(t *testing.T) {
 	}
 	day := func(n int) time.Time { return time.Date(2026, 12, n, 0, 0, 0, 0, time.UTC) }
 	want := []sqlc.PilotWeeksRow{
-		{Monday: day(14), PostsPublished: 1, Received: 2, Booked: 1, Archived: 1, SessionsBooked: 2},
-		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 1, Done: 1, Missed: 1, Cancelled: 1},
+		{Monday: day(14), PostsPublished: 1, Received: 4, Booked: 2, Archived: 2, SessionsBooked: 2, Done: 1, Cancelled: 1},
+		{Monday: day(21), PostsPublished: 1, Received: 2, Replied: 1, SessionsBooked: 1, Done: 1, Missed: 1, Cancelled: 1, NotClosed: 1},
 	}
 	if !slices.Equal(got[0].Weeks, want) {
 		t.Errorf("alpha's weeks =\n%+v\nwant\n%+v", got[0].Weeks, want)
@@ -234,7 +243,7 @@ func TestWriteNamesNobody(t *testing.T) {
 			t.Errorf("the report shows %q:\n%s", secret, out.String())
 		}
 	}
-	for _, want := range []string{"alpha (Casa alpha)", "owner not signed in", "2026-12-21"} {
+	for _, want := range []string{"alpha (Casa alpha)", "owner no live sign-in", "2026-12-21"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("the report lacks %q:\n%s", want, out.String())
 		}

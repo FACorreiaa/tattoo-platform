@@ -1,5 +1,5 @@
 // Command pilot-report says how much each studio uses the platform: counts per week of posts,
-// requests and sessions, and when its people were last in the console. An operator runs it; no
+// requests and sessions, and when its people were last seen signed in. An operator runs it; no
 // screen shows it. It connects as app_runtime (DATABASE_URL), so it runs wherever the server does.
 //
 //	pilot-report -weeks 8 -except-studio my-test-studio -except-user me@example.com
@@ -7,9 +7,11 @@
 // It only reads, and prints counts, dates and roles: never a client's or a colleague's name,
 // address or phone.
 //
-// How to read it: a request counts in the week it arrived and shows where it stands today, so
-// replied, booked and archived are parts of received. A request sent as a test counts too, until
-// somebody erases it.
+// How to read it: a request counts in the week it arrived, once, where it stands today: booked when
+// it has a session, even if archived since. The rest of received is still waiting. A session counts
+// as booked in the week it was put in the agenda, and as done, missed, cancelled or not closed in the
+// week it was for. A request sent as a test counts too, until somebody erases it. Last seen says
+// that somebody signed in opened a page, any page: it does not prove they used the console.
 package main
 
 import (
@@ -69,7 +71,7 @@ func main() {
 	var opt options
 	flag.IntVar(&opt.Weeks, "weeks", 8, "how many weeks to show, this one included")
 	flag.StringVar(&studios, "except-studio", "", "slugs to leave out, separated by commas")
-	flag.StringVar(&users, "except-user", "", "email addresses whose visits to the console do not count, separated by commas")
+	flag.StringVar(&users, "except-user", "", "email addresses to leave out of who was last seen, separated by commas")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		slog.Error("pilot report", "err", "unexpected arguments; separate values with commas and no spaces", "arguments", flag.NArg())
@@ -196,7 +198,7 @@ func read(ctx context.Context, r *rls.Runner, s sqlc.ListStudiosRow, exceptUsers
 		if rep.Totals, err = q.PilotTotals(ctx); err != nil {
 			return err
 		}
-		rep.Weeks, err = q.PilotWeeks(ctx, sqlc.PilotWeeksParams{Zone: s.TimeZone, Today: today, Weeks: int32(weeks)}) //nolint:gosec // at most maxWeeks
+		rep.Weeks, err = q.PilotWeeks(ctx, sqlc.PilotWeeksParams{Zone: s.TimeZone, Today: today, Now: now, Weeks: int32(weeks)}) //nolint:gosec // at most maxWeeks
 		return err
 	})
 	return rep, err
@@ -209,11 +211,11 @@ func write(w io.Writer, reports []studioReport) error {
 		fmt.Fprintf(w, "%s (%s)\n", r.Slug, r.Name)
 		fmt.Fprintf(w, "  Today: %d posts published, %d clients, %d with a personal link, %d who share what they see.\n",
 			r.Totals.Posts, r.Totals.Clients, r.WithLink, r.Totals.InsightsGranted)
-		fmt.Fprintf(w, "  Last in the console: %s.\n", staff(r))
-		fmt.Fprintln(tw, "week of\tposts\trequests\treplied\tbooked\tarchived\tsessions booked\tdone\tmissed\tcancelled\t")
+		fmt.Fprintf(w, "  Last seen signed in: %s.\n", staff(r))
+		fmt.Fprintln(tw, "week of\tposts\trequests\t(now) replied\tbooked\tarchived\tsessions made\tdone\tmissed\tcancelled\tnot closed\t")
 		for _, k := range r.Weeks {
-			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", k.Monday.Format(time.DateOnly),
-				k.PostsPublished, k.Received, k.Replied, k.Booked, k.Archived, k.SessionsBooked, k.Done, k.Missed, k.Cancelled)
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", k.Monday.Format(time.DateOnly),
+				k.PostsPublished, k.Received, k.Replied, k.Booked, k.Archived, k.SessionsBooked, k.Done, k.Missed, k.Cancelled, k.NotClosed)
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -225,14 +227,14 @@ func write(w io.Writer, reports []studioReport) error {
 	return nil
 }
 
-// staff is when each person was last seen, by role.
+// staff is when each person was last seen signed in, by role.
 func staff(r studioReport) string {
 	if len(r.Staff) == 0 {
 		return "nobody has an account but the ones left out"
 	}
 	parts := make([]string, len(r.Staff))
 	for i, s := range r.Staff {
-		seen := "not signed in"
+		seen := "no live sign-in"
 		if s.Seen {
 			seen = s.LastSeenAt.In(r.Loc).Format(time.DateOnly)
 		}
