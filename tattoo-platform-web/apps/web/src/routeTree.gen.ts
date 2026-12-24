@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as SlugIndexRouteImport } from './routes/$slug.index'
+import { Route as SlugBookRouteImport } from './routes/$slug.book'
 import { Route as SlugIntakeRouteImport } from './routes/$slug.intake'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppGuestsRouteImport } from './routes/app.guests'
@@ -41,6 +42,7 @@ import { Route as AppPollsPollIdRouteImport } from './routes/app.polls.$pollId'
 import { Route as AppPortfolioIndexRouteImport } from './routes/app.portfolio.index'
 import { Route as AppPortfolioPostIdRouteImport } from './routes/app.portfolio.$postId'
 import { Route as AppPortfolioNewRouteImport } from './routes/app.portfolio.new'
+import { Route as SlugBookingTokenIndexRouteImport } from './routes/$slug.booking.$token.index'
 import { Route as AppCampaignsCampaignIdIndexRouteImport } from './routes/app.campaigns.$campaignId.index'
 import { Route as AppCampaignsCampaignIdQueueRouteImport } from './routes/app.campaigns.$campaignId.queue'
 
@@ -62,6 +64,11 @@ const LoginRoute = LoginRouteImport.update({
 const SlugIndexRoute = SlugIndexRouteImport.update({
   id: '/$slug/',
   path: '/$slug/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugBookRoute = SlugBookRouteImport.update({
+  id: '/$slug/book',
+  path: '/$slug/book',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SlugIntakeRoute = SlugIntakeRouteImport.update({
@@ -204,6 +211,11 @@ const AppPortfolioNewRoute = AppPortfolioNewRouteImport.update({
   path: '/portfolio/new',
   getParentRoute: () => AppRoute,
 } as any)
+const SlugBookingTokenIndexRoute = SlugBookingTokenIndexRouteImport.update({
+  id: '/$slug/booking/$token/',
+  path: '/$slug/booking/$token/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppCampaignsCampaignIdIndexRoute =
   AppCampaignsCampaignIdIndexRouteImport.update({
     id: '/campaigns/$campaignId/',
@@ -221,6 +233,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/$slug/book': typeof SlugBookRoute
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
@@ -251,11 +264,13 @@ export interface FileRoutesByFullPath {
   '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/$slug/booking/$token/': typeof SlugBookingTokenIndexRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/$slug/book': typeof SlugBookRoute
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
@@ -286,6 +301,7 @@ export interface FileRoutesByTo {
   '/app/polls': typeof AppPollsIndexRoute
   '/app/portfolio': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/$slug/booking/$token': typeof SlugBookingTokenIndexRoute
   '/app/campaigns/$campaignId': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRoutesById {
@@ -293,6 +309,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/$slug/book': typeof SlugBookRoute
   '/$slug/intake': typeof SlugIntakeRoute
   '/app/guests': typeof AppGuestsRoute
   '/app/insights': typeof AppInsightsRoute
@@ -323,6 +340,7 @@ export interface FileRoutesById {
   '/app/polls/': typeof AppPollsIndexRoute
   '/app/portfolio/': typeof AppPortfolioIndexRoute
   '/app/campaigns/$campaignId/queue': typeof AppCampaignsCampaignIdQueueRoute
+  '/$slug/booking/$token/': typeof SlugBookingTokenIndexRoute
   '/app/campaigns/$campaignId/': typeof AppCampaignsCampaignIdIndexRoute
 }
 export interface FileRouteTypes {
@@ -331,6 +349,7 @@ export interface FileRouteTypes {
     | '/'
     | '/app'
     | '/login'
+    | '/$slug/book'
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
@@ -361,11 +380,13 @@ export interface FileRouteTypes {
     | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
+    | '/$slug/booking/$token/'
     | '/app/campaigns/$campaignId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/login'
+    | '/$slug/book'
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
@@ -396,12 +417,14 @@ export interface FileRouteTypes {
     | '/app/polls'
     | '/app/portfolio'
     | '/app/campaigns/$campaignId/queue'
+    | '/$slug/booking/$token'
     | '/app/campaigns/$campaignId'
   id:
     | '__root__'
     | '/'
     | '/app'
     | '/login'
+    | '/$slug/book'
     | '/$slug/intake'
     | '/app/guests'
     | '/app/insights'
@@ -432,6 +455,7 @@ export interface FileRouteTypes {
     | '/app/polls/'
     | '/app/portfolio/'
     | '/app/campaigns/$campaignId/queue'
+    | '/$slug/booking/$token/'
     | '/app/campaigns/$campaignId/'
   fileRoutesById: FileRoutesById
 }
@@ -439,12 +463,14 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  SlugBookRoute: typeof SlugBookRoute
   SlugIntakeRoute: typeof SlugIntakeRoute
   AuthVerifyRoute: typeof AuthVerifyRoute
   UTokenRoute: typeof UTokenRoute
   SlugIndexRoute: typeof SlugIndexRoute
   SlugPPostIdRoute: typeof SlugPPostIdRoute
   SlugPollPollIdRoute: typeof SlugPollPollIdRoute
+  SlugBookingTokenIndexRoute: typeof SlugBookingTokenIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -475,6 +501,13 @@ declare module '@tanstack/react-router' {
       path: '/$slug'
       fullPath: '/$slug/'
       preLoaderRoute: typeof SlugIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug/book': {
+      id: '/$slug/book'
+      path: '/$slug/book'
+      fullPath: '/$slug/book'
+      preLoaderRoute: typeof SlugBookRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/$slug/intake': {
@@ -673,6 +706,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPortfolioNewRouteImport
       parentRoute: typeof AppRoute
     }
+    '/$slug/booking/$token/': {
+      id: '/$slug/booking/$token/'
+      path: '/$slug/booking/$token'
+      fullPath: '/$slug/booking/$token/'
+      preLoaderRoute: typeof SlugBookingTokenIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/app/campaigns/$campaignId/': {
       id: '/app/campaigns/$campaignId/'
       path: '/campaigns/$campaignId'
@@ -752,12 +792,14 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  SlugBookRoute: SlugBookRoute,
   SlugIntakeRoute: SlugIntakeRoute,
   AuthVerifyRoute: AuthVerifyRoute,
   UTokenRoute: UTokenRoute,
   SlugIndexRoute: SlugIndexRoute,
   SlugPPostIdRoute: SlugPPostIdRoute,
   SlugPollPollIdRoute: SlugPollPollIdRoute,
+  SlugBookingTokenIndexRoute: SlugBookingTokenIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

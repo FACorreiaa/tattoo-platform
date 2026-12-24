@@ -47,12 +47,12 @@ function busy(element: HTMLElement): string | null {
   return element.getAttribute("aria-busy");
 }
 
-/** The requests sent since `from`, the visitor footer's own aside: it asks each time it shows. */
+/** The requests sent since `from`, but for the visitor footer's and the offer's: they ask each time they show. */
 function asked(seen: SeenRequest[], from: number): string[] {
   return seen
     .slice(from)
     .map(({ key }) => key)
-    .filter((key) => !key.endsWith("/visitor"));
+    .filter((key) => !key.endsWith("/visitor") && !key.endsWith("/booking"));
 }
 
 function retry(): HTMLElement {

@@ -19,6 +19,12 @@ const Gallery = lazy(async () => {
   return { default: module.Gallery };
 });
 
+// What the studio sells and its policies: below the work, so fetched after it.
+const Offer = lazy(async () => {
+  const module = await import("@/features/booking/Offer.tsx");
+  return { default: module.Offer };
+});
+
 // The visitor's part of the footer (the consent notice, "Deixar de partilhar"), in its own chunk: it asks
 // who the visitor is after the page has painted, and costs the first load nothing but this stub.
 const VisitorFooter = lazy(async () => {
@@ -61,6 +67,9 @@ function StudioPage({
             </Suspense>
           </div>
         )}
+        <Suspense>
+          <Offer slug={studio.slug} />
+        </Suspense>
       </main>
       <footer className="mx-auto flex w-full max-w-page flex-wrap items-start justify-end gap-4 px-4 pt-24 pb-8 sm:px-6">
         <Suspense>
