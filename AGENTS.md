@@ -71,7 +71,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
-  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.0) and `/$slug/booking/$token` at 130 KiB (129.0). Every route's list of preloads sits in the entry of every page, so these two routes and the privacy dialog, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.9 now) passes its 160.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.0) and `/$slug/booking/$token` at 130 KiB (129.0). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.5 now) passes its 160.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -402,6 +402,10 @@ llm, imaging); do not create them before a task needs them.
   `lockArtists` for a new one, with all the artists in one call, so they are sorted. Without it
   nothing fails until two writes meet: Postgres can then end one as a deadlock (40P01), a 500
   instead of `slot_taken`.
+- **`React.lazy` for a part a public page can stand without.** A chunk that does not load (a dropped
+  connection, a deploy that took the file away) then replaces the whole page with the error page, and
+  `lazy` keeps the failure, so no retry helps. Load it with `useChunk` (`apps/web/src/lib/useChunk.ts`)
+  and leave the part out, or say that it is missing and offer another try.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.
