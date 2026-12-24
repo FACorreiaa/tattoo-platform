@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -220,9 +221,10 @@ var staleTabOps = map[string]bool{
 // tenantHeader names the studio the tab believes it is working in.
 const tenantHeader = "X-Tp-Tenant"
 
-// accessMiddleware is the strict middleware for the server's own tables.
-func accessMiddleware() api.StrictMiddlewareFunc {
-	return accessGuard(operationAccess, staleTabOps)
+// accessMiddleware is the strict middleware for the server's own tables. used, unless nil, is
+// told of every use of the console (accessGuard).
+func accessMiddleware(used func(context.Context, tenancy.Principal)) api.StrictMiddlewareFunc {
+	return accessGuard(operationAccess, staleTabOps, used)
 }
 
 // accessGuard enforces the stale-tab rule, then levels, before the handler runs. A
@@ -233,7 +235,11 @@ func accessMiddleware() api.StrictMiddlewareFunc {
 // must carry X-Tp-Tenant (400 without it) naming the active studio (409 otherwise). A read
 // may leave it out; when it carries one, it must name the active studio too, so a stale
 // tab never gets another studio's data under its own.
-func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMiddlewareFunc {
+//
+// used is called, before the handler, with whoever is let through to an operation that is not
+// open: only the console sends those. The open ones say nothing, because a studio's public
+// pages ask them too.
+func accessGuard(levels map[string]access, stale map[string]bool, used func(context.Context, tenancy.Principal)) api.StrictMiddlewareFunc {
 	return func(next api.StrictHandlerFunc, generatedID string) api.StrictHandlerFunc {
 		// oapi-codegen passes the operationId as GetSwagger holds it (ListClients).
 		opID := generatedID
@@ -259,6 +265,9 @@ func accessGuard(levels map[string]access, stale map[string]bool) api.StrictMidd
 			}
 			if status, code, msg := denied(level, p); status != 0 {
 				return nil, c.JSON(status, errorBody{Code: code, Message: msg})
+			}
+			if used != nil && level != accessOpen {
+				used(c.Request().Context(), p)
 			}
 			return next(c, request)
 		}

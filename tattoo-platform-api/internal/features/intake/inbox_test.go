@@ -167,6 +167,41 @@ func TestStatusTransitions(t *testing.T) {
 	wantError(t, s.setStatus(t, uuid.New(), "replied"), http.StatusNotFound, "intake_not_found")
 }
 
+// The time of the first answer is kept: neither a later booking nor a second answer, after the
+// request was archived and opened again, moves it. Archiving is no answer.
+func TestFirstReplyIsKept(t *testing.T) {
+	s := newSite(t)
+	replied := func(id uuid.UUID) string {
+		t.Helper()
+		return s.text(t, `SELECT coalesce(replied_at::text, '') FROM intakes WHERE id = $1`, id)
+	}
+	for name, tc := range map[string]struct {
+		moves []string
+		first int // the move that answers, or -1
+	}{
+		"replied, then booked":          {[]string{"replied", "booked", "archived"}, 0},
+		"booked straight away":          {[]string{"booked", "archived"}, 0},
+		"archived, never answered":      {[]string{"archived", "new"}, -1},
+		"answered once it was reopened": {[]string{"archived", "new", "replied"}, 2},
+		"answered twice":                {[]string{"replied", "archived", "new", "replied"}, 0},
+	} {
+		id := s.seedLead(t, sqlc.CreateIntakeParams{})
+		want := ""
+		for i, to := range tc.moves {
+			ok[api.Intake](t, s.setStatus(t, id, to))
+			got := replied(id)
+			if i == tc.first {
+				if want = got; got == "" {
+					t.Errorf("%s: no time after %s", name, to)
+				}
+			}
+			if got != want {
+				t.Errorf("%s: replied_at = %q after %s, want %q", name, got, to, want)
+			}
+		}
+	}
+}
+
 // hold runs query as alpha's system scope in a transaction of its own, which keeps its
 // locks until release commits it.
 func (s site) hold(t *testing.T, query string, args ...any) (release func()) {

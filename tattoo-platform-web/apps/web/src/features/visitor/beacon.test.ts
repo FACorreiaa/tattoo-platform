@@ -4,7 +4,7 @@ import { beacon } from "./beacon.ts";
 
 type SendBeacon = (url: string, data: Blob) => boolean;
 
-/** Puts `send` where the browser's `navigator.sendBeacon` is (the test DOM has none). */
+/** Puts `send` where the browser's `navigator.sendBeacon` is (tests have none, noBeacons.ts). */
 function stubSendBeacon(send: SendBeacon | undefined): void {
   Object.defineProperty(navigator, "sendBeacon", { configurable: true, value: send });
 }
@@ -21,7 +21,7 @@ async function sent(send: ReturnType<typeof vi.fn<SendBeacon>>): Promise<{ url: 
 
 describe(beacon, () => {
   afterEach(() => {
-    Reflect.deleteProperty(navigator, "sendBeacon");
+    stubSendBeacon(undefined);
   });
 
   it("sends the signal to the studio's signals path as a JSON blob, never as text/plain", async () => {

@@ -306,6 +306,27 @@ var fixtures = []fixture{
 		},
 	},
 	{
+		table:        "studio_visit_daily",
+		stance:       denied, // how often the public pages were opened; guests see none
+		idColumn:     "tenant_id",
+		onePerTenant: true, // one page and day, and the only uuid is the studio's
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			return tenantID, q.IncrementStudioVisit(ctx, sqlc.IncrementStudioVisitParams{TenantID: tenantID, Kind: "studio_page", Day: time.Now()})
+		},
+	},
+	{
+		table:    "console_days",
+		stance:   denied, // when the studio's people worked; guests see none
+		idColumn: "user_id",
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+			u, err := q.CreateUser(ctx, sqlc.CreateUserParams{Email: "worker-" + uuid.NewString() + "@example.test"})
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return u.ID, q.InsertConsoleDay(ctx, sqlc.InsertConsoleDayParams{TenantID: tenantID, UserID: u.ID, Day: time.Now()})
+		},
+	},
+	{
 		table:  "polls",
 		stance: denied, // a poll and its results name the studio's clients; guests see none
 		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {

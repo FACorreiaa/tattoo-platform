@@ -147,3 +147,15 @@ WHERE (used_at IS NULL AND expires_at < now() - interval '1 day')
 -- name: PurgeExpiredSessions :execrows
 DELETE FROM sessions
 WHERE expires_at < now();
+
+-- name: InsertConsoleDay :exec
+-- A day on which one of the studio's people used the console (00024_daily_counters.sql). A
+-- tenant table: call it inside rls.WithTenant. day is the studio's calendar day, worked out by
+-- the caller.
+INSERT INTO console_days (tenant_id, day, user_id)
+VALUES (@tenant_id, @day, @user_id)
+ON CONFLICT DO NOTHING;
+
+-- name: PurgeConsoleDays :execrows
+-- The studio's console days before a day. Call it inside rls.WithTenant.
+DELETE FROM console_days WHERE day < @before::date;

@@ -73,6 +73,24 @@ func (q *Queries) IncrementPostView(ctx context.Context, arg IncrementPostViewPa
 	return err
 }
 
+const incrementStudioVisit = `-- name: IncrementStudioVisit :exec
+INSERT INTO studio_visit_daily (tenant_id, day, kind, visits)
+VALUES ($1, $2, $3, 1)
+ON CONFLICT (tenant_id, day, kind) DO UPDATE SET visits = studio_visit_daily.visits + 1
+`
+
+type IncrementStudioVisitParams struct {
+	TenantID uuid.UUID
+	Day      time.Time
+	Kind     string
+}
+
+// Somebody opened a public page of the studio (00024_daily_counters.sql).
+func (q *Queries) IncrementStudioVisit(ctx context.Context, arg IncrementStudioVisitParams) error {
+	_, err := q.db.Exec(ctx, incrementStudioVisit, arg.TenantID, arg.Day, arg.Kind)
+	return err
+}
+
 const incrementStyleView = `-- name: IncrementStyleView :exec
 INSERT INTO style_view_daily (tenant_id, style_id, day, views)
 VALUES ($1, $2, $3, 1)

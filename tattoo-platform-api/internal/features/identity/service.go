@@ -61,6 +61,7 @@ type Service struct {
 	mail mailer.Mailer
 	cfg  Config
 	now  func() time.Time
+	days consoleDays
 }
 
 // NewService returns a Service. db must have a job inserter (rls.Runner.WithJobs) for
