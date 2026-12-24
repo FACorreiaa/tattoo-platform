@@ -220,7 +220,8 @@ func write(w io.Writer, reports []studioReport) error {
 		fmt.Fprintf(w, "  Last seen signed in: %s.\n", staff(r))
 		fmt.Fprintf(w, "  Pilot goal: %s.\n", goal(r.Weeks))
 		fmt.Fprintln(tw, "week of\tdays used\tposts\tpage visits\tforms opened\trequests\t(now) replied\tbooked\tarchived\tbooking opened\tasked online\tsessions made\tdone\tmissed\tcancelled\tnot closed\t")
-		for _, k := range r.Weeks {
+		for i := range r.Weeks {
+			k := &r.Weeks[i]
 			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", k.Monday.Format(time.DateOnly),
 				k.DaysUsed, k.PostsPublished, k.PageVisits, k.FormsOpened, k.Received, k.Replied, k.Booked, k.Archived,
 				k.BookingOpened, k.AskedOnline, k.SessionsBooked, k.Done, k.Missed, k.Cancelled, k.NotClosed)
@@ -245,8 +246,8 @@ const (
 // goal says how the studio stands against the pilot goal. weeks are oldest first, and the last one
 // is still running.
 func goal(weeks []sqlc.PilotWeeksRow) string {
-	met := func(k sqlc.PilotWeeksRow) bool { return k.Received+k.AskedOnline >= goalRequests && k.DaysUsed > 0 }
-	whole, current := weeks[:len(weeks)-1], weeks[len(weeks)-1]
+	met := func(k *sqlc.PilotWeeksRow) bool { return k.Received+k.AskedOnline >= goalRequests && k.DaysUsed > 0 }
+	whole, current := weeks[:len(weeks)-1], &weeks[len(weeks)-1]
 	now := "not yet this week"
 	if met(current) {
 		now = "already this week"
@@ -256,8 +257,8 @@ func goal(weeks []sqlc.PilotWeeksRow) string {
 	}
 	whole = whole[max(0, len(whole)-goalWeeks):]
 	n := 0
-	for _, k := range whole {
-		if met(k) {
+	for i := range whole {
+		if met(&whole[i]) {
 			n++
 		}
 	}
