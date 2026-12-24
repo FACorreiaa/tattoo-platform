@@ -1,9 +1,13 @@
 import type { components } from "@tp/api-client";
+import { CameraIcon, GlobeIcon, LinkIcon, MailIcon, Music2Icon } from "lucide-react";
 import type { ReactElement } from "react";
 
 import { m } from "@/paraglide/messages.js";
 
 type StudioLink = components["schemas"]["StudioLink"];
+
+/** Plain glyphs for what each link is, never a network's own mark. */
+const ICONS = { instagram: CameraIcon, tiktok: Music2Icon, website: GlobeIcon, email: MailIcon } as const;
 
 interface ShownLink {
   href: string;
@@ -49,8 +53,9 @@ function shown(link: StudioLink): ShownLink {
 /**
  * The studio's links as text links in the ink (DESIGN.md section 1): Instagram and TikTok as `@handle`,
  * a website as its host, an email as the address. Each stands on its own 44 px line, not inside prose.
+ * `inverse` for an inverse band, where the ink is too dark to read.
  */
-function StudioLinks({ links }: { links: StudioLink[] }): ReactElement | undefined {
+function StudioLinks({ links, inverse = false }: { links: StudioLink[]; inverse?: boolean }): ReactElement | undefined {
   if (links.length === 0) {
     return undefined;
   }
@@ -58,12 +63,14 @@ function StudioLinks({ links }: { links: StudioLink[] }): ReactElement | undefin
     <ul aria-label={m.studio_links_label()} className="flex flex-wrap gap-x-6">
       {links.map((link) => {
         const { href, text, network } = shown(link);
+        const Icon = ICONS[link.kind] ?? LinkIcon;
         return (
           <li key={`${link.kind}:${link.value}`}>
             <a
               href={href}
-              className="inline-flex min-h-11 items-center text-base text-primary-text underline decoration-1 underline-offset-4"
+              className={`inline-flex min-h-11 items-center gap-2 text-base underline decoration-1 underline-offset-4 ${inverse ? "text-inverse-foreground" : "text-primary-text"}`}
             >
+              <Icon aria-hidden="true" className="size-5 shrink-0" />
               {network !== undefined && <span className="sr-only">{`${network} `}</span>}
               {text}
             </a>

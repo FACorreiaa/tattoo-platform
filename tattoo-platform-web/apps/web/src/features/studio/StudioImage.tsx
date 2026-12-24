@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { CSSProperties, ReactElement } from "react";
 
 import type { PublicImage } from "./loadStudio.ts";
 import { largestSource, srcSet } from "./publicImage.ts";
@@ -12,13 +12,15 @@ interface StudioImageProps {
   sizes: string;
   load: Load;
   className: string;
+  /** CSS variables for `className` to read. */
+  style?: CSSProperties | undefined;
 }
 
 /**
  * A public image (DESIGN.md section 9): every variant at its real width, the upright original's size so
  * the page does not shift while it loads, and the artist's alt text (the API falls back to the title).
  */
-function StudioImage({ image, sizes, load, className }: StudioImageProps): ReactElement {
+function StudioImage({ image, sizes, load, className, style }: StudioImageProps): ReactElement {
   return (
     <img
       src={largestSource(image)?.url}
@@ -31,6 +33,7 @@ function StudioImage({ image, sizes, load, className }: StudioImageProps): React
       loading={load === "lazy" ? "lazy" : undefined}
       decoding="async"
       className={className}
+      style={style}
     />
   );
 }

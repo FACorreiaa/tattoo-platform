@@ -2486,6 +2486,7 @@ export interface components {
             bio: string;
             links: components["schemas"]["StudioLink"][];
             logo?: components["schemas"]["PublicImage"];
+            /** @description What the page leads with: the cover the owner chose, else the first photo of the newest published post. Absent when there is neither. */
             cover?: components["schemas"]["PublicImage"];
         };
         PublicGuestSpot: {

@@ -19,6 +19,19 @@ SET bio = EXCLUDED.bio,
     updated_at = now()
 RETURNING *;
 
+-- name: NewestPublishedPhoto :one
+-- The first ready photo of the newest visible post, for a studio page without a cover, with
+-- the alt text the artist wrote, else the post's title, else ''. No row (pgx.ErrNoRows):
+-- nothing is published. Newest and visible are ListVisiblePosts'; keep them in step.
+SELECT pm.media_id, coalesce(nullif(pm.alt, ''), p.title, '')::text AS alt
+FROM posts p
+JOIN post_media pm ON pm.tenant_id = p.tenant_id AND pm.post_id = p.id
+JOIN media m ON m.tenant_id = pm.tenant_id AND m.id = pm.media_id
+WHERE p.tenant_id = @tenant_id AND p.state = 'published'
+  AND m.state = 'ready' AND cardinality(m.widths) > 0
+ORDER BY p.published_at DESC, p.id DESC, pm.position
+LIMIT 1;
+
 -- name: ListAnnouncedGuestSpots :many
 -- The guest spots the public studio page lists: confirmed, announced, and not yet over on
 -- the studio's own calendar at now (ends_on is inclusive), soonest first, at most six.

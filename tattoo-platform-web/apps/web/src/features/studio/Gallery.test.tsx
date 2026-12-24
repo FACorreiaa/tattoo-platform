@@ -52,6 +52,31 @@ describe(Gallery, () => {
     expect(link.getAttribute("href")).toBe("/demo/p/p2");
   });
 
+  it("prints a post's title and its styles below the photo, and nothing when it has neither", async () => {
+    expect.hasAssertions();
+
+    const styles = [
+      { id: "s1", name: "Linha fina" },
+      { id: "s2", name: "Botânico" },
+    ];
+    renderGallery({ ...UNFILTERED, items: [post("p1", { title: "Rosa", styles }), post("p2")] });
+    const titled = await screen.findByRole("link", { name: "Trabalho p1" });
+    const bare = screen.getByRole("link", { name: "Trabalho p2" });
+
+    expect(titled.closest("li")?.textContent).toBe("RosaLinha fina, Botânico");
+    expect(bare.closest("li")?.textContent).toBe("");
+  });
+
+  it("does not read the title out twice when it is also the photo's description", async () => {
+    expect.hasAssertions();
+
+    renderGallery({ ...UNFILTERED, items: [post("p1", { title: "Trabalho p1" })] });
+
+    const title = await screen.findByText("Trabalho p1");
+
+    expect(title.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("takes alt text from the API and never leaves one empty", async () => {
     expect.hasAssertions();
 

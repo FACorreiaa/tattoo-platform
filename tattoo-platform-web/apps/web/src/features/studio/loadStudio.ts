@@ -7,6 +7,7 @@ import type { GallerySearch } from "./gallerySearch.ts";
 import { heroSizes, largestSource, srcSet } from "./publicImage.ts";
 
 type PublicStudio = components["schemas"]["PublicStudio"];
+type PublicProfile = components["schemas"]["PublicProfile"];
 type PublicImage = components["schemas"]["PublicImage"];
 type PublicStyle = components["schemas"]["PublicStyle"];
 type PublicPost = components["schemas"]["PublicPost"];
@@ -222,6 +223,7 @@ export type {
   PublicImage,
   PublicPost,
   PublicPostList,
+  PublicProfile,
   PublicStudio,
   PublicStyle,
   PublicTagGroup,

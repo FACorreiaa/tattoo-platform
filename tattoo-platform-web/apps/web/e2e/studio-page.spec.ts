@@ -201,7 +201,7 @@ test("an announced guest spot shows on the studio's page", async ({ page }) => {
   await page.goto("/demo");
 
   const spots = page.getByRole("list", { name: say("studio_guest_spots_label") });
-  await expect(spots).toContainText(say("studio_guest_spot", { name: GUEST, dates: "" }).trimEnd());
+  await expect(spots).toContainText(say("studio_guest_name", { name: GUEST }));
 });
 
 test("a portrait photo's tile is taller than wide, and every tile has its size", async ({ page }) => {
