@@ -2,7 +2,8 @@ import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
-import { json, offline, onceThen } from "@/testing/stubApi.ts";
+import type { Handler } from "@/testing/stubApi.ts";
+import { gated, json, offline, onceThen } from "@/testing/stubApi.ts";
 
 import { SLOTS, TUESDAY_ELEVEN, TUESDAY_TEN } from "./bookingFixtures.ts";
 import {
@@ -15,12 +16,27 @@ import {
   press,
   refuse,
   REQUEST,
+  settle,
   setUp,
   SLOTS_READ,
   tearDown,
   turning,
   valueOf,
 } from "./bookingHarness.ts";
+
+const DAY_MS = 86_400_000;
+
+/** Ten in the morning, in Lisbon, on each of the `count` days from `first` on. */
+function mornings(first: string, count: number): string[] {
+  const start = Date.parse(`${first}T10:00:00Z`);
+  return Array.from({ length: count }, (_unused, index) => new Date(start + index * DAY_MS).toISOString());
+}
+
+/** Answers the first period's free times, the second's, and none after that. */
+function periods(first: string[], second: string[]): Handler {
+  const byFrom: Readonly<Record<string, string[]>> = { "2027-01-04": first, "2027-02-04": second };
+  return (request) => Response.json({ slots: byFrom[new URL(request.url).searchParams.get("from") ?? ""] ?? [] });
+}
 
 describe("a time that was taken before the request came", () => {
   beforeEach(setUp);
@@ -98,6 +114,46 @@ describe("a time that was taken before the request came", () => {
 
     expect(focused()).toBe(m.book_slot_taken());
     expect(chips(m.book_time_label())).toStrictEqual([]);
+  });
+
+  it.each([
+    ["found nothing", mornings("2027-01-05", 2), [], 2],
+    ["found a new day, the last one", mornings("2027-01-05", 2), mornings("2027-02-05", 1), 3],
+    ["found new days, with more to come", mornings("2027-01-05", 15), mornings("2027-02-05", 15), 24],
+  ])("keeps the focus on it when more days were asked for before, and that %s", async (_what, first, second, shown) => {
+    expect.assertions(4);
+
+    const slots = turning(periods(first, second));
+    await openForm({ [REQUEST]: refuse(409, "slot_taken"), [SLOTS_READ]: slots.handler });
+    await press(m.book_more_days());
+
+    expect(chips(m.book_day_label())).toHaveLength(shown);
+
+    fill();
+    // Read again, there are fewer: that there are no more is news, but not what the visitor waits for.
+    slots.turn(periods(first.slice(1, 2), []));
+    await press(m.book_submit());
+
+    expect(chips(m.book_day_label())).toHaveLength(1);
+    expect(screen.queryByText(m.book_slots_no_more())).not.toBeNull();
+    expect(focused()).toBe(m.book_slot_taken());
+  });
+
+  it("leaves the focus in a field that was gone to while more days were read", async () => {
+    expect.assertions(2);
+
+    const slots = turning(json(200, { slots: SLOTS }));
+    await openForm({ [SLOTS_READ]: slots.handler });
+    const more = gated(json(200, { slots: [] }));
+    slots.turn(more.handler);
+    await press(m.book_more_days());
+    const name = screen.getByLabelText(m.intake_name_label());
+    name.focus();
+    more.open();
+    await settle();
+
+    expect(screen.queryByText(m.book_slots_no_more())).not.toBeNull();
+    expect(document.activeElement).toBe(name);
   });
 
   it("does not say that a request without an answer failed, nor that its time was someone else's", async () => {

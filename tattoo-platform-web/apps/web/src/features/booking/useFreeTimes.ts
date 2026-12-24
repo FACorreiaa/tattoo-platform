@@ -34,6 +34,8 @@ interface FreeTimes {
   isEverything: boolean;
   /** And none of them has a free time: there is nothing to ask for. */
   isNone: boolean;
+  /** Which of the visit's reads this is. */
+  reads: number;
 }
 
 function byDay(starts: readonly string[], timeZone: string): Map<string, string[]> {
@@ -118,6 +120,7 @@ function useFreeTimes(question: SlotsQuestion, timeZone: string, reading: Readin
     until: own === undefined || readCount === 0 ? undefined : addDays(own.from, readCount * PERIOD_DAYS - 1),
     isEverything,
     isNone: isEverything && !isStale && days.size === 0,
+    reads,
   };
 }
 

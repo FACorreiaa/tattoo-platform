@@ -15,9 +15,11 @@ const MUTED = "text-base text-muted-foreground";
 /** The offer changed under the form: another try would get the same answer. */
 const GONE: ReadonlySet<string> = new Set(["booking_closed", "studio_not_found"]);
 
-/** As a `ref`: the element takes the focus of the button it replaced. */
+/** As a `ref`: the element takes the focus of the button it replaced, unless the visitor is somewhere else by now. */
 function takeFocus(element: HTMLElement | null): void {
-  element?.focus();
+  if (document.activeElement === document.body) {
+    element?.focus();
+  }
 }
 
 interface MoreDaysProps {
@@ -49,28 +51,29 @@ function TimesNote({
 
 /** After the days: more of them, that there are none so far or no more, or why they could not be read. */
 function MoreDays({ slug, times, timeZone, shownDays, onMoreDays, onRetry }: MoreDaysProps): ReactElement {
-  const [hasPressed, setHasPressed] = useState(false);
-  const { days, isLoading, isEverything, failure, until } = times;
+  // The read that a press asked for: a later one, after a time was taken, is not the button's to answer.
+  const [askedRead, setAskedRead] = useState<number>();
+  const { days, isLoading, isEverything, failure, until, reads } = times;
   const isRetry = failure !== undefined || until === undefined;
   const press = useCallback(() => {
-    setHasPressed(true);
+    setAskedRead(isRetry ? reads + 1 : reads);
     if (isRetry) {
       onRetry();
     } else {
       onMoreDays();
     }
-  }, [isRetry, onMoreDays, onRetry]);
+  }, [isRetry, onMoreDays, onRetry, reads]);
   if (failure !== undefined && GONE.has(failure)) {
     return <ErrorNote>{noteRefusal(failure)}</ErrorNote>;
   }
-  if (until === undefined && failure === undefined && !hasPressed) {
+  if (until === undefined && failure === undefined && askedRead === undefined) {
     return <output className={MUTED}>{m.common_loading()}</output>;
   }
   if (isEverything && days.size <= shownDays && failure === undefined && !isLoading) {
     // In place of the button that was pressed, so it takes the focus; nobody asked when it is there from the start.
     return (
       <div className="flex flex-col items-start gap-4">
-        <p ref={hasPressed ? takeFocus : undefined} tabIndex={-1} className={MUTED}>
+        <p ref={askedRead === reads ? takeFocus : undefined} tabIndex={-1} className={MUTED}>
           {days.size === 0 ? m.book_slots_none() : m.book_slots_no_more()}
         </p>
         {days.size === 0 ? <QuoteLink slug={slug} /> : undefined}
