@@ -248,6 +248,10 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] A request matched with a client by phone or Instagram alone, with no email typed, mails the stored client a working cancel link: right for a returning client, wrong when the match is
 - [ ] The client list still needs the country code of a phone number; the intake, the booking form and a new session take one of the studio's country without it
 - [ ] A message prepared in the agenda's list of requests stays when that session changes elsewhere, with its old time; on the session's page it goes
+- [ ] A message prepared for a client keeps the old deposit when the price or the deposit is edited while it is on the screen: those edits do not raise the session's revision
+- [ ] A message typed with a no is lost without a word when the answer did not get through and somebody else had declined first
+- [ ] `Cache-Control: no-store` on the answers to cancelling by link and to preparing a message, as on the link's own page (caches do not keep the answer to a POST, so nothing leaks today)
+- [ ] Going back from a post opens `/{slug}` at its top, not where the visitor was (older than public booking)
 - [ ] Before the production release: check what the ingress and Loki logs keep of `/{slug}/booking/{token}` paths, as whoever reads one has the link; the API's own log redacts them
 - [ ] Promoting the booking release, if it must be undone: roll forward, never the image back alone. With the old one nothing expires open requests, and the links already mailed open no page
 
