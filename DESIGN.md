@@ -436,7 +436,7 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
   "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
   keeps what was shown, says so and offers to try again.
-- **Footer.** The studio's name and, without boxes, the language and appearance pickers.
+- **Footer.** The same on every public page: the language and appearance pickers, without boxes.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the
