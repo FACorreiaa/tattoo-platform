@@ -99,19 +99,13 @@ test("the console sends a signed-out visitor to /login", async ({ page }) => {
   await page.waitForURL("**/login");
 });
 
-test("signs out from the menu sheet on a phone", async ({ page }) => {
+test("signs out from the account menu on a phone", async ({ page }) => {
   const say = copy("pt-PT");
   await signIn(page, say);
   await page.waitForURL("**/app");
 
-  // Instant sheet, so axe never measures a half-transparent title mid-entrance (DESIGN.md section 10:
-  // every duration is 0 ms under reduced motion).
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.getByRole("button", { name: say("shell_menu_open") }).click();
-  const sheet = page.getByRole("dialog");
-  await expect(sheet.getByRole("link", { name: say("nav_home") })).toHaveAttribute("aria-current", "page");
-  expect(await seriousViolations(page), "axe with the menu sheet open").toStrictEqual([]);
-  await sheet.getByRole("button", { name: say("session_sign_out") }).click();
+  await page.getByRole("button", { name: say("account_menu") }).click();
+  await page.getByRole("menuitem", { name: say("session_sign_out") }).click();
   await page.waitForURL("**/login");
 
   await page.goto("/app");

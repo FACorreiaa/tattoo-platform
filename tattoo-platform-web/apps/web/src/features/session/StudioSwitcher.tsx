@@ -14,10 +14,10 @@ import { Button } from "@/ui/Button.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import type { ActiveSession } from "./RequireSession.tsx";
+import { StudioMark } from "./StudioMark.tsx";
 import { useChooseStudio } from "./useChooseStudio.ts";
-import type { Me, Studio } from "./useMe.ts";
 
-type Membership = Me["memberships"][number];
+type Membership = ActiveSession["me"]["memberships"][number];
 
 /** The role at a studio; for a guest with a spot there, its days ("Convidado, 7–14 de dezembro"). */
 function describe({ role, guestSpot }: Membership): string {
@@ -71,7 +71,8 @@ function StudioItem({ membership, isActive }: { membership: Membership; isActive
  * the role there and, as a guest, the spot's days. Choosing one makes it active (`PUT
  * /me/active-tenant`) and reloads `/me`; the console's keyed outlet then drops any half-filled form.
  */
-function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElement {
+function StudioSwitcher({ session }: { session: ActiveSession }): ReactElement {
+  const { me, studio } = session;
   const { mutate, isPending, isError } = useChooseStudio();
   const choose = useCallback(
     (slug: string) => {
@@ -87,11 +88,15 @@ function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElemen
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
-            aria-label={m.switcher_trigger({ studio: studio.name })}
             isPending={isPending}
-            className="w-full justify-between px-3 text-left"
+            className="w-full justify-start gap-3 border-transparent px-2 py-1 text-left max-lg:-ml-2"
           >
-            <span className="min-w-0 font-semibold break-words lg:text-lg">{studio.name}</span>
+            {/* Named by its content, not `aria-label`: the initials are visible text, and no label can include them. */}
+            <span className="sr-only">{m.switcher_trigger({ studio: studio.name })}</span>
+            <StudioMark session={session} />
+            <span aria-hidden="true" className="min-w-0 flex-1 font-semibold break-words">
+              {studio.name}
+            </span>
             <Chevron />
           </Button>
         </DropdownMenuTrigger>
@@ -116,13 +121,4 @@ function StudioSwitcher({ me, studio }: { me: Me; studio: Studio }): ReactElemen
   );
 }
 
-/** Where a brand would go: the studio's name, or for someone in several studios, the menu to switch. */
-function StudioBrand({ session }: { session: ActiveSession }): ReactElement {
-  return session.me.memberships.length > 1 ? (
-    <StudioSwitcher me={session.me} studio={session.studio} />
-  ) : (
-    <p className="text-base font-semibold break-words text-foreground lg:text-lg">{session.studio.name}</p>
-  );
-}
-
-export { StudioBrand, StudioSwitcher };
+export { StudioSwitcher };

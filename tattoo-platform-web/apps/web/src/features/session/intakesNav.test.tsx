@@ -9,6 +9,7 @@ import type { SeenRequest } from "@/testing/stubApi.ts";
 import { empty, json, pause, stubApi } from "@/testing/stubApi.ts";
 
 import { ConsoleNav } from "./ConsoleNav.tsx";
+import { navGroups } from "./navItems.ts";
 
 // "Pedidos" in the navigation, and how many requests are new.
 const INTAKE_ID = "80000000-0000-4000-8000-000000000001";
@@ -16,7 +17,12 @@ const SETTLE_MS = 20;
 
 function navAt(path: string, role: MemberRole = "owner", gated = false): void {
   function Nav(): ReactElement {
-    return <ConsoleNav studioSlug="demo" role={role} gated={gated} uploads />;
+    return (
+      <>
+        <p>page</p>
+        <ConsoleNav studioSlug="demo" groups={navGroups({ role, gated, uploads: true })} />
+      </>
+    );
   }
   renderRoutes({ "/app": Nav, "/app/intakes": Nav, "/app/intakes/$intakeId": Nav }, path);
 }
@@ -67,7 +73,7 @@ describe(ConsoleNav, () => {
 
     const seen = stubIntakes(3);
     navAt("/app", "guest", gated);
-    await screen.findByRole("list");
+    await screen.findByText("page");
     await pause(SETTLE_MS);
 
     expect(seen).toStrictEqual([]);
