@@ -23,7 +23,8 @@ ARG TARGETARCH
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=linux GOARCH=$TARGETARCH \
-    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/server ./cmd/migrate ./cmd/create-studio
+    go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/server ./cmd/migrate \
+    ./cmd/create-studio ./cmd/add-member ./cmd/pilot-report
 
 FROM alpine:3.20.2
 # Certificates for TLS to the mail provider.
@@ -37,4 +38,6 @@ EXPOSE 8080
 
 # CMD and no ENTRYPOINT, so a container's `args` name another binary: the migrate hook runs
 # /app/migrate. Creating a studio: kubectl exec … -- /app/create-studio -slug … -name … -owner …
+# The same way: /app/add-member, a sign-in for someone else, and /app/pilot-report, how much each
+# studio uses the platform.
 CMD ["/app/server"]

@@ -74,8 +74,8 @@ func (h *Handler) RevokeClientLinks(ctx context.Context, req api.RevokeClientLin
 	}
 }
 
-// Follow is GET and HEAD /c/:token. A live link sets the tp_c cookie and sends the visitor to the
-// studio's page, and records today's link_open when the visitor has granted insights consent
+// Follow is GET and HEAD /c/:token. A live link sets the tp_c cookie (never for someone signed in to
+// the console) and sends the visitor to the studio's page, and records today's link_open when the visitor has granted insights consent
 // (a GET by a browser, not a preview agent); an unknown, malformed or revoked one sends them to / with no cookie, the
 // same answer for all three. It is a plain Echo route, not an OpenAPI operation: it answers
 // with a cookie and a redirect, not JSON.
@@ -94,6 +94,12 @@ func (h *Handler) Follow(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
+	to := "/" + url.PathEscape(slug)
+	// Staff trying a link they copied are not the client. They get no cookie either: once
+	// signed out, their browser would pass for the client for as long as it lasts.
+	if signedIn(ctx) {
+		return c.Redirect(http.StatusSeeOther, to)
+	}
 	c.SetCookie(visitorCookie(raw, h.secure))
 	// A HEAD, or a GET by a known messenger preview or mail scanner, is not a visit: the
 	// cookie and the redirect still happen, but no link_open is recorded.
@@ -102,7 +108,7 @@ func (h *Handler) Follow(c *echo.Context) error {
 			logDropped(ctx, "link_open", err)
 		}
 	}
-	return c.Redirect(http.StatusSeeOther, "/"+url.PathEscape(slug))
+	return c.Redirect(http.StatusSeeOther, to)
 }
 
 var (
@@ -151,12 +157,13 @@ func (h *Handler) SetInsightsConsent(ctx context.Context, req api.SetInsightsCon
 	}
 }
 
-// RecordSignal is a beacon: it always answers 204. A failure is logged, not reported.
+// RecordSignal is a beacon: it always answers 204. A failure is logged, not reported. A
+// signed-in caller's is dropped: what the people who run a studio open is no visitor's interest.
 func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
 	// A style_view names a style and a post_view a post; any other kind, or one without
 	// its subject, is dropped.
 	b := req.Body
-	if b == nil {
+	if b == nil || signedIn(ctx) {
 		return api.RecordSignal204Response{}, nil
 	}
 	bucket := clientip.Bucket(clientip.From(ctx))
