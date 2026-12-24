@@ -1,6 +1,7 @@
 // `computedAt` and `lastAt` are `null` in the API's own answers.
 /* oxlint-disable unicorn/no-null */
 import type { EngagementItem, InsightsMonth, InsightsOverview } from "./overviewQueries.ts";
+import type { InsightsRequests } from "./requestsQuery.ts";
 
 const MONTHS_SHOWN = 12;
 const FIRST_MONTH_OF_2026 = 1;
@@ -51,6 +52,16 @@ const BUSY: InsightsOverview = {
 /** A studio nobody has visited: twelve zero months, nothing viewed, the job never ran. */
 const QUIET: InsightsOverview = { computedAt: null, months: QUIET_MONTHS, topStyles: [], topPosts: [] };
 
+/** What `getInsightsRequests` answers for a studio nobody has asked. */
+const NO_REQUESTS: InsightsRequests = {
+  months: QUIET_MONTHS.map(({ month }) => ({ month, received: 0, answered: 0, booked: 0 })),
+  sources: [],
+  styles: [],
+  zones: [],
+  replies: 0,
+  waiting: 0,
+};
+
 /** When Ana, the fading client, was last seen. */
 const ANA_LAST_AT = "2026-10-01T10:00:00Z";
 const ANA: EngagementItem = {
@@ -94,6 +105,7 @@ export {
   COMPUTED_AT,
   ENGAGEMENT_BY_ORDER,
   LINKED_POST,
+  NO_REQUESTS,
   QUIET,
   QUIET_MONTHS,
 };

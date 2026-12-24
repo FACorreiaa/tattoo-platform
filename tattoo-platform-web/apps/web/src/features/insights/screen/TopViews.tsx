@@ -3,13 +3,13 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
-import { TableCell, TableRow } from "@/components/ui/table.tsx";
+import { TableRow } from "@/components/ui/table.tsx";
 import { postsQuery } from "@/features/portfolio/portfolioQueries.ts";
 import { postName } from "@/features/portfolio/postName.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { TopPost, TopStyle } from "./overviewQueries.ts";
-import { TopSection, ViewCells, ViewsTable } from "./TopSection.tsx";
+import { NameCell, TopSection, ViewCells, ViewsTable } from "./TopSection.tsx";
 import { useFirstRows } from "./useFirstRows.ts";
 
 /** The ten most viewed styles of the last 90 days: views by known clients and by anyone else, apart. */
@@ -23,7 +23,7 @@ function TopStyles({ styles }: { styles: readonly TopStyle[] }): ReactElement {
         <ViewsTable subject={m.insights_col_style()}>
           {rows.shown.map((style) => (
             <TableRow key={style.styleId}>
-              <TableCell className="break-words whitespace-normal">{style.name}</TableCell>
+              <NameCell>{style.name}</NameCell>
               <ViewCells views={style} />
             </TableRow>
           ))}
@@ -45,7 +45,7 @@ function PostRow({ post, name, linked }: PostRowProps): ReactElement {
   const params = useMemo(() => ({ postId: post.postId }), [post.postId]);
   return (
     <TableRow>
-      <TableCell className="break-words whitespace-normal">
+      <NameCell>
         {linked ? (
           <Link
             to="/app/portfolio/$postId"
@@ -57,7 +57,7 @@ function PostRow({ post, name, linked }: PostRowProps): ReactElement {
         ) : (
           name
         )}
-      </TableCell>
+      </NameCell>
       <ViewCells views={post} />
     </TableRow>
   );
