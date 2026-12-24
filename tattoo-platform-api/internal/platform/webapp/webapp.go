@@ -31,6 +31,10 @@ const (
 // the build said otherwise).
 var buildTheme = regexp.MustCompile(`data-theme="[a-z0-9-]*"`)
 
+// bookingPage is a client's private page about their booking, /{slug}/booking/{token}, and
+// whatever is under it: the address itself lets a person in.
+var bookingPage = regexp.MustCompile(`^/[^/]+/booking/[^/]`)
+
 // file is one built file, ready to send. gzipped is nil when compression does not help.
 type file struct {
 	plain, gzipped []byte
@@ -178,6 +182,12 @@ func (s site) serve(w http.ResponseWriter, r *http.Request, pages Pages) {
 		if strings.HasPrefix(name, assetsPrefix) {
 			http.NotFound(w, r)
 			return
+		}
+		if bookingPage.MatchString(r.URL.Path) {
+			// The page says both in its <meta> tags too, for a browser that got here from another
+			// page of the app and never asked for this address.
+			w.Header().Set("Referrer-Policy", "same-origin")
+			w.Header().Set("X-Robots-Tag", "noindex")
 		}
 		if pages != nil {
 			if strings.HasSuffix(r.URL.Path, cardFile) {
