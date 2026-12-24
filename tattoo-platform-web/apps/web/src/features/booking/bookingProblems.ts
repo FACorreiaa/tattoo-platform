@@ -1,13 +1,13 @@
 import { m } from "@/paraglide/messages.js";
 
-import type { AnswerErrors, BookingAnswers } from "./bookingAnswers.ts";
+import type { AnswerErrors, Asking, BookingAnswers } from "./bookingAnswers.ts";
 import { fieldRefusal, noteRefusal, problemsOf } from "./bookingAnswers.ts";
 import type { BookingVisit } from "./bookingVisit.ts";
 
 /** What is wrong with each answer: what the last send was refused for, and what is still missing. */
-function errorsOf(visit: BookingVisit, answers: BookingAnswers, isKnown: boolean): AnswerErrors {
+function errorsOf(visit: BookingVisit, answers: BookingAnswers, asking: Asking): AnswerErrors {
   const { outcome, isChecked, isLinkGone } = visit;
-  const missing = isChecked ? problemsOf(answers, isKnown) : {};
+  const missing = isChecked ? problemsOf(answers, asking) : {};
   if (outcome.kind !== "refused") {
     return missing;
   }

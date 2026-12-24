@@ -1,5 +1,6 @@
 import type { components } from "@tp/api-client";
 
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import type { Visitor } from "@/features/visitor/getVisitor.ts";
 import { getVisitor } from "@/features/visitor/getVisitor.ts";
 import { apiClient } from "@/lib/api.ts";
@@ -35,11 +36,12 @@ function takesBookings({ open, artists }: PublicBooking): boolean {
   return open && artists.length > 0;
 }
 
-/** The studio around the form: its name, its privacy text, and who is asking. */
+/** The studio around the form: its name, its privacy text, whose phone numbers need no code, and who is asking. */
 interface FormStudio {
   slug: string;
   name: string;
   privacyText: string | undefined;
+  phoneCountry: PhoneCountry | undefined;
   visitor: Visitor;
 }
 
@@ -48,7 +50,7 @@ type FormAnswer =
   | { kind: "missing" }
   | { kind: "failed" };
 
-/** What the form needs to open. The studio's name and privacy text come with its intake, as they do there. */
+/** What the form needs to open. What the form says of the studio comes with its intake, as it does there. */
 async function loadForm(slug: string): Promise<FormAnswer> {
   const params = { path: { slug } };
   const signal = inTime();
@@ -64,8 +66,8 @@ async function loadForm(slug: string): Promise<FormAnswer> {
     if (offer.data === undefined || intake.data === undefined) {
       return { kind: "failed" };
     }
-    const { studioName: name, privacyText } = intake.data;
-    return { kind: "ready", offer: offer.data, studio: { slug, name, privacyText, visitor } };
+    const { studioName: name, privacyText, phoneCountry } = intake.data;
+    return { kind: "ready", offer: offer.data, studio: { slug, name, privacyText, phoneCountry, visitor } };
   } catch {
     return { kind: "failed" };
   }

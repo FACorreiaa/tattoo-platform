@@ -1,3 +1,4 @@
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import { isEmail, isInstagram, isPhone } from "@/features/intake/contact.ts";
 import { fits, lengthOf, MAX_NAME } from "@/lib/textRules.ts";
 import { m } from "@/paraglide/messages.js";
@@ -55,14 +56,25 @@ function timeErrors({ artistId, day, startsAt }: BookingAnswers): AnswerErrors {
   return { startsAt: when(startsAt === "", m.book_error_time) };
 }
 
-function contactErrors({ name, phone, instagram, email }: BookingAnswers): AnswerErrors {
+/** Who asks. */
+interface Asking {
+  /** The studio knows the visitor, and they have not said they are someone else: no contact is asked for. */
+  isKnown: boolean;
+  /** Whose numbers need no code; undefined when every number does. */
+  phoneCountry: PhoneCountry | undefined;
+}
+
+function contactErrors(
+  { name, phone, instagram, email }: BookingAnswers,
+  phoneCountry: PhoneCountry | undefined,
+): AnswerErrors {
   const hasPhone = phone.trim() !== "";
   const hasInstagram = instagram.trim() !== "";
   const hasEmail = email.trim() !== "";
   return {
     name: when(!fits(name, MAX_NAME), m.intake_name_error),
     phone: hasPhone
-      ? when(!isPhone(phone), m.intake_phone_error)
+      ? when(!isPhone(phone, phoneCountry), m.intake_phone_error)
       : when(!hasInstagram && !hasEmail, m.book_reach_error),
     instagram: when(hasInstagram && !isInstagram(instagram), m.intake_instagram_error),
     email: when(hasEmail && !isEmail(email), m.intake_email_error),
@@ -70,10 +82,10 @@ function contactErrors({ name, phone, instagram, email }: BookingAnswers): Answe
 }
 
 /** What stands in the way of sending, by answer; empty when nothing does. The API judges again. */
-function problemsOf(answers: BookingAnswers, isKnown: boolean): AnswerErrors {
+function problemsOf(answers: BookingAnswers, { isKnown, phoneCountry }: Asking): AnswerErrors {
   const all = {
     ...timeErrors(answers),
-    ...(isKnown ? {} : contactErrors(answers)),
+    ...(isKnown ? {} : contactErrors(answers, phoneCountry)),
     note: when(lengthOf(answers.note.trim()) > MAX_NOTE, noteError),
   };
   return Object.fromEntries(Object.entries(all).filter(([, problem]) => problem !== undefined));
@@ -128,5 +140,5 @@ function requestOf(
   };
 }
 
-export type { AnswerErrors, BookingAnswers };
+export type { AnswerErrors, Asking, BookingAnswers };
 export { fieldRefusal, NO_ANSWERS, noteRefusal, problemsOf, requestOf };

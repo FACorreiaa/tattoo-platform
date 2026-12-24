@@ -33,7 +33,7 @@ interface BookingFormState {
 /** The form as it stands. */
 function useBookingForm({ offer, studio, service }: BookingFormProps, visitId: string): BookingFormState {
   const visit = useVisit(visitId);
-  const { slug, visitor } = studio;
+  const { slug, visitor, phoneCountry } = studio;
   const { artists, timeZone } = offer;
   const isKnown = visitor.known && !visit.isNotKnown;
   const onlyId = artists.length === 1 ? artists[0]?.id : undefined;
@@ -42,7 +42,7 @@ function useBookingForm({ offer, studio, service }: BookingFormProps, visitId: s
     [onlyId, visit.answers],
   );
   const times = useFreeTimes({ slug, serviceId: service.id, artistId: answers.artistId }, timeZone, visit);
-  const errors = errorsOf(visit, answers, isKnown);
+  const errors = errorsOf(visit, answers, { isKnown, phoneCountry });
   return { visit, answers, errors, problem: problemOf(visit), taken: takenOf(visit), isKnown, times };
 }
 
@@ -61,7 +61,7 @@ interface BookingFormActions {
 
 /** What the visitor can do to the form. */
 function useBookingActions(
-  { studio: { slug }, service }: BookingFormProps,
+  { studio: { slug, phoneCountry }, service }: BookingFormProps,
   visitId: string,
   state: BookingFormState,
 ): BookingFormActions {
@@ -91,9 +91,9 @@ function useBookingActions(
     (event: SubmitEvent<HTMLFormElement>) => {
       event.preventDefault();
       const website = trap.current?.value ?? "";
-      void sendBooking({ visitId, slug, serviceId: service.id, artistId, isKnown, website });
+      void sendBooking({ visitId, slug, serviceId: service.id, artistId, isKnown, phoneCountry, website });
     },
-    [artistId, isKnown, service.id, slug, visitId],
+    [artistId, isKnown, phoneCountry, service.id, slug, visitId],
   );
   return { change, notMe, moreDays, readAgain, submit, trap };
 }

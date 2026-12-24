@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { useCallback, useState } from "react";
 
+import type { PhoneCountry } from "@/features/intake/contact.ts";
 import { KnownClient } from "@/features/intake/KnownClient.tsx";
 import type { Visitor } from "@/features/visitor/getVisitor.ts";
 import { m } from "@/paraglide/messages.js";
@@ -21,6 +22,8 @@ interface ContactStepProps {
   client: Visitor | undefined;
   onNotMe: () => void;
   isLinkGone: boolean;
+  /** Whose numbers need no code; undefined when every number does. */
+  phoneCountry: PhoneCountry | undefined;
 }
 
 /** As a `ref`: the field takes the focus of the button it replaced. */
@@ -43,8 +46,9 @@ function ContactFields({
   answers,
   errors,
   onChange,
+  phoneCountry,
   takesFocus,
-}: Pick<ContactStepProps, "answers" | "errors" | "onChange"> & { takesFocus: boolean }): ReactElement {
+}: Pick<ContactStepProps, "answers" | "errors" | "onChange" | "phoneCountry"> & { takesFocus: boolean }): ReactElement {
   const changeName = useField(onChange, "name");
   const changePhone = useField(onChange, "phone");
   const changeInstagram = useField(onChange, "instagram");
@@ -70,7 +74,11 @@ function ContactFields({
         value={answers.phone}
         onChange={changePhone}
         error={errors.phone}
-        description={m.intake_phone_hint()}
+        description={
+          phoneCountry === undefined
+            ? m.intake_phone_hint()
+            : m.intake_phone_hint_other({ prefix: phoneCountry.prefix })
+        }
       />
       <HandleField
         label={m.intake_instagram_label()}
@@ -100,7 +108,7 @@ function helloTo({ firstName }: Visitor): string {
 
 /** Who asks, unless the studio knows, and a note for it. */
 function ContactStep(props: ContactStepProps): ReactElement {
-  const { answers, errors, onChange, client, onNotMe, isLinkGone } = props;
+  const { answers, errors, onChange, client, onNotMe, isLinkGone, phoneCountry } = props;
   const [saidNotMe, setSaidNotMe] = useState(false);
   const notMe = useCallback(() => {
     setSaidNotMe(true);
@@ -114,7 +122,13 @@ function ContactStep(props: ContactStepProps): ReactElement {
       </h2>
       {isLinkGone ? <FocusNote>{m.intake_known_gone()}</FocusNote> : undefined}
       {client === undefined ? (
-        <ContactFields answers={answers} errors={errors} onChange={onChange} takesFocus={saidNotMe} />
+        <ContactFields
+          answers={answers}
+          errors={errors}
+          onChange={onChange}
+          phoneCountry={phoneCountry}
+          takesFocus={saidNotMe}
+        />
       ) : (
         <KnownClient client={client} onNotMe={notMe} />
       )}

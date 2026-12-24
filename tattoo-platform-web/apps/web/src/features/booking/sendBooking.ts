@@ -1,18 +1,16 @@
-import type { BookingAnswers } from "./bookingAnswers.ts";
+import type { Asking, BookingAnswers } from "./bookingAnswers.ts";
 import { NO_ANSWERS, problemsOf, requestOf } from "./bookingAnswers.ts";
 import type { RequestAnswer } from "./bookingApi.ts";
 import { requestBooking } from "./bookingApi.ts";
 import type { BookingVisit } from "./bookingVisit.ts";
 import { changeVisit, readVisit } from "./bookingVisit.ts";
 
-interface Send {
+interface Send extends Asking {
   visitId: string;
   slug: string;
   serviceId: string;
   /** Who with: with one artist the visitor never chose. */
   artistId: string;
-  /** The studio knows the visitor, and they have not said they are someone else. */
-  isKnown: boolean;
   website: string;
 }
 
@@ -42,13 +40,21 @@ function settled(visit: BookingVisit, answer: RequestAnswer, isKnown: boolean): 
 }
 
 /** Sends the request once, unless something is missing or one is on its way. The page reads how it went from the visit. */
-async function sendBooking({ visitId, slug, serviceId, artistId, isKnown, website }: Send): Promise<void> {
+async function sendBooking({
+  visitId,
+  slug,
+  serviceId,
+  artistId,
+  isKnown,
+  phoneCountry,
+  website,
+}: Send): Promise<void> {
   const { outcome, answers: typed } = readVisit(visitId);
   const answers = { ...typed, artistId };
   if (outcome.kind === "sending" || outcome.kind === "sent") {
     return;
   }
-  if (Object.keys(problemsOf(answers, isKnown)).length > 0) {
+  if (Object.keys(problemsOf(answers, { isKnown, phoneCountry })).length > 0) {
     changeVisit(visitId, ({ tries }) => ({ tries: tries + 1, isChecked: true, outcome: { kind: "incomplete" } }));
     return;
   }

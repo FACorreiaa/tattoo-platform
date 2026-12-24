@@ -46,6 +46,7 @@ function OpenForm({ offer, studio, service, visitId }: BookingFormProps & { visi
             client={isKnown ? studio.visitor : undefined}
             onNotMe={notMe}
             isLinkGone={visit.isLinkGone}
+            phoneCountry={studio.phoneCountry}
           />
           <Trap inputRef={trap} />
           <BookingSummary
