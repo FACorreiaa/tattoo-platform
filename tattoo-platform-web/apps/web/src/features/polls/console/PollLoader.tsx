@@ -1,11 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import { m } from "@/paraglide/messages.js";
-import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { BackToPolls } from "./BackToPolls.tsx";
 import { PollLoadState } from "./PollLoadState.tsx";
 import { pollsQuery } from "./pollQueries.ts";
 import { PollView } from "./PollView.tsx";
@@ -21,9 +20,7 @@ function PollLoader({ studioSlug, pollId }: { studioSlug: string; pollId: string
     return (
       <div className="flex flex-col items-start gap-4">
         <ErrorNote>{m.poll_error_not_found()}</ErrorNote>
-        <Link to="/app/polls" className={linkButtonStyles("ghost")}>
-          {m.poll_back()}
-        </Link>
+        <BackToPolls />
       </div>
     );
   }

@@ -44,10 +44,12 @@ function Counts({ preview }: { preview: Preview }): ReactElement {
           <dt>{m.campaign_preview_no_consent()}</dt>
           <dd className="tabular-nums">{formatNumber(preview.excluded.noConsent)}</dd>
         </div>
-        <div className="flex gap-2">
-          <dt>{m.campaign_preview_no_contact()}</dt>
-          <dd className="tabular-nums">{formatNumber(preview.excluded.noContact)}</dd>
-        </div>
+        {preview.excluded.noContact > 0 ? (
+          <div className="flex gap-2">
+            <dt>{m.campaign_preview_no_contact()}</dt>
+            <dd className="tabular-nums">{formatNumber(preview.excluded.noContact)}</dd>
+          </div>
+        ) : undefined}
       </dl>
       {preview.missingTierIds.length > 0 ? (
         <p className="flex items-start gap-2 text-sm text-warning">

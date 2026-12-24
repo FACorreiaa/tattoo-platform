@@ -26,13 +26,7 @@ function PostTextFields({ text, errors, creditRequired, tags }: PostTextFieldsPr
   const { setTitle, setCaption, setCredit } = text;
   return (
     <div className="flex flex-col gap-6">
-      <TextField
-        label={m.post_title_label()}
-        description={m.post_title_hint()}
-        value={text.title}
-        onChange={setTitle}
-        error={errors.title}
-      />
+      <TextField label={m.post_title_label()} value={text.title} onChange={setTitle} error={errors.title} />
       <TextArea
         label={m.post_caption_label()}
         description={m.common_character_count({ count: characterCount(text.caption), max: MAX_CAPTION })}

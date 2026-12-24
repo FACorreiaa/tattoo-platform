@@ -9,7 +9,7 @@ import { Button } from "@/ui/Button.tsx";
 interface ImageSlotProps {
   upload: UseUpload;
   title: string;
-  hint: string;
+  hint?: string | undefined;
   addLabel: string;
   replaceLabel: string;
   removeLabel: string;

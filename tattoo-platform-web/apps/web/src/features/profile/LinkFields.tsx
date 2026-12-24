@@ -41,32 +41,29 @@ function LinkFields({ row, index, error, onChange, onRemove }: LinkFieldsProps):
     onRemove(row.key);
   }, [onRemove, row.key]);
   return (
-    <li className="flex flex-col gap-3 py-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
-        <Select
-          label={m.profile_link_kind_label({ number })}
-          value={row.kind}
-          onChange={changeKind}
-          options={options}
-          className="sm:w-48"
-        />
-        <TextField
-          label={m.profile_link_value_label({ number })}
-          description={KIND_HINTS[row.kind]()}
-          value={row.value}
-          onChange={changeValue}
-          error={error}
-          type={row.kind === "email" ? "email" : "text"}
-          inputMode={row.kind === "website" ? "url" : undefined}
-          autoComplete="off"
-          className="flex-1"
-        />
-      </div>
-      <div>
-        <Button aria-label={m.profile_link_remove_named({ number })} onPress={remove}>
-          {m.media_remove()}
-        </Button>
-      </div>
+    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
+      <Select
+        label={m.profile_link_kind_label({ number })}
+        value={row.kind}
+        onChange={changeKind}
+        options={options}
+        className="sm:w-48"
+      />
+      <TextField
+        label={m.profile_link_value_label({ number })}
+        description={KIND_HINTS[row.kind]?.()}
+        value={row.value}
+        onChange={changeValue}
+        error={error}
+        type={row.kind === "email" ? "email" : "text"}
+        inputMode={row.kind === "website" ? "url" : undefined}
+        autoComplete="off"
+        className="flex-1"
+      />
+      {/* Level with the inputs, under their labels: a label is one `text-sm` line and a `gap-2`. */}
+      <Button aria-label={m.profile_link_remove_named({ number })} className="self-start sm:mt-7" onPress={remove}>
+        {m.media_remove()}
+      </Button>
     </li>
   );
 }

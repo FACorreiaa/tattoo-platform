@@ -63,7 +63,6 @@ function NameForm({ studioSlug, label, action, create }: NameFormProps): ReactEl
     <form noValidate onSubmit={submit} className="flex flex-col gap-3 sm:flex-row sm:items-start">
       <TextField
         label={label}
-        description={m.styles_name_hint()}
         value={name}
         onChange={change}
         error={fieldError(invalid, add.error)}

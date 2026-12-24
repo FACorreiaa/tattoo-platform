@@ -8,7 +8,7 @@ import { TierBadge } from "./TierBadge.tsx";
 import { formatAgo, formatNumber, plural } from "./vipFormat.ts";
 import type { VipRankingEntry } from "./vipQueries.ts";
 
-/** One place: the position, the client's name as a link, score and last activity, the badge at the end. */
+/** One place: the position, the client's name, score and last activity, the badge at the end. The name's link covers the row. */
 function RankingRow({ entry }: { entry: VipRankingEntry }): ReactElement {
   const params = useMemo(() => ({ clientId: entry.client.id }), [entry.client.id]);
   const score = formatNumber(entry.score);
@@ -20,15 +20,15 @@ function RankingRow({ entry }: { entry: VipRankingEntry }): ReactElement {
   const activity =
     entry.lastActivity === null ? m.vip_no_activity() : m.vip_last_activity({ ago: formatAgo(entry.lastActivity) });
   return (
-    <li className="flex min-h-14 items-center gap-4 py-2">
+    <li className="group relative flex min-h-14 items-center gap-4 py-3 transition-colors duration-fast ease-out hover:bg-card">
       <span className="w-6 shrink-0 text-right text-sm text-subtle-foreground tabular-nums">
         {formatNumber(entry.rank)}
       </span>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
         <Link
           to="/app/clients/$clientId"
           params={params}
-          className="inline-flex min-h-11 items-center self-start text-base break-words text-foreground underline-offset-4 hover:underline"
+          className="self-start text-base break-words text-foreground group-hover:text-primary-text after:absolute after:inset-0"
         >
           {entry.client.name}
         </Link>

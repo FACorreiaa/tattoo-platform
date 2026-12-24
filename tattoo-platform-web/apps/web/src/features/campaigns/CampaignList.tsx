@@ -3,40 +3,29 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
-import { formatDay } from "@/features/vip/vipFormat.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { CampaignCounts } from "./CampaignCounts.tsx";
+import { CampaignFacts } from "./CampaignFacts.tsx";
 import type { Campaign } from "./campaignQueries.ts";
-import { campaignsQuery, CHANNEL_LABELS, KIND_LABELS } from "./campaignQueries.ts";
+import { campaignsQuery } from "./campaignQueries.ts";
 import { LoadState } from "./LoadState.tsx";
 
 const SKELETON_WIDTHS = ["w-48", "w-40", "w-56"] as const;
 
-function statusText(campaign: Campaign): string {
-  return campaign.sentAt === undefined
-    ? m.campaign_status_draft()
-    : m.campaign_status_sent_on({ date: formatDay(campaign.sentAt) });
-}
-
+/** The name's link covers the whole row, so a tap anywhere opens the campaign. */
 function CampaignRow({ campaign }: { campaign: Campaign }): ReactElement {
   const params = useMemo(() => ({ campaignId: campaign.id }), [campaign.id]);
   return (
-    <li className="flex min-h-14 flex-col gap-2 py-4">
+    <li className="group relative flex min-h-14 flex-col gap-2 py-4 transition-colors duration-fast ease-out hover:bg-card">
       <Link
         to="/app/campaigns/$campaignId"
         params={params}
-        className="self-start text-base font-semibold break-words text-foreground hover:text-primary-text"
+        className="self-start text-base font-semibold break-words text-foreground group-hover:text-primary-text after:absolute after:inset-0"
       >
         {campaign.name}
       </Link>
-      <p className="text-sm text-muted-foreground">
-        {m.campaign_row_meta({
-          kind: KIND_LABELS[campaign.kind](),
-          channel: CHANNEL_LABELS[campaign.channel](),
-          status: statusText(campaign),
-        })}
-      </p>
+      <CampaignFacts campaign={campaign} className="text-sm" />
       {campaign.status === "sent" ? <CampaignCounts counts={campaign.counts} dense /> : undefined}
     </li>
   );

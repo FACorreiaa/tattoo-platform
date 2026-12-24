@@ -20,7 +20,7 @@ import {
   LINKED_POST,
   QUIET,
 } from "./overviewFixtures.ts";
-import { updatedText } from "./updatedText.ts";
+import { staleText } from "./staleText.ts";
 
 const OVERVIEW = "GET /insights/overview";
 const ENGAGEMENT = "GET /insights/engagement";
@@ -78,14 +78,15 @@ describe(InsightsPage, () => {
   });
 
   describe("for staff, in a studio with signals", () => {
-    it("shows the status chart with its numbers, and when the statuses were last worked out", async () => {
+    it("shows the status chart with its numbers, and says when the statuses are not from today", async () => {
       expect.assertions(4);
 
       show("artist");
       const chart = await region(m.insights_chart_title());
+      const stale = String(staleText(COMPUTED_AT));
 
       expect(within(chart).getByRole("figure", { name: m.insights_chart_label() })).toBeDefined();
-      expect(screen.getByText(updatedText(COMPUTED_AT))).toBeDefined();
+      expect(screen.getByText(stale)).toBeDefined();
 
       fireEvent.click(within(chart).getByRole("button", { name: m.insights_chart_numbers() }));
       const numbers = await within(chart).findByRole("table");

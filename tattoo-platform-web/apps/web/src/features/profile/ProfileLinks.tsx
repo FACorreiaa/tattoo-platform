@@ -15,7 +15,6 @@ function ProfileLinks({ links, errors }: { links: LinkRows; errors: ProfileError
   return (
     <fieldset className="flex flex-col gap-2">
       <legend className="pb-2 text-xl font-semibold">{m.profile_links_title()}</legend>
-      <p className="text-sm text-muted-foreground">{m.profile_links_hint()}</p>
       {rows.length > 0 && (
         <ol className="flex flex-col divide-y divide-border">
           {rows.map((row, index) => (
@@ -31,10 +30,11 @@ function ProfileLinks({ links, errors }: { links: LinkRows; errors: ProfileError
         </ol>
       )}
       {errors.links !== undefined && <ErrorNote>{errors.links}</ErrorNote>}
-      <div className="pt-2">
+      <div className="flex flex-col items-start gap-2 pt-2">
         <Button isDisabled={rows.length >= MAX_LINKS} onPress={add}>
           {m.profile_link_add()}
         </Button>
+        {rows.length >= MAX_LINKS && <p className="text-sm text-muted-foreground">{m.profile_links_hint()}</p>}
       </div>
     </fieldset>
   );
