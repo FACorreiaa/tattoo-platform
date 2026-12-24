@@ -34,7 +34,7 @@ func TestRevokedMailsOnce(t *testing.T) {
 	}
 	m := d.mails(t, 1)[0]
 	if m.To != "b-artist@alpha.test" || m.Purpose != "calendar_reconnect" || m.Subject != "Connect your Google Calendar again" ||
-		!strings.Contains(m.Text, "http://app.test/app/agenda/settings\n") || !strings.Contains(m.HTML, `href="http://app.test/app/agenda/settings"`) {
+		!strings.Contains(m.Text, "http://app.test/app/agenda/settings#agenda-calendar\n") || !strings.Contains(m.HTML, `href="http://app.test/app/agenda/settings#agenda-calendar"`) {
 		t.Errorf("mail = %+v", m)
 	}
 	if got := d.status(t, d.artist); got.Status != "needs_reauth" {

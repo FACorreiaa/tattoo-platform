@@ -261,8 +261,10 @@ Before its release:
 - [ ] The owner's Google Cloud project: Calendar API on, OAuth web client, the redirect address, the app "In production"
 - [ ] Infra PR: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` in one merge
 - [ ] A copy of `TOKEN_ENCRYPTION_KEY` kept outside the cluster
+- [ ] Known by whoever deploys: after the calendar was off or misconfigured, each artist connects again, or sessions changed meanwhile stay wrong in Google (README)
+- [ ] Known by whoever deploys: another `TOKEN_ENCRYPTION_KEY` makes every artist connect again, and the old key does not undo it (README)
 - [ ] Check that the ingress logs no query of `/api/oauth/google/callback`
-- [ ] Live check with the pilot: a session appears in Google; an hour blocked in a second calendar leaves public booking within 15 minutes; a session changes artist and back
+- [ ] Live check with the pilot: a session appears in Google; an hour blocked in a second calendar leaves public booking within 15 minutes; a session changes artist and back; an all-day event, an event marked free, a declined and a tentative invitation and a recurring event each block what they should
 
 Before many studios:
 - [ ] Google's verification of the app, with the privacy page (`/legal/privacy`, waits for the lawyer's text)

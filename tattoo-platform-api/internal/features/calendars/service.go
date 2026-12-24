@@ -82,11 +82,6 @@ func (c Config) provider(slug string) Calendar {
 	}
 }
 
-// on says that some studio may have a calendar.
-func (c Config) on() bool {
-	return c.Box != nil && (c.Vendor != nil || c.FakeAll || len(c.FakeSlugs) > 0)
-}
-
 // Service connects the calendars of a studio's artists, each their own.
 type Service struct {
 	db   *rls.Runner

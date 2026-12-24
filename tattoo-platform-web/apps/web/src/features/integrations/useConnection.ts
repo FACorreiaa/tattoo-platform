@@ -4,7 +4,7 @@ import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 
 import type { CalendarConnection } from "./calendarQueries.ts";
-import { connectionQuery } from "./calendarQueries.ts";
+import { useConnectionQuery } from "./calendarQueries.ts";
 import { useLastError } from "./useLastError.ts";
 
 interface ConnectionRead {
@@ -19,7 +19,7 @@ interface ConnectionRead {
 
 /** The artist's connection. A session that is gone, found by any read of it, rechecks `/me`. */
 function useConnection(studioSlug: string): ConnectionRead {
-  const { data, error, refetch } = useQuery(connectionQuery(studioSlug));
+  const { data, error, refetch } = useQuery(useConnectionQuery(studioSlug));
   useRecheckWhenLost(error);
   const lastError = useLastError(error);
   return { data, lastError, hasFailed: lastError !== null && !isStudioSwitch(lastError), refetch };

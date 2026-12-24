@@ -10,7 +10,7 @@ import { Button } from "@/ui/Button.tsx";
 import { ModalDialog } from "@/ui/Dialog.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
-import { calendarFailureMessage, connectionQuery, disconnectCalendar, NOT_CONNECTED } from "./calendarQueries.ts";
+import { calendarFailureMessage, disconnectCalendar, NOT_CONNECTED, useConnectionQuery } from "./calendarQueries.ts";
 
 interface DisconnectCalendarProps {
   studioSlug: string;
@@ -29,6 +29,7 @@ function ConfirmDisconnect({ onConfirm, close }: { onConfirm: () => void; close:
       <div className="flex flex-col gap-3 text-base text-muted-foreground">
         <p>{m.calendar_disconnect_busy()}</p>
         <p>{m.calendar_disconnect_sessions()}</p>
+        <p>{m.calendar_disconnect_again()}</p>
         <p>{m.calendar_disconnect_studios()}</p>
       </div>
       <div className="flex flex-wrap justify-end gap-3">
@@ -44,10 +45,10 @@ function ConfirmDisconnect({ onConfirm, close }: { onConfirm: () => void; close:
 /** "Desligar", then a dialog that says what it means: the busy times go with it. */
 function DisconnectCalendar({ studioSlug, onDone }: DisconnectCalendarProps): ReactElement {
   const queryClient = useQueryClient();
+  const { queryKey } = useConnectionQuery(studioSlug);
   const { mutate, isPending, error } = useMutation({
     mutationFn: disconnectCalendar,
     onSuccess: async () => {
-      const { queryKey } = connectionQuery(studioSlug);
       // A read that began before would bring the connection back.
       await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, NOT_CONNECTED);

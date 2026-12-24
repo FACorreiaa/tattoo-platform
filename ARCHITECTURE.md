@@ -566,7 +566,8 @@ database. The public ones run as `rls.System` for the studio the slug names.
   `canWrite` and `canReadBusy` are separate. The account is known by its primary calendar's id, when the
   list may be read. Another account than before starts with its own primary as the only calendar whose
   busy times count, and with no calendar of the app's. `unreadable_calendar_ids` holds chosen calendars
-  only, and it and `last_read_at` stay only when the account is known to be the same. So do the busy
+  only, and it and `last_read_at` stay only when the account is known to be the same. So does
+  `app_calendar_asked_at`, or a calendar being made for the first account could be stored for another. So do the busy
   blocks read before: otherwise they go in the sign-in's own transaction, and when no calendar is chosen
   any more, in that change's. No later reading might come to replace them.
 - **What happens after** is work for jobs: writing the sessions, reading the busy times and the mail
@@ -917,7 +918,7 @@ is configuration plus a `main`.
   |---|---|---|
   | `sync_calendar_event` | A change of a session that was or is now confirmed, and a booking staff make, in its transaction; `calendar_catch_up` | Makes the event match the session as it is now |
   | `calendar_catch_up` | A sign-in that succeeded; a write that found the calendar gone; the 15-minute round, for a connection that may write, has no calendar and may get one | Makes the app's calendar if there is none, and queues a sync for every confirmed session that is not over and every session with a `calendar_events` row |
-  | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when some studio may have a calendar | Fan out one `read_busy` per active connection, and the catch-ups above |
+  | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when there is a `TOKEN_ENCRYPTION_KEY` | Fan out one `read_busy` per active connection, and the catch-ups above. For a studio that has no calendar any more, empty what was read from Google instead |
   | `read_busy` | Those, a sign-in, a new choice of calendars, a catch-up that learns the account | Replaces the connection's `google` blocks |
   | `send_calendar_reconnect` (`email`) | The change from `active` to `needs_reauth`, in its transaction, so once per break | Mails the artist a link to `/app/agenda/settings` |
 
@@ -933,9 +934,10 @@ is configuration plus a `main`.
     session at once it is written once more. An error that does not say whether the event was written puts
     the row back if another job deleted it meanwhile.
   - *Making the calendar.* Google has no way to ask twice for the same one, so `app_calendar_asked_at` is set
-    before the call, and cleared only by the answer or by a clear refusal (`vendorapi.ErrRefused`, a 401).
-    While it is set the app asks again after an hour at the soonest, so each lost answer can leave one spare
-    empty calendar. The id is stored in a transaction of its own, before the sessions are queued.
+    before the call, and cleared only by the answer, by a clear refusal (`vendorapi.ErrRefused`, a 401) or by a
+    sign-in whose account is not known to be the same. While it is set the app asks again after an hour at the
+    soonest, so each lost answer can leave one spare empty calendar; so can such a sign-in while it is set, even
+    if it was the same account after all. The id is stored in a transaction of its own, before the sessions are queued.
   - *A calendar the artist deleted* is made again with everything in it, at most once in 24 hours for each
     account (`app_calendar_created_at`). Until one of these waits is over a catch-up is cancelled with a
     warning; then the round queues another. `calendarReady` in the API says whether there is a calendar.
@@ -946,7 +948,8 @@ is configuration plus a `main`.
     calendar that cannot be read is named in `unreadable_calendar_ids` while the others count, and its
     old busy times go, since a block does not say which calendar it came from; when none
     can be read the old blocks stay, and `last_read_at` with them. With no calendar chosen, or no permission,
-    the blocks, `last_read_at` and `unreadable_calendar_ids` are emptied. A block over a confirmed session only sets its `conflict`.
+    the blocks, `last_read_at` and `unreadable_calendar_ids` are emptied. So they are in the next round once the
+    integration is switched off for a studio, without asking Google. A block over a confirmed session only sets its `conflict`.
   - *The account's name.* When the list of calendars failed at sign-in, `calendar_catch_up` asks again and
     then chooses the primary, apart from the sessions, so neither holds up the other.
   - *Failures.* A `RetryAfterError` snoozes the job, which spends no attempt. A `PermanentError` cancels it,

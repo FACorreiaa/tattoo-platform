@@ -6,7 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import { CalendarFacts, UnreadableCalendars } from "./CalendarFacts.tsx";
 import { CalendarList } from "./CalendarList.tsx";
 import type { CalendarConnection } from "./calendarQueries.ts";
-import { calendarsQuery } from "./calendarQueries.ts";
+import { useCalendarsQuery } from "./calendarQueries.ts";
 import { ConnectButton } from "./ConnectButton.tsx";
 import { useLookAgain } from "./useLookAgain.ts";
 import { WarningNote } from "./WarningNote.tsx";
@@ -68,7 +68,7 @@ function MissingPermissions({ studioSlug, connection: { canReadBusy, canWrite } 
 
 function Connected({ studioSlug, connection, isNew }: CalendarStateProps): ReactElement {
   const { canReadBusy, canWrite } = connection;
-  const list = useQuery({ ...calendarsQuery(studioSlug), enabled: canReadBusy });
+  const list = useQuery({ ...useCalendarsQuery(studioSlug), enabled: canReadBusy });
   const lookAgain = useLookAgain({ studioSlug, connection, calendars: list.data, isNew });
   return (
     <>

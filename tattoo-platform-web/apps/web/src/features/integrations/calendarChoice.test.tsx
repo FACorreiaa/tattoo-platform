@@ -177,6 +177,16 @@ describe(CalendarChoice, () => {
       expect(document.activeElement).toBe(screen.getByRole("button", { name: m.calendar_disconnect() }));
     });
 
+    it("says beforehand what connecting again leaves in Google", async () => {
+      expect.assertions(1);
+
+      openCard(CONNECTED);
+      await card();
+      press(m.calendar_disconnect());
+
+      await expect(screen.findByText(m.calendar_disconnect_again())).resolves.toBeDefined();
+    });
+
     it.each([CONNECTED, BROKEN])("forgets it at once, says so and takes the focus to the card: %j", async (from) => {
       expect.hasAssertions();
 

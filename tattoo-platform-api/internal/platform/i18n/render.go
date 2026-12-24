@@ -37,7 +37,8 @@ type GuestInviteData struct {
 }
 
 // CalendarReconnectData is the data for the "calendar_reconnect" template, the mail to an artist
-// whose connected calendar no longer lets the app in. It does not name the account.
+// whose connected calendar the app can no longer reach. It names neither the account nor a cause:
+// it may have been our own key.
 type CalendarReconnectData struct {
 	StudioName string
 	URL        string

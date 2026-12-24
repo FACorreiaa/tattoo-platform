@@ -116,12 +116,25 @@ Read by `tattoo-platform-api/internal/config`.
 | `BLOB_DIR` | `.blobs` | Where the `dev` disk store keeps files (gitignored). Ignored outside `dev` |
 | `GOOGLE_CLIENT_ID` | none | The app's OAuth client at Google, for artists who connect their calendar; its redirect address is `PUBLIC_BASE_URL` + `/api/oauth/google/callback`. Goes with the secret and the key: with neither id nor secret Google is off, with only some the server stops. Not used in `dev` (the fake) |
 | `GOOGLE_CLIENT_SECRET` | none | Its secret |
-| `TOKEN_ENCRYPTION_KEY` | none; a fixed development key in `dev` | 32 bytes in base64 (`openssl rand -base64 32`): encrypts the tokens of connected accounts. With another key everybody has to connect again |
+| `TOKEN_ENCRYPTION_KEY` | none; a fixed development key in `dev` | 32 bytes in base64 (`openssl rand -base64 32`): encrypts the tokens of connected accounts. With another key every artist has to connect again, and putting the old one back does not undo it |
 | `INTEGRATIONS_FAKE_SLUGS` | `demo` | Studios, by slug and separated by commas, that get the fake of every integration outside `dev` too, when there is a `TOKEN_ENCRYPTION_KEY`. Empty means `demo` too; to have none, set it to a single comma (`,`) |
 | `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 
 The dev values (with `ENV=dev`) are in `tattoo-platform-api/.env.example`. The local
 database is `tattoo`, and the role passwords equal the role names.
+
+Google Calendar, once artists have connected theirs:
+
+- **Switching it off.** Remove `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and keep
+  `TOKEN_ENCRYPTION_KEY` for one round, which comes 15 minutes after the server starts. That round removes
+  the busy times read from Google. If the key goes too, they keep closing hours in public booking.
+- **After it was off or misconfigured,** each artist connects again. Sessions that changed
+  meanwhile are not repaired by themselves. Where the card still says that Google is connected, they
+  disconnect first; the app then makes a second calendar in Google, and the old one can be deleted there.
+- **Another `TOKEN_ENCRYPTION_KEY`** makes every artist connect again, with an email each. There is no way
+  back: the old key does not repair the connections.
+- **`INTEGRATIONS_FAKE_SLUGS`.** Before a studio goes into the list or out of it, its artists disconnect
+  their calendars.
 
 ## Commands
 

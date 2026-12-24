@@ -9,7 +9,7 @@ import { m } from "@/paraglide/messages.js";
 
 import { CalendarChoice } from "./CalendarChoice.tsx";
 import type { CalendarInfo } from "./calendarQueries.ts";
-import { calendarFailureMessage, connectionQuery, followRefusal, isConnectionOver } from "./calendarQueries.ts";
+import { calendarFailureMessage, followRefusal, isConnectionOver, useConnectionQuery } from "./calendarQueries.ts";
 import { ReadFailed } from "./ReadFailed.tsx";
 import { useLastError } from "./useLastError.ts";
 
@@ -36,15 +36,19 @@ function Loading(): ReactElement {
  * Why the calendars are not there, and the way to ask again. A refusal that says the connection changed has it read
  * again, which takes this away; only when that fails too is there something to say.
  */
-function ListFailed({ studioSlug, list, error }: ListFailedProps): ReactElement | undefined {
-  const { errorUpdatedAt, refetch } = list;
+function ListFailed({
+  studioSlug,
+  list: { errorUpdatedAt, refetch },
+  error,
+}: ListFailedProps): ReactElement | undefined {
   const queryClient = useQueryClient();
-  const connection = useQuery({ ...connectionQuery(studioSlug), enabled: false });
+  const query = useConnectionQuery(studioSlug);
+  const connection = useQuery({ ...query, enabled: false });
   const { refetch: readConnection } = connection;
   useRecheckWhenLost(error);
   useEffect(() => {
-    followRefusal(queryClient, studioSlug, error);
-  }, [error, queryClient, studioSlug]);
+    followRefusal(queryClient, query.queryKey, error);
+  }, [error, query, queryClient]);
   const ask = useCallback(async () => {
     const answer = isConnectionOver(error) ? await readConnection() : undefined;
     return answer === undefined || (answer.isSuccess && answer.data.status === "active") ? refetch() : answer;

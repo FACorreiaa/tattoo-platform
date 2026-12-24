@@ -639,6 +639,25 @@ func TestAccountChangesDuringCall(t *testing.T) {
 			t.Errorf("the second account's calendar is %q, the first one's %q", got, old)
 		}
 	})
+	// Nobody can say that this is the first account, so it must not get that one's calendar.
+	t.Run("a new calendar, and nobody can name the account", func(t *testing.T) {
+		d := newDesk(t)
+		d.connect(t, d.artist)
+		first := d.token(t, d.artist)
+		d.fake.during("create", func() {
+			d.fake.UseAccount(otherID)
+			d.fake.Untick(calendars.ScopeCalendarList)
+			d.connect(t, d.artist)
+		})
+		d.works(t, 4) // a catch-up and a reading for each account
+		made, err := d.fake.ListCalendars(context.Background(), first)
+		if err != nil || len(made) != 4 {
+			t.Fatalf("the first account has %+v (%v), want its own three and the app's", made, err)
+		}
+		if got := d.calendar(t, d.artist); got == "" || got == made[3].ID {
+			t.Errorf("the second account's calendar is %q, the first one's %q", got, made[3].ID)
+		}
+	})
 	t.Run("the calendar is gone", func(t *testing.T) {
 		d := linked(t)
 		id := d.book(t, d.artist, monday)
@@ -719,7 +738,7 @@ func TestListFailedAtSignInIsMadeUpFor(t *testing.T) {
 	}
 }
 
-// A studio whose calendar is off queues nothing, and does nothing with what was queued.
+// A studio whose calendar is off queues nothing, and asks nobody for what was queued.
 func TestOffStudioIsLeftAlone(t *testing.T) {
 	d := linked(t)
 	id := d.book(t, d.artist, monday)

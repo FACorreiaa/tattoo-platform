@@ -327,7 +327,7 @@ func (s *Service) makeCalendar(ctx context.Context, on access) error {
 		if err != nil {
 			return q.ForgetAskedCalendar(ctx, sqlc.ForgetAskedCalendarParams{ID: on.conn.ID, AskedAt: askedAt})
 		}
-		// Whatever token the connection has by now: the note is still there if the account is.
+		// Whatever token the connection has by now: the note is there only while the account is known to be the same.
 		return q.SaveAppCalendar(ctx, sqlc.SaveAppCalendarParams{ID: on.conn.ID, AskedAt: askedAt, AppCalendarID: id, CreatedAt: s.now()})
 	}); storeErr != nil {
 		return storeErr

@@ -7,10 +7,10 @@ import { m } from "@/paraglide/messages.js";
 
 import {
   calendarFailureMessage,
-  connectionQuery,
   followRefusal,
   isConnectionOver,
   startConnecting,
+  useConnectionQuery,
 } from "./calendarQueries.ts";
 
 interface ConnectCalendar {
@@ -26,6 +26,7 @@ interface ConnectCalendar {
  */
 function useConnectCalendar(studioSlug: string): ConnectCalendar {
   const queryClient = useQueryClient();
+  const { queryKey } = useConnectionQuery(studioSlug);
   const [isLeaving, setIsLeaving] = useState(false);
   const { mutate, isPending, error } = useMutation({
     mutationFn: startConnecting,
@@ -34,7 +35,7 @@ function useConnectCalendar(studioSlug: string): ConnectCalendar {
       globalThis.location.assign(url);
     },
     onError: (failure) => {
-      followRefusal(queryClient, studioSlug, failure);
+      followRefusal(queryClient, queryKey, failure);
     },
   });
   useRecheckWhenLost(error);
@@ -43,14 +44,14 @@ function useConnectCalendar(studioSlug: string): ConnectCalendar {
     const back = ({ persisted }: PageTransitionEvent): void => {
       if (persisted) {
         setIsLeaving(false);
-        void queryClient.invalidateQueries({ queryKey: connectionQuery(studioSlug).queryKey });
+        void queryClient.invalidateQueries({ queryKey });
       }
     };
     globalThis.addEventListener("pageshow", back);
     return () => {
       globalThis.removeEventListener("pageshow", back);
     };
-  }, [queryClient, studioSlug]);
+  }, [queryClient, queryKey]);
   const connect = useCallback(() => {
     mutate();
   }, [mutate]);

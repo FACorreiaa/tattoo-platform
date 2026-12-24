@@ -141,9 +141,10 @@ func (s *Service) AddWorkers(w *river.Workers) {
 }
 
 // PeriodicJobs are the calendars' scheduled jobs: the reading of busy times, every 15 minutes.
-// None when no studio can have a calendar.
+// With a key they run even when no studio can have a calendar, for the sake of one that had
+// (ruling R91). Without one the calendars are off altogether.
 func (s *Service) PeriodicJobs() []*river.PeriodicJob {
-	if !s.cfg.on() {
+	if s.cfg.Box == nil {
 		return nil
 	}
 	return []*river.PeriodicJob{
@@ -292,12 +293,16 @@ func (s *Service) eachStudio(ctx context.Context) error {
 }
 
 // eachConnection queues the reading of busy times for a studio's active connections, and the
-// catch-up of those that could have the app's calendar by now and do not (ruling R76).
+// catch-up of those that could have the app's calendar by now and do not (ruling R76). For a studio
+// that was switched off it only empties what was read before.
 func (s *Service) eachConnection(ctx context.Context, tenantID uuid.UUID) error {
 	return s.db.WithTenantJobs(ctx, rls.System(tenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		cal, err := s.calendarOf(ctx, q, tenantID)
-		if err != nil || cal == nil {
+		if err != nil {
 			return err
+		}
+		if cal == nil {
+			return forgetReadings(ctx, q)
 		}
 		active, err := q.ListActiveCalendarConnections(ctx)
 		if err != nil {

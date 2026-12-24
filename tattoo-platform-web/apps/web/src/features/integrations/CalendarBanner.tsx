@@ -6,7 +6,7 @@ import { PAGE_LINK } from "@/features/agenda/pageLink.ts";
 import { standing, useActiveSession } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
 
-import { connectionQuery } from "./calendarQueries.ts";
+import { useConnectionQuery } from "./calendarQueries.ts";
 import { CARD_ID } from "./cardId.ts";
 import { WarningNote } from "./WarningNote.tsx";
 
@@ -16,7 +16,7 @@ import { WarningNote } from "./WarningNote.tsx";
  */
 function CalendarBanner({ studioSlug }: { studioSlug: string }): ReactElement | undefined {
   const { role } = standing(useActiveSession());
-  const { data } = useQuery({ ...connectionQuery(studioSlug), enabled: role === "owner" || role === "artist" });
+  const { data } = useQuery({ ...useConnectionQuery(studioSlug), enabled: role === "owner" || role === "artist" });
   return data?.status === "needs_reauth" ? (
     <WarningNote>
       <p>{m.calendar_banner()}</p>

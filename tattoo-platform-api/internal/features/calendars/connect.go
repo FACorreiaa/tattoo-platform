@@ -135,8 +135,9 @@ func (s *Service) claimState(ctx context.Context, p tenancy.Principal, state str
 //
 // The account is its primary calendar's id. A different one than before starts afresh. One
 // that was not known before, or is not now, keeps the app's calendar: whether it is still
-// there is found out when a session is written to it. What the last reading said, and the busy
-// blocks it left, stay only when the account is known to be the same one.
+// there is found out when a session is written to it. What the last reading said, the busy
+// blocks it left, and the note that a calendar was asked for stay only when the account is known
+// to be the same one: a calendar that is being made for it must not be stored for another.
 func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUID, tok Token, list []Info) error {
 	sealed, err := s.sealToken(tok, p.TenantID, id)
 	if err != nil {
@@ -154,16 +155,17 @@ func (s *Service) activate(ctx context.Context, p tenancy.Principal, id uuid.UUI
 		}
 		next := sqlc.ActivateCalendarConnectionParams{
 			ID: id, TokenSealed: sealed, Scopes: orEmpty(tok.Scopes), AccountLabel: account,
-			AppCalendarID: c.AppCalendarID, AppCalendarCreatedAt: c.AppCalendarCreatedAt, AppCalendarAskedAt: c.AppCalendarAskedAt,
+			AppCalendarID: c.AppCalendarID, AppCalendarCreatedAt: c.AppCalendarCreatedAt,
 			BusyCalendarIds: c.BusyCalendarIds, UnreadableCalendarIds: []string{},
 		}
 		switch {
 		case account == nil:
 		case sameLabel(c.AccountLabel, account):
 			next.UnreadableCalendarIds, next.LastReadAt = keep(c.UnreadableCalendarIds, c.BusyCalendarIds), c.LastReadAt
+			next.AppCalendarAskedAt = c.AppCalendarAskedAt
 		case c.AccountLabel != nil:
-			// It gets a calendar at once, whenever the other account's was made or asked for.
-			next.AppCalendarID, next.AppCalendarCreatedAt, next.AppCalendarAskedAt = nil, nil, nil
+			// It gets a calendar at once, whenever the other account's was made.
+			next.AppCalendarID, next.AppCalendarCreatedAt = nil, nil
 			next.BusyCalendarIds = []string{*account}
 		default:
 			next.BusyCalendarIds = firstChoice(c.BusyCalendarIds, list, *account)

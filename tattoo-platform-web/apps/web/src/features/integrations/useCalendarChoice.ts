@@ -9,10 +9,10 @@ import { m } from "@/paraglide/messages.js";
 import type { CalendarConnection, CalendarInfo } from "./calendarQueries.ts";
 import {
   calendarFailureMessage,
-  calendarsQuery,
-  connectionQuery,
   followRefusal,
   saveCalendars,
+  useCalendarsQuery,
+  useConnectionQuery,
 } from "./calendarQueries.ts";
 
 /** The boxes that were touched, by the calendar's id; the others are as the list says. */
@@ -39,8 +39,8 @@ function choiceFailed(error: unknown): string {
 /** Which calendars count, as ticked. A save sends every one that is ticked: the API replaces the whole choice. */
 function useCalendarChoice({ studioSlug, calendars, onStored }: CalendarChoiceOptions): CalendarChoiceState {
   const queryClient = useQueryClient();
-  const listKey = calendarsQuery(studioSlug).queryKey;
-  const { queryKey } = connectionQuery(studioSlug);
+  const listKey = useCalendarsQuery(studioSlug).queryKey;
+  const { queryKey } = useConnectionQuery(studioSlug);
   const form = useDraftForm<Ticks, object, string[], CalendarConnection>({
     start: {},
     check: (ticks) => ({
@@ -65,7 +65,7 @@ function useCalendarChoice({ studioSlug, calendars, onStored }: CalendarChoiceOp
       return sent;
     },
     onFailed: (error) => {
-      followRefusal(queryClient, studioSlug, error);
+      followRefusal(queryClient, queryKey, error);
       if (codeOf(error) === "invalid_calendars") {
         void queryClient.invalidateQueries({ queryKey: listKey });
       }

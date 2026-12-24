@@ -10,6 +10,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/features/calendars"
+	"tt-platform-api/internal/platform/jobs/jobstest"
 	"tt-platform-api/internal/platform/vendorapi"
 )
 
@@ -383,7 +384,79 @@ func TestJobsStayInTheirStudio(t *testing.T) {
 	}
 }
 
-func TestPeriodicOnlyWhenOn(t *testing.T) {
+// Ruling R91: what was read before a studio was switched off does not close its hours for good.
+func TestSwitchedOffStudioLosesItsBusyTimes(t *testing.T) {
+	for _, state := range []string{"active", "needs_reauth"} {
+		t.Run(state, func(t *testing.T) {
+			d := chosen(t, pessoalID)
+			service := d.takesBookings(t)
+			free := func(start time.Time) bool {
+				t.Helper()
+				slots, err := d.agenda.PublicSlots(context.Background(), d.a.ID, service, d.artist.id, start, 1)
+				if err != nil || len(slots) == 0 {
+					t.Fatalf("slots = %v (%v)", slots, err)
+				}
+				return slices.ContainsFunc(slots, start.Equal)
+			}
+			// A block of the artist's own at three, and the owner's calendar in beta, both to stay.
+			manual := monday.Add(5 * time.Hour)
+			d.exec(t, d.artist, `INSERT INTO busy_blocks (tenant_id, artist_user_id, starts_at, ends_at, source) VALUES ($1, $2, $3, $4, 'manual')`,
+				d.a.ID, d.artist.id, manual, manual.Add(time.Hour))
+			d.switchTo(t, &d.owner, d.b)
+			d.connect(t, d.owner)
+			d.works(t, 2)
+			if rec := d.choose(t, d.owner, pessoalID); rec.Code != http.StatusOK {
+				t.Fatalf("choose: %d %s", rec.Code, rec.Body)
+			}
+			d.works(t, 1)
+			elsewhere := ids(d.blocks(t, d.owner))
+			if len(elsewhere) == 0 || len(d.blocks(t, d.artist)) == 0 || free(monday) {
+				t.Fatal("nothing was read to begin with")
+			}
+			d.exec(t, d.artist, `UPDATE calendar_connections SET status = $1, unreadable_calendar_ids = busy_calendar_ids`, state)
+
+			cfg := d.config()
+			cfg.FakeAll, cfg.FakeSlugs = false, []string{"beta"}
+			workers := river.NewWorkers()
+			d.service(cfg).AddWorkers(workers)
+			round := func() {
+				t.Helper()
+				d.round(t)
+				calls := d.fake.Calls()
+				if n := jobstest.WorkAvailable(t, d.d.Runtime, workers); n != 1 || d.fake.Calls() != calls {
+					t.Errorf("worked %d jobs with %d calls to the vendor, want the round alone and none", n, d.fake.Calls()-calls)
+				}
+			}
+			round()
+			if got := d.blocks(t, d.artist); len(got) != 0 {
+				t.Errorf("%d blocks from Google are left", len(got))
+			}
+			if !free(monday) {
+				t.Error("Monday at 10:00 is still closed")
+			}
+			if free(manual) {
+				t.Error("the artist's own time off went too")
+			}
+			if got := ids(d.blocks(t, d.owner)); !slices.Equal(got, elsewhere) {
+				t.Errorf("beta has %d blocks, want its %d as they were", len(got), len(elsewhere))
+			}
+			c := d.row(t, d.artist)
+			if c.LastReadAt != nil || len(c.UnreadableCalendarIds) != 0 || c.Status != state || !slices.Equal(c.BusyCalendarIds, []string{pessoalID}) {
+				t.Errorf("read at %v, unreadable %v, status %q, busy %v; want only the reading gone",
+					c.LastReadAt, c.UnreadableCalendarIds, c.Status, c.BusyCalendarIds)
+			}
+			// There is nothing left to empty, so the next round writes nothing.
+			round()
+			if after := d.row(t, d.artist); !after.UpdatedAt.Equal(c.UpdatedAt) {
+				t.Error("the second round wrote to the connection")
+			}
+		})
+	}
+}
+
+// Ruling R91: a studio that is switched off keeps its old busy times until a round takes them away,
+// so the rounds go on for as long as there is a key, whatever else is set.
+func TestPeriodicWithAKey(t *testing.T) {
 	box, fake := newBox(t, "k"), newFake()
 	for name, c := range map[string]struct {
 		cfg  calendars.Config
@@ -391,7 +464,7 @@ func TestPeriodicOnlyWhenOn(t *testing.T) {
 	}{
 		"nothing":          {calendars.Config{Fake: fake}, 0},
 		"no key":           {calendars.Config{Fake: fake, Vendor: fake, FakeAll: true, FakeSlugs: []string{"demo"}}, 0},
-		"a key alone":      {calendars.Config{Fake: fake, Box: box}, 0},
+		"a key alone":      {calendars.Config{Fake: fake, Box: box}, 1},
 		"google":           {calendars.Config{Fake: fake, Box: box, Vendor: fake}, 1},
 		"dev":              {calendars.Config{Fake: fake, Box: box, FakeAll: true}, 1},
 		"a studio's fakes": {calendars.Config{Fake: fake, Box: box, FakeSlugs: []string{"demo"}}, 1},

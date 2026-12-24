@@ -15,7 +15,7 @@
   "guest_invite.ignore": "If you weren't expecting this invitation, you can ignore this email.",
   "calendar_reconnect.subject": "Connect your Google Calendar again",
   "calendar_reconnect.greeting": "Hi there!",
-  "calendar_reconnect.body": "The Google Calendar you connected to %s no longer gives us access. New sessions don't reach your calendar, and your new appointments there don't block the hours clients can ask for.",
+  "calendar_reconnect.body": "The connection between your Google Calendar and %s no longer works. New sessions don't reach your calendar, and your new appointments there don't block the hours clients can ask for.",
   "calendar_reconnect.action": "Connect it again and we will bring everything up to date.",
   "calendar_reconnect.button": "Connect again",
   "calendar_reconnect.fallback": "If the button doesn't work, copy this link into your browser:",

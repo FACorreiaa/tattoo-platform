@@ -175,6 +175,61 @@ func TestOtherAccountDoesNotWait(t *testing.T) {
 	}
 }
 
+// The same account signing in again without the list, so that nobody can name it, gets a second
+// calendar only when nobody knows whether there is a first.
+func TestUnnamedAccountAgain(t *testing.T) {
+	again := func(t *testing.T, d *desk) calendars.Token {
+		t.Helper()
+		d.fake.Untick(calendars.ScopeCalendarList)
+		d.connect(t, d.artist)
+		return d.token(t, d.artist)
+	}
+	// The fake lists the calendars of an account by the token they were made with.
+	made := func(t *testing.T, d *desk, want int, tokens ...calendars.Token) {
+		t.Helper()
+		n := 0
+		for _, tok := range tokens {
+			list, err := d.fake.ListCalendars(context.Background(), tok)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n += len(list) - 3
+		}
+		if n != want || d.calendar(t, d.artist) == "" {
+			t.Errorf("%d calendars, the connection's %q; want %d", n, d.calendar(t, d.artist), want)
+		}
+	}
+	t.Run("its calendar is there", func(t *testing.T) {
+		d := linked(t)
+		first, calendar := d.token(t, d.artist), d.calendar(t, d.artist)
+		second := again(t, d)
+		d.works(t, 2)
+		third := again(t, d)
+		d.works(t, 2)
+		made(t, d, 1, first, second, third)
+		if got := d.calendar(t, d.artist); got != calendar {
+			t.Errorf("the connection has %q, want still %q", got, calendar)
+		}
+	})
+	t.Run("none was asked for yet", func(t *testing.T) {
+		d := newDesk(t)
+		first, second := again(t, d), again(t, d)
+		d.works(t, 4)
+		made(t, d, 1, first, second)
+	})
+	t.Run("the answer was lost", func(t *testing.T) {
+		d := newDesk(t)
+		d.fake.lost = &vendorapi.PermanentError{Code: "bad_answer"}
+		first := again(t, d)
+		d.works(t, 2)
+		second := again(t, d)
+		d.works(t, 2)
+		third := again(t, d)
+		d.works(t, 2)
+		made(t, d, 2, first, second, third)
+	})
+}
+
 // Ruling R76: whatever left a connection without the app's calendar, the round makes it.
 func TestRoundMakesMissingCalendar(t *testing.T) {
 	catchUps := func(t *testing.T, d *desk) (n int) {

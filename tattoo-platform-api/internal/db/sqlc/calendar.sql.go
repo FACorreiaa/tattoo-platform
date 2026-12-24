@@ -510,6 +510,36 @@ func (q *Queries) ListCalendarsOfAppointment(ctx context.Context, appointmentID 
 	return items, nil
 }
 
+const listReadCalendarConnections = `-- name: ListReadCalendarConnections :many
+SELECT c.id FROM calendar_connections c
+WHERE c.last_read_at IS NOT NULL OR c.unreadable_calendar_ids <> '{}' OR EXISTS (
+    SELECT 1 FROM busy_blocks b WHERE b.tenant_id = c.tenant_id AND b.connection_id = c.id)
+ORDER BY c.id
+FOR UPDATE OF c
+`
+
+// The connections, whatever their status, that still hold something of a reading. Locked before
+// their blocks are touched, as a reading does.
+func (q *Queries) ListReadCalendarConnections(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listReadCalendarConnections)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveAppCalendar = `-- name: SaveAppCalendar :exec
 UPDATE calendar_connections
 SET app_calendar_id = $1::text, app_calendar_created_at = $2::timestamptz,
@@ -524,7 +554,8 @@ type SaveAppCalendarParams struct {
 	AskedAt       time.Time
 }
 
-// The calendar a try made, unless the try no longer counts: another account has connected.
+// The calendar a try made, unless the try no longer counts: someone has connected since who is not
+// known to be the same account.
 func (q *Queries) SaveAppCalendar(ctx context.Context, arg SaveAppCalendarParams) error {
 	_, err := q.db.Exec(ctx, saveAppCalendar,
 		arg.AppCalendarID,

@@ -445,8 +445,8 @@ because "Guardar" for the hours is the page's primary.
 - **What just happened.** Back from Google, or once disconnected, one line under the heading, which has the
   focus and is at the top of the screen. Only a connection that failed has the error icon and
   `destructive`. The address is cleaned, so a reload does not say it again.
-- **Disconnecting** asks in a `ModalDialog` that says what stops counting, what stays in Google, and that the
-  same account in another studio goes too.
+- **Disconnecting** asks in a `ModalDialog` that says what stops counting, what stays in Google, that
+  connecting again makes a second calendar there, and that the same account in another studio goes too.
 
 ### Public booking
 

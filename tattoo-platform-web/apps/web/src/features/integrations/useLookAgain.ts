@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { isRefusal, retryOnlyFailures } from "@/lib/apiFailure.ts";
 
 import type { CalendarConnection, CalendarInfo } from "./calendarQueries.ts";
-import { connectionQuery } from "./calendarQueries.ts";
+import { useConnectionQuery } from "./calendarQueries.ts";
 
 const LOOK_AGAIN_MS = 5000;
 /** What takes longer is seen when the artist comes back to the tab. */
@@ -52,7 +52,7 @@ function useLookAgain(options: LookAgainOptions): (lastReadAt: string | undefine
   const isLooking = look !== undefined && isAwaited(look, options);
   // The card reads it, as every page does; this only adds the looks. After one that fails comes the next.
   useQuery({
-    ...connectionQuery(studioSlug),
+    ...useConnectionQuery(studioSlug),
     retry: isLooking ? false : retryOnlyFailures,
     refetchOnMount: false,
     refetchInterval: ({ state }) => (isLooking && !isRefusal(state.error) ? LOOK_AGAIN_MS : false),

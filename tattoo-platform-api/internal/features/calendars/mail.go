@@ -53,7 +53,7 @@ func (s *Service) sendReconnect(ctx context.Context, a ReconnectMailArgs) error 
 	}
 	m := mailer.Message{To: user.Email, Purpose: reconnectTemplate}
 	m.Subject, m.Text, m.HTML, err = i18n.Render(i18n.Negotiate("", locale, "", studio.DefaultLocale), reconnectTemplate,
-		i18n.CalendarReconnectData{StudioName: studio.Name, URL: s.cfg.PublicBaseURL + "/app/agenda/settings"})
+		i18n.CalendarReconnectData{StudioName: studio.Name, URL: s.cfg.PublicBaseURL + "/app/agenda/settings#agenda-calendar"})
 	if err != nil {
 		return wrap("write reconnect mail", err)
 	}

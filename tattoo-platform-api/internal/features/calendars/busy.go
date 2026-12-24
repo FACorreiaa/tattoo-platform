@@ -65,6 +65,22 @@ func forgetReading(ctx context.Context, q *sqlc.Queries, connectionID uuid.UUID)
 	return q.SetCalendarRead(ctx, sqlc.SetCalendarReadParams{ID: connectionID, UnreadableCalendarIds: []string{}})
 }
 
+// forgetReadings empties what was read through every connection of a studio that has no calendar
+// any more: nothing would replace it, and it would close public hours for as long as they were read
+// ahead (ruling R91). Where there is nothing to empty it writes nothing.
+func forgetReadings(ctx context.Context, q *sqlc.Queries) error {
+	read, err := q.ListReadCalendarConnections(ctx)
+	if err != nil {
+		return err
+	}
+	for _, id := range read {
+		if err := forgetReading(ctx, q, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // storeRead runs fn in a transaction, with the connection as it is now, if it still has the
 // token and the choice of calendars it had when on was opened.
 func (s *Service) storeRead(ctx context.Context, on access, fn func(*sqlc.Queries, *sqlc.CalendarConnection) error) error {

@@ -68,7 +68,8 @@ UPDATE calendar_connections SET app_calendar_asked_at = NULL, updated_at = now()
 WHERE id = @id AND app_calendar_asked_at = @asked_at::timestamptz;
 
 -- name: SaveAppCalendar :exec
--- The calendar a try made, unless the try no longer counts: another account has connected.
+-- The calendar a try made, unless the try no longer counts: someone has connected since who is not
+-- known to be the same account.
 UPDATE calendar_connections
 SET app_calendar_id = @app_calendar_id::text, app_calendar_created_at = @created_at::timestamptz,
     app_calendar_asked_at = NULL, updated_at = now()
@@ -94,6 +95,15 @@ WHERE id = @id;
 
 -- name: ListActiveCalendarConnections :many
 SELECT * FROM calendar_connections WHERE status = 'active' ORDER BY id;
+
+-- name: ListReadCalendarConnections :many
+-- The connections, whatever their status, that still hold something of a reading. Locked before
+-- their blocks are touched, as a reading does.
+SELECT c.id FROM calendar_connections c
+WHERE c.last_read_at IS NOT NULL OR c.unreadable_calendar_ids <> '{}' OR EXISTS (
+    SELECT 1 FROM busy_blocks b WHERE b.tenant_id = c.tenant_id AND b.connection_id = c.id)
+ORDER BY c.id
+FOR UPDATE OF c;
 
 -- name: ListCalendarsOfAppointment :many
 -- The active connections a session concerns: its artist's, and any its event may be in. Its
