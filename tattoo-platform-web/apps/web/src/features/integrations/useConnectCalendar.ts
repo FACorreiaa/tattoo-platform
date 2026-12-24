@@ -5,7 +5,13 @@ import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 
-import { calendarFailureMessage, followRefusal, isConnectionOver, startConnecting } from "./calendarQueries.ts";
+import {
+  calendarFailureMessage,
+  connectionQuery,
+  followRefusal,
+  isConnectionOver,
+  startConnecting,
+} from "./calendarQueries.ts";
 
 interface ConnectCalendar {
   connect: () => void;
@@ -33,17 +39,18 @@ function useConnectCalendar(studioSlug: string): ConnectCalendar {
   });
   useRecheckWhenLost(error);
   useEffect(() => {
-    // Back from Google without an answer, a phone shows the page as it was put away.
+    // Back from Google, a phone can show the page as it was put away, and what it says may be over.
     const back = ({ persisted }: PageTransitionEvent): void => {
       if (persisted) {
         setIsLeaving(false);
+        void queryClient.invalidateQueries({ queryKey: connectionQuery(studioSlug).queryKey });
       }
     };
     globalThis.addEventListener("pageshow", back);
     return () => {
       globalThis.removeEventListener("pageshow", back);
     };
-  }, []);
+  }, [queryClient, studioSlug]);
   const connect = useCallback(() => {
     mutate();
   }, [mutate]);

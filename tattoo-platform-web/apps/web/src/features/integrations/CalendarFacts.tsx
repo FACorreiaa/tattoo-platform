@@ -61,6 +61,14 @@ interface Unreadable {
   hint: string | undefined;
 }
 
+/** What to do about a chosen calendar that the account does not list; an empty list has no "Guardar" below it. */
+function goneHint(calendars: readonly CalendarInfo[] | undefined): string | undefined {
+  if (calendars === undefined) {
+    return undefined;
+  }
+  return calendars.length === 0 ? m.calendar_unreadable_gone_all() : m.calendar_unreadable_gone();
+}
+
 /** The chosen calendars that could not be read, by name; those without one are said once, whatever their number. */
 function unreadableOf({ connection, calendars }: Omit<FactsProps, "studioSlug">): Unreadable[] {
   const named = (calendars ?? []).filter(({ id }) => connection.unreadable.includes(id));
@@ -72,8 +80,7 @@ function unreadableOf({ connection, calendars }: Omit<FactsProps, "studioSlug">)
   if (named.length === connection.unreadable.length) {
     return known;
   }
-  const hint = calendars === undefined ? undefined : m.calendar_unreadable_gone();
-  return [...known, { key: "", calendar: m.calendar_unreadable_one(), hint }];
+  return [...known, { key: "", calendar: m.calendar_unreadable_one(), hint: goneHint(calendars) }];
 }
 
 /** What the artist should know about the calendars they chose and that Google did not let be read. */

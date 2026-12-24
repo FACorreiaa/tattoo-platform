@@ -1,22 +1,19 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
-import type { Mock } from "vite-plus/test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { CALENDAR_OFF, OTHER, OWN } from "@/features/agenda/agendaFixtures.ts";
-import { bodies, plain, press } from "@/features/agenda/agendaHarness.ts";
+import { bodies, plain } from "@/features/agenda/agendaHarness.ts";
 import { ARTISTS, choose, panel, pinClock, READ_AGENDA } from "@/features/agenda/settingsHarness.ts";
 import { m } from "@/paraglide/messages.js";
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
-import { json, onceThen } from "@/testing/stubApi.ts";
+import { json } from "@/testing/stubApi.ts";
 
 import { CalendarCard } from "./CalendarCard.tsx";
 import {
-  AFTER_RETRY,
   box,
   BROKEN,
   card,
   CONNECTED,
-  failingFirst,
   heading,
   MAIN,
   openCard,
@@ -24,16 +21,6 @@ import {
   READ_CALENDAR,
   READ_LIST,
 } from "./calendarHarness.ts";
-
-const POLL_MS = 5000;
-
-/** Runs the timer of that length now, instead of waiting: the card's is the only one. */
-function runTimer(timers: Mock<typeof setInterval>, length: number): void {
-  const [run] = timers.mock.calls.findLast(([, wait]) => wait === length) ?? [];
-  if (typeof run === "function") {
-    run();
-  }
-}
 
 function calendarHeading(): HTMLElement | null {
   return screen.queryByRole("heading", { name: m.calendar_title() });
@@ -99,18 +86,6 @@ describe(CalendarCard, () => {
 
       expect(calendarHeading()).toBeNull();
     });
-
-    it("says that the connection could not be read, and reads it again", async () => {
-      expect.assertions(2);
-
-      openCard(CONNECTED, { routes: { [READ_CALENDAR]: failingFirst(json(500, {}), json(200, CONNECTED)) } });
-
-      await expect(screen.findByText(m.calendar_failed(), {}, AFTER_RETRY)).resolves.toBeDefined();
-
-      press(m.common_retry());
-
-      await expect(screen.findByText(m.calendar_account({ account: MAIN.id }))).resolves.toBeDefined();
-    });
   });
 
   describe("connected", () => {
@@ -147,21 +122,13 @@ describe(CalendarCard, () => {
       expect(screen.queryByText(m.calendar_never_read())).toBeNull();
     });
 
-    it("says that the calendar is being made, not that it failed, and sees by itself when it is there", async () => {
-      expect.hasAssertions();
+    it("says that the calendar is being made, and not that it failed", async () => {
+      expect.assertions(2);
 
-      const making = json(200, { ...CONNECTED, calendarReady: false });
-      const tick = vi.spyOn(globalThis, "setInterval");
-      openCard(CONNECTED, { routes: { [READ_CALENDAR]: onceThen(making, json(200, CONNECTED)) } });
+      openCard({ ...CONNECTED, calendarReady: false });
 
       await expect(screen.findByText(m.calendar_making())).resolves.toBeDefined();
       expect(within(await card()).queryByRole("alert")).toBeNull();
-
-      runTimer(tick, POLL_MS);
-      await waitFor(() => {
-        expect(screen.queryByText(m.calendar_making())).toBeNull();
-      });
-      tick.mockRestore();
     });
   });
 

@@ -18,6 +18,13 @@ import {
 /** The boxes that were touched, by the calendar's id; the others are as the list says. */
 type Ticks = Readonly<Record<string, boolean>>;
 
+interface CalendarChoiceOptions {
+  studioSlug: string;
+  calendars: readonly CalendarInfo[];
+  /** It is stored, and a job reads the calendars; `lastReadAt` is the reading before it. */
+  onStored: (lastReadAt: string | undefined) => void;
+}
+
 interface CalendarChoiceState {
   form: DraftForm<Ticks, object, CalendarConnection>;
   isOn: (calendar: CalendarInfo) => boolean;
@@ -30,26 +37,31 @@ function choiceFailed(error: unknown): string {
 }
 
 /** Which calendars count, as ticked. A save sends every one that is ticked: the API replaces the whole choice. */
-function useCalendarChoice(studioSlug: string, calendars: readonly CalendarInfo[]): CalendarChoiceState {
+function useCalendarChoice({ studioSlug, calendars, onStored }: CalendarChoiceOptions): CalendarChoiceState {
   const queryClient = useQueryClient();
   const listKey = calendarsQuery(studioSlug).queryKey;
+  const { queryKey } = connectionQuery(studioSlug);
   const form = useDraftForm<Ticks, object, string[], CalendarConnection>({
     start: {},
     check: (ticks) => ({
       errors: {},
       input: calendars.filter(({ id, selected }) => ticks[id] ?? selected).map(({ id }) => id),
     }),
-    send: saveCalendars,
+    send: async (ids) => {
+      const stored = await saveCalendars(ids);
+      // A read that began before would put back how it was.
+      await queryClient.cancelQueries({ queryKey });
+      return stored;
+    },
     refused: () => undefined,
     onSaved: (stored, sent) => {
       // Not when it was disconnected meanwhile: this answer is from before.
-      queryClient.setQueryData(connectionQuery(studioSlug).queryKey, (now) =>
-        now?.status === "active" ? stored : now,
-      );
+      queryClient.setQueryData(queryKey, (now) => (now?.status === "active" ? stored : now));
       queryClient.setQueryData(listKey, (listed) =>
         listed?.map((each) => ({ ...each, selected: sent[each.id] ?? each.selected })),
       );
       void queryClient.invalidateQueries({ queryKey: agendaKey(studioSlug) });
+      onStored(stored.lastReadAt);
       return sent;
     },
     onFailed: (error) => {
@@ -63,4 +75,5 @@ function useCalendarChoice(studioSlug: string, calendars: readonly CalendarInfo[
   return { form, isOn: ({ id, selected }) => form.draft[id] ?? selected };
 }
 
+export type { CalendarChoiceOptions };
 export { useCalendarChoice };

@@ -27,13 +27,17 @@ async function fetchConnection(): Promise<CalendarConnection> {
   return data;
 }
 
-/** The caller's own connected calendar, as it is stored: Google is not asked. The owner's and artists' alone. */
+/**
+ * The caller's own connected calendar, as it is stored: Google is not asked. The owner's and artists' alone. Kept for
+ * the whole visit: who has seen their card keeps it when a later read fails.
+ */
 // oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- queryOptions' type carries the key's type
 function connectionQuery(studioSlug: string) {
   return queryOptions({
     queryKey: ["calendar-connection", studioSlug],
     queryFn: fetchConnection,
     retry: retryOnlyFailures,
+    gcTime: Infinity,
   });
 }
 
@@ -92,7 +96,10 @@ function followRefusal(queryClient: QueryClient, studioSlug: string, error: unkn
   const { queryKey } = connectionQuery(studioSlug);
   if (codeOf(error) === "calendar_needs_reauth") {
     // Said by the refusal itself, so not one more request that could fail.
-    queryClient.setQueryData(queryKey, (now) => now && { ...now, status: "needs_reauth" as const });
+    // Not when it was disconnected meanwhile: the refusal is from before.
+    queryClient.setQueryData(queryKey, (now) =>
+      now?.status === "active" ? { ...now, status: "needs_reauth" as const } : now,
+    );
   } else if (isConnectionOver(error)) {
     void queryClient.invalidateQueries({ queryKey });
   }

@@ -6,6 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import { Checkbox } from "@/ui/Checkbox.tsx";
 
 import type { CalendarInfo } from "./calendarQueries.ts";
+import type { CalendarChoiceOptions } from "./useCalendarChoice.ts";
 import { useCalendarChoice } from "./useCalendarChoice.ts";
 
 interface CalendarBoxProps {
@@ -25,15 +26,10 @@ function CalendarBox({ calendar: { id, name }, isSelected, onToggle }: CalendarB
 }
 
 /** The account's calendars, each with a tick when its busy times count, saved together. */
-function CalendarChoice({
-  studioSlug,
-  calendars,
-}: {
-  studioSlug: string;
-  calendars: readonly CalendarInfo[];
-}): ReactElement {
+function CalendarChoice(props: CalendarChoiceOptions): ReactElement {
+  const { calendars } = props;
   const hintId = useId();
-  const { form, isOn } = useCalendarChoice(studioSlug, calendars);
+  const { form, isOn } = useCalendarChoice(props);
   const { change, submit } = form;
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">

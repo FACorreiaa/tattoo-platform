@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 
 import { OWN, READ_CALENDAR } from "@/features/agenda/agendaFixtures.ts";
+import { press } from "@/features/agenda/agendaHarness.ts";
 import { openSettings } from "@/features/agenda/settingsHarness.ts";
 import { setLocale } from "@/features/i18n/locale.ts";
 import { m } from "@/paraglide/messages.js";
@@ -85,6 +86,27 @@ async function box(name: string): Promise<HTMLElement> {
   return found;
 }
 
+/** Sends the card's own form: the artist's hours have a "Guardar" too. */
+async function save(): Promise<void> {
+  const principal = await box("Principal");
+  const form = principal.closest("form");
+  if (form !== null) {
+    fireEvent.submit(form);
+  }
+}
+
+async function toggle(name: string): Promise<void> {
+  fireEvent.click(await box(name));
+}
+
+/** "Desligar", and yes. */
+async function disconnect(): Promise<void> {
+  await card();
+  press(m.calendar_disconnect());
+  await screen.findByRole("dialog", { name: m.calendar_disconnect_title() });
+  press(m.calendar_disconnect());
+}
+
 export { NOT_CONNECTED } from "./calendarQueries.ts";
 export {
   AFTER_RETRY,
@@ -92,6 +114,7 @@ export {
   BROKEN,
   card,
   CONNECTED,
+  disconnect,
   DISCONNECT,
   failingFirst,
   FAMILY,
@@ -102,6 +125,8 @@ export {
   READ_CALENDAR,
   READ_LIST,
   refusal,
+  save,
   SAVE_CHOICE,
   START,
+  toggle,
 };

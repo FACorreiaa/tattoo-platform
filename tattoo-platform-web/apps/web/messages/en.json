@@ -1420,6 +1420,7 @@
   "calendar_unreadable_one": "One calendar",
   "calendar_unreadable_hint": "Check in Google Calendar that you still have access. If you no longer use it, untick it here and save.",
   "calendar_unreadable_gone": "It is no longer in your account. Save the choice below to leave it out.",
+  "calendar_unreadable_gone_all": "It is no longer in your account. To leave it out, disconnect and connect again.",
   "calendar_broken": "The connection to Google has ended",
   "calendar_broken_body": "New sessions do not reach your calendar, and we no longer read when you are busy. The last busy times we read still count. Connect again to bring everything up to date.",
   "calendar_said_connected": "Google Calendar connected.",

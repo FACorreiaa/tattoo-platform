@@ -125,6 +125,18 @@ describe(CalendarList, () => {
       expect(screen.getByText(m.calendar_unreadable_gone())).toBeDefined();
     });
 
+    it("is let go of by connecting again when the account has no calendar left to save", async () => {
+      expect.assertions(2);
+
+      openCard(
+        { ...CONNECTED, unreadable: ["gone@example.test"] },
+        { routes: { [READ_LIST]: json(200, { items: [] }) } },
+      );
+
+      await expect(screen.findByText(m.calendar_unreadable_gone_all())).resolves.toBeDefined();
+      expect(screen.queryByText(m.calendar_unreadable_gone())).toBeNull();
+    });
+
     it("is said without the list too, and not that it is gone from the account", async () => {
       expect.assertions(2);
 

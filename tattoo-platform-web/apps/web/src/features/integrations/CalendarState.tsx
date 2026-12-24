@@ -8,11 +8,17 @@ import { CalendarList } from "./CalendarList.tsx";
 import type { CalendarConnection } from "./calendarQueries.ts";
 import { calendarsQuery } from "./calendarQueries.ts";
 import { ConnectButton } from "./ConnectButton.tsx";
+import { useLookAgain } from "./useLookAgain.ts";
 import { WarningNote } from "./WarningNote.tsx";
 
 interface StateProps {
   studioSlug: string;
   connection: CalendarConnection;
+}
+
+interface CalendarStateProps extends StateProps {
+  /** The artist has just come back from connecting it. */
+  isNew: boolean;
 }
 
 function NotConnected({ studioSlug }: { studioSlug: string }): ReactElement {
@@ -60,9 +66,10 @@ function MissingPermissions({ studioSlug, connection: { canReadBusy, canWrite } 
   );
 }
 
-function Connected({ studioSlug, connection }: StateProps): ReactElement {
+function Connected({ studioSlug, connection, isNew }: CalendarStateProps): ReactElement {
   const { canReadBusy, canWrite } = connection;
   const list = useQuery({ ...calendarsQuery(studioSlug), enabled: canReadBusy });
+  const lookAgain = useLookAgain({ studioSlug, connection, calendars: list.data, isNew });
   return (
     <>
       <CalendarFacts studioSlug={studioSlug} connection={connection} calendars={list.data} />
@@ -70,7 +77,7 @@ function Connected({ studioSlug, connection }: StateProps): ReactElement {
       {canReadBusy ? (
         <>
           <UnreadableCalendars connection={connection} calendars={list.data} />
-          <CalendarList studioSlug={studioSlug} list={list} />
+          <CalendarList studioSlug={studioSlug} list={list} onStored={lookAgain} />
         </>
       ) : undefined}
     </>
@@ -78,12 +85,12 @@ function Connected({ studioSlug, connection }: StateProps): ReactElement {
 }
 
 /** What the card says and offers, by how the connection stands. */
-function CalendarState({ studioSlug, connection }: StateProps): ReactElement | undefined {
+function CalendarState({ studioSlug, connection, isNew }: CalendarStateProps): ReactElement | undefined {
   if (connection.status === "none") {
     return <NotConnected studioSlug={studioSlug} />;
   }
   if (connection.status === "active") {
-    return <Connected studioSlug={studioSlug} connection={connection} />;
+    return <Connected studioSlug={studioSlug} connection={connection} isNew={isNew} />;
   }
   return connection.status === "off" ? undefined : <Broken studioSlug={studioSlug} connection={connection} />;
 }

@@ -1,4 +1,4 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactElement } from "react";
 import { useCallback, useEffect } from "react";
@@ -6,52 +6,74 @@ import { useCallback, useEffect } from "react";
 import { useRecheckWhenLost } from "@/features/campaigns/useRecheckWhenLost.ts";
 import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
-import { Button } from "@/ui/Button.tsx";
-import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { CalendarChoice } from "./CalendarChoice.tsx";
 import type { CalendarInfo } from "./calendarQueries.ts";
-import { calendarFailureMessage, followRefusal, isConnectionOver } from "./calendarQueries.ts";
+import { calendarFailureMessage, connectionQuery, followRefusal, isConnectionOver } from "./calendarQueries.ts";
+import { ReadFailed } from "./ReadFailed.tsx";
+import { useLastError } from "./useLastError.ts";
+
+interface ListFailedProps {
+  studioSlug: string;
+  list: UseQueryResult<CalendarInfo[], unknown>;
+  /** Why it was last not read. */
+  error: unknown;
+}
 
 interface CalendarListProps {
   studioSlug: string;
   list: UseQueryResult<CalendarInfo[], unknown>;
+  /** A choice is stored, and a job reads the calendars; `lastReadAt` is the reading before it. */
+  onStored: (lastReadAt: string | undefined) => void;
 }
 
-/** Why the calendars are not there, and the way to ask again. */
-function ListFailed({ studioSlug, list: { error, refetch } }: CalendarListProps): ReactElement | undefined {
+/** While they load: "A carregar os teus calendários…". */
+function Loading(): ReactElement {
+  return <output className="text-base text-muted-foreground">{m.calendar_list_loading()}</output>;
+}
+
+/**
+ * Why the calendars are not there, and the way to ask again. A refusal that says the connection changed has it read
+ * again, which takes this away; only when that fails too is there something to say.
+ */
+function ListFailed({ studioSlug, list, error }: ListFailedProps): ReactElement | undefined {
+  const { errorUpdatedAt, refetch } = list;
   const queryClient = useQueryClient();
+  const connection = useQuery({ ...connectionQuery(studioSlug), enabled: false });
+  const { refetch: readConnection } = connection;
   useRecheckWhenLost(error);
   useEffect(() => {
     followRefusal(queryClient, studioSlug, error);
   }, [error, queryClient, studioSlug]);
-  const retry = useCallback(() => {
-    void refetch();
-  }, [refetch]);
-  if (isStudioSwitch(error) || isConnectionOver(error)) {
+  const ask = useCallback(async () => {
+    const answer = isConnectionOver(error) ? await readConnection() : undefined;
+    return answer === undefined || (answer.isSuccess && answer.data.status === "active") ? refetch() : answer;
+  }, [error, readConnection, refetch]);
+  if (isStudioSwitch(error)) {
     return undefined;
   }
-  return (
-    <div className="flex flex-col items-start gap-4">
-      <ErrorNote>{calendarFailureMessage(error, () => m.calendar_list_failed())}</ErrorNote>
-      <Button onPress={retry}>{m.common_retry()}</Button>
-    </div>
-  );
+  if (!isConnectionOver(error)) {
+    return <ReadFailed error={error} why={calendarFailureMessage(error, () => m.calendar_list_failed())} ask={ask} />;
+  }
+  if (connection.error === null && connection.dataUpdatedAt <= errorUpdatedAt) {
+    return <Loading />;
+  }
+  // Read again, and still there: then it is the calendars that did not come.
+  const why = connection.error === null ? m.calendar_list_failed() : m.calendar_failed();
+  return <ReadFailed error={error} why={why} ask={ask} />;
 }
 
 /** The calendars to choose from. Google is asked for them, so they come, or not, after the rest of the card. */
-function CalendarList({ studioSlug, list }: CalendarListProps): ReactElement {
-  const { data, isPending } = list;
-  if (isPending) {
-    return <output className="text-base text-muted-foreground">{m.calendar_list_loading()}</output>;
-  }
+function CalendarList({ studioSlug, list, onStored }: CalendarListProps): ReactElement {
+  const { data, error } = list;
+  const lastError = useLastError(error);
   if (data === undefined) {
-    return <ListFailed studioSlug={studioSlug} list={list} />;
+    return lastError === null ? <Loading /> : <ListFailed studioSlug={studioSlug} list={list} error={lastError} />;
   }
   return data.length === 0 ? (
     <p className="text-base text-muted-foreground">{m.calendar_list_empty()}</p>
   ) : (
-    <CalendarChoice studioSlug={studioSlug} calendars={data} />
+    <CalendarChoice studioSlug={studioSlug} calendars={data} onStored={onStored} />
   );
 }
 

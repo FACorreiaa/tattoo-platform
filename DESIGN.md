@@ -384,7 +384,9 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 ### Google Calendar
 
 On the agenda's settings, between the artist's own hours and their time off, for that artist alone. A
-studio that cannot connect one sees nothing, not even the heading. Its buttons are secondary and ghost,
+studio that cannot connect one sees nothing, not even the heading, and neither does an artist whose
+connection could not be read: nobody knows yet whether there is one. Only who came for the card, from Google
+or by the banner's link, is told that it failed. Its buttons are secondary and ghost,
 because "Guardar" for the hours is the page's primary.
 
 - **Not connected.** Three short lines in `muted-foreground` (where the sessions go, what stops being offered
@@ -393,7 +395,10 @@ because "Guardar" for the hours is the page's primary.
   under "Bloqueiam a tua agenda" with a ghost "Guardar"; a ghost "Desligar" last. The calendars come from
   Google, so they load, fail and are asked for again by themselves, with the rest in place.
 - **On its way.** A calendar still being made, or not read yet, is a plain line in `muted-foreground`. It is
-  never an error, and the line goes by itself.
+  never an error, and the line goes by itself: the card looks again for a minute after connecting and after
+  "Guardar", without touching what is being ticked, the focus or what was announced.
+- **Asked for again.** What could not be read keeps its reason and "Tentar outra vez", pending, until the
+  answer; then the heading has the focus.
 - **Something to put right.** The warning icon, what does not work and what it means online, then what to do:
   a permission left out and a calendar that cannot be read, one note each. An access that ended takes the
   whole card, on a `card` surface, and says that the last busy times still count. "Ligar de novo" is

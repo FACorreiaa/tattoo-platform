@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { bodies, press } from "@/features/agenda/agendaHarness.ts";
@@ -12,6 +12,7 @@ import {
   BROKEN,
   card,
   CONNECTED,
+  disconnect,
   DISCONNECT,
   FAMILY,
   heading,
@@ -21,29 +22,10 @@ import {
   READ_CALENDAR,
   READ_LIST,
   refusal,
+  save,
   SAVE_CHOICE,
+  toggle,
 } from "./calendarHarness.ts";
-
-/** Sends the card's own form: the artist's hours have a "Guardar" too. */
-async function save(): Promise<void> {
-  const principal = await box("Principal");
-  const form = principal.closest("form");
-  if (form !== null) {
-    fireEvent.submit(form);
-  }
-}
-
-async function toggle(name: string): Promise<void> {
-  fireEvent.click(await box(name));
-}
-
-/** "Desligar", and yes. */
-async function disconnect(): Promise<void> {
-  await card();
-  press(m.calendar_disconnect());
-  await screen.findByRole("dialog", { name: m.calendar_disconnect_title() });
-  press(m.calendar_disconnect());
-}
 
 describe(CalendarChoice, () => {
   beforeEach(pinClock);
@@ -138,6 +120,30 @@ describe(CalendarChoice, () => {
       expect(kept.getAttribute("aria-checked")).toBe("true");
     });
 
+    it("is not undone by a read of the connection that began before", async () => {
+      expect.hasAssertions();
+
+      const reading = held();
+      let answer = json(200, CONNECTED);
+      const { queryClient } = openCard(CONNECTED, {
+        routes: {
+          [READ_CALENDAR]: (request) => answer(request),
+          [SAVE_CHOICE]: json(200, { ...CONNECTED, unreadable: [PRIVATE.id] }),
+        },
+      });
+      await toggle("Pessoal");
+      answer = reading.handler;
+      void queryClient.refetchQueries({ queryKey: ["calendar-connection"] });
+      await save();
+      await screen.findByText(m.calendar_choice_saved());
+      reading.release(Response.json(CONNECTED));
+      await waitFor(() => {
+        expect(queryClient.isFetching({ queryKey: ["calendar-connection"] })).toBe(0);
+      });
+
+      expect(screen.getByText(m.calendar_unreadable({ calendar: "“Pessoal”" }))).toBeDefined();
+    });
+
     it("becomes the reconnect state when Google ended the access meanwhile", async () => {
       expect.assertions(1);
 
@@ -222,6 +228,26 @@ describe(CalendarChoice, () => {
 
       expect(screen.getByRole("button", { name: m.calendar_connect() })).toBeDefined();
       expect(screen.queryByText(m.calendar_account({ account: MAIN.id }))).toBeNull();
+    });
+
+    it("does not say that the access ended: a save that is refused", async () => {
+      expect.hasAssertions();
+
+      const saving = held();
+      const { queryClient } = openCard(CONNECTED, {
+        routes: { [SAVE_CHOICE]: saving.handler, [DISCONNECT]: empty() },
+      });
+      await toggle("Pessoal");
+      await save();
+      await disconnect();
+      await screen.findByText(m.calendar_said_disconnected());
+      saving.release(Response.json({ code: "calendar_needs_reauth", message: "" }, { status: 409 }));
+      await waitFor(() => {
+        expect(queryClient.isMutating()).toBe(0);
+      });
+
+      expect(screen.getByRole("button", { name: m.calendar_connect() })).toBeDefined();
+      expect(screen.queryByText(m.calendar_broken())).toBeNull();
     });
 
     it("does not bring the connection back: a read of it, or of the calendars", async () => {

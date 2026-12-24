@@ -1,8 +1,7 @@
 import { useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import type { RefObject } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-import { CARD_ID } from "./cardId.ts";
+import { CARD_ID, cardHeading } from "./cardId.ts";
 
 /** What Google's way back says came of connecting. */
 type Outcome = "connected" | "denied" | "failed";
@@ -10,9 +9,10 @@ type News = Outcome | "disconnected";
 
 interface CalendarNews {
   news: News | undefined;
+  /** The artist came to this page for the card: from Google, or by a link to it. */
+  isAwaited: boolean;
   /** It was disconnected here: the button that did it has gone. */
   onDisconnected: () => void;
-  headingRef: RefObject<HTMLHeadingElement | null>;
 }
 
 const OUTCOMES: readonly string[] = ["connected", "denied", "failed"] satisfies readonly Outcome[];
@@ -21,19 +21,11 @@ function isOutcome(value: unknown): value is Outcome {
   return typeof value === "string" && OUTCOMES.includes(value);
 }
 
-/** The heading at the top of the screen, so that the card is under it, with the focus. */
-function goTo(heading: HTMLElement | null): void {
-  heading?.focus({ preventScroll: true });
-  heading?.scrollIntoView({ block: "start" });
-}
-
 /**
- * What to say at the card, with the focus on its heading. `?calendar=` in the address, where Google's way back ends,
- * is said once: it leaves the address at once, in place, so that neither a reload nor "back" says it again. A link to
- * the card (`#agenda-calendar`) takes the focus there too.
+ * What to say at the card. `?calendar=` in the address, where Google's way back ends, is said once: it leaves the
+ * address at once, in place, so that neither a reload nor "back" says it again.
  */
-function useCalendarNews(isShown: boolean): CalendarNews {
-  const headingRef = useRef<HTMLHeadingElement>(null);
+function useCalendarNews(): CalendarNews {
   // Read here and not by the route's `validateSearch`: a route's options ship with every public page.
   const { calendar }: Readonly<Record<string, unknown>> = useSearch({ strict: false });
   const isLinked = useLocation({ select: ({ hash }) => hash === CARD_ID });
@@ -44,16 +36,22 @@ function useCalendarNews(isShown: boolean): CalendarNews {
       void navigate({ to: "/app/agenda/settings", search: {}, replace: true, resetScroll: false });
     }
   }, [calendar, navigate]);
-  useEffect(() => {
-    if (isShown && (news !== undefined || isLinked)) {
-      goTo(headingRef.current);
-    }
-  }, [isLinked, isShown, news]);
   const onDisconnected = useCallback(() => {
     setNews("disconnected");
   }, []);
-  return { news, onDisconnected, headingRef };
+  return { news, isAwaited: news !== undefined || isLinked, onDisconnected };
+}
+
+/** Takes the focus to the card's heading, at the top of the screen, once for each `reason`; not without one. */
+function useGoToCard(reason: string | undefined): void {
+  useEffect(() => {
+    if (reason !== undefined) {
+      const heading = cardHeading();
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start" });
+    }
+  }, [reason]);
 }
 
 export type { News };
-export { useCalendarNews };
+export { useCalendarNews, useGoToCard };

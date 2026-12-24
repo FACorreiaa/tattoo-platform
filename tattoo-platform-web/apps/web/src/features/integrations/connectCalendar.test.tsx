@@ -97,6 +97,18 @@ describe(CalendarCard, () => {
       });
     });
 
+    it("is connected for someone who comes back to the page after it worked", async () => {
+      expect.assertions(1);
+
+      openCard(NOT_CONNECTED, {
+        routes: { [READ_CALENDAR]: onceThen(json(200, NOT_CONNECTED), json(200, CONNECTED)) },
+      });
+      await screen.findByRole("button", { name: m.calendar_connect() });
+      comeBack();
+
+      await expect(screen.findByRole("button", { name: m.calendar_disconnect() })).resolves.toBeDefined();
+    });
+
     it("says when it did not work, and stays", async () => {
       expect.hasAssertions();
 

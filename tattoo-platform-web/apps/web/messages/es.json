@@ -1420,6 +1420,7 @@
   "calendar_unreadable_one": "un calendario",
   "calendar_unreadable_hint": "Mira en Google Calendar si todavía tienes acceso. Si ya no lo usas, desmárcalo aquí y guarda.",
   "calendar_unreadable_gone": "Ya no está en tu cuenta. Guarda la elección de abajo para dejar de contar con él.",
+  "calendar_unreadable_gone_all": "Ya no está en tu cuenta. Para dejar de contar con él, desconecta y vuelve a conectar.",
   "calendar_broken": "La conexión con Google ha terminado",
   "calendar_broken_body": "Las sesiones nuevas no llegan a tu calendario y ya no leemos lo que tienes ocupado. Las últimas horas ocupadas que leímos siguen contando. Vuelve a conectar para ponerlo todo al día.",
   "calendar_said_connected": "Google Calendar conectado.",
