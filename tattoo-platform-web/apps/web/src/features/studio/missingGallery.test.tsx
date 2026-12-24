@@ -1,8 +1,7 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { LOCALE_STORAGE_KEY, setLocale } from "@/features/i18n/locale.ts";
-import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { json, pause, stubApi } from "@/testing/stubApi.ts";
 
@@ -11,12 +10,8 @@ import { StudioRoute } from "./StudioRoute.tsx";
 
 // The gallery's chunk does not arrive: a dropped connection, or a deploy that took the file away.
 
-const network = vi.hoisted(() => ({ isDown: true }));
-vi.mock(import("./Gallery.tsx"), (importOriginal) => {
-  if (network.isDown) {
-    throw new Error("no such chunk");
-  }
-  return importOriginal();
+vi.mock(import("./Gallery.tsx"), () => {
+  throw new Error("no such chunk");
 });
 
 const STUDIO: PublicStudio = {
@@ -65,21 +60,10 @@ function Studio(): ReturnType<typeof StudioRoute> {
   return <StudioRoute lookup={LOOKUP} />;
 }
 
-async function open(): Promise<void> {
-  renderRoutes({ "/demo": Studio }, "/demo");
-  await pause(SETTLE_MS);
-}
-
-async function retry(): Promise<void> {
-  fireEvent.click(screen.getByRole("button", { name: m.common_retry() }));
-  await pause(SETTLE_MS);
-}
-
 describe("a studio's page whose gallery does not load", () => {
   beforeEach(() => {
     localStorage.setItem(LOCALE_STORAGE_KEY, "pt-PT");
     setLocale("pt-PT");
-    network.isDown = true;
     stubApi({
       "GET /public/studios/demo/booking": json(OK, {
         open: false,
@@ -96,32 +80,18 @@ describe("a studio's page whose gallery does not load", () => {
     localStorage.clear();
   });
 
-  it("keeps all the rest, and says in its place that the work is missing", async () => {
-    expect.assertions(4);
+  it("keeps all the rest, says in its place that the work is missing, and links to the page again", async () => {
+    expect.assertions(5);
 
-    await open();
+    globalThis.history.replaceState(undefined, "", "/demo?tags=t1#top");
+    renderRoutes({ "/demo": Studio }, "/demo?tags=t1");
+    await pause(SETTLE_MS);
 
     expect(screen.queryByRole("heading", { level: 1, name: STUDIO.name })).not.toBeNull();
     expect(screen.queryByText("Linha fina.")).not.toBeNull();
     expect(screen.queryByText("Fine line")).not.toBeNull();
-    expect(screen.queryByRole("alert")?.textContent).toBe(
-      "Não foi possível carregar os trabalhos. Tenta outra vez, ou recarrega a página.",
-    );
-  });
-
-  it("asks for it again, and moves the focus from the button to the work that took its place", async () => {
-    expect.assertions(4);
-
-    await open();
-    await retry();
-
-    expect(screen.queryByRole("alert")).not.toBeNull();
-
-    network.isDown = false;
-    await retry();
-
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("link", { name: "Rosa no antebraço" })).not.toBeNull();
-    expect(document.activeElement?.contains(screen.getByRole("link", { name: "Rosa no antebraço" }))).toBe(true);
+    expect(screen.queryByRole("alert")?.textContent).toBe("Não foi possível carregar os trabalhos.");
+    // Another load of the page, not a jump in it, and with the filter it may have.
+    expect(screen.getByRole("link", { name: "Recarregar a página" }).getAttribute("href")).toBe("/demo?tags=t1");
   });
 });

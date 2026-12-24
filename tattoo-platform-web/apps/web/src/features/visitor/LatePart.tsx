@@ -1,10 +1,8 @@
 import type { ComponentType, ReactElement } from "react";
-import { createElement, useCallback, useEffect, useRef, useState } from "react";
+import { createElement } from "react";
 
-import { Button } from "@/components/ui/button.tsx";
 import { useChunk } from "@/lib/useChunk.ts";
 import { m } from "@/paraglide/messages.js";
-import { SHADCN_VARIANT } from "@/ui/buttonStyles.ts";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 interface LatePartProps<Props> {
@@ -18,43 +16,30 @@ interface LatePartProps<Props> {
 
 /**
  * A part of a public page in its own chunk, which people come for: if it does not load the rest of the page stays, and
- * this says what is missing and asks for it again.
+ * this says what is missing, with a link that opens the page again. Not a button that imports it once more: a browser
+ * may keep the failure for as long as the page is open, and the button would be in every studio page's first load.
  */
-function LatePart<Props extends object>({
-  load: loadPart,
-  props,
-  missing,
-}: LatePartProps<Props>): ReactElement | undefined {
-  const [load, setLoad] = useState(() => loadPart);
+function LatePart<Props extends object>({ load, props, missing }: LatePartProps<Props>): ReactElement | undefined {
   const { Part, hasFailed = false } = useChunk(load);
-  const hasPressed = load !== loadPart;
-  const root = useRef<HTMLDivElement>(null);
-  const press = useCallback(() => {
-    // Another function, for another try.
-    setLoad(() => () => loadPart());
-  }, [loadPart]);
-  // From the button that was pressed to what took its place.
-  useEffect(() => {
-    if (hasPressed && Part !== undefined) {
-      (root.current?.querySelector<HTMLElement>("a, button") ?? root.current)?.focus();
-    }
-  }, [hasPressed, Part]);
   if (Part !== undefined) {
-    return (
-      <div ref={root} tabIndex={-1}>
-        {createElement(Part, props)}
-      </div>
-    );
+    return createElement(Part, props);
   }
-  return hasFailed || hasPressed ? (
-    <div className="flex flex-col items-start gap-4">
-      {hasFailed ? <ErrorNote>{missing}</ErrorNote> : undefined}
-      {/* shadcn's own: the spinner of `ui/Button` would be in the first load of every studio's page, for this alone. */}
-      <Button variant={SHADCN_VARIANT.ghost} aria-busy={!hasFailed} onClick={press}>
-        {hasFailed ? m.common_retry() : m.common_loading()}
-      </Button>
+  if (!hasFailed) {
+    return undefined;
+  }
+  // The address without its fragment, which alone would only scroll; with the gallery's filter.
+  const { pathname, search } = globalThis.location;
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <ErrorNote>{missing}</ErrorNote>
+      <a
+        href={`${pathname}${search}`}
+        className="inline-flex min-h-11 items-center text-base text-primary-text underline decoration-1 underline-offset-4"
+      >
+        {m.common_reload()}
+      </a>
     </div>
-  ) : undefined;
+  );
 }
 
 export { LatePart };

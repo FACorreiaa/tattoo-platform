@@ -7,21 +7,17 @@ import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import { pause, stubApi } from "@/testing/stubApi.ts";
 
-import { appointment, MANAGE, press, setUp, tearDown, title } from "./bookingHarness.ts";
+import { appointment, MANAGE, setUp, tearDown, title } from "./bookingHarness.ts";
 import { ManageHarness } from "./HarnessPages.tsx";
 
 // A part of a page that comes in its own chunk, which does not arrive: a dropped connection, or a deploy that took
 // the file away.
 
-const network = vi.hoisted(() => ({ isDown: true }));
 vi.mock(import("./Offer.tsx"), () => {
   throw new Error("no such chunk");
 });
-vi.mock(import("./CancelBooking.tsx"), (importOriginal) => {
-  if (network.isDown) {
-    throw new Error("no such chunk");
-  }
-  return importOriginal();
+vi.mock(import("./CancelBooking.tsx"), () => {
+  throw new Error("no such chunk");
 });
 
 const STUDIO: PublicStudio = {
@@ -39,17 +35,8 @@ function Studio(): ReturnType<typeof StudioRoute> {
   return <StudioRoute lookup={LOOKUP} />;
 }
 
-async function openManage(): Promise<void> {
-  stubApi({ [MANAGE]: appointment() });
-  renderRoutes({ "/demo/manage": ManageHarness }, "/demo/manage");
-  await pause(SETTLE_MS);
-}
-
 describe("a page without one of its parts", () => {
-  beforeEach(() => {
-    setUp();
-    network.isDown = true;
-  });
+  beforeEach(setUp);
 
   afterEach(tearDown);
 
@@ -64,34 +51,16 @@ describe("a page without one of its parts", () => {
   });
 
   it("still says how the session stands when the way to cancel does not load, and why it is missing", async () => {
-    expect.assertions(3);
+    expect.assertions(4);
 
-    await openManage();
+    globalThis.history.replaceState(undefined, "", "/demo/manage");
+    stubApi({ [MANAGE]: appointment() });
+    renderRoutes({ "/demo/manage": ManageHarness }, "/demo/manage");
+    await pause(SETTLE_MS);
 
     expect(title()).toBe(m.manage_requested_title());
     expect(screen.queryByText("Leonor Vaz")).not.toBeNull();
-    expect(screen.queryByRole("alert")?.textContent).toBe(
-      "Não foi possível carregar o botão de cancelar. Tenta outra vez, ou recarrega a página.",
-    );
-  });
-
-  it("asks for the way to cancel again, and says so when it still does not come", async () => {
-    expect.assertions(4);
-
-    await openManage();
-    screen.getByRole("button", { name: m.common_retry() }).focus();
-    await press(m.common_retry());
-    await pause(SETTLE_MS);
-
-    expect(screen.queryByRole("alert")).not.toBeNull();
-    expect(document.activeElement?.textContent).toBe(m.common_retry());
-
-    network.isDown = false;
-    await press(m.common_retry());
-    await pause(SETTLE_MS);
-
-    expect(screen.queryByRole("alert")).toBeNull();
-    // In place of the button that was pressed.
-    expect(document.activeElement?.textContent).toBe(m.manage_cancel_request());
+    expect(screen.queryByRole("alert")?.textContent).toBe("Não foi possível carregar o botão de cancelar.");
+    expect(screen.getByRole("link", { name: "Recarregar a página" }).getAttribute("href")).toBe("/demo/manage");
   });
 });
