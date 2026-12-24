@@ -510,7 +510,7 @@ database. The public ones run as `rls.System` for the studio the slug names.
   agendas of all the artists concerned, in id order, then the rows. Inside the write's transaction it
   deadlocked, with or without those agendas (`TestExpireRace`). A request that expires between the two
   still holds its time: a booking over it is `slot_taken`, once, and a change of that request starts
-  over. The whole order is: `expireDue` and its commit, the artists' agendas, the session's row or the
+  over, once. The whole order is: `expireDue` and its commit, the artists' agendas, the session's row or the
   lead, and last the studio's request lock (`LockBookingRequests`), under which requests are counted
   and a confirmed one finds its client.
 - **Private links.** `/{slug}/booking/{token}` shows a session, never whose it is, and cancels it before
@@ -599,9 +599,15 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   cancellations by link a minute (429 `too_many_requests`). In the database: 2 open requests, and 4
   made in 24 hours whatever became of them, for one contact (any of the phone, the email and the
   handle) or one client of a personal link (409 `too_many_open_requests`), because each request mails
-  an address that may be a stranger's; 20 open for the studio (409 `booking_paused`), which `GET
-  /agenda` tells staff as `bookingPaused`. Someone with a personal link can hold 2 as the client and
+  an address that may be a stranger's; for the studio, 20 open, and 40 made in 24 hours whatever became
+  of them, because those mails share one sending quota with sign-in links (409 `booking_paused` for
+  both). All are counted under one lock per studio. While the studio takes bookings, `GET
+  /agenda` tells staff which of the two it is in `bookingPauseReason`: `open_requests` ends when some
+  are answered, `daily_requests` by itself, and it is the one given when both hold. So a flood can
+  pause a studio's booking for up to a day. Someone with a personal link can hold 2 as the client and
   2 with typed contacts: counting them together would tell a visitor whose contact it is.
+- **Private links are not kept.** The 201 that gives a booking's token and every answer of `GET
+  /public/studios/{slug}/bookings/{token}` say `Cache-Control: no-store`.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside

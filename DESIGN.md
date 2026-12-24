@@ -381,7 +381,7 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
   session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
-  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with another try. Any link that opens nothing gets one page, with the same words.
+  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
 
@@ -402,7 +402,8 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
   (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image
   loads, `loading="lazy"`. "Ver mais" adds the next 12 in place and moves focus to the first new
-  tile. Nothing published: no gallery at all. It is a lazy chunk, loaded after the hero.
+  tile. Nothing published: no gallery at all. It is a lazy chunk, loaded after the hero; when it does not
+  load, one line says so over a `primary-text` link, "Recarregar a página", and the rest of the page stays.
 - **Filter.** Above the grid, a ghost "Filtrar" with the number of applied tags, one removable
   ghost button per tag and "Limpar". "Filtrar" shows only when there is a tag to filter by, and
   opens a bottom `Sheet` (its own lazy chunk) with one group of toggles per tag group and "Ver

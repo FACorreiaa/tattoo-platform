@@ -244,6 +244,12 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] The console says that a session was cancelled, not by whom: the API does not return it
 - [ ] `invalid_policy` does not name the field
 - [ ] In mails, a session that ends at midnight reads as ending the next day at 00:00
+- [ ] A client with no email whose request expires is told by nobody: expired requests leave every list in the console, and "Preparar mensagem" is only on the session's page
+- [ ] A request matched with a client by phone or Instagram alone, with no email typed, mails the stored client a working cancel link: right for a returning client, wrong when the match is
+- [ ] The client list still needs the country code of a phone number; the intake, the booking form and a new session take one of the studio's country without it
+- [ ] A message prepared in the agenda's list of requests stays when that session changes elsewhere, with its old time; on the session's page it goes
+- [ ] Before the production release: check what the ingress and Loki logs keep of `/{slug}/booking/{token}` paths, as whoever reads one has the link; the API's own log redacts them
+- [ ] Promoting the booking release, if it must be undone: roll forward, never the image back alone. With the old one nothing expires open requests, and the links already mailed open no page
 
 ## Not in the MVP
 
