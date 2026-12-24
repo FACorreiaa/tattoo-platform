@@ -27,19 +27,21 @@ const apiProxy = {
 
 /**
  * The chunks that load what they import only once they are here: a console route's (`app.tsx` or `app.<page>.tsx`
- * in src/routes), the two of a booking (`$slug.book.tsx` and `$slug.booking.….tsx`), the privacy dialog's, and the
- * parts a public page can stand without (`useChunk`). No other public route's name starts so.
+ * in src/routes), the way in to it (`login.tsx`, `auth.verify.tsx`), the two of a booking (`$slug.book.tsx` and
+ * `$slug.booking.….tsx`), the privacy dialog's, and the parts a public page can stand without (`useChunk`). No other
+ * public route's name starts so.
  */
-const LEAN_CHUNK = /^assets\/(?:app[.-]|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-)/u;
+const LEAN_CHUNK =
+  /^assets\/(?:app[.-]|login-|auth\.verify-|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-)/u;
 
 /**
  * What to preload with a chunk. Vite writes the whole list of a lazy chunk's imports into the chunk that asks for
  * it, and every route is asked for by the entry, which every public page loads: 2 KiB gzipped of console file
  * names. A lean chunk keeps only its stylesheets there (Vite loads them from this list; today the app has one, in
  * index.html). What it costs: the shared parts of a console screen, of a booking page, of the privacy dialog or of
- * a late part are found once its own chunk is here, one round trip later. The booking pages pay it so that the studio's page and
- * the intake, which more people open, do not carry their lists. The other public routes, the login and index.html
- * preload everything.
+ * a late part are found once its own chunk is here, one round trip later. The booking pages and the
+ * login pay it so that the studio's page and the intake, which more people open, do not carry their lists. The other
+ * public routes and index.html preload everything.
  */
 function preloadsOf(file: string, deps: string[], { hostType }: { hostType: "html" | "js" }): string[] {
   return hostType === "js" && LEAN_CHUNK.test(file) ? deps.filter((dep) => dep.endsWith(".css")) : deps;

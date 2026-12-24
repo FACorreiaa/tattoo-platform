@@ -18,13 +18,14 @@ async function loadCancelBooking(): Promise<typeof CancelBooking> {
  * stands is on the screen. If it does not load, that stays, and this says so and asks for it again.
  */
 function CancelPart({ isRequest, onCancel }: CancelBookingProps): ReactElement | undefined {
-  const { Part, hasFailed, retry } = useChunk(loadCancelBooking);
-  const [hasPressed, setHasPressed] = useState(false);
+  const [load, setLoad] = useState(() => loadCancelBooking);
+  const { Part, hasFailed = false } = useChunk(load);
+  const hasPressed = load !== loadCancelBooking;
   const root = useRef<HTMLDivElement>(null);
   const press = useCallback(() => {
-    setHasPressed(true);
-    retry();
-  }, [retry]);
+    // Another function, for another try.
+    setLoad(() => () => loadCancelBooking());
+  }, []);
   // From the button that was pressed to the one that took its place.
   useEffect(() => {
     if (hasPressed && Part !== undefined) {

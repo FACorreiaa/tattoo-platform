@@ -1,46 +1,40 @@
 import type { ComponentType } from "react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 interface Chunk<Props> {
   /** The component; undefined until its chunk is here. */
-  Part: ComponentType<Props> | undefined;
-  /** The last try did not bring it. */
-  hasFailed: boolean;
-  retry: () => void;
+  Part?: ComponentType<Props>;
+  /** It did not come. */
+  hasFailed?: true;
 }
+
+const WAITING = {};
 
 /**
  * A part of a page that comes in a chunk of its own, and that the page can stand without. Not with `React.lazy`, which
  * hands a chunk that did not load to the error boundary, in place of the whole page, and keeps the failure for good.
- * `load` must be the same function from one render to the next.
+ * `load` must be the same function from one render to the next: a new one is a new try.
  */
 function useChunk<Props>(load: () => Promise<ComponentType<Props>>): Chunk<Props> {
-  const [tries, setTries] = useState(0);
-  const [answer, setAnswer] = useState<{ part?: ComponentType<Props>; tries: number }>();
+  const [answer, setAnswer] = useState<{ load: unknown; chunk: Chunk<Props> }>();
   useEffect(() => {
     let live = true;
     void (async () => {
+      let chunk: Chunk<Props> = { hasFailed: true };
       try {
-        const part = await load();
-        if (live) {
-          setAnswer({ part, tries });
-        }
+        chunk = { Part: await load() };
       } catch {
-        if (live) {
-          setAnswer({ tries });
-        }
+        // Without its part the page still says all the rest.
+      }
+      if (live) {
+        setAnswer({ load, chunk });
       }
     })();
     return () => {
       live = false;
     };
-  }, [load, tries]);
-  const retry = useCallback(() => {
-    setTries((count) => count + 1);
-  }, []);
-  const Part = answer?.part;
-  return { Part, hasFailed: Part === undefined && answer?.tries === tries, retry };
+  }, [load]);
+  return answer?.load === load ? answer.chunk : WAITING;
 }
 
-export type { Chunk };
 export { useChunk };

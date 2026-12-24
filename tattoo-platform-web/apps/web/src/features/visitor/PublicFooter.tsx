@@ -22,8 +22,8 @@ async function loadVisitorFooter(): Promise<typeof VisitorFooter> {
  * footer is without it.
  */
 function LateVisitorFooter({ slug, studio }: PublicFooterProps): ReactElement | undefined {
-  const { Part: Footer } = useChunk(loadVisitorFooter);
-  return Footer === undefined ? undefined : <Footer slug={slug} studio={studio} />;
+  const { Part } = useChunk(loadVisitorFooter);
+  return Part === undefined ? undefined : <Part slug={slug} studio={studio} />;
 }
 
 /** The footer of a studio's public pages: the visitor's part, and the language and theme. */
