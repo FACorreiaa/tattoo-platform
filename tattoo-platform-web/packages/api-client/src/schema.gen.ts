@@ -11302,6 +11302,8 @@ export interface operations {
             /** @description The studio has the request. */
             201: {
                 headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11371,6 +11373,8 @@ export interface operations {
             /** @description The session. */
             200: {
                 headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
                     [name: string]: unknown;
                 };
                 content: {
@@ -11380,6 +11384,8 @@ export interface operations {
             /** @description No studio has this slug (code studio_not_found). appointment_not_found: an unknown or malformed token, another studio's, or one that no longer opens. */
             404: {
                 headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
                     [name: string]: unknown;
                 };
                 content: {

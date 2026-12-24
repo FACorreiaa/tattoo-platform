@@ -121,6 +121,10 @@ func (h *Handler) ListPublicSlots(ctx context.Context, req api.ListPublicSlotsRe
 	return nil, err
 }
 
+// noStore is the Cache-Control of an answer about a private link: whoever has the link has the
+// session, so no browser or proxy may keep it.
+const noStore = "no-store"
+
 // RequestBooking stores a visitor's request. The answer says nothing about who they are.
 func (h *Handler) RequestBooking(ctx context.Context, req api.RequestBookingRequestObject) (api.RequestBookingResponseObject, error) {
 	st, err := h.ten.PublicStudio(ctx, req.Slug)
@@ -143,7 +147,10 @@ func (h *Handler) RequestBooking(ctx context.Context, req api.RequestBookingRequ
 		Note:    b.Note, Locale: string(b.Locale), Website: orEmpty(b.Website),
 	})
 	if err == nil {
-		return api.RequestBooking201JSONResponse{Token: out.Token, ExpiresAt: out.ExpiresAt.UTC()}, nil
+		return api.RequestBooking201JSONResponse{
+			Body:    api.BookingRequested{Token: out.Token, ExpiresAt: out.ExpiresAt.UTC()},
+			Headers: api.RequestBooking201ResponseHeaders{CacheControl: noStore},
+		}, nil
 	}
 	if errors.Is(err, ErrTooManyBookings) {
 		return api.RequestBooking429JSONResponse(errTooManyBookings), nil
@@ -167,19 +174,25 @@ func (h *Handler) RequestBooking(ctx context.Context, req api.RequestBookingRequ
 func (h *Handler) GetPublicAppointment(ctx context.Context, req api.GetPublicAppointmentRequestObject) (api.GetPublicAppointmentResponseObject, error) {
 	st, err := h.ten.PublicStudio(ctx, req.Slug)
 	if answer, ok := refusal(notFound, err); ok {
-		return api.GetPublicAppointment404JSONResponse(answer), nil
+		return linkNotFound(answer), nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	out, err := h.svc.PublicAppointment(ctx, st.ID, req.Token)
 	if answer, ok := refusal(notFound, err); ok {
-		return api.GetPublicAppointment404JSONResponse(answer), nil
+		return linkNotFound(answer), nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return api.GetPublicAppointment200JSONResponse(publicAppointmentToAPI(out)), nil
+	return api.GetPublicAppointment200JSONResponse{
+		Body: publicAppointmentToAPI(out), Headers: api.GetPublicAppointment200ResponseHeaders{CacheControl: noStore},
+	}, nil
+}
+
+func linkNotFound(answer api.Error) api.GetPublicAppointment404JSONResponse {
+	return api.GetPublicAppointment404JSONResponse{Body: answer, Headers: api.GetPublicAppointment404ResponseHeaders{CacheControl: noStore}}
 }
 
 // CancelPublicAppointment calls off the session a private link opens.

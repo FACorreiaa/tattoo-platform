@@ -836,6 +836,28 @@ func TestExpiredRequestByLink(t *testing.T) {
 	s.isExpired(t, row.ID)
 }
 
+// A private link opens a session for whoever has it, so neither the answer that gives it nor any
+// it gets is kept by a browser or a proxy.
+func TestLinkIsNotStored(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	made := s.ask(t, "", s.asked(flash, on(20, 10), nil))
+	link := bookings + "/" + want[api.BookingRequested](t, made, http.StatusCreated).Token
+	for name, c := range map[string]struct {
+		rec    *httptest.ResponseRecorder
+		status int
+	}{
+		"the token":       {made, http.StatusCreated},
+		"the session":     {s.visit(t, link), http.StatusOK},
+		"no such session": {s.visit(t, link+"x"), http.StatusNotFound},
+		"no such studio":  {s.visit(t, "/public/studios/nobody/bookings/x"), http.StatusNotFound},
+	} {
+		if got := c.rec.Header().Get("Cache-Control"); c.rec.Code != c.status || got != "no-store" {
+			t.Errorf("%s: %d with Cache-Control %q, want %d with no-store", name, c.rec.Code, got, c.status)
+		}
+	}
+}
+
 // Staff can book a session with an artist who never gave a public name. Nothing stands in for
 // it: least of all their email, which visit looks for.
 func TestLinkWithNoArtistName(t *testing.T) {

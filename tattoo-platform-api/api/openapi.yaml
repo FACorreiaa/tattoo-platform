@@ -5814,6 +5814,12 @@ paths:
         "201":
           description: >-
             The studio has the request.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -5866,6 +5872,12 @@ paths:
         "200":
           description: >-
             The session.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -5873,6 +5885,12 @@ paths:
         "404":
           description: >-
             No studio has this slug (code studio_not_found). appointment_not_found: an unknown or malformed token, another studio's, or one that no longer opens.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
           content:
             application/json:
               schema:
