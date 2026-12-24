@@ -6,10 +6,13 @@ import { isStudioSwitch } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
+import { MoreRows } from "./MoreRows.tsx";
 import type { EngagementItem, EngagementOrder } from "./overviewQueries.ts";
 import { engagementQuery } from "./overviewQueries.ts";
+import { useFirstRows } from "./useFirstRows.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
+const NO_ITEMS: readonly EngagementItem[] = [];
 
 interface EngagementListProps {
   studioSlug: string;
@@ -24,10 +27,14 @@ interface EngagementListProps {
   children: (items: readonly EngagementItem[]) => ReactNode;
 }
 
-/** One ranking of the studio's clients (`listEngagement`), with its own loading, failure and empty states. */
+/**
+ * One ranking of the studio's clients (`listEngagement`), with its own loading, failure and empty states: its
+ * first rows, and the rest behind "Ver mais".
+ */
 function EngagementList({ studioSlug, order, id, title, lead, empty, children }: EngagementListProps): ReactElement {
   const list = useQuery(engagementQuery(studioSlug, order));
   useRecheckWhenLost(list.error);
+  const { shown, hasMore, isOpen, toggle } = useFirstRows(list.data ?? NO_ITEMS);
   return (
     <section aria-labelledby={id} className="flex flex-col gap-4">
       <div className="flex max-w-(--container-prose) flex-col gap-2">
@@ -42,7 +49,8 @@ function EngagementList({ studioSlug, order, id, title, lead, empty, children }:
       {list.isSuccess && list.data.length === 0 ? (
         <p className="text-base text-muted-foreground">{empty}</p>
       ) : undefined}
-      {list.isSuccess && list.data.length > 0 ? children(list.data) : undefined}
+      {shown.length > 0 ? children(shown) : undefined}
+      {hasMore ? <MoreRows isOpen={isOpen} onToggle={toggle} headingId={id} /> : undefined}
     </section>
   );
 }

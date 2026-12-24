@@ -1,89 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
 import { useMemo } from "react";
 
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table.tsx";
+import { TableCell, TableRow } from "@/components/ui/table.tsx";
 import { postsQuery } from "@/features/portfolio/portfolioQueries.ts";
 import { postName } from "@/features/portfolio/postName.ts";
-import { formatNumber } from "@/features/vip/vipFormat.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { TopPost, TopStyle } from "./overviewQueries.ts";
-
-const SECTION_TITLE = "text-xl font-semibold";
-const NUMBER = "text-end tabular-nums";
-
-/** What a style and a post are both counted by. */
-interface Views {
-  clients: number;
-  attributedViews: number;
-  anonymousViews: number;
-}
-
-function ViewCells({ views }: { views: Views }): ReactElement {
-  return (
-    <>
-      <TableCell className={NUMBER}>{formatNumber(views.clients)}</TableCell>
-      <TableCell className={NUMBER}>{formatNumber(views.attributedViews)}</TableCell>
-      <TableCell className={NUMBER}>{formatNumber(views.anonymousViews)}</TableCell>
-    </>
-  );
-}
-
-interface ViewsTableProps {
-  /** The first column's heading: what is counted. */
-  subject: string;
-  children: ReactNode;
-}
-
-/** Clients, their attributed views and the anonymous views, apart, for each row. */
-function ViewsTable({ subject, children }: ViewsTableProps): ReactElement {
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>{subject}</TableHead>
-          <TableHead className="text-end">{m.insights_col_clients()}</TableHead>
-          <TableHead className="text-end">{m.insights_col_attributed()}</TableHead>
-          <TableHead className="text-end">{m.insights_col_anonymous()}</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>{children}</TableBody>
-    </Table>
-  );
-}
-
-interface TopSectionProps {
-  id: string;
-  title: string;
-  lead: string;
-  children: ReactNode;
-}
-
-function TopSection({ id, title, lead, children }: TopSectionProps): ReactElement {
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-4">
-      <div className="flex max-w-(--container-prose) flex-col gap-2">
-        <h2 id={id} className={SECTION_TITLE}>
-          {title}
-        </h2>
-        <p className="text-base text-muted-foreground">{lead}</p>
-      </div>
-      {children}
-    </section>
-  );
-}
+import { TopSection, ViewCells, ViewsTable } from "./TopSection.tsx";
+import { useFirstRows } from "./useFirstRows.ts";
 
 /** The ten most viewed styles of the last 90 days: views by known clients and by anyone else, apart. */
 function TopStyles({ styles }: { styles: readonly TopStyle[] }): ReactElement {
+  const rows = useFirstRows(styles);
   return (
-    <TopSection id="insights-styles" title={m.insights_styles_title()} lead={m.insights_styles_lead()}>
+    <TopSection id="insights-styles" title={m.insights_styles_title()} lead={m.insights_styles_lead()} rows={rows}>
       {styles.length === 0 ? (
         <p className="text-base text-muted-foreground">{m.insights_styles_empty()}</p>
       ) : (
         <ViewsTable subject={m.insights_col_style()}>
-          {styles.map((style) => (
+          {rows.shown.map((style) => (
             <TableRow key={style.styleId}>
               <TableCell className="break-words whitespace-normal">{style.name}</TableCell>
               <ViewCells views={style} />
@@ -140,14 +78,15 @@ interface TopPostsProps {
  */
 function TopPosts({ studioSlug, posts, canOpen }: TopPostsProps): ReactElement {
   const known = useQuery({ ...postsQuery(studioSlug), enabled: canOpen && posts.length > 0 });
+  const rows = useFirstRows(posts);
   const byId = useMemo(() => new Map((known.data ?? []).map((post) => [post.id, post])), [known.data]);
   return (
-    <TopSection id="insights-posts" title={m.insights_posts_title()} lead={m.insights_posts_lead()}>
+    <TopSection id="insights-posts" title={m.insights_posts_title()} lead={m.insights_posts_lead()} rows={rows}>
       {posts.length === 0 ? (
         <p className="text-base text-muted-foreground">{m.insights_posts_empty()}</p>
       ) : (
         <ViewsTable subject={m.insights_col_post()}>
-          {posts.map((post) => {
+          {rows.shown.map((post) => {
             const found = byId.get(post.postId);
             const title = post.title?.trim() ?? "";
             const fallback = found === undefined ? m.portfolio_untitled() : postName(found);

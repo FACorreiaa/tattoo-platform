@@ -512,6 +512,8 @@
   "insights_chart_label": "Gráfico de barras: clientes por estado en cada uno de los últimos 12 meses. Los mismos números están en «Ver los números».",
   "insights_chart_numbers": "Ver los números",
   "insights_col_month": "Mes",
+  "insights_more": "Ver más",
+  "insights_less": "Ver menos",
   "insights_fading_title": "Perdiendo interés",
   "insights_fading_lead": "Sin actividad registrada desde hace más de 30 días y hasta 90. Envíales su enlace personal para que vuelvan a la página.",
   "insights_fading_empty": "Ningún cliente está perdiendo interés.",
