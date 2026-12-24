@@ -4,11 +4,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatNumber } from "@/features/vip/vipFormat.ts";
 import { m } from "@/paraglide/messages.js";
 
+import { COUNT_CELL, COUNT_HEAD, NAME_CELL } from "./countCells.ts";
 import { MoreRows } from "./MoreRows.tsx";
 import type { FirstRows } from "./useFirstRows.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
-const NUMBER = "text-end tabular-nums";
 
 /** What a style and a post are both counted by. */
 interface Views {
@@ -17,12 +17,17 @@ interface Views {
   anonymousViews: number;
 }
 
+/** What a row counts: a style's or a post's name. */
+function NameCell({ children }: { children: ReactNode }): ReactElement {
+  return <TableCell className={NAME_CELL}>{children}</TableCell>;
+}
+
 function ViewCells({ views }: { views: Views }): ReactElement {
   return (
     <>
-      <TableCell className={NUMBER}>{formatNumber(views.clients)}</TableCell>
-      <TableCell className={NUMBER}>{formatNumber(views.attributedViews)}</TableCell>
-      <TableCell className={NUMBER}>{formatNumber(views.anonymousViews)}</TableCell>
+      <TableCell className={COUNT_CELL}>{formatNumber(views.clients)}</TableCell>
+      <TableCell className={COUNT_CELL}>{formatNumber(views.attributedViews)}</TableCell>
+      <TableCell className={COUNT_CELL}>{formatNumber(views.anonymousViews)}</TableCell>
     </>
   );
 }
@@ -40,9 +45,9 @@ function ViewsTable({ subject, children }: ViewsTableProps): ReactElement {
       <TableHeader>
         <TableRow>
           <TableHead>{subject}</TableHead>
-          <TableHead className="text-end">{m.insights_col_clients()}</TableHead>
-          <TableHead className="text-end">{m.insights_col_attributed()}</TableHead>
-          <TableHead className="text-end">{m.insights_col_anonymous()}</TableHead>
+          <TableHead className={COUNT_HEAD}>{m.insights_col_clients()}</TableHead>
+          <TableHead className={COUNT_HEAD}>{m.insights_col_attributed()}</TableHead>
+          <TableHead className={COUNT_HEAD}>{m.insights_col_anonymous()}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>{children}</TableBody>
@@ -76,4 +81,4 @@ function TopSection({ id, title, lead, rows, children }: TopSectionProps): React
 }
 
 export type { TopSectionProps, Views, ViewsTableProps };
-export { TopSection, ViewCells, ViewsTable };
+export { NameCell, TopSection, ViewCells, ViewsTable };

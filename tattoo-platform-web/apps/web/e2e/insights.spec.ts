@@ -106,6 +106,23 @@ const REQUESTS = {
   waiting: 2,
 };
 
+/** A style a studio named itself, in one long word. */
+const LONG_STYLE = {
+  styleId: "60000000-0000-4000-8000-000000000001",
+  name: "Neotradicionalíssimo",
+  clients: 4,
+  attributedViews: 9,
+  anonymousViews: 31,
+};
+
+/** An overview with that style, so that the test does not lean on the names other specs leave behind. */
+const OVERVIEW = {
+  computedAt: "2026-12-24T04:00:00Z",
+  months: REQUESTS.months.map(({ month }) => ({ month, new: 1, active: 2, fading: 0, lost: 0 })),
+  topStyles: [LONG_STYLE],
+  topPosts: [],
+};
+
 test("the owner sees where requests come from, and what to do when there are none", async ({ page }) => {
   await signIn(page, say);
   await page.waitForURL("**/app");
@@ -117,6 +134,9 @@ test("the owner sees where requests come from, and what to do when there are non
   await page.route("**/api/insights/requests", async (route) => {
     await route.fulfill({ json: REQUESTS });
   });
+  await page.route("**/api/insights/overview", async (route) => {
+    await route.fulfill({ json: OVERVIEW });
+  });
   await page.reload();
   const months = requests.getByRole("region", { name: say("insights_requests_by_month") });
   // The header row and the five newest months.
@@ -125,9 +145,12 @@ test("the owner sees where requests come from, and what to do when there are non
   // On a small phone too, with a long word for a style, no table is wider than the screen: its last column would be
   // out of sight, and axe wants what scrolls to take the focus.
   await page.setViewportSize({ width: 360, height: 780 });
+  const styles = page.getByRole("region", { name: say("insights_styles_title") });
+  await expect(styles.getByText(LONG_STYLE.name)).toBeVisible();
   const overflows = await requests
     .getByRole("table")
+    .or(styles.getByRole("table"))
     .evaluateAll((tables) => tables.map((table) => table.scrollWidth - (table.parentElement?.clientWidth ?? 0)));
-  expect(overflows).toStrictEqual([0, 0, 0, 0]);
+  expect(overflows).toStrictEqual([0, 0, 0, 0, 0]);
   expect(await seriousViolations(page), "axe on /app/insights with requests").toStrictEqual([]);
 });
