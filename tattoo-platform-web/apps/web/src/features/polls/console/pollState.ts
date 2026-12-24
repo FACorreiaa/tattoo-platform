@@ -1,4 +1,5 @@
 import { m } from "@/paraglide/messages.js";
+import type { StatusState } from "@/ui/StatusBadge.tsx";
 
 import type { Poll } from "./pollQueries.ts";
 
@@ -10,4 +11,9 @@ function stateLabel(state: Poll["state"]): string {
   return state === "open" ? m.polls_state_open() : m.polls_state_closed();
 }
 
-export { stateLabel };
+/** How a poll's badge looks: an open one is collecting votes. */
+function stateBadge(state: Poll["state"]): StatusState {
+  return state === "open" ? "good" : "plain";
+}
+
+export { stateBadge, stateLabel };

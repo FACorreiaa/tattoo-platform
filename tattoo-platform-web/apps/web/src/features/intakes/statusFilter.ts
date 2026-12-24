@@ -1,6 +1,7 @@
 import { useSearch } from "@tanstack/react-router";
 
 import { m } from "@/paraglide/messages.js";
+import type { StatusState } from "@/ui/StatusBadge.tsx";
 
 import type { IntakeStatus } from "./intakeQueries.ts";
 
@@ -23,7 +24,15 @@ const STATUS_LABELS: Readonly<Record<IntakeStatus, () => string>> = {
   archived: () => m.inbox_status_archived(),
 };
 
-/** `?status=`, on the inbox and on the cards opened from it; left out for the new ones, the inbox's own start. */
+/** How a request's badge looks: a new one waits for the studio's answer. */
+const STATUS_BADGES: Readonly<Record<IntakeStatus, StatusState>> = {
+  new: "waiting",
+  replied: "plain",
+  booked: "good",
+  archived: "plain",
+};
+
+/** `?status=, on the inbox and on the cards opened from it; left out for the new ones, the inbox's own start. */
 interface StatusSearch {
   status?: IntakeStatus;
 }
@@ -46,4 +55,4 @@ function useStatusFilter(): IntakeStatus {
 }
 
 export type { StatusSearch };
-export { FILTER_LABELS, searchFor, STATUS_LABELS, STATUSES, statusOf, useStatusFilter };
+export { FILTER_LABELS, searchFor, STATUS_BADGES, STATUS_LABELS, STATUSES, statusOf, useStatusFilter };

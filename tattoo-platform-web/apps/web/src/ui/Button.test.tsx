@@ -31,10 +31,24 @@ describe(Button, () => {
   });
 
   // happy-dom does not compute CSS, so this checks the token class that gives min-height: 2.75rem (44 px).
-  it.each(["primary", "ghost"] as const)("has the 44 px minimum height as %s", (variant) => {
+  it.each(["primary", "secondary", "ghost", "link"] as const)("has the 44 px minimum height as %s", (variant) => {
     render(<Button variant={variant}>Enviar link</Button>);
 
     expect(screen.getByRole("button").classList.contains("min-h-11")).toBe(true);
+  });
+
+  it("fills a secondary button and leaves a link button bare", () => {
+    render(
+      <>
+        <Button variant="secondary">Adicionar</Button>
+        <Button variant="link">Ver tudo</Button>
+      </>,
+    );
+    const link = screen.getByRole("button", { name: "Ver tudo" });
+
+    expect(screen.getByRole("button", { name: "Adicionar" }).classList.contains("bg-secondary")).toBe(true);
+    expect(link.classList.contains("text-primary-text")).toBe(true);
+    expect([...link.classList].some((name) => name.startsWith("bg-"))).toBe(false);
   });
 
   it("is not pressable when disabled", () => {

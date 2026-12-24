@@ -4,6 +4,7 @@ import type { components } from "@tp/api-client";
 import { apiClient } from "@/lib/api.ts";
 import { ApiFailureError, retryOnlyFailures } from "@/lib/apiFailure.ts";
 import { m } from "@/paraglide/messages.js";
+import type { StatusState } from "@/ui/StatusBadge.tsx";
 
 type ClientInsights = components["schemas"]["ClientInsights"];
 type ClientStyleViews = components["schemas"]["ClientStyleViews"];
@@ -16,6 +17,15 @@ const ENGAGEMENT_LABELS: Readonly<Record<EngagementStatus, () => string>> = {
   active: () => m.client_engagement_active(),
   fading: () => m.client_engagement_fading(),
   lost: () => m.client_engagement_lost(),
+};
+
+/** How a client's engagement badge looks: `fading` is the moment to write to them. */
+const ENGAGEMENT_BADGES: Readonly<Record<EngagementStatus, StatusState>> = {
+  never: "plain",
+  new: "plain",
+  active: "good",
+  fading: "waiting",
+  lost: "plain",
 };
 
 /** Whether the client agreed to share what they view; `unasked` until they open a personal link and answer. */
@@ -51,4 +61,4 @@ function clientInsightsQuery(studioSlug: string, clientId: string) {
 }
 
 export type { ClientInsights, ClientStyleViews, EngagementStatus };
-export { clientInsightsQuery, ENGAGEMENT_LABELS, INSIGHTS_CONSENT_LABELS, insightsKey };
+export { clientInsightsQuery, ENGAGEMENT_BADGES, ENGAGEMENT_LABELS, INSIGHTS_CONSENT_LABELS, insightsKey };

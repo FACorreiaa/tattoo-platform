@@ -25,7 +25,7 @@ function Chip({ token, onInsert }: { token: string; onInsert: (token: string) =>
     onInsert(token);
   }, [onInsert, token]);
   return (
-    <Button variant="ghost" className="px-3 text-sm" onPress={press}>
+    <Button variant="secondary" className="px-3 text-sm" onPress={press}>
       {token}
     </Button>
   );

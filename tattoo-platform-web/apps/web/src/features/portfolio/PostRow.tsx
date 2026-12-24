@@ -4,11 +4,11 @@ import { useMemo } from "react";
 
 import { formatDay } from "@/features/vip/vipFormat.ts";
 import { m } from "@/paraglide/messages.js";
-import { Badge } from "@/ui/Badge.tsx";
+import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import { UploadThumb } from "./MediaUploader.tsx";
 import type { Post } from "./portfolioQueries.ts";
-import { STATE_LABELS } from "./portfolioQueries.ts";
+import { STATE_LABELS, stateBadge } from "./portfolioQueries.ts";
 import { postName } from "./postName.ts";
 
 /** One post: its first image, its name, the day it was first published, and its state. */
@@ -44,7 +44,7 @@ function PostRow({ post }: { post: Post }): ReactElement {
             </span>
           )}
         </span>
-        <Badge>{STATE_LABELS[post.state]()}</Badge>
+        <StatusBadge state={stateBadge(post.state)}>{STATE_LABELS[post.state]()}</StatusBadge>
       </Link>
     </li>
   );
