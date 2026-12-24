@@ -39,8 +39,8 @@ const STUDIO_PAGE: StudioPageLookup = {
   posts: { items: [], applied: [], sort: "recent" },
 };
 const POST_PAGE: PostPageLookup = { found: true, studio: STUDIO, post: POST };
-/** Long enough for a chunk that was asked for to have failed. */
-const SETTLE_MS = 200;
+/** Long enough for a chunk that was asked for to have failed, and for React, which may hold an error back, to show it. */
+const SETTLE_MS = 800;
 
 function Studio(): ReturnType<typeof StudioRoute> {
   return <StudioRoute lookup={STUDIO_PAGE} />;
