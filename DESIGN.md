@@ -387,14 +387,14 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
   first, then "Ver mais dias", which shows a new day or says that there are no more; the hours come with the
   day. Only free ones are there: a taken hour is left out, never shown disabled. The summary has the
-  deposit and the policies, open, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
+  deposit and the policies, in full and with nothing to fold them, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
 - **What went wrong** is said beside what it is about, with every answer kept: a taken hour in a note
   over the days, which keeps the focus while they are read again, a contact on its field, the rest above the
   button. A request without an answer is never called failed.
 - **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
-  session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
+  session's facts, the policies in a closed `Collapsible` (a lazy chunk) while it still stands and, while it can be, a
   ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
