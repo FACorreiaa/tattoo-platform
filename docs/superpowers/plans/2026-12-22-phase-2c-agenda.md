@@ -636,10 +636,10 @@ type Event struct { ID, Title string; Start, End time.Time; TimeZone string }
 - Disconnect revokes at Google (best effort), then deletes the row, its blocks and its `calendar_events`. Events already in Google stay, and the screen says so.
 
 - [ ] **Step 1: Check the console's labels** for the three scopes (owner's checklist) and write them in ARCHITECTURE.md. If one is sensitive, the unverified warning is expected in the pilot.
-- [ ] **Step 2: Write the failing tests.** One contract suite, run on the fake and on the adapter with a stub `http.RoundTripper`: insert twice with one id → one event; delete twice; busy across two calendars. Adapter: 401 → refresh → retry once; `invalid_grant` → `ErrReconnect`; 429 with `Retry-After`. Connect: `TestStateSingleUse`, `TestStateOtherUser`, `TestStateExpired`, `TestAbandonedReconnectKeepsConnection`, `TestPartialScopes` (`canReadBusy` false), `TestTokenSealed`, `TestCallbackNotLogged`.
-- [ ] **Step 3: Run** `go test ./internal/features/calendars/ ./internal/adapters/googlecalendar/ ./internal/rlstest/`. Expected: FAIL.
-- [ ] **Step 4: Implement.** **Step 5: Run** the API check. Expected: PASS.
-- [ ] **Step 6: Commit** `feat(api): connect Google Calendar behind a port`.
+- [x] **Step 2: Write the failing tests.** One contract suite, run on the fake and on the adapter with a stub `http.RoundTripper`: insert twice with one id → one event; delete twice; busy across two calendars. Adapter: 401 → refresh → retry once; `invalid_grant` → `ErrReconnect`; 429 with `Retry-After`. Connect: `TestStateSingleUse`, `TestStateOtherUser`, `TestStateExpired`, `TestAbandonedReconnectKeepsConnection`, `TestPartialScopes` (`canReadBusy` false), `TestTokenSealed`, `TestCallbackNotLogged`.
+- [x] **Step 3: Run** `go test ./internal/features/calendars/ ./internal/adapters/googlecalendar/ ./internal/rlstest/`. Expected: FAIL.
+- [x] **Step 4: Implement.** **Step 5: Run** the API check. Expected: PASS.
+- [x] **Step 6: Commit** `feat(api): connect Google Calendar behind a port`.
 
 ### Task 19: Pushing sessions and reading busy times
 
@@ -667,10 +667,10 @@ Three steps, because `calendar_connections` is under RLS and a job with no studi
 - `ErrReconnect` → `needs_reauth`, plus one `send_calendar_reconnect` mail to the artist, once per break. `RetryAfterError` → `river.JobSnooze`.
 - Every return to `active`, not only the first, pushes all future confirmed sessions and removes cancelled ones.
 
-- [ ] **Step 1: Write the failing tests:** `TestSyncIdempotent`; `TestSyncAfterMoveAndCancel`, with jobs worked in reverse order → the final state wins; `TestCancelDeletesEvent`: confirm, sync, cancel, sync → no event; `TestReconnectCatchesUp`; `TestUnreadableCalendarSkipped`; `TestSyncArtistChange`; `TestReadBusyReplaces`; `TestReadBusyKeepsOnError`; `TestBusyOverConfirmed` → `conflict`, session unchanged; `TestRevokedMailsOnce`; `TestEventHasNoPersonalData`: no phone, email or note.
-- [ ] **Step 2: Run** `go test ./internal/features/{calendars,agenda}/`. Expected: FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api): sync sessions and busy times with Google Calendar`.
+- [x] **Step 1: Write the failing tests:** `TestSyncIdempotent`; `TestSyncAfterMoveAndCancel`, with jobs worked in reverse order → the final state wins; `TestCancelDeletesEvent`: confirm, sync, cancel, sync → no event; `TestReconnectCatchesUp`; `TestUnreadableCalendarSkipped`; `TestSyncArtistChange`; `TestReadBusyReplaces`; `TestReadBusyKeepsOnError`; `TestBusyOverConfirmed` → `conflict`, session unchanged; `TestRevokedMailsOnce`; `TestEventHasNoPersonalData`: no phone, email or note.
+- [x] **Step 2: Run** `go test ./internal/features/{calendars,agenda}/`. Expected: FAIL.
+- [x] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
+- [x] **Step 5: Commit** `feat(api): sync sessions and busy times with Google Calendar`.
 
 ### Task 20: Calendar settings in the web, privacy page and infra
 
@@ -679,9 +679,9 @@ Three steps, because `calendar_connections` is under RLS and a job with no studi
 - The card, in `/app/agenda/settings`: connect; a checkbox per calendar under "Bloqueiam a tua agenda"; last read time; reconnect banner, also on `/app/agenda`; disconnect dialog. If a permission was left out it says what does not work.
 - `/legal/privacy` holds the text the owner gets from the lawyer. Google's verification needs it on our domain. Not published with placeholder text.
 - Infra PR on the owner's yes: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, with `TOKEN_ENCRYPTION_KEY` in the same merge (ruling 17). `horus` has no egress policy, so no network change.
-- [ ] **Step 1: Write the failing test** with the fake: connect, pick two calendars, a busy time disappears from public booking, disconnect brings it back; axe.
-- [ ] **Step 2: Run** `vp run web#e2e -- integrations`. Expected: FAIL. **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(web): connect Google Calendar`.
+- [x] **Step 1: Write the failing test** with the fake: connect, pick two calendars, a busy time disappears from public booking, disconnect brings it back; axe.
+- [x] **Step 2: Run** `vp run web#e2e -- integrations`. Expected: FAIL. **Step 3: Implement.** **Step 4: Run** the web check. Expected: PASS. (Not `/legal/privacy`, which waits for the lawyer's text, nor the infra PR, which waits for the owner's Google Cloud client.)
+- [x] **Step 5: Commit** `feat(web): connect Google Calendar`.
 - [ ] **Step 6: With the owner,** on production: connect the pilot's account, confirm a session, see it in Google, block an hour in a second calendar, and see it leave public booking within 15 minutes.
 
 ---

@@ -25,10 +25,13 @@ database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 Phase 4; the tenant's locale column is `default_locale`; the global-table list is
 the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
 spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
-(not `starts_at`/`ends_at`). From the pilot feedback of 2026-12-17 (spec, "Pilot feedback"):
-health questions are allowed, but only in the pre-appointment form, never in the intake, an LLM
-prompt, a transcript or job arguments; and a client is identified by a personal tokenised link
-with opt-in consent (`client_links`, `consents.channel = 'insights'`), not by an account.
+(not `starts_at`/`ends_at`). For connected calendars: one connection per artist and studio, with the
+state of a sign-in at Google on that row (no `oauth_states` table), and which sessions are in which
+calendar in `calendar_events` (no `gcal_event_id` on `appointments`). From the pilot feedback of
+2026-12-17 (spec, "Pilot feedback"): health questions are allowed, but only in the pre-appointment
+form, never in the intake, an LLM prompt, a transcript or job arguments; and a client is identified by
+a personal tokenised link with opt-in consent (`client_links`, `consents.channel = 'insights'`), not
+by an account.
 
 ## 2. What we are building
 
@@ -429,6 +432,10 @@ llm, imaging); do not create them before a task needs them.
 - **Changing a confirmed session outside `agenda.Service.change`.** The artist's calendar is told there
   and in `CreateAppointment`, nowhere else, and only when `revision` moved. A write that goes round it,
   or leaves the revision alone, leaves the event as it was (`TestEveryWriteSyncs`).
+- **Calling Google inside a transaction.** It holds a pool connection and row locks for as long as
+  Google takes. Call it from the function given to `calendars.Service.withToken`, which holds none, and
+  store what came of it in a transaction of its own that first checks the connection is still the one
+  that was asked (`current`).
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
   sent. A reminder needs a way of its own.
