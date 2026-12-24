@@ -29,7 +29,7 @@ function choose(event: ChangeEvent<HTMLSelectElement>): void {
  * 44 px, the shared focus ring), so phones get their own picker and no menu code ships. Options are
  * endonyms, so each language names itself and is never translated; the label is.
  */
-function LocaleSwitcher(): ReactElement {
+function LocaleSwitcher({ className }: { className?: string | undefined }): ReactElement {
   const locale = useLocale();
   const select = useRef<HTMLSelectElement>(null);
   useEffect(() => {
@@ -43,7 +43,7 @@ function LocaleSwitcher(): ReactElement {
       <label className="sr-only" htmlFor={SWITCHER_ID}>
         {m.locale_switcher_label()}
       </label>
-      <NativeSelect id={SWITCHER_ID} onChange={choose} ref={select} value={locale}>
+      <NativeSelect id={SWITCHER_ID} className={className} onChange={choose} ref={select} value={locale}>
         {LOCALES.map((id) => (
           <NativeSelectOption key={id} value={id}>
             {ENDONYMS[id]}

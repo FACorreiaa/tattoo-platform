@@ -18,21 +18,21 @@ describe(heroSizes, () => {
     // 390 px wide, 487.5 px tall; a 3:2 cover filling that height is 487.5 × 1600 / 1067 ≈ 731 px wide.
     const sizes = heroSizes(cover(1600, 1067));
 
-    expect(sizes).toBe("(min-width: 40rem) 100vw, 188vw");
+    expect(sizes).toBe("(min-width: 64rem) 59vw, (min-width: 40rem) 100vw, 188vw");
     expect(phoneSlotPx(sizes, 390)).toBeGreaterThanOrEqual(731);
   });
 
   it("keeps the viewport's width for a portrait cover, which the crop never widens", () => {
-    expect(heroSizes(cover(1000, 1500))).toBe("100vw");
+    expect(heroSizes(cover(1000, 1500))).toBe("(min-width: 64rem) 59vw, 100vw");
   });
 
-  it("widens every crop that a very wide cover overflows", () => {
-    // 3:1 against 4:5, 16:9 and 21:9: 375, 168.75 and 128.6 times the viewport, rounded up.
-    expect(heroSizes(cover(3000, 1000))).toBe("(min-width: 64rem) 129vw, (min-width: 40rem) 169vw, 375vw");
+  it("widens each crop that a very wide cover overflows, and not the uncropped desktop photo", () => {
+    // 3:1 against 4:5 and 16:9: 375 and 168.75 times the viewport, rounded up.
+    expect(heroSizes(cover(3000, 1000))).toBe("(min-width: 64rem) 59vw, (min-width: 40rem) 169vw, 375vw");
   });
 
   it("is exact where the crop and the cover agree, with no rounding up past it", () => {
     // 8:5 at 4:5 is exactly twice the width.
-    expect(heroSizes(cover(1600, 1000))).toBe("(min-width: 40rem) 100vw, 200vw");
+    expect(heroSizes(cover(1600, 1000))).toBe("(min-width: 64rem) 59vw, (min-width: 40rem) 100vw, 200vw");
   });
 });

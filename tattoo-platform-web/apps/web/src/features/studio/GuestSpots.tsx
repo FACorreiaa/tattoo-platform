@@ -15,17 +15,23 @@ function spotDates(locale: string, spot: PublicGuestSpot): string {
   return format.formatRange(new Date(`${spot.startsOn}T00:00:00Z`), new Date(`${spot.endsOn}T00:00:00Z`));
 }
 
-/** The guest artists the studio announced, soonest first, one line each. Nothing when there are none. */
+/** The guest artists the studio announced, soonest first, each with its days first. Nothing when there are none. */
 function GuestSpots({ spots }: { spots: PublicGuestSpot[] }): ReactElement | undefined {
   const locale = useLocale();
   if (spots.length === 0) {
     return undefined;
   }
   return (
-    <ul aria-label={m.studio_guest_spots_label()} className="flex flex-col gap-2 text-lg">
+    <ul
+      aria-label={m.studio_guest_spots_label()}
+      className="mx-auto grid w-full max-w-page gap-4 px-4 pt-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-3"
+    >
       {spots.map((spot) => (
-        <li key={`${spot.name}:${spot.startsOn}`}>
-          {m.studio_guest_spot({ name: spot.name, dates: spotDates(locale, spot) })}
+        <li key={`${spot.name}:${spot.startsOn}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-card p-4">
+          <span className="font-serif text-2xl font-medium tracking-display">{spotDates(locale, spot)}</span>
+          <span className="text-base break-words text-muted-foreground">
+            {m.studio_guest_name({ name: spot.name })}
+          </span>
         </li>
       ))}
     </ul>

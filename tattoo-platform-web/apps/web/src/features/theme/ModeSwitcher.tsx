@@ -24,14 +24,14 @@ function choose(event: ChangeEvent<HTMLSelectElement>): void {
  * beside the language picker and styled as it is, so phones get their own picker and no menu code ships.
  * It reads and writes the same saved mode as the inline script in index.html, and follows other tabs.
  */
-function ModeSwitcher(): ReactElement {
+function ModeSwitcher({ className }: { className?: string | undefined }): ReactElement {
   const mode = useSyncExternalStore(subscribeMode, readMode);
   return (
     <div>
       <label className="sr-only" htmlFor={SWITCHER_ID}>
         {m.mode_switcher_label()}
       </label>
-      <NativeSelect id={SWITCHER_ID} value={mode} onChange={choose}>
+      <NativeSelect id={SWITCHER_ID} className={className} value={mode} onChange={choose}>
         {COLOR_MODES.map((option) => (
           <NativeSelectOption key={option} value={option}>
             {MODE_LABELS[option]()}

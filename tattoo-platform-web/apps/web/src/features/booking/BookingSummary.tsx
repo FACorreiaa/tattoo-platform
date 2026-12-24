@@ -9,7 +9,7 @@ import type { FormStudio, PublicBooking, PublicService } from "./bookingApi.ts";
 import { priceText, sessionTime } from "./bookingText.ts";
 import { Fact, Facts } from "./Facts.tsx";
 import { FocusNote } from "./FocusNote.tsx";
-import { Policies } from "./Policies.tsx";
+import { OpenPolicies } from "./OpenPolicies.tsx";
 
 const MINUTE_MS = 60_000;
 
@@ -50,7 +50,7 @@ function BookingSummary(props: BookingSummaryProps): ReactElement {
           {depositCents === 0 ? undefined : m.book_deposit_note({ amount: formatCents(depositCents) })}
         </Fact>
       </Facts>
-      <Policies policies={policies} isOpenAtFirst />
+      <OpenPolicies policies={policies} />
       <p className="text-base">{m.book_request_note()}</p>
       <ContactNotice studioName={studio.name} privacyText={studio.privacyText} />
       {problem === undefined ? undefined : <FocusNote>{problem}</FocusNote>}

@@ -6805,7 +6805,11 @@ components:
         logo:
           $ref: "#/components/schemas/PublicImage"
         cover:
-          $ref: "#/components/schemas/PublicImage"
+          description: >-
+            What the page leads with: the cover the owner chose, else the first photo of the
+            newest published post. Absent when there is neither.
+          allOf:
+            - $ref: "#/components/schemas/PublicImage"
     PublicGuestSpot:
       type: object
       required: [name, startsOn, endsOn]

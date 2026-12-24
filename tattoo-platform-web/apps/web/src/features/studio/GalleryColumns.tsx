@@ -7,12 +7,14 @@ import { useMediaQuery } from "@/ui/useMediaQuery.ts";
 import type { PublicImage, PublicPost } from "./loadStudio.ts";
 import { StudioImage } from "./StudioImage.tsx";
 
-/** Three columns from `md` up, two on a phone (DESIGN.md section 5). */
+/** Four columns from `xl`, three from `md`, two on a phone (DESIGN.md section 8). */
+const WIDEST = "(min-width: 80rem)";
 const WIDE = "(min-width: 48rem)";
 const PHONE_COLUMNS = 2;
 const WIDE_COLUMNS = 3;
-/** A tile's slot: a third of the page column from `md` (72rem at most), half the phone's width below. */
-const TILE_SIZES = "(min-width: 72rem) 23rem, (min-width: 48rem) 31vw, 46vw";
+const WIDEST_COLUMNS = 4;
+/** A tile's slot: a quarter of the page column from `xl` (72rem at most), a third from `md`, half the phone's width below. */
+const TILE_SIZES = "(min-width: 80rem) 17rem, (min-width: 72rem) 23rem, (min-width: 48rem) 31vw, 46vw";
 
 interface Tile {
   post: PublicPost;
@@ -35,7 +37,29 @@ function columnsOf(tiles: Tile[], count: number): Tile[][] {
   return columns;
 }
 
-/** One post: its cover image, linking to its page. Takes focus when it is the first of a page just added. */
+/** What the artist wrote and the post's styles, under the photo and never over it (DESIGN.md section 9). */
+function Caption({ post, alt }: { post: PublicPost; alt: string }): ReactElement | undefined {
+  const styles = post.styles.map(({ name }) => name).join(", ");
+  if (post.title === undefined && styles === "") {
+    return undefined;
+  }
+  return (
+    <div className="flex flex-col pt-2 pb-4">
+      {post.title !== undefined && (
+        // The photo's description falls back to the title: the link has already said it.
+        <span aria-hidden={post.title === alt || undefined} className="text-base font-medium break-words">
+          {post.title}
+        </span>
+      )}
+      {styles !== "" && <span className="text-sm break-words text-muted-foreground">{styles}</span>}
+    </div>
+  );
+}
+
+/**
+ * One post: its cover image, linking to its page, and its caption, which a press follows too. Takes focus when
+ * it is the first of a page just added.
+ */
 function GalleryTile({
   slug,
   tile,
@@ -57,15 +81,28 @@ function GalleryTile({
     }
   }, [focus, onFocused]);
   return (
-    <li>
-      <Link ref={link} to="/$slug/p/$postId" params={params} className="block rounded-sm">
-        <StudioImage image={tile.image} sizes={TILE_SIZES} load="lazy" className="h-auto w-full rounded-sm bg-card" />
+    <li className="group relative">
+      <Link
+        ref={link}
+        to="/$slug/p/$postId"
+        params={params}
+        className="block rounded-sm after:absolute after:inset-0 after:content-['']"
+      >
+        <span className="block overflow-hidden rounded-sm bg-card">
+          <StudioImage
+            image={tile.image}
+            sizes={TILE_SIZES}
+            load="lazy"
+            className="h-auto w-full transition-transform duration-base ease-out motion-safe:group-hover:scale-102"
+          />
+        </span>
       </Link>
+      <Caption post={tile.post} alt={tile.image.alt} />
     </li>
   );
 }
 
-/** The tiles in two columns on a phone, three from `md`. */
+/** The tiles in two columns on a phone, three from `md`, four from `xl`. */
 function GalleryColumns({
   slug,
   tiles,
@@ -77,9 +114,10 @@ function GalleryColumns({
   focusId: string | undefined;
   onFocused: () => void;
 }): ReactElement {
-  const columns = columnsOf(tiles, useMediaQuery(WIDE) ? WIDE_COLUMNS : PHONE_COLUMNS);
+  const wide = useMediaQuery(WIDE) ? WIDE_COLUMNS : PHONE_COLUMNS;
+  const columns = columnsOf(tiles, useMediaQuery(WIDEST) ? WIDEST_COLUMNS : wide);
   return (
-    <div className="grid grid-cols-2 items-start gap-2 md:grid-cols-3 md:gap-4">
+    <div className="grid grid-cols-2 items-start gap-2 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
       {columns.map((column, index) => (
         // oxlint-disable-next-line react/no-array-index-key -- a column is its position
         <ul key={index} className="flex flex-col gap-2 md:gap-4">

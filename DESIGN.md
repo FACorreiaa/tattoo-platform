@@ -233,7 +233,7 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 | `text-3xl` | 2.25rem | 2.5rem | Console page titles, public section titles |
 | `text-4xl` | 3rem | 3.25rem | A long studio name on a phone |
 | `text-5xl` | 4rem | 4.125rem | Studio name |
-| `text-6xl` | 5.5rem | 5.625rem | Studio name from the `lg` breakpoint up |
+| `text-6xl` | 5.5rem | 5.625rem | Studio name on a wide screen |
 
 ### Rules
 
@@ -396,14 +396,14 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
   first, then "Ver mais dias", which shows a new day or says that there are no more; the hours come with the
   day. Only free ones are there: a taken hour is left out, never shown disabled. The summary has the
-  deposit and the policies, open, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
+  deposit and the policies, in full and with nothing to fold them, right before the primary "Enviar pedido". With no time at all, a primary "Pedir orçamento" takes the place of contact, note and summary.
 - **What went wrong** is said beside what it is about, with every answer kept: a taken hour in a note
   over the days, which keeps the focus while they are read again, a contact on its field, the rest above the
   button. A request without an answer is never called failed.
 - **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
-  session's facts, the policies in a closed `Collapsible` while it still stands and, while it can be, a
+  session's facts, the policies in a closed `Collapsible` (a lazy chunk) while it still stands and, while it can be, a
   ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
@@ -411,17 +411,29 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their
 controls are the gallery's filter and its "Ver mais", a ghost `Button`.
 
-- **Hero.** The cover runs edge to edge, cropped to `aspect-4/5` on a phone, `aspect-video` from
-  `sm` and `aspect-21/9` from `lg`. It is the only image preloaded, and it loads first
-  (`fetchpriority="high"`, never lazy). The section 6 fade carries the logo (64 px tall, the
-  API's alt text) and the name. No cover: the name on a `card` band, no stand-in.
-- **Bio and links.** The bio in `container-prose`, at `text-lg`, line breaks kept. Links are
-  `primary-text`, underlined, each on its own 44 px line: Instagram and TikTok as `@handle` (the
-  network is said to screen readers), a website as its host, an email as the address.
-- **Guest spots.** One line each, "Guest: {name}, {dates}", the days from `Intl` in the page's
-  locale and read in UTC, so they never move with the visitor's time zone.
+- **Hero.** The studio's cover, else its newest published photo (the API decides, so a filter never changes
+  it). Below `lg` it runs edge to edge, cropped to `aspect-4/5` on a phone and `aspect-video` from `sm`, and
+  the section 6 fade carries the logo (64 px tall, the API's alt text) and the name. From `lg` it is
+  uncropped at the left edge, at most 7/12 of the width and 85% of the height, with everything else beside it.
+  It is the only image preloaded, and it loads first (`fetchpriority="high"`, never lazy).
+- **No photo at all.** An `inverse` band at least `--hero-band-height` tall carries the same words, and
+  "Como funciona" (three numbered steps, a lazy chunk) follows. No stand-in image, and never a blank page.
+- **Name.** `text-5xl`, and `text-6xl` from `xl` beside a photo or from `lg` on the band. A name over
+  32 characters, or with a word over 10, is `text-name` on a phone (12% of the width, from `text-3xl` to
+  `text-4xl`) and `text-5xl` above.
+- **"Pedir orçamento"** is the page's one primary. On a phone it is a bar fixed to the foot of the screen
+  (`data-foot-bar`: the page scrolls what has focus clear of it, and the footer leaves room). The consent
+  notice covers it until it is answered.
+- **Bio and links.** The bio in `container-prose`, at `text-lg`, line breaks kept. Links are underlined, each
+  on its own 44 px line after a plain icon (never a network's mark), `primary-text`, or `inverse-foreground`
+  on the band: Instagram and TikTok as `@handle` (the network is said to screen readers), a website as its
+  host, an email as the address.
+- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}".
+  The days come from `Intl` in the page's locale and are read in UTC, so they never move with the visitor's
+  time zone.
 - **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped
-  at its own shape, in two columns on a phone and three from `md`, gaps step 2 and step 4. A post
+  at its own shape, in two columns on a phone, three from `md` and four from `xl`, gaps step 2 and step 4.
+  Below it, never over it, the post's title and its styles; the whole tile opens the post. A post
   goes to the shortest column, so a later page only adds to the columns' feet. No visible heading
   (the section is named for screen readers), `radius-sm` corners, a `card` fill while an image
   loads, `loading="lazy"`. "Ver mais" adds the next 12 in place and moves focus to the first new
@@ -433,6 +445,7 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
   "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
   keeps what was shown, says so and offers to try again.
+- **Footer.** The same on every public page: the language and appearance pickers, without boxes.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the

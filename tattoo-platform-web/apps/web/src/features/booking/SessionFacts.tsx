@@ -6,7 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import type { PublicAppointment } from "./appointmentApi.ts";
 import { sessionTime, zoneNote } from "./bookingText.ts";
 import { Fact, Facts } from "./Facts.tsx";
-import { Policies } from "./Policies.tsx";
+import { LatePolicies } from "./LatePolicies.tsx";
 
 /** The sessions that still stand: only then do a deposit that is not paid and the policies mean anything. */
 const STANDING: ReadonlySet<PublicAppointment["status"]> = new Set(["requested", "confirmed"]);
@@ -38,7 +38,7 @@ function SessionFacts({ appointment }: { appointment: PublicAppointment }): Reac
         </Facts>
         {zone === undefined ? undefined : <p className="text-base text-muted-foreground">{zone}</p>}
       </div>
-      {STANDING.has(status) ? <Policies policies={policies} /> : undefined}
+      {STANDING.has(status) ? <LatePolicies policies={policies} /> : undefined}
     </>
   );
 }
