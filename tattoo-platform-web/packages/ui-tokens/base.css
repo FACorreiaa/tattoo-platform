@@ -168,6 +168,13 @@
   }
 }
 
+/* A bar at the top from `sm` (`data-head-bar`): what Tab, or a link to a part of the page, moves to stops below it. */
+@media (width >= 40rem) {
+  :root:has([data-head-bar]) {
+    scroll-padding-top: 5rem;
+  }
+}
+
 /* The console's tab bar, up to `lg`, does the same. */
 @media (width < 64rem) {
   :root:has([data-tab-bar]) {

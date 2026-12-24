@@ -28,11 +28,11 @@ const apiProxy = {
 /**
  * The chunks that load what they import only once they are here: a console route's (`app.tsx` or `app.<page>.tsx`
  * in src/routes), the way in to it (`login.tsx`, `auth.verify.tsx`), the two of a booking (`$slug.book.tsx` and
- * `$slug.booking.….tsx`), the privacy dialog's, and the parts a public page can stand without (`useChunk`). No other
+ * `$slug.booking.….tsx`), the privacy dialog's, the error page's, and the parts a public page can stand without (`useChunk`). No other
  * public route's name starts so.
  */
 const LEAN_CHUNK =
-  /^assets\/(?:app[.-]|login-|auth\.verify-|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-)/u;
+  /^assets\/(?:app[.-]|login-|auth\.verify-|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-|StudioContact-|ErrorPage-)/u;
 
 /**
  * What to preload with a chunk. Vite writes the whole list of a lazy chunk's imports into the chunk that asks for

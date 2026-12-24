@@ -1,15 +1,15 @@
 import type { ReactElement } from "react";
+import { useRef, useState } from "react";
 
-import { LateOffer } from "@/features/booking/LateOffer.tsx";
-import { PublicFooter } from "@/features/visitor/PublicFooter.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { MAIN_ID } from "@/ui/mainId.ts";
 
 import { GuestSpots } from "./GuestSpots.tsx";
-import { LateGallery } from "./LateGallery.tsx";
-import { LateHowItWorks } from "./LateHowItWorks.tsx";
 import type { PublicPostList, PublicStudio } from "./loadStudio.ts";
+import { StudioFooter } from "./StudioFooter.tsx";
+import { StudioHeader } from "./StudioHeader.tsx";
 import { StudioHero } from "./StudioHero.tsx";
+import { StudioParts } from "./StudioParts.tsx";
 
 /** `/{slug}`: the studio's public page. Phone first; visitors arrive from an Instagram bio link. */
 function StudioPage({
@@ -22,25 +22,28 @@ function StudioPage({
   failure: number | undefined;
 }): ReactElement {
   useDocumentTitle(studio.name);
+  const heroAsk = useRef<HTMLDivElement>(null);
+  const [hasServices, setHasServices] = useState(false);
+  // A filter that matches nothing, or failed, still has a gallery: it is the way out.
+  const hasWork = posts === undefined || posts.items.length > 0 || posts.applied.length > 0;
   return (
     // On a phone, room below for the hero's fixed "Pedir orçamento".
     <div className="flex min-h-dvh flex-col bg-background text-foreground max-sm:pb-20">
-      <main id={MAIN_ID} className="flex-1">
+      <StudioHeader
+        slug={studio.slug}
+        name={studio.name}
+        hasWork={hasWork}
+        hasServices={hasServices}
+        heroAsk={heroAsk}
+      />
+      <main id={MAIN_ID} tabIndex={-1} className="flex-1">
         <section aria-labelledby="studio-name">
-          <StudioHero slug={studio.slug} name={studio.name} profile={studio.profile} />
+          <StudioHero slug={studio.slug} name={studio.name} profile={studio.profile} ask={heroAsk} />
           <GuestSpots spots={studio.guestSpots} />
         </section>
-        {/* A filter that matches nothing, or failed, still has a gallery: it is the way out. */}
-        {(posts === undefined || posts.items.length > 0 || posts.applied.length > 0) && (
-          <div className="mx-auto w-full max-w-page px-4 pt-16 sm:px-6">
-            <LateGallery slug={studio.slug} initial={posts} failure={failure} />
-          </div>
-        )}
-        {/* No cover means no published photo either: the API would have led with one. */}
-        {studio.profile.cover === undefined && <LateHowItWorks />}
-        <LateOffer slug={studio.slug} />
+        <StudioParts studio={studio} posts={posts} failure={failure} hasWork={hasWork} onServices={setHasServices} />
       </main>
-      <PublicFooter slug={studio.slug} studio={studio.name} counted="studio_page" />
+      <StudioFooter studio={studio} counted="studio_page" hasFootBar />
     </div>
   );
 }

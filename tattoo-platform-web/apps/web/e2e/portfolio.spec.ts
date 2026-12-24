@@ -235,7 +235,7 @@ test("on a desktop, the studio's bio, an Instagram link and a cover set in /app/
   await page.getByRole("link", { name: say("profile_view_page") }).click();
   await expect(page).toHaveURL("/demo");
   await expect(page.getByText(`Linha fina em Lisboa ${RUN}.`)).toBeVisible();
-  await expect(page.getByRole("link", { name: `Instagram @${handle}` })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: `Instagram @${handle}` })).toBeVisible();
   await expect(page.locator("img").first()).toHaveAttribute("src", /\/api\/public\/media\/demo\//u);
   await desktop.close();
 });

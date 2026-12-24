@@ -66,7 +66,11 @@ test("text at twice its size stays inside the smallest phone, and a short name w
   }));
   await page.goto("/outro");
   await page.addStyleTag({ content: "html { font-size: 200% }" });
-  await expect(page.getByRole("link", { name: "marcacoes@agulhaemtinta.example" })).toBeVisible();
+  // The hero's, and the footer's, which comes later.
+  for (const part of ["main", "contentinfo"] as const) {
+    // oxlint-disable-next-line no-await-in-loop -- one after the other, as they come
+    await expect(page.getByRole(part).getByRole("link", { name: "marcacoes@agulhaemtinta.example" })).toBeVisible();
+  }
 
   // Not `innerWidth`: a phone zooms out to fit what overflows, and `innerWidth` grows with it.
   const width = await page.evaluate(() => document.documentElement.scrollWidth);

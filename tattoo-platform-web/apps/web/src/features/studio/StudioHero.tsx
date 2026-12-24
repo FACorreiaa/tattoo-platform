@@ -1,9 +1,7 @@
-import { Link } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { useMemo } from "react";
 
-import { m } from "@/paraglide/messages.js";
-
+import { AskLink } from "./AskLink.tsx";
 import { heroBox } from "./heroBox.ts";
 import type { PublicImage, PublicProfile } from "./loadStudio.ts";
 import { heroSizes } from "./publicImage.ts";
@@ -47,26 +45,18 @@ function StudioName({ name, wide }: { name: string; wide: string }): ReactElemen
 }
 
 /**
- * "Pedir orçamento", the page's one primary action: the way to the studio's intake form. On a phone it stays
- * at the foot of the screen, under the thumb; `data-foot-bar` keeps what has focus clear of it (base.css), and
- * the page leaves room for it below its footer. The visitor's consent notice covers it until it is answered.
+ * "Pedir orçamento", the page's one primary action. On a phone it stays at the foot of the screen, under the thumb;
+ * `data-foot-bar` keeps what has focus clear of it (base.css), and the page leaves room for it below its footer. The
+ * visitor's consent notice covers it until it is answered. From `sm`, the header has it once this one is out of view.
  */
-function AskForQuote({ slug }: { slug: string }): ReactElement {
-  const params = useMemo(() => ({ slug }), [slug]);
+function AskForQuote({ slug, ref }: { slug: string; ref: Ref<HTMLDivElement> }): ReactElement {
   return (
     <div
+      ref={ref}
       data-foot-bar=""
       className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-10 max-sm:border-t max-sm:border-border max-sm:bg-background max-sm:p-4 max-sm:pb-(--foot-gap)"
     >
-      {/* The primary Button's look (DESIGN.md section 8) as plain classes: `buttonStyles` would bring the
-          button and its variants into this page's first load. */}
-      <Link
-        to="/$slug/intake"
-        params={params}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-6 py-1 text-center text-base font-medium text-primary-foreground transition duration-fast ease-out hover:bg-primary-hover active:bg-primary-pressed motion-safe:active:scale-98 sm:w-auto"
-      >
-        {m.intake_ask()}
-      </Link>
+      <AskLink slug={slug} look="primary" className="inline-flex min-h-12 w-full px-6 sm:w-auto" />
     </div>
   );
 }
@@ -82,7 +72,18 @@ function About({ bio }: { bio: string }): ReactElement | undefined {
  * edge and the `background` fade at its foot carries the logo and the name; from `lg` it is uncropped, with
  * the name beside it. Without one: an `inverse` band, and no stand-in image.
  */
-function StudioHero({ slug, name, profile }: { slug: string; name: string; profile: PublicProfile }): ReactElement {
+function StudioHero({
+  slug,
+  name,
+  profile,
+  ask,
+}: {
+  slug: string;
+  name: string;
+  profile: PublicProfile;
+  /** Its "Pedir orçamento", for the header to know whether it is in view. */
+  ask: Ref<HTMLDivElement>;
+}): ReactElement {
   const { bio, links, cover, logo } = profile;
   const box = useMemo(() => (cover === undefined ? undefined : heroBox(cover)), [cover]);
   if (cover === undefined) {
@@ -92,7 +93,7 @@ function StudioHero({ slug, name, profile }: { slug: string; name: string; profi
           {logo !== undefined && <Logo logo={logo} />}
           <StudioName name={name} wide="lg:text-6xl" />
           <About bio={bio} />
-          <AskForQuote slug={slug} />
+          <AskForQuote slug={slug} ref={ask} />
           <StudioLinks links={links} inverse />
         </div>
       </div>
@@ -124,7 +125,7 @@ function StudioHero({ slug, name, profile }: { slug: string; name: string; profi
           <StudioName name={name} wide="xl:text-6xl" />
         </div>
         <About bio={bio} />
-        <AskForQuote slug={slug} />
+        <AskForQuote slug={slug} ref={ask} />
         <StudioLinks links={links} />
       </div>
     </div>
