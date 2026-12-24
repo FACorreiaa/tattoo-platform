@@ -267,7 +267,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      send_appointment_email jobs (it reaches the ledger, the leads
                                      and who a visitor is through its `Ledger`, `Leads` and
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
-                                     in for handler tests
+                                     in for handler tests; calendars the `Calendar` port, its fake and calendartest, its contract suite
+  internal/adapters/                 vendor code behind a feature's port: googlecalendar
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
@@ -299,8 +300,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals, only what
 another package exports for them: `intake` and `agenda` import `clients` (`MatchOrCreateIn`),
-and `agenda` imports `vip` and `intake` for the errors its ports return, nothing else. Later
-phases add `internal/adapters/` for vendor code and more platform packages (storage,
+and `agenda` imports `vip` and `intake` for the errors its ports return, nothing else. Vendor
+code goes in `internal/adapters/`. Later phases add more platform packages (storage,
 llm, imaging); do not create them before a task needs them.
 
 ## 5. How to add a feature
