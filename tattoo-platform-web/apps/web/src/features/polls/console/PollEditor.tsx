@@ -55,7 +55,6 @@ function PollEditor({ studioSlug, poll, onSaved, onUnsavedChange, onCancel }: Po
     <form noValidate onSubmit={submit} className="flex max-w-(--container-prose) flex-col gap-6">
       <TextField
         label={m.poll_editor_question_label()}
-        description={m.poll_editor_question_hint()}
         value={draft.question}
         onChange={changeQuestion}
         error={errors.question ?? refused.question}

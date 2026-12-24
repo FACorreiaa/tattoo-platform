@@ -56,7 +56,7 @@ describe(ScoreBreakdown, () => {
     localStorage.clear();
   });
 
-  it("prints each component as its formula, the recency in words and the total", async () => {
+  it("prints each component that gave points as its formula, the recency in words and the total", async () => {
     expect.assertions(3);
 
     show(FIXTURE);
@@ -68,7 +68,6 @@ describe(ScoreBreakdown, () => {
       m.score_spend({ points: "35" }),
       "10 × 1 marcação cumprida = 10",
       "15 × 1 compra na loja = 15",
-      "25 × 0 indicações convertidas = 0",
       "2 × 3 respostas = 6",
     ]);
     expect(screen.getByText(`Última atividade ${ago} → ×0,75`)).toBeDefined();
@@ -80,15 +79,30 @@ describe(ScoreBreakdown, () => {
   });
 
   it("says when there has been no activity in the window", async () => {
-    expect.assertions(1);
+    expect.assertions(3);
 
     show({
       ...FIXTURE,
-      // oxlint-disable-next-line unicorn/no-null -- the API's own "never"
-      components: { ...FIXTURE.components, raw: 0, recency: 0, score: 0, lastActivity: null },
+      components: {
+        ...FIXTURE.components,
+        sessions: 0,
+        spendPoints: 0,
+        bookingsKept: 0,
+        shopPurchases: 0,
+        referralsConverted: 0,
+        replies: 0,
+        raw: 0,
+        recency: 0,
+        score: 0,
+        // oxlint-disable-next-line unicorn/no-null -- the API's own "never"
+        lastActivity: null,
+      },
     });
 
     await expect(screen.findByText(m.score_no_activity())).resolves.toBeDefined();
+    // Nothing gave points, so there are no formulas, and the line above already names the 24 months.
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.queryByText(m.score_window())).toBeNull();
   });
 
   it("says a client not scored yet has no score", async () => {

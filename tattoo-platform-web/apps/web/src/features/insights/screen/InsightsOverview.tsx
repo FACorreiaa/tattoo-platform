@@ -8,7 +8,7 @@ import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { InsightsContent } from "./InsightsContent.tsx";
 import { overviewQuery } from "./overviewQueries.ts";
-import { updatedText } from "./updatedText.ts";
+import { staleText } from "./staleText.ts";
 
 function Loading(): ReactElement {
   return (
@@ -35,9 +35,10 @@ function InsightsOverview({ studioSlug, canOpenPosts }: OverviewProps): ReactEle
     // A studio switched in another tab is said once, by the console's notice.
     return isStudioSwitch(overview.error) ? undefined : <ErrorNote>{m.insights_failed()}</ErrorNote>;
   }
+  const stale = staleText(overview.data.computedAt);
   return (
     <>
-      <p className="text-sm text-subtle-foreground">{updatedText(overview.data.computedAt)}</p>
+      {stale === undefined ? undefined : <p className="text-sm text-subtle-foreground">{stale}</p>}
       <InsightsContent studioSlug={studioSlug} overview={overview.data} canOpenPosts={canOpenPosts} />
     </>
   );

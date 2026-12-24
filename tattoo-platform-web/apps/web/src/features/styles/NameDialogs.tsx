@@ -67,13 +67,7 @@ function RenameForm({
   );
   return (
     <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-      <TextField
-        label={fieldLabel}
-        description={m.styles_name_hint()}
-        value={name}
-        onChange={change}
-        error={fieldError(invalid, rename.error)}
-      />
+      <TextField label={fieldLabel} value={name} onChange={change} error={fieldError(invalid, rename.error)} />
       <div className="flex flex-wrap justify-end gap-3">
         <Button variant="ghost" onPress={close}>
           {m.common_cancel()}

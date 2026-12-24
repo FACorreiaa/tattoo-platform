@@ -11,14 +11,15 @@ import type { Poll } from "./pollQueries.ts";
 import { pollsQuery } from "./pollQueries.ts";
 import { stateLabel } from "./pollState.ts";
 
+/** The question's link covers the whole row, so a tap anywhere opens the poll. */
 function PollRow({ poll }: { poll: Poll }): ReactElement {
   const params = useMemo(() => ({ pollId: poll.id }), [poll.id]);
   return (
-    <li className="flex min-h-14 flex-wrap items-center justify-between gap-3 py-4">
+    <li className="group relative flex min-h-14 flex-wrap items-center justify-between gap-3 py-4 transition-colors duration-fast ease-out hover:bg-card">
       <Link
         to="/app/polls/$pollId"
         params={params}
-        className="min-w-0 flex-1 self-start text-base font-semibold break-words text-foreground hover:text-primary-text"
+        className="min-w-0 flex-1 self-start text-base font-semibold break-words text-foreground group-hover:text-primary-text after:absolute after:inset-0"
       >
         {poll.question}
       </Link>

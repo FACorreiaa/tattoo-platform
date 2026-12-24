@@ -8,8 +8,6 @@ import { TextField } from "@/ui/TextField.tsx";
 
 import { pollUrl } from "./pollQueries.ts";
 
-const SECTION_TITLE = "text-xl font-semibold";
-
 /** True when the browser took the text; false where it has no clipboard or refuses. */
 async function copy(text: string): Promise<boolean> {
   try {
@@ -32,12 +30,8 @@ function PollLink({ studioSlug, pollId }: { studioSlug: string; pollId: string }
     mutate(url);
   }, [mutate, url]);
   return (
-    <section aria-labelledby="poll-link" className="flex max-w-(--container-prose) flex-col gap-4">
-      <h2 id="poll-link" className={SECTION_TITLE}>
-        {m.poll_link_title()}
-      </h2>
-      <p className="text-base text-muted-foreground">{m.poll_link_lead()}</p>
-      <TextField label={m.poll_link_field()} value={url} isReadOnly />
+    <div className="flex max-w-(--container-prose) flex-col gap-3">
+      <TextField label={m.poll_link_field()} description={m.poll_link_lead()} value={url} isReadOnly />
       <div className="flex flex-wrap items-center gap-3">
         <Button onPress={press}>{m.poll_link_copy()}</Button>
         {copying.isSuccess ? (
@@ -46,7 +40,7 @@ function PollLink({ studioSlug, pollId }: { studioSlug: string; pollId: string }
           </output>
         ) : undefined}
       </div>
-    </section>
+    </div>
   );
 }
 

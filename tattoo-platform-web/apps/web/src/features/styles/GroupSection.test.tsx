@@ -73,16 +73,6 @@ describe("a group of tags", () => {
     });
   });
 
-  it("says what a name may be under each field that adds one", async () => {
-    expect.assertions(1);
-
-    show("owner");
-    await section(PHOTO_GROUP.name);
-
-    // Three groups' value fields, and the field for a new group.
-    expect(screen.getAllByText(m.styles_name_hint())).toHaveLength(4);
-  });
-
   it("offers no move when there is no other post group", async () => {
     expect.assertions(1);
 

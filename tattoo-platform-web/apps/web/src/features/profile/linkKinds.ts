@@ -16,11 +16,11 @@ const KIND_LABELS: Readonly<Record<LinkKind, () => string>> = {
   email: () => m.profile_link_kind_email(),
 };
 
-const KIND_HINTS: Readonly<Record<LinkKind, () => string>> = {
+/** What to type, where the kind alone does not say it. */
+const KIND_HINTS: Readonly<Partial<Record<LinkKind, () => string>>> = {
   instagram: () => m.profile_link_hint_handle(),
   tiktok: () => m.profile_link_hint_handle(),
   website: () => m.profile_link_hint_website(),
-  email: () => m.profile_link_hint_email(),
 };
 
 /** What to say when the API refuses a link (`invalid_link`), by its kind. */

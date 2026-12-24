@@ -25,8 +25,11 @@ interface Component {
   other: Say;
 }
 
-/** A counted component as its formula: `40 × 2 sessões = 80`, singular or plural for the count. */
-function formula({ count, weight, one, other }: Component): string {
+/** A counted component as its formula: `40 × 2 sessões = 80`, singular or plural; none for a count of zero. */
+function formula({ count, weight, one, other }: Component): string | undefined {
+  if (count === 0) {
+    return undefined;
+  }
   const inputs = { count: formatNumber(count), points: formatNumber(count * weight) };
   return plural(
     count,
@@ -35,15 +38,16 @@ function formula({ count, weight, one, other }: Component): string {
   );
 }
 
+/** A line for each thing that gave points. */
 function lines(parts: ScoreComponents): string[] {
-  return [
+  const all = [
     formula({
       count: parts.sessions,
       weight: POINTS_SESSION,
       one: m.score_sessions_one,
       other: m.score_sessions_other,
     }),
-    m.score_spend({ points: formatNumber(parts.spendPoints) }),
+    parts.spendPoints === 0 ? undefined : m.score_spend({ points: formatNumber(parts.spendPoints) }),
     formula({
       count: parts.bookingsKept,
       weight: POINTS_BOOKING,
@@ -59,6 +63,7 @@ function lines(parts: ScoreComponents): string[] {
     }),
     formula({ count: parts.replies, weight: POINTS_REPLY, one: m.score_replies_one, other: m.score_replies_other }),
   ];
+  return all.filter((line) => line !== undefined);
 }
 
 /** The recency factor in words: how long since the last activity, and what it multiplies by. */
@@ -68,21 +73,29 @@ function recencyLine(parts: ScoreComponents): string {
     : m.score_recency({ ago: formatAgo(parts.lastActivity), factor: formatFactor(parts.recency) });
 }
 
-/** The formula lines in `muted-foreground`, the sum, the recency, and the total in `foreground` at weight 600. */
+/**
+ * The formula lines in `muted-foreground`, the sum, the recency, and the total in `foreground` at weight 600.
+ * With nothing scored there is no sum to show, and the recency line already names the 24 months.
+ */
 function Breakdown({ parts }: { parts: ScoreComponents }): ReactElement {
+  const scored = lines(parts);
   return (
     <div className="flex max-w-(--container-prose) flex-col gap-4">
-      <ul className="flex flex-col gap-1 text-base text-muted-foreground tabular-nums">
-        {lines(parts).map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
-      <div className="flex flex-col gap-1 border-t border-border pt-4 text-base tabular-nums">
-        <p className="text-muted-foreground">{m.score_raw({ points: formatNumber(parts.raw) })}</p>
+      {scored.length === 0 ? undefined : (
+        <ul className="flex flex-col gap-1 border-b border-border pb-4 text-base text-muted-foreground tabular-nums">
+          {scored.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-col gap-1 text-base tabular-nums">
+        {scored.length === 0 ? undefined : (
+          <p className="text-muted-foreground">{m.score_raw({ points: formatNumber(parts.raw) })}</p>
+        )}
         <p className="text-muted-foreground">{recencyLine(parts)}</p>
         <p className="text-lg font-semibold text-foreground">{m.score_total({ score: formatNumber(parts.score) })}</p>
       </div>
-      <p className="text-sm text-subtle-foreground">{m.score_window()}</p>
+      {parts.lastActivity === null ? undefined : <p className="text-sm text-subtle-foreground">{m.score_window()}</p>}
     </div>
   );
 }
