@@ -116,7 +116,7 @@ async function confirmInTheConsole(page: Page): Promise<void> {
   await expect(page.getByText(say("request_client_created"))).toBeVisible();
 }
 
-/** Opens the link while the code that cancels cannot be fetched: how the session stands is there, and a retry brings it. */
+/** Opens the link while the code that cancels cannot be fetched: how the session stands is there, and a reload brings it. */
 async function openWithoutCancel(page: Page, url: string): Promise<void> {
   const code = /CancelBooking/u;
   await page.route(code, (route) => route.abort());
@@ -125,8 +125,9 @@ async function openWithoutCancel(page: Page, url: string): Promise<void> {
   await expect(page.getByText(say("manage_cancel_missing"))).toBeVisible();
   await check(page, "a session without the way to cancel");
   await page.unroute(code);
-  await button(page, "common_retry").click();
-  await expect(page.locator(":focus")).toHaveText(say("manage_cancel_session"));
+  await page.getByRole("link", { name: say("common_reload") }).click();
+  await expect(button(page, "manage_cancel_session")).toBeVisible();
+  await expect(page).toHaveURL(url);
 }
 
 /** Calls the session off through its link; the page then says so, and the focus is on it. */
