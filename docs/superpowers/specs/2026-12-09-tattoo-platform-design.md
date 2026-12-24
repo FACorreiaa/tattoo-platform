@@ -35,6 +35,8 @@ The platform earns where it brings money in (shop sales, kept VIP bookings), not
 
 **Founding artists (proposal).** 3–5: the pilot artist plus 2–4 peers, offered free setup and 6 months free in exchange for weekly feedback and the studio page as their primary Instagram bio link. Success measure: artists who use it every week as their bio link, and clients who complete an intake from it. During the pilot every fee is 0 %.
 
+**Pilot goal and order (owner decision, 2026-12-24).** The pilot works when both artists (`loulopesbeta`, `hugorochabeta`) keep the link in their bio, use the app every week for 4 weeks, and each gets at least 2 real requests a week. Until then the AI chat, the croqui and the design shop wait, although the phases below list them earlier; what the artists ask for decides which comes first. In the agenda, Google Calendar comes right after public booking. The numbers that show it are in MVP.md, "Pilot numbers".
+
 **Link-in-bio first.** Most clients arrive from Instagram on a phone, so `/{slug}` and everything under it (intake, croqui, shop, booking) is mobile-first. Each is a lazy route; only the first load of `/{slug}` is gated, at 100 KiB (Cross-cutting), and it already measures 99.3, so nothing new may land in it.
 
 ## Stack (my picks — correct me)
