@@ -37,6 +37,9 @@ const (
 	// QueueMedia is for image variants. One at a time: a large photo's decode takes up to
 	// media.MaxDecodeBytes, and two at once would pass the pod's memory limit.
 	QueueMedia = "media"
+	// QueueIntegrations is for the jobs that call a connected vendor, such as Google
+	// Calendar. One at a time: two jobs never refresh one token at once.
+	QueueIntegrations = "integrations"
 )
 
 // discardedJobRetention bounds how long a job that ran out of attempts is kept. Job
@@ -48,10 +51,11 @@ const discardedJobRetention = 24 * time.Hour
 // and the tests' (jobstest). A job on a queue missing here would never be worked.
 func Queues() map[string]river.QueueConfig {
 	return map[string]river.QueueConfig{
-		QueueDefault:   {MaxWorkers: 10},
-		QueueEmail:     {MaxWorkers: 1},
-		QueueAuthEmail: {MaxWorkers: 2},
-		QueueMedia:     {MaxWorkers: 1},
+		QueueDefault:      {MaxWorkers: 10},
+		QueueEmail:        {MaxWorkers: 1},
+		QueueAuthEmail:    {MaxWorkers: 2},
+		QueueMedia:        {MaxWorkers: 1},
+		QueueIntegrations: {MaxWorkers: 1},
 	}
 }
 

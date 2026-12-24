@@ -699,22 +699,22 @@ is configuration plus a `main`.
   `WithTenant(ctx, rls.System(args.TenantID), …)` itself. There is no middleware doing
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
-- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail (campaigns, new
-  leads, sessions),
-  `auth_email` (2) for sign-in links alone, so a campaign never holds a sign-in up, and
-  `media` (1) for image variants, so two large decodes never share the pod's memory. The
-  numbers are concurrency, not a rate. The rate is `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two
-  campaign emails a second), waited before each campaign email's first transaction, so a
-  waiting job holds no connection; the dev outbox is not paced. Both mail queues share one
-  Resend account, whose limit is 10 requests a second per team by default (checked
-  2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It is
-  kept per process: Resend's 429 stays the backstop. The adapter turns that into
-  `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a
-  minute), and all four mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail)
-  snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is an ordinary
-  failure instead.
+- **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail (campaigns,
+  new leads, sessions), `auth_email` (2) for sign-in links alone, so a campaign never holds
+  a sign-in up, `media` (1) for image variants, so two large decodes never share the pod's
+  memory, and `integrations` (1) for jobs that call a connected vendor, so two jobs never
+  refresh one token at once. The numbers are concurrency, not a rate. The rate is
+  `CAMPAIGN_EMAIL_INTERVAL` (500 ms, two campaign emails a second), waited before each
+  campaign email's first transaction, so a waiting job holds no connection; the dev outbox
+  is not paced. Both mail queues share one Resend account, whose limit is 10 requests a
+  second per team by default (checked 2026-12-13), whatever the API key, so the pace leaves
+  the rest to sign-in links. It is kept per process: Resend's 429 stays the backstop. The
+  adapter turns that into `mailer.RateLimited` carrying `Retry-After` (5 s when absent or
+  unusable, at most a minute), and all four mail jobs (sign-in links, campaign mail,
+  new-lead mail, appointment mail) snooze for it, which spends no attempt. A 429 for a spent
+  daily or monthly quota is an ordinary failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
-  every queue busy the workers hold 14, so 6 are left for requests; raise it with the
+  every queue busy the workers hold 15, so 5 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
   for a moment, so Postgres `max_connections` must cover twice the pool, the listeners, the
   migration and the backup.

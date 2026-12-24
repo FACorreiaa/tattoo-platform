@@ -146,7 +146,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
   `purge_expired_auth`), `email` (campaign mail, new-lead mail and appointment mail),
-  `auth_email` (sign-in links alone) and `media` (image variants, one at a time).
+  `auth_email` (sign-in links alone), `media` (image variants, one at a time) and
+  `integrations` (calls to a connected vendor, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
   mints the token and stores only its hash, as `send_login_link`, `send_campaign_email` and
   `send_appointment_email` do.
@@ -246,6 +247,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      media (upload limits, blob keys, media URL paths),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
+                                     secretbox (AES-256-GCM for vendor tokens at rest),
+                                     vendorapi (the errors every vendor adapter returns),
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,

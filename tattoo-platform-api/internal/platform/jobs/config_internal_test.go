@@ -36,3 +36,10 @@ func TestMediaQueueOneAtATime(t *testing.T) {
 		t.Errorf("%s works %d at a time, want 1", QueueMedia, n)
 	}
 }
+
+// Integration jobs run one at a time, so two jobs never refresh one token at once.
+func TestIntegrationsQueueOneAtATime(t *testing.T) {
+	if n := Queues()[QueueIntegrations].MaxWorkers; n != 1 {
+		t.Errorf("%s works %d at a time, want 1", QueueIntegrations, n)
+	}
+}
