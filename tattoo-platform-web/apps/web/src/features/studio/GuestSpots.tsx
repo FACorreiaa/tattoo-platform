@@ -27,7 +27,7 @@ function GuestSpots({ spots }: { spots: PublicGuestSpot[] }): ReactElement | und
       className="mx-auto grid w-full max-w-page gap-4 px-4 pt-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-3"
     >
       {spots.map((spot) => (
-        <li key={`${spot.name}:${spot.startsOn}`} className="flex flex-col gap-1 rounded-md bg-card p-4">
+        <li key={`${spot.name}:${spot.startsOn}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-card p-4">
           <span className="font-serif text-2xl font-medium tracking-display">{spotDates(locale, spot)}</span>
           <span className="text-base break-words text-muted-foreground">
             {m.studio_guest_name({ name: spot.name })}

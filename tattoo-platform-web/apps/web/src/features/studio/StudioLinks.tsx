@@ -65,14 +65,14 @@ function StudioLinks({ links, inverse = false }: { links: StudioLink[]; inverse?
         const { href, text, network } = shown(link);
         const Icon = ICONS[link.kind] ?? LinkIcon;
         return (
-          <li key={`${link.kind}:${link.value}`}>
+          <li key={`${link.kind}:${link.value}`} className="max-w-full">
             <a
               href={href}
-              className={`inline-flex min-h-11 items-center gap-2 text-base underline decoration-1 underline-offset-4 ${inverse ? "text-inverse-foreground" : "text-primary-text"}`}
+              className={`inline-flex min-h-11 max-w-full items-center gap-2 text-base underline decoration-1 underline-offset-4 ${inverse ? "text-inverse-foreground" : "text-primary-text"}`}
             >
               <Icon aria-hidden="true" className="size-5 shrink-0" />
               {network !== undefined && <span className="sr-only">{`${network} `}</span>}
-              {text}
+              <span className="min-w-0 wrap-anywhere">{text}</span>
             </a>
           </li>
         );

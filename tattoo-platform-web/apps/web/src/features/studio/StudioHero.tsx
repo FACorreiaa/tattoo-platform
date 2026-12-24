@@ -30,13 +30,16 @@ const LONG_WORD = 10;
 /** A name longer than this, at the largest sizes, pushes the bio and the button off the first screen. */
 const LONG_NAME = 32;
 
-/** The studio's name, as large as its length and its longest word allow. */
+/**
+ * The studio's name, as large as its length and its longest word allow. `text-name` follows the phone's width,
+ * so a short word stays whole at twice the text size too.
+ */
 function StudioName({ name, wide }: { name: string; wide: string }): ReactElement {
   const long = name.length > LONG_NAME || name.split(/\s+/u).some((word) => word.length > LONG_WORD);
   return (
     <h1
       id="studio-name"
-      className={`max-w-full font-serif font-medium tracking-display text-balance break-words ${long ? "text-name sm:text-5xl" : `text-5xl ${wide}`}`}
+      className={`max-w-full font-serif text-name font-medium tracking-display text-balance break-words sm:text-5xl ${long ? "" : wide}`}
     >
       {name}
     </h1>
@@ -53,14 +56,14 @@ function AskForQuote({ slug }: { slug: string }): ReactElement {
   return (
     <div
       data-foot-bar=""
-      className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-10 max-sm:border-t max-sm:border-border max-sm:bg-background max-sm:p-4"
+      className="max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-10 max-sm:border-t max-sm:border-border max-sm:bg-background max-sm:p-4 max-sm:pb-(--foot-gap)"
     >
       {/* The primary Button's look (DESIGN.md section 8) as plain classes: `buttonStyles` would bring the
           button and its variants into this page's first load. */}
       <Link
         to="/$slug/intake"
         params={params}
-        className="inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-6 text-base font-medium text-primary-foreground transition duration-fast ease-out hover:bg-primary-hover active:bg-primary-pressed motion-safe:active:scale-98 sm:w-auto"
+        className="inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-6 py-1 text-center text-base font-medium text-primary-foreground transition duration-fast ease-out hover:bg-primary-hover active:bg-primary-pressed motion-safe:active:scale-98 sm:w-auto"
       >
         {m.intake_ask()}
       </Link>

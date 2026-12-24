@@ -155,6 +155,9 @@
   --overlay-max-height: calc(100dvh - 2rem);
   --sheet-max-height: 85dvh;
   --hero-band-height: 60dvh;
+  /* What a bar at a phone's foot keeps clear below it: the home indicator, which the page draws under. */
+  --foot-inset: env(safe-area-inset-bottom, 0px);
+  --foot-gap: max(1rem, var(--foot-inset));
 }
 
 /* A bar fixed to a phone's foot (`data-foot-bar`): what Tab moves to scrolls clear of it. */
