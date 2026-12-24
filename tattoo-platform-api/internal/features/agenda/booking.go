@@ -425,8 +425,9 @@ func (s *Service) setVisitor(ctx context.Context, studioID uuid.UUID, cookie str
 }
 
 // roomForRequest refuses a request, of the client or contact in row, over the limits on the
-// ones still open and on those made in requestWindow, the studio's and the contact's own. It holds the studio's count until
-// the transaction ends, so requests for two artists at once count each other.
+// ones still open and on those made in requestWindow, the studio's and the contact's own. It
+// holds the studio's count until the transaction ends, so requests for two artists at once count
+// each other.
 func roomForRequest(ctx context.Context, q *sqlc.Queries, now time.Time, row *sqlc.CreateAppointmentParams) error {
 	if err := q.LockBookingRequests(ctx, row.TenantID); err != nil {
 		return err
