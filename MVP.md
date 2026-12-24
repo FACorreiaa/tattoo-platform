@@ -62,13 +62,13 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 
 **Feature 4: agenda**
 - [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
-- [x] Public booking request confirmed by the artist, with its mails, a private link to see or cancel it, and a WhatsApp message by hand for a client with no email (2c slice 2, PR #TBD)
+- [x] Public booking request confirmed by the artist, with its mails, a private link to see or cancel it, and a WhatsApp message by hand for a client with no email (2c slice 2, PR #43)
 - [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(next after public booking: the pilot artist uses several Google calendars)*
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
-- [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #TBD)
+- [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #43)
 - [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
-- [x] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text (2c slice 2, PR #TBD)
+- [x] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text (2c slice 2, PR #43)
 
 **Feature 5: portfolio**
 - [x] Posts, uploads, variants, public gallery (#15)
