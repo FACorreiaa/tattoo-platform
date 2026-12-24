@@ -96,8 +96,9 @@ func (h *Handler) Follow(c *echo.Context) error {
 	}
 	c.SetCookie(visitorCookie(raw, h.secure))
 	// A HEAD, or a GET by a known messenger preview or mail scanner, is not a visit: the
-	// cookie and the redirect still happen, but no link_open is recorded.
-	if c.Request().Method == http.MethodGet && !previewAgent(c.Request().UserAgent()) {
+	// cookie and the redirect still happen, but no link_open is recorded. Nor is staff's try
+	// of a link they copied.
+	if c.Request().Method == http.MethodGet && !previewAgent(c.Request().UserAgent()) && !signedIn(ctx) {
 		if err := h.svc.RecordLinkOpen(ctx, v); err != nil {
 			logDropped(ctx, "link_open", err)
 		}
@@ -151,12 +152,21 @@ func (h *Handler) SetInsightsConsent(ctx context.Context, req api.SetInsightsCon
 	}
 }
 
-// RecordSignal is a beacon: it always answers 204. A failure is logged, not reported.
+// signedIn says whether the caller has a console session, at any studio and in any role. Only
+// people who run a studio, or test one, have an account: what they open on the public pages is
+// not a visitor's interest, so nothing counts it.
+func signedIn(ctx context.Context) bool {
+	_, ok := tenancy.PrincipalFrom(ctx)
+	return ok
+}
+
+// RecordSignal is a beacon: it always answers 204. A failure is logged, not reported. A
+// signed-in caller's is dropped.
 func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
 	// A style_view names a style and a post_view a post; any other kind, or one without
 	// its subject, is dropped.
 	b := req.Body
-	if b == nil {
+	if b == nil || signedIn(ctx) {
 		return api.RecordSignal204Response{}, nil
 	}
 	bucket := clientip.Bucket(clientip.From(ctx))

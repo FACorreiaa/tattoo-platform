@@ -102,23 +102,42 @@ describe("the filter sheet", () => {
     expect(toggle(dialog, "Fine line").getAttribute("aria-pressed")).toBe("false");
   });
 
-  it("counts a view of a post tag turned on, and nothing for a Tipo or a tag turned off", async () => {
+  it("counts a view of a post tag once it is applied, and nothing for a Tipo or a tag taken back", async () => {
     expect.hasAssertions();
 
     render();
     const dialog = await open();
     fireEvent.click(toggle(dialog, "Cicatrizada"));
-
-    expect(beacon).not.toHaveBeenCalled();
-
     fireEvent.click(toggle(dialog, "Fine line"));
     fireEvent.click(toggle(dialog, "Fine line"));
     fireEvent.click(toggle(dialog, "Rosas"));
 
+    expect(beacon).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: m.studio_gallery_filter_apply() }));
+
     expect(beacon.mock.calls).toStrictEqual([
-      ["demo", { kind: "style_view", styleId: "00000000-0000-4000-8000-00000000000a" }],
       ["demo", { kind: "style_view", styleId: "00000000-0000-4000-8000-00000000000c" }],
     ]);
+  });
+
+  it("counts no view of a tag that was applied already, nor of one closed away", async () => {
+    expect.hasAssertions();
+
+    render(
+      { ...UNFILTERED, applied: [{ id: "00000000-0000-4000-8000-00000000000a", name: "Fine line" }] },
+      "/demo?tag=00000000-0000-4000-8000-00000000000a",
+    );
+    const dialog = await open();
+    fireEvent.click(within(dialog).getByRole("button", { name: m.studio_gallery_filter_apply() }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull();
+    });
+    const again = await open();
+    fireEvent.click(toggle(again, "Rosas"));
+    fireEvent.click(within(again).getByRole("button", { name: m.studio_gallery_filter_close() }));
+
+    expect(beacon).not.toHaveBeenCalled();
   });
 
   it("puts the chosen tags in the URL on Ver trabalhos, closes and returns focus to Filtrar", async () => {

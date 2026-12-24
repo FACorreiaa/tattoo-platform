@@ -17,30 +17,23 @@ import { loadTags } from "./loadStudio.ts";
 const WRAPS = "max-w-full shrink whitespace-normal wrap-anywhere py-2";
 
 interface FacetProps {
-  slug: string;
   group: PublicTagGroup;
   chosen: readonly string[];
   choose: (ids: string[]) => void;
 }
 
 /** One group: its name and its values as 44 px toggles, any number of them on. */
-function Facet({ slug, group, chosen, choose }: FacetProps): ReactElement {
-  const { name, target, values } = group;
+function Facet({ group, chosen, choose }: FacetProps): ReactElement {
+  const { name, values } = group;
   const labelId = useId();
   const pressed = useMemo(() => values.map(({ id }) => id).filter((id) => chosen.includes(id)), [chosen, values]);
   const change = useCallback(
     (next: string[]) => {
-      // Turning a style or a subject on is a view of it; a Tipo is not counted.
-      if (target === "post") {
-        for (const styleId of next.filter((id) => !pressed.includes(id))) {
-          beacon(slug, { kind: "style_view", styleId });
-        }
-      }
       // This group's picks replace its own; every other tag stays.
       const kept = chosen.filter((id) => !pressed.includes(id) || next.includes(id));
       choose([...kept, ...next.filter((id) => !chosen.includes(id))]);
     },
-    [choose, chosen, pressed, slug, target],
+    [choose, chosen, pressed],
   );
   return (
     <div className="flex flex-col gap-2">
@@ -93,15 +86,25 @@ function FilterForm({ slug, client, tags: current, applied, onApply }: FormProps
     // nothing on offer yet, nothing can have been picked, and a tag still loading must not be lost.
     const offered = tags.data?.flatMap(({ values }) => values);
     const known = offered === undefined ? undefined : new Set([...offered, ...applied].map(({ id }) => id));
-    onApply(known === undefined ? chosen : chosen.filter((id) => known.has(id)));
-  }, [applied, chosen, onApply, tags.data]);
+    const next = known === undefined ? chosen : chosen.filter((id) => known.has(id));
+    // Filtering by a style or a subject is a view of it, once it is applied: a tap that is taken back or
+    // closed away is not, nor is a tag that was on already. A Tipo is not counted.
+    for (const { target, values } of tags.data ?? []) {
+      for (const { id: styleId } of target === "post" ? values : []) {
+        if (next.includes(styleId) && !current.includes(styleId)) {
+          beacon(slug, { kind: "style_view", styleId });
+        }
+      }
+    }
+    onApply(next);
+  }, [applied, chosen, current, onApply, slug, tags.data]);
   return (
     <>
       <div className="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 py-1">
         {tags.isPending && <FacetSkeleton />}
         {tags.isError && <ErrorNote>{m.studio_gallery_tags_failed()}</ErrorNote>}
         {tags.data?.map((group) => (
-          <Facet key={group.id ?? "other"} slug={slug} group={group} chosen={chosen} choose={setChosen} />
+          <Facet key={group.id ?? "other"} group={group} chosen={chosen} choose={setChosen} />
         ))}
       </div>
       <SheetFooter>
