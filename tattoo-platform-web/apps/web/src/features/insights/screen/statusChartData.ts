@@ -12,10 +12,9 @@ type StatusKey = (typeof STATUS_SERIES)[number];
 /**
  * The series' colours. The vendored `ChartStyle` writes these keys and colours into a `<style>` with
  * `dangerouslySetInnerHTML`, so both are constants: the keys are the four statuses and every colour is a
- * theme-contract variable (DESIGN.md §3, `chart-1`…`chart-5`), never a value from data. Neighbours in
- * the stack (gold, vermilion, silver, bronze) are the order of the contract's chart set whose adjacent
- * pairs are furthest apart, also for colour-blind readers; the words in the legend, the tooltip and the
- * table carry the meaning either way.
+ * theme-contract variable (DESIGN.md §3, `chart-1`…`chart-5`), never a value from data. In Studio
+ * Ink they are one blue that gets fainter from new to lost, as the client's attention does; the words in
+ * the legend, the tooltip and the table carry the meaning either way.
  */
 const STATUS_CHART_CONFIG = {
   new: { color: "var(--chart-4)" },

@@ -74,7 +74,8 @@ surface, not a brand colour; the ink is `primary`.
 | `ring` | The focus ring | 3 on the four surfaces |
 | `primary` / `primary-foreground` | Primary button fill and its label, selected marker | label 4.5 on the fill |
 | `destructive` | Error text, icon and field border | 4.5 on the four surfaces |
-| `chart-1`…`chart-5`, `sidebar-*` | shadcn's chart and sidebar sets | |
+| `chart-1`…`chart-5` | Series of a chart, never the ink or a tier colour | |
+| `sidebar-*` | shadcn's sidebar set | |
 | `radius`, `font-sans`, `font-serif`, `font-mono`, `shadow-*` | Shape, type and elevation | |
 
 **Extensions** (shadcn lacks them). Each falls back to a shadcn variable, so a theme pasted from
@@ -125,6 +126,11 @@ The `Badge` component takes `tier: "bronze" | "silver" | "gold" | "black"`. Tier
 tier badges and the tier distribution chart. Nothing else uses them. The badge always prints the
 tier name, so the colour is never the only signal. Black carries a 1 px `input` border.
 
+### Charts
+
+Series that follow an order, such as a client's status from new to lost, are one hue from strongest to
+faintest; the faintest still reaches 2:1 on `background`. A legend, a tooltip and a table say the same in words.
+
 ### Studio Ink, the default theme
 
 `packages/ui-tokens/themes/studio-ink.css`. Dark is the original Phase 0 palette, unchanged. Light
@@ -152,6 +158,7 @@ is the same studio on warm paper. Ratios are against `background` / `card` / `mu
 | `destructive-foreground` | `#FBF8F3` | 6.65 | `#0F0D0B` | 8.26 |
 | `success` | `#2E6B3D` | 5.63 / 5.15 / 4.70 / 6.03 | `#86BC91` | 8.88 / 8.33 / 7.67 / 6.86 |
 | `warning` | `#85560A` | 5.55 / 5.08 / 4.63 / 5.95 | `#E5A54B` | 9.07 / 8.50 / 7.82 / 7.00 |
+| `chart-4` / `-1` / `-3` / `-2` | `#0B425C` / `#20688C` / `#4C8BAF` / `#83AEC8` | faintest 2.09 on `background` | `#AFD8F0` / `#69AED5` / `#3A80A5` / `#235671` | faintest 2.44 on `background` |
 | `tier-bronze` / `-silver` / `-gold` | `#C58F62` / `#BCC0C4` / `#DDB95E` | label 6.91 / 10.60 / 10.32 | same | same |
 | `tier-black` | `#050403` | label 17.43 | same | same |
 | `tier-foreground` | `#0F0D0B` | | same | |
