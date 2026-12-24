@@ -160,8 +160,8 @@ func (h *Handler) SetInsightsConsent(ctx context.Context, req api.SetInsightsCon
 // RecordSignal is a beacon: it always answers 204. A failure is logged, not reported. A
 // signed-in caller's is dropped: what the people who run a studio open is no visitor's interest.
 func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestObject) (api.RecordSignalResponseObject, error) {
-	// A style_view names a style and a post_view a post; any other kind, or one without
-	// its subject, is dropped.
+	// A style_view names a style, a post_view a post and a visit nothing; any other kind,
+	// or one without its subject, is dropped.
 	b := req.Body
 	if b == nil || signedIn(ctx) {
 		return api.RecordSignal204Response{}, nil
@@ -176,6 +176,8 @@ func (h *Handler) RecordSignal(ctx context.Context, req api.RecordSignalRequestO
 		err = h.svc.RecordStyleView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.StyleId)
 	case b.Kind == kindPostView && b.PostId != nil:
 		err = h.svc.RecordPostView(ctx, req.Slug, cookieValue(req.Params.TpC), bucket, *b.PostId)
+	case b.Kind == visitStudioPage || b.Kind == visitIntakeOpen || b.Kind == visitBookingOpen:
+		err = h.svc.RecordVisit(ctx, req.Slug, bucket, b.Kind)
 	}
 	if err != nil {
 		logDropped(ctx, b.Kind, err)

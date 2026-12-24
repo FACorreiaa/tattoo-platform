@@ -33,7 +33,7 @@ function BookingForm({ offer, studio, service }: BookingFormProps): ReactElement
           <OpenForm offer={offer} studio={studio} service={service} visitId={visitId} />
         )}
       </main>
-      <PublicFooter slug={studio.slug} studio={studio.name} />
+      <PublicFooter slug={studio.slug} studio={studio.name} counted="booking_open" />
     </div>
   );
 }

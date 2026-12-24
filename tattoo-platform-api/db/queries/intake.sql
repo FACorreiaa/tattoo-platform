@@ -186,9 +186,11 @@ LIMIT 1;
 
 -- name: SetIntakeStatus :one
 -- No row: the lead is not in from_status (or not visible). The allowed moves are the
--- service's.
+-- service's. replied_at is when the studio first answered, by a reply or by booking straight
+-- away: later moves leave it alone, and archiving is no answer.
 UPDATE intakes
-SET status = @to_status, status_changed_at = now(), updated_at = now()
+SET status = @to_status, status_changed_at = now(), updated_at = now(),
+    replied_at = CASE WHEN @to_status IN ('replied', 'booked') THEN coalesce(replied_at, now()) ELSE replied_at END
 WHERE id = @id AND status = @from_status
 RETURNING *;
 

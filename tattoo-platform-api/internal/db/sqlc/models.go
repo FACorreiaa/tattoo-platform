@@ -216,6 +216,7 @@ type Intake struct {
 	CreatedAt          time.Time
 	StatusChangedAt    time.Time
 	UpdatedAt          time.Time
+	RepliedAt          *time.Time
 }
 
 type IntakeRule struct {

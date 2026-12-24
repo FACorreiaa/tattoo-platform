@@ -67,7 +67,7 @@ export interface paths {
         };
         /**
          * Whom the tp_c cookie stands for at this studio, and their insights consent
-         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. known is true only when the cookie resolves to a live personal link of this studio. A cookie from another studio, a revoked link or no cookie is known false, consent unasked.
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. known is true only when the cookie resolves to a live personal link of this studio. A cookie from another studio, a revoked link or no cookie is known false, consent unasked, and so is anyone signed in to the console, whatever link their browser holds.
          */
         get: operations["getVisitor"];
         put?: never;
@@ -109,7 +109,7 @@ export interface paths {
         put?: never;
         /**
          * Record that the visitor viewed something (a beacon)
-         * @description Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown or archived style, a post that is not published, an unknown kind and a caller over the rate limit are all dropped silently. A visitor with a live link of this studio and a granted insights consent is recorded as a client signal; anyone else only moves the anonymous counter. A post_view also counts as a style_view of each of the post's styles, for the client or on the anonymous counters alike.
+         * @description Public. Always 204: a beacon has no one to tell, so an unknown studio, an unknown or archived style, a post that is not published, an unknown kind and a caller over the rate limit are all dropped silently, and so is everything from a caller signed in to the console, who runs a studio and is no visitor. A visitor with a live link of this studio and a granted insights consent is recorded as a client signal; any other visitor only moves the anonymous counter. A post_view also counts as a style_view of each of the post's styles, for the client or on the anonymous counters alike. studio_page, intake_open and booking_open say that a public page was opened: they only ever move a counter for the day, whoever the visitor is.
          */
         post: operations["recordSignal"];
         delete?: never;
@@ -3038,7 +3038,7 @@ export interface components {
             granted: boolean;
         };
         SignalInput: {
-            /** @description style_view (with styleId) or post_view (with postId); anything else is dropped. */
+            /** @description style_view (with styleId), post_view (with postId), studio_page, intake_open or booking_open; anything else is dropped. */
             kind: string;
             /** Format: uuid */
             styleId?: string;
@@ -3981,7 +3981,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description No studio has this slug (code studio_not_found), or the cookie names no live link of this studio (code visitor_unknown). */
+            /** @description No studio has this slug (code studio_not_found), or the cookie names no live link of this studio, or the caller is signed in to the console (code visitor_unknown). */
             404: {
                 headers: {
                     [name: string]: unknown;

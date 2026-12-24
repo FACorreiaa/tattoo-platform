@@ -10,7 +10,13 @@
 // How to read it: a request counts in the week it arrived, once, where it stands today: booked when
 // it has a session, even if archived since. The rest of received is still waiting. A session counts
 // as booked in the week it was confirmed, and as done, missed, cancelled or not closed in the
-// week it was for. A request sent as a test counts too, until somebody erases it. Last seen says
+// week it was for. Asked online are the sessions visitors asked for on the booking page, which are
+// not among the requests; old ones that came to nothing are deleted. A request sent as a test counts
+// too, until somebody erases it.
+//
+// Visits and forms opened count a browser session once, whoever it is but people signed in to the
+// console: they are not people. Days used are the days somebody of the studio used the console; days
+// older than 180 are gone. Both start with migration 00024, and weeks before it show 0. Last seen says
 // that somebody signed in opened a page, any page: it does not prove they used the console.
 package main
 
@@ -198,7 +204,7 @@ func read(ctx context.Context, r *rls.Runner, s sqlc.ListStudiosRow, exceptUsers
 		if rep.Totals, err = q.PilotTotals(ctx); err != nil {
 			return err
 		}
-		rep.Weeks, err = q.PilotWeeks(ctx, sqlc.PilotWeeksParams{Zone: s.TimeZone, Today: today, Now: now, Weeks: int32(weeks)}) //nolint:gosec // at most maxWeeks
+		rep.Weeks, err = q.PilotWeeks(ctx, sqlc.PilotWeeksParams{Zone: s.TimeZone, Today: today, Now: now, ExceptEmails: exceptUsers, Weeks: int32(weeks)}) //nolint:gosec // at most maxWeeks
 		return err
 	})
 	return rep, err
@@ -212,10 +218,12 @@ func write(w io.Writer, reports []studioReport) error {
 		fmt.Fprintf(w, "  Today: %d posts published, %d clients, %d with a personal link, %d who share what they see.\n",
 			r.Totals.Posts, r.Totals.Clients, r.WithLink, r.Totals.InsightsGranted)
 		fmt.Fprintf(w, "  Last seen signed in: %s.\n", staff(r))
-		fmt.Fprintln(tw, "week of\tposts\trequests\t(now) replied\tbooked\tarchived\tsessions made\tdone\tmissed\tcancelled\tnot closed\t")
+		fmt.Fprintf(w, "  Pilot goal: %s.\n", goal(r.Weeks))
+		fmt.Fprintln(tw, "week of\tdays used\tposts\tpage visits\tforms opened\trequests\t(now) replied\tbooked\tarchived\tbooking opened\tasked online\tsessions made\tdone\tmissed\tcancelled\tnot closed\t")
 		for _, k := range r.Weeks {
-			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", k.Monday.Format(time.DateOnly),
-				k.PostsPublished, k.Received, k.Replied, k.Booked, k.Archived, k.SessionsBooked, k.Done, k.Missed, k.Cancelled, k.NotClosed)
+			fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t\n", k.Monday.Format(time.DateOnly),
+				k.DaysUsed, k.PostsPublished, k.PageVisits, k.FormsOpened, k.Received, k.Replied, k.Booked, k.Archived,
+				k.BookingOpened, k.AskedOnline, k.SessionsBooked, k.Done, k.Missed, k.Cancelled, k.NotClosed)
 		}
 		if err := tw.Flush(); err != nil {
 			return err
@@ -225,6 +233,38 @@ func write(w io.Writer, reports []studioReport) error {
 		}
 	}
 	return nil
+}
+
+// The pilot goal (MVP.md, Pilot numbers): for goalWeeks weeks, a studio gets goalRequests requests a
+// week and uses the console every week. That the link is in their bio is checked by eye.
+const (
+	goalWeeks    = 4
+	goalRequests = 2
+)
+
+// goal says how the studio stands against the pilot goal. weeks are oldest first, and the last one
+// is still running.
+func goal(weeks []sqlc.PilotWeeksRow) string {
+	met := func(k sqlc.PilotWeeksRow) bool { return k.Received+k.AskedOnline >= goalRequests && k.DaysUsed > 0 }
+	whole, current := weeks[:len(weeks)-1], weeks[len(weeks)-1]
+	now := "not yet this week"
+	if met(current) {
+		now = "already this week"
+	}
+	if len(whole) == 0 {
+		return now
+	}
+	whole = whole[max(0, len(whole)-goalWeeks):]
+	n := 0
+	for _, k := range whole {
+		if met(k) {
+			n++
+		}
+	}
+	if met(current) {
+		now = "and " + now
+	}
+	return fmt.Sprintf("met in %d of the last %d whole weeks, %s", n, len(whole), now)
 }
 
 // staff is when each person was last seen signed in, by role.

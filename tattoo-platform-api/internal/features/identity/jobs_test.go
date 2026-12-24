@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/identity"
 	"tt-platform-api/internal/platform/rls"
@@ -89,6 +91,13 @@ func TestPurgeExpiredAuth(t *testing.T) {
 	link("used-400-days", "-400 days", "-400 days")
 	session("session-expired", "-1 minute")
 	session("session-live", "20 days")
+	// The day limit counts from the service's clock; two studios, for the job works each in turn.
+	studios := []uuid.UUID{f.tenant(t, "purge-a", "pt-PT").ID, f.tenant(t, "purge-b", "pt-PT").ID}
+	for _, id := range studios {
+		for _, ago := range []int{0, 180, 181, 400} {
+			f.consoleDay(t, id, u.ID, testNow.AddDate(0, 0, -ago))
+		}
+	}
 
 	ctx := context.Background()
 	err := f.runner.GlobalJobs(ctx, func(_ *sqlc.Queries, enq rls.Enqueuer) error {
@@ -107,6 +116,11 @@ func TestPurgeExpiredAuth(t *testing.T) {
 	} {
 		if n := f.count(t, `SELECT count(*) FROM magic_links WHERE token_hash = sha256(convert_to($1, 'UTF8'))`, name); n != want {
 			t.Errorf("link %s: %d rows, want %d", name, n, want)
+		}
+	}
+	for _, id := range studios {
+		if got := f.consoleDays(t, id); len(got) != 2 || got[0] != testNow.AddDate(0, 0, -180).Format(time.DateOnly) {
+			t.Errorf("console days left = %v, want today and 180 days ago", got)
 		}
 	}
 	for name, want := range map[string]int{"session-expired": 0, "session-live": 1} {

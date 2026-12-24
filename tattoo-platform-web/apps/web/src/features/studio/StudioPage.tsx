@@ -46,7 +46,7 @@ function StudioPage({
         )}
         <LateOffer slug={studio.slug} />
       </main>
-      <PublicFooter slug={studio.slug} studio={studio.name} />
+      <PublicFooter slug={studio.slug} studio={studio.name} counted="studio_page" />
     </div>
   );
 }

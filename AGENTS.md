@@ -270,7 +270,7 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
   apps/web/src/routes/               TanStack Router, file-based
   apps/web/src/features/             feature code (session, clients, guests, vip, consent,
                                      campaigns, unsubscribe, i18n, theme, portfolio, profile, home,
-                                     studio, public, visitor (the consent notice and view beacons
+                                     studio, public, visitor (the consent notice, view beacons and visits
                                      of the public pages), polls/public (the public poll page),
                                      intake (the public `/$slug/intake` form), intakes (the console's
                                      inbox, lead card and intake rules),

@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -284,6 +285,26 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (GetUserByIDRow
 	return i, err
 }
 
+const insertConsoleDay = `-- name: InsertConsoleDay :exec
+INSERT INTO console_days (tenant_id, day, user_id)
+VALUES ($1, $2, $3)
+ON CONFLICT DO NOTHING
+`
+
+type InsertConsoleDayParams struct {
+	TenantID uuid.UUID
+	Day      time.Time
+	UserID   uuid.UUID
+}
+
+// A day on which one of the studio's people used the console (00024_daily_counters.sql). A
+// tenant table: call it inside rls.WithTenant. day is the studio's calendar day, worked out by
+// the caller.
+func (q *Queries) InsertConsoleDay(ctx context.Context, arg InsertConsoleDayParams) error {
+	_, err := q.db.Exec(ctx, insertConsoleDay, arg.TenantID, arg.Day, arg.UserID)
+	return err
+}
+
 const listMembershipsWithTenant = `-- name: ListMembershipsWithTenant :many
 SELECT t.id AS tenant_id, t.slug, t.name, t.default_locale, m.role,
        t.guest_access_days_before, t.guest_access_days_after, t.time_zone
@@ -333,6 +354,19 @@ func (q *Queries) ListMembershipsWithTenant(ctx context.Context, userID uuid.UUI
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeConsoleDays = `-- name: PurgeConsoleDays :execrows
+DELETE FROM console_days WHERE day < $1::date
+`
+
+// The studio's console days before a day. Call it inside rls.WithTenant.
+func (q *Queries) PurgeConsoleDays(ctx context.Context, before time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeConsoleDays, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const purgeExpiredSessions = `-- name: PurgeExpiredSessions :execrows

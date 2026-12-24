@@ -53,7 +53,7 @@ var tenantA = uuid.MustParse("00000000-0000-0000-0000-00000000000a")
 func guarded(t *testing.T, levels map[string]access, stale map[string]bool, op string, p *tenancy.Principal, method, header string) (*httptest.ResponseRecorder, bool) {
 	t.Helper()
 	ran := false
-	h := accessGuard(levels, stale)(func(c *echo.Context, _ any) (any, error) {
+	h := accessGuard(levels, stale, nil)(func(c *echo.Context, _ any) (any, error) {
 		ran = true
 		return nil, c.NoContent(http.StatusNoContent)
 	}, op)
@@ -260,5 +260,43 @@ func TestStaleTabReadBeatsRoleDenial(t *testing.T) {
 	rec, ran := guarded(t, operationAccess, staleTabOps, "ListClients", &p, http.MethodGet, uuid.New().String())
 	if rec.Code != http.StatusConflict || ran || codeOf(t, rec) != "studio_changed" {
 		t.Fatalf("status %d ran %v body %s", rec.Code, ran, rec.Body)
+	}
+}
+
+// Using the console is a studio operation that was let through: not what every page asks, signed
+// in or not, and not what was refused.
+func TestGuardReportsConsoleUse(t *testing.T) {
+	levels := map[string]access{"Open": accessOpen, "Member": accessMember, "Staff": accessStaff, "Owner": accessOwner}
+	artist := &tenancy.Principal{UserID: uuid.New(), TenantID: tenantA, Role: "artist"}
+	for name, tc := range map[string]struct {
+		op     string
+		p      *tenancy.Principal
+		method string
+		want   int
+	}{
+		"a read":              {"Staff", artist, http.MethodGet, 1},
+		"a member read":       {"Member", artist, http.MethodGet, 1},
+		"an open operation":   {"Open", artist, http.MethodGet, 0},
+		"refused by role":     {"Owner", artist, http.MethodGet, 0},
+		"refused as stale":    {"Staff", artist, http.MethodPost, 0}, // no X-Tp-Tenant
+		"nobody signed in":    {"Staff", nil, http.MethodGet, 0},
+		"no studio is active": {"Staff", &tenancy.Principal{UserID: uuid.New()}, http.MethodGet, 0},
+	} {
+		var used []tenancy.Principal
+		h := accessGuard(levels, nil, func(_ context.Context, p tenancy.Principal) { used = append(used, p) })(
+			func(c *echo.Context, _ any) (any, error) { return nil, c.NoContent(http.StatusNoContent) }, tc.op)
+		e := echo.New()
+		e.Any("/x", func(c *echo.Context) error {
+			_, err := h(c, nil)
+			return err
+		})
+		req := httptest.NewRequestWithContext(context.Background(), tc.method, "/x", nil)
+		if tc.p != nil {
+			req = req.WithContext(tenancy.WithPrincipal(req.Context(), *tc.p))
+		}
+		e.ServeHTTP(httptest.NewRecorder(), req)
+		if len(used) != tc.want || (tc.want == 1 && used[0] != *tc.p) {
+			t.Errorf("%s: reported %v, want %d", name, used, tc.want)
+		}
 	}
 }

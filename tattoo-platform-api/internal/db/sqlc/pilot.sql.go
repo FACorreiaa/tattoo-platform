@@ -105,8 +105,8 @@ func (q *Queries) PilotTotals(ctx context.Context) (PilotTotalsRow, error) {
 
 const pilotWeeks = `-- name: PilotWeeks :many
 WITH weeks AS (
-    SELECT $3::date - (extract(isodow FROM $3::date)::int - 1) - 7 * n AS monday
-    FROM generate_series(0, $4::int - 1) AS n
+    SELECT $4::date - (extract(isodow FROM $4::date)::int - 1) - 7 * n AS monday
+    FROM generate_series(0, $5::int - 1) AS n
 )
 SELECT w.monday::date AS monday,
        (SELECT count(*) FROM posts p
@@ -116,7 +116,13 @@ SELECT w.monday::date AS monday,
        (SELECT count(*) FROM appointments a
         WHERE a.status IN ('confirmed', 'completed', 'no_show')
           AND date_trunc('week', a.confirmed_at AT TIME ZONE $1::text)::date = w.monday) AS sessions_booked,
-       s.done, s.missed, s.cancelled, s.not_closed
+       s.done, s.missed, s.cancelled, s.not_closed,
+       (SELECT count(*) FROM appointments a
+        WHERE date_trunc('week', a.requested_at AT TIME ZONE $1::text)::date = w.monday) AS asked_online,
+       v.page_visits, v.forms_opened, v.booking_opened,
+       (SELECT count(DISTINCT c.day) FROM console_days c JOIN users u ON u.id = c.user_id
+        WHERE c.day BETWEEN w.monday AND w.monday + 6
+          AND NOT (u.email = ANY($2::text[]))) AS days_used
 FROM weeks w
 CROSS JOIN LATERAL (
     SELECT count(*) AS received,
@@ -136,18 +142,26 @@ CROSS JOIN LATERAL (
     SELECT count(*) FILTER (WHERE status = 'completed') AS done,
            count(*) FILTER (WHERE status = 'no_show') AS missed,
            count(*) FILTER (WHERE status = 'cancelled' AND confirmed_at IS NOT NULL) AS cancelled,
-           count(*) FILTER (WHERE status = 'confirmed' AND ends_at < $2::timestamptz) AS not_closed
+           count(*) FILTER (WHERE status = 'confirmed' AND ends_at < $3::timestamptz) AS not_closed
     FROM appointments
     WHERE date_trunc('week', starts_at AT TIME ZONE $1::text)::date = w.monday
 ) s
+CROSS JOIN LATERAL (
+    SELECT coalesce(sum(visits) FILTER (WHERE kind = 'studio_page'), 0)::bigint AS page_visits,
+           coalesce(sum(visits) FILTER (WHERE kind = 'intake_open'), 0)::bigint AS forms_opened,
+           coalesce(sum(visits) FILTER (WHERE kind = 'booking_open'), 0)::bigint AS booking_opened
+    FROM studio_visit_daily
+    WHERE day BETWEEN w.monday AND w.monday + 6
+) v
 ORDER BY w.monday
 `
 
 type PilotWeeksParams struct {
-	Zone  string
-	Now   time.Time
-	Today time.Time
-	Weeks int32
+	Zone         string
+	ExceptEmails []string
+	Now          time.Time
+	Today        time.Time
+	Weeks        int32
 }
 
 type PilotWeeksRow struct {
@@ -162,6 +176,11 @@ type PilotWeeksRow struct {
 	Missed         int64
 	Cancelled      int64
 	NotClosed      int64
+	AskedOnline    int64
+	PageVisits     int64
+	FormsOpened    int64
+	BookingOpened  int64
+	DaysUsed       int64
 }
 
 // One row for each of the last @weeks weeks, Monday to Sunday in the studio's time zone, oldest
@@ -172,9 +191,15 @@ type PilotWeeksRow struct {
 // called off. A request withdrawn before anyone confirmed it was never a session, so it is not in
 // cancelled. not_closed are the ones that ended before @now and nobody marked done or
 // missed. An erased request or client takes its counts away.
+// asked_online are the sessions visitors asked for on the booking page, by the week they asked,
+// whatever became of them; the nightly purge deletes one that never became a client's 30 days
+// after it ended, so old weeks lose some. page_visits, forms_opened and booking_opened are how
+// often the public pages were opened, and days_used the days on which somebody of the studio,
+// without the accounts in @except_emails, used the console: both since 00024_daily_counters.sql.
 func (q *Queries) PilotWeeks(ctx context.Context, arg PilotWeeksParams) ([]PilotWeeksRow, error) {
 	rows, err := q.db.Query(ctx, pilotWeeks,
 		arg.Zone,
+		arg.ExceptEmails,
 		arg.Now,
 		arg.Today,
 		arg.Weeks,
@@ -198,6 +223,11 @@ func (q *Queries) PilotWeeks(ctx context.Context, arg PilotWeeksParams) ([]Pilot
 			&i.Missed,
 			&i.Cancelled,
 			&i.NotClosed,
+			&i.AskedOnline,
+			&i.PageVisits,
+			&i.FormsOpened,
+			&i.BookingOpened,
+			&i.DaysUsed,
 		); err != nil {
 			return nil, err
 		}
