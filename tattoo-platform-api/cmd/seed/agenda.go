@@ -55,8 +55,47 @@ var demoSessions = []demoSession{
 	{email: "emily.carter@example.test", service: 1, openDays: 4, startMin: morningStart},
 }
 
+// demoRequest is a time a visitor asked for, still waiting for an answer.
+type demoRequest struct {
+	name, locale, note string
+	phone, email       *string
+	service            int // index in demoServices
+	openDays, startMin int // as in demoSession
+}
+
+// demoRequests are at least three days away, so that each waits the whole 48 hours a studio
+// has to answer, and on open days demoSessions leaves free. One left a phone alone, which the
+// studio answers by hand.
+var demoRequests = []demoRequest{
+	{
+		name: "Teresa Lobo", locale: "pt-PT", email: new("teresa.lobo@example.test"), service: 1, openDays: 3, startMin: 16 * 60,
+		note: "Um ramo de alfazema no antebraço, com uns 10 cm.",
+	},
+	{
+		name: "Grace Miller", locale: "en", phone: new("+447700900401"), service: 0, openDays: 5, startMin: morningStart,
+		note: "The small swallow from your flash book.",
+	},
+}
+
+// demoRequestLife is how long a studio has to answer a request, as in the agenda.
+const demoRequestLife = 48 * time.Hour
+
+// demoPolicies are the demo studio's texts, in its own words, and say so: nobody should take
+// them for a studio's real terms.
+var demoPolicies = agenda.Policies{
+	Deposit:      "Texto de demonstração. Pedimos um sinal para guardar a hora. Combinamos contigo como o pagas e descontamo-lo no preço da sessão.",
+	Cancellation: "Texto de demonstração. Podes mudar ou cancelar até 48 horas antes. Depois disso, ficamos com o sinal.",
+	MinAge:       18,
+	PreCare:      "Texto de demonstração. Vem com tempo, traz roupa confortável e um documento de identificação.",
+	Aftercare:    "Texto de demonstração. No fim da sessão, explicamos-te como cuidar da tatuagem e damos-te as instruções por escrito.",
+}
+
+// demoSettings open the demo studio to bookings online.
+var demoSettings = agenda.Settings{BookingEnabled: true, MinNoticeHours: 24, HorizonDays: 60}
+
 // seedDemoAgenda puts the demo studio's agenda back: its services, its owner's name and
-// hours, and demoSessions around today in the studio's time zone. Everything else there
+// hours, its booking settings and policies, and demoSessions and demoRequests around today
+// in the studio's time zone. Everything else there
 // goes, so the web end-to-end journeys start from the same place. It writes through the
 // service the API uses, except the reset (see resetDemoAgenda).
 func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
@@ -89,10 +128,23 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	}); err != nil {
 		return fmt.Errorf("demo hours: %w", err)
 	}
-	return seedSessions(ctx, runner, svc, owner, services)
+	if _, err := svc.UpdateSettings(ctx, owner, demoSettings); err != nil {
+		return fmt.Errorf("demo booking settings: %w", err)
+	}
+	if _, err := svc.PutPolicies(ctx, owner, demoPolicies); err != nil {
+		return fmt.Errorf("demo policies: %w", err)
+	}
+	loc, err := studioLocation(ctx, svc, owner)
+	if err != nil {
+		return err
+	}
+	if err := seedSessions(ctx, runner, svc, owner, services, loc); err != nil {
+		return err
+	}
+	return seedRequests(ctx, runner, owner, services, loc)
 }
 
-func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, services []uuid.UUID) error {
+func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, services []uuid.UUID, loc *time.Location) error {
 	var clients map[string]uuid.UUID
 	err := runner.WithTenant(ctx, rls.System(owner.TenantID), func(q *sqlc.Queries) error {
 		var err error
@@ -101,10 +153,6 @@ func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, 
 	})
 	if err != nil {
 		return fmt.Errorf("demo sessions: %w", err)
-	}
-	loc, err := studioLocation(ctx, svc, owner)
-	if err != nil {
-		return err
 	}
 	for _, s := range demoSessions {
 		client, err := clientID(clients, s.email)
@@ -126,6 +174,40 @@ func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, 
 		if _, err := svc.SetOutcome(ctx, owner, booked.Appointment.ID, "no_show", nil); err != nil {
 			return fmt.Errorf("demo missed session of %s: %w", s.email, err)
 		}
+	}
+	return nil
+}
+
+// seedRequests stores demoRequests. The service takes a request only from a visitor, with a
+// job for the studio's mail in the same transaction, and the seed has no job queue; so these
+// are written here, as it would write them. Nobody has their private links.
+func seedRequests(ctx context.Context, runner *rls.Runner, owner tenancy.Principal, services []uuid.UUID, loc *time.Location) error {
+	at := now()
+	expires := at.Add(demoRequestLife)
+	err := runner.WithTenant(ctx, rls.System(owner.TenantID), func(q *sqlc.Queries) error {
+		for i := range demoRequests {
+			r := &demoRequests[i]
+			s, err := q.GetService(ctx, services[r.service])
+			if err != nil {
+				return fmt.Errorf("of %s: %w", r.name, err)
+			}
+			y, m, d := openDay(at.In(loc), r.openDays).Date()
+			start := agenda.WallTime(y, m, d, r.startMin, loc)
+			_, err = q.CreateAppointment(ctx, sqlc.CreateAppointmentParams{
+				TenantID: owner.TenantID, ArtistUserID: owner.UserID, ServiceID: &s.ID, ServiceName: s.Name,
+				PriceCents: &s.PriceCents, PriceFrom: s.PriceFrom, DepositCents: s.DepositCents,
+				StartsAt: start, EndsAt: start.Add(time.Duration(s.DurationMinutes) * time.Minute), Status: "requested",
+				ExpiresAt: &expires, TimeSetAt: at, RequestedAt: &at,
+				Name: &r.name, PhoneE164: r.phone, Email: r.email, Locale: &r.locale, ClientNote: &r.note,
+			})
+			if err != nil {
+				return fmt.Errorf("of %s: %w", r.name, err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("demo requests: %w", err)
 	}
 	return nil
 }

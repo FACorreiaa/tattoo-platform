@@ -68,10 +68,26 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 			}
 
 			today := at.Format(time.DateOnly)
-			var before, onDay, after, waiting, missed int
+			var before, onDay, after, waiting, missed, requests int
 			for i := range got.Appointments {
 				a := &got.Appointments[i]
 				start := a.StartsAt.In(lisbon)
+				weekday := (int(start.Weekday())+6)%7 + 1
+				open := slices.ContainsFunc(artists[0].Rules, func(r agenda.Range) bool {
+					from := start.Hour()*60 + start.Minute()
+					return r.Weekday == weekday && r.StartMin <= from && from+int(a.EndsAt.Sub(a.StartsAt).Minutes()) <= r.EndMin
+				})
+				if !open && start.Format(time.DateOnly) != today {
+					t.Errorf("session at %s is outside the owner's hours", start)
+				}
+				if a.Status == "requested" {
+					requests++
+					// Answered or not, it is there for the two days a request waits.
+					if a.ExpiresAt == nil || a.ExpiresAt.Sub(at) != 48*time.Hour || !start.After(at.AddDate(0, 0, 2)) || a.Client != nil {
+						t.Errorf("request at %s = %+v, want one from a visitor, open for 48 hours", start, a)
+					}
+					continue
+				}
 				switch day := start.Format(time.DateOnly); {
 				case day < today:
 					before++
@@ -89,14 +105,9 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 				if a.Client == nil {
 					t.Errorf("session at %s has no client", start)
 				}
-				weekday := (int(start.Weekday())+6)%7 + 1
-				open := slices.ContainsFunc(artists[0].Rules, func(r agenda.Range) bool {
-					from := start.Hour()*60 + start.Minute()
-					return r.Weekday == weekday && r.StartMin <= from && from+int(a.EndsAt.Sub(a.StartsAt).Minutes()) <= r.EndMin
-				})
-				if !open && start.Format(time.DateOnly) != today {
-					t.Errorf("session at %s is outside the owner's hours", start)
-				}
+			}
+			if requests != 2 {
+				t.Errorf("%d open requests, want 2", requests)
 			}
 			if before != 2 || onDay != 1 || after != 3 {
 				t.Errorf("sessions before, on and after today = %d, %d, %d; want 2, 1, 3", before, onDay, after)
@@ -105,6 +116,42 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 				t.Errorf("past sessions without an outcome = %d, missed = %d; want 1 and 1", waiting, missed)
 			}
 		})
+	}
+}
+
+// What a visitor of the demo studio finds: two services to book, free times and policies.
+func TestSeedOpensTheDemoStudioToBookings(t *testing.T) {
+	d := testdb.New(t)
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	seedAt(t, d, at)
+	seedAt(t, d, at)
+	ctx := context.Background()
+	owner := demoOwnerIn(t, d)
+	svc, _ := agendaOf(t, d, owner, at)
+
+	offer, err := svc.PublicBooking(ctx, owner.TenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !offer.Open || len(offer.Artists) != 1 || offer.Artists[0].DisplayName != demoOwnerName {
+		t.Errorf("offer = %+v, want an open studio with its owner", offer)
+	}
+	var bookable []uuid.UUID
+	for _, s := range offer.Services {
+		if s.BookableOnline {
+			bookable = append(bookable, s.ID)
+		}
+	}
+	if len(offer.Services) != 3 || len(bookable) != 2 {
+		t.Fatalf("services = %+v, want 3, 2 of them to book", offer.Services)
+	}
+	p := offer.Policies
+	if p == nil || p.Version != 1 || p.MinAge != 18 || p.Deposit == "" || p.Cancellation == "" || p.PreCare == "" || p.Aftercare == "" {
+		t.Errorf("policies = %+v, want the first version, with every text", p)
+	}
+	free, err := svc.PublicSlots(ctx, owner.TenantID, bookable[0], owner.UserID, at, 14)
+	if err != nil || len(free) == 0 {
+		t.Errorf("free times = %d, %v; want some in two weeks", len(free), err)
 	}
 }
 
@@ -180,8 +227,8 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	}
 	addAgenda(t, d, "demo")
 	addAgenda(t, d, "outro")
-	if n := tenantCount(t, d, "demo", "appointments"); n != 7 {
-		t.Fatalf("demo appointments before the reset = %d, want 7", n)
+	if n := tenantCount(t, d, "demo", "appointments"); n != 9 {
+		t.Fatalf("demo appointments before the reset = %d, want 9", n)
 	}
 	outro := map[string]int{}
 	for _, table := range tables {
