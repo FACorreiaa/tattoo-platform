@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 
 import { codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts";
-import { addDays, dayInStudio, toInstant } from "@/lib/studioTime.ts";
+import { addDays, browserZone, dayInStudio, toInstant } from "@/lib/studioTime.ts";
 
 import type { Agenda } from "./agendaQueries.ts";
 import { agendaKey, fetchAgenda } from "./agendaQueries.ts";
@@ -37,11 +37,6 @@ function weekFrom(day: string | undefined): Span {
 
 function oneDay(today: string): readonly string[] {
   return [today];
-}
-
-/** The browser's zone: nearly always the studio's, which only the API's answer says. */
-function browserZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 /** The day it is on the device: nearly always the studio's too. */

@@ -77,4 +77,9 @@ function toInstant(day: string, time: string, zone: string): string {
   return new Date(changeBetween(late, early, zone)).toISOString();
 }
 
-export { addDays, dayInStudio, formatInStudio, toInstant };
+/** The device's time zone: nearly always the studio's, which only the API's answer says. */
+function browserZone(): string {
+  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+export { addDays, browserZone, dayInStudio, formatInStudio, toInstant };
