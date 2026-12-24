@@ -361,6 +361,25 @@ above the week instead, each row with its day. Cancelled sessions are in neither
   email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
   plain "Abrir WhatsApp" is ghost.
 
+### Public booking
+
+- **Offer.** After the gallery on `/{slug}`, a lazy chunk: "Serviços" in the display face at `text-3xl`,
+  then a row per service between hairlines (name at weight 600, price, duration and deposit in
+  `muted-foreground`, the description) with one ghost link, "Marcar" or "Pedir orçamento": the hero has
+  the page's primary. Policies come after, in a `Collapsible` that starts closed. Nothing to show, or no
+  answer: nothing at all.
+- **Form.** `/{slug}/book` is one page and one form, in the order of the choices: artist (a line of text
+  when there is only one), day, hour, contact, note, summary. Days and hours are `ChipGroup`s, 12 days at
+  first, then "Ver mais dias"; the hours come with the day. The summary has the deposit and the policies,
+  open, right before the primary "Enviar pedido".
+- **What went wrong** is said beside what it is about, with every answer kept: a taken hour on the hours, a
+  contact on its field, the rest above the button. A request without an answer is never called failed.
+- **Time zone.** Hours are always the studio's. One line in `muted-foreground` says so when the device is in
+  another zone.
+- **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
+  session's facts and, while it can be, a ghost "Cancelar" that asks in a `ModalDialog`. What happened to the
+  session takes the focus. Any link that opens nothing gets one page, with the same words.
+
 ### Gallery and post page
 
 The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their

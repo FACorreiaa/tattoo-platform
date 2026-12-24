@@ -71,6 +71,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.0) and `/$slug/booking/$token` at 130 KiB (129.0). Every route's list of preloads sits in the entry of every page, so these two routes and the privacy dialog, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.9 now) passes its 160.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -265,6 +266,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      of the public pages), polls/public (the public poll page),
                                      intake (the public `/$slug/intake` form), intakes (the console's
                                      inbox, lead card and intake rules),
+                                     booking (public: the services and policies on `/$slug`, the
+                                     `/$slug/book` form and the private link's page),
                                      agenda (`/app/agenda`, `/app/services`, today's sessions on
                                      the home and the session on the lead card),
                                      styles (`/app/styles`), insights (a client's interest and
@@ -353,6 +356,14 @@ llm, imaging); do not create them before a task needs them.
   The suite stores 4 leads and sends no other submit, so one is left. Do not turn on
   Playwright `retries`, or add two more tests that store a lead, without raising the 5, and
   give each run a fresh API process.
+- **Running out of booking requests in e2e.** Counted the same way: 5 stored requests an hour and
+  30 tries, 60 reads of free times a minute; and in the database, 2 open requests and 4 in 24 hours
+  per contact. `booking.spec.ts` stores 2, from two contacts new to each run, and is refused once;
+  it opens `/$slug/book` with a bookable service 4 times, which reads the times twice each (React runs
+  effects twice in development), and a refusal reads them again. Stub `bookings` with `page.route` for
+  anything that is not the journey itself. The studio's mails about a request go to the demo
+  owner's outbox, which keeps the latest only: sign the owner in before a request is sent, and wait
+  for the last mail before the test ends.
 - **A raw token in job arguments.** River keeps arguments in `river_job`, readable by
   anyone with the database, for up to a day after the job. Pass ids and let the job mint the
   token, storing only its hash.

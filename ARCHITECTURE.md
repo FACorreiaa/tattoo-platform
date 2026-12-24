@@ -437,7 +437,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `agenda_artists` | tenant, denied | pk `(tenant_id, user_id)`: an artist's public `display_name` (1 to 60; `users` has only an email, which is never public) and `bookable_online`. An owner or artist with no row can still have sessions and time off |
 | `availability_rules` | tenant, scoped (`artist_user_id`) | An artist's weekly hours: `weekday` 1 (Monday) to 7, `starts_min` and `ends_min` in minutes from local midnight (an end of 1440 is the end of the day). At most 4 ranges a weekday (the API's rule). Saved as a whole week; cascades with the `agenda_artists` row |
 | `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`); only manual ones are written so far |
-| `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three; nothing acts on any of them, nor on `bookable_online`, until public booking and the health form exist |
+| `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three, which public booking follows, with `bookable_online`; nothing acts on the others until the health form exists |
 | `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). Never deleted by the app (`app_runtime` has no `DELETE`) |
 
 Slice 1 is for staff: no agenda operation is open to a guest yet, so the scoped policies only hold
@@ -445,8 +445,8 @@ the line in the database.
 
 - **Statuses.** `requested` becomes `confirmed`, `declined`, `expired` or `cancelled`; `confirmed`
   becomes `completed`, `no_show` or `cancelled`; `completed` and `no_show` can be corrected into
-  each other. Staff book straight to `confirmed`, which needs a client (`CHECK`), and nothing
-  writes `requested`, `declined` or `expired` yet. `revision` goes up in the same `UPDATE` as a
+  each other. Staff book straight to `confirmed`, which needs a client (`CHECK`); only a
+  visitor's booking starts at `requested`. `revision` goes up in the same `UPDATE` as a
   change of status, time or artist: a move, a cancellation, an outcome. The note, the price and the
   deposit leave it alone, and so does a move to the time and artist the session already has. A
   query that comes to change the service name or the client must raise it too.
