@@ -46,11 +46,14 @@ describe("a time that was taken before the request came", () => {
   });
 
   it("sends the next time chosen, and forgets the one that was taken", async () => {
-    expect.assertions(2);
+    expect.assertions(3);
 
     const seen = await openForm({ [REQUEST]: onceThen(refuse(409, "slot_taken"), refuse(409, "booking_paused")) });
     fill();
     await press(m.book_submit());
+
+    expect(focused()).toBe(m.book_slot_taken());
+
     choose(m.book_time_label(), "11:00");
 
     expect(screen.queryByText(m.book_slot_taken())).toBeNull();
