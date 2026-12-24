@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
 import type { SeenRequest } from "@/testing/stubApi.ts";
-import { empty, json, stubApi } from "@/testing/stubApi.ts";
+import { json, stubApi } from "@/testing/stubApi.ts";
 
 import { page, summary } from "./intakesFixtures.ts";
 import { NewIntakes } from "./NewIntakes.tsx";
@@ -53,14 +53,22 @@ describe(NewIntakes, () => {
     expect(seen.map(({ query }) => query)).toStrictEqual(["?status=new"]);
   });
 
-  it.each([
-    ["there is nothing new", json(200, page([], { replied: 3 }))],
-    ["the request fails", empty(500)],
-  ])("shows nothing when %s", async (_when, handler) => {
-    expect.assertions(1);
+  it("says in one line that there is nothing new, with the way to the rest", async () => {
+    expect.assertions(3);
 
-    await openHome(handler);
+    await openHome(json(200, page([], { replied: 3 })));
 
-    expect(screen.queryByRole("heading")).toBeNull();
+    await expect(screen.findByText(m.home_intakes_none())).resolves.toBeDefined();
+    expect(screen.getByRole("link", { name: m.inbox_home_all() })).toBeDefined();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("says that they could not be read, and not that there are none", async () => {
+    expect.assertions(2);
+
+    await openHome(json(422, { code: "x", message: "x" }));
+
+    await expect(screen.findByText(m.inbox_failed())).resolves.toBeDefined();
+    expect(screen.queryByText(m.home_intakes_none())).toBeNull();
   });
 });

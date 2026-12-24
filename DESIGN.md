@@ -255,6 +255,7 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 - **Console.** From `lg` up: a fixed sidebar and a content column capped at
   `container-page`. Below `lg`: a top bar with the studio and the account, and a tab bar at the
   foot of the screen, under the thumb. Lists are rows with a `border` divider, not a grid of cards.
+  The home is the one page with a line of figures and a panel (section 8, Console home).
 - Breakpoints are Tailwind's defaults (`sm` 40rem, `md` 48rem, `lg` 64rem, `xl` 80rem).
   Design the 390 px phone layout first.
 - Every interactive target is at least 44 by 44 px: `min-h-11` (11 × 0.25rem) on
@@ -353,6 +354,21 @@ content" link.
 - **Icons.** `lucide-react`, 20 px at a 1.5 stroke, never without a word beside them or, for the
   account, an accessible name.
 
+### Console home
+
+What waits for the studio today, before anything else. In order, `gap-12` apart:
+
+- **Figures, for staff.** One line between hairlines, not tiles: today's sessions, new requests, bookings to
+  confirm and sessions to close, each a link to where it is dealt with. Two columns on a phone, four from
+  `sm`. The label in `muted-foreground` at `text-sm`, the number at `text-2xl` weight 600 in the UI face,
+  muted when it is 0. A number that could not be read is "—", with words for a screen reader, never 0.
+- **Setup, for the owner.** A `card` panel with only the steps still to do, each a 56 px row that opens its
+  screen: cover, logo, introduction, six posts, a service, the requests' privacy text. It is not there while
+  it loads, when a read fails, or once all six are done.
+- **Today's sessions and new requests**, side by side from `lg`. Either one empty is one line.
+- **Recent posts**, with the page's primary, "Nova publicação". A guest has these, then their own few clients;
+  for staff the client list is only on its own page.
+
 ### Lists, loading and empty states
 
 - Rows are at least 56 px tall, with name in `foreground`, secondary facts in `muted-foreground`, and the
@@ -373,7 +389,8 @@ above the week instead, each row with its day. Cancelled, declined and expired o
   weight 500, the end below it in `muted-foreground` at `text-sm`, both `tabular-nums` and in the
   studio's time zone.
 - **Session.** The client's name at weight 600; below it, in `muted-foreground`, the service, and the
-  artist when several are shown. The whole row opens the session.
+  artist when several are shown. The whole row opens the session. On a narrow phone the
+  badges go under the name, and at large text all of it goes under the hours.
 - **Badges.** At the trailing edge, plain `Badge`s: how the session stands ("Por confirmar",
   "Confirmada", "Feita", "Faltou") and, below it, "Conflito" when it falls on the artist's time off.
   For up to 15 minutes, a request that has just run out is still in its day, as "Expirado".
@@ -536,7 +553,7 @@ suite with zero serious or critical violations.
 - Use gradients on text, glass or blur effects, glows, or coloured side-stripe borders
   on cards.
 - Build the console as a grid of identical cards, or lead a page with big-number metric
-  tiles.
+  tiles. The console home's one line of figures is the only exception.
 - Put cards inside cards.
 - Set the display face below `text-2xl`, or body text in the display face.
 - Put a small uppercase label above a heading.
