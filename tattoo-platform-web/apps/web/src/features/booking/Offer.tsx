@@ -67,7 +67,14 @@ function ServiceRow({
  * What a studio sells and its policies, on its page. Asked for after the page has painted. The page is whole without
  * it, so a studio with nothing to show, or an answer that does not come, adds nothing.
  */
-function Offer({ slug }: { slug: string }): ReactElement | undefined {
+function Offer({
+  slug,
+  onServices,
+}: {
+  slug: string;
+  /** Told whether there are services to show, once that is known; the same function from one render to the next. */
+  onServices?: ((hasServices: boolean) => void) | undefined;
+}): ReactElement | undefined {
   const [answer, setAnswer] = useState<{ slug: string; offer: PublicBooking | undefined }>();
   useEffect(() => {
     let live = true;
@@ -75,13 +82,14 @@ function Offer({ slug }: { slug: string }): ReactElement | undefined {
       const offer = await getOffer(slug);
       if (live) {
         setAnswer({ slug, offer });
+        onServices?.((offer?.services.length ?? 0) > 0);
       }
     };
     void load();
     return () => {
       live = false;
     };
-  }, [slug]);
+  }, [slug, onServices]);
   // An answer for another studio (the page changed under the component) is not this one's.
   const offer = answer?.slug === slug ? answer.offer : undefined;
   if (offer === undefined || (offer.services.length === 0 && offer.policies === undefined)) {

@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
@@ -176,7 +176,8 @@ describe(StudioRoute, () => {
       },
       NO_POSTS,
     );
-    const links = await screen.findAllByRole("link");
+    // The hero's: the header and the footer have some of them too.
+    const links = await within(await screen.findByRole("main")).findAllByRole("link");
 
     expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toStrictEqual([
       [m.intake_ask(), "/demo/intake"],

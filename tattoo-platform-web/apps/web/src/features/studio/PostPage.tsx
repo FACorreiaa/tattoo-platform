@@ -2,7 +2,6 @@ import type { ReactElement } from "react";
 import { useEffect } from "react";
 
 import { beacon } from "@/features/visitor/beacon.ts";
-import { PublicFooter } from "@/features/visitor/PublicFooter.tsx";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { MAIN_ID } from "@/ui/mainId.ts";
@@ -11,6 +10,7 @@ import { BackToStudio } from "./BackToStudio.tsx";
 import type { PublicPost, PublicStudio } from "./loadStudio.ts";
 import { PostImages } from "./PostImages.tsx";
 import { PostTags } from "./PostTags.tsx";
+import { StudioFooter } from "./StudioFooter.tsx";
 
 /**
  * `/{slug}/p/{postId}`: one post. Every image at the column's full width, in the artist's order and
@@ -47,7 +47,7 @@ function PostPage({ studio, post }: { studio: PublicStudio; post: PublicPost }):
           </div>
         </article>
       </main>
-      <PublicFooter slug={studio.slug} studio={studio.name} />
+      <StudioFooter studio={studio} />
     </div>
   );
 }
