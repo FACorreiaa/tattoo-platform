@@ -15,6 +15,8 @@ interface ReadFailedProps {
   why: string;
   /** Asks again. */
   ask: () => Promise<{ isSuccess: boolean }>;
+  /** The card's heading, when it is not the calendar's. */
+  headingId?: string | undefined;
 }
 
 /** The API would say the same again, unless what it refused is what was asked about, and may have changed. */
@@ -27,7 +29,7 @@ function isFinal(error: unknown): boolean {
  * button pending. An answer takes the button away, so the card's heading gets the focus, unless the artist has gone
  * to something else by then. Another failure is announced as the first one was.
  */
-function ReadFailed({ error, why, ask }: ReadFailedProps): ReactElement {
+function ReadFailed({ error, why, ask, headingId }: ReadFailedProps): ReactElement {
   const [round, setRound] = useState(0);
   const [isAsking, setIsAsking] = useState(false);
   const place = useRef<HTMLDivElement>(null);
@@ -39,11 +41,11 @@ function ReadFailed({ error, why, ask }: ReadFailedProps): ReactElement {
       setRound((now) => now + 1);
       const at = document.activeElement;
       if (isSuccess && (at === null || at === document.body || place.current?.contains(at) === true)) {
-        cardHeading()?.focus();
+        cardHeading(headingId)?.focus();
       }
     };
     void again();
-  }, [ask]);
+  }, [ask, headingId]);
   return (
     <div ref={place} className="flex flex-col items-start gap-4">
       <ErrorNote key={round}>{why}</ErrorNote>

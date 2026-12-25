@@ -107,6 +107,11 @@ async function portraitJpeg(page: Page, hue: number, label: string): Promise<Buf
   return withOrientation(await drawJpeg(page, { width: 480, height: 320, hue, label }), ROTATE_90_CW);
 }
 
+/** A photo of exactly this shape, 900 wide. */
+function photoOf(page: Page, height: number, hue: number): Promise<Buffer> {
+  return drawJpeg(page, { width: 900, height, hue, label: "" });
+}
+
 /** A wide cover for the hero: 1600 × 1000. */
 function coverJpeg(page: Page): Promise<Buffer> {
   return drawJpeg(page, { width: 1600, height: 1000, hue: 18, label: "" });
@@ -247,6 +252,7 @@ export {
   deleteAllPosts,
   landscapeJpeg,
   logoJpeg,
+  photoOf,
   portraitJpeg,
   publishPost,
   setProfile,

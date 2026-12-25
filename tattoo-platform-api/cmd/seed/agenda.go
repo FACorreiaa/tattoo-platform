@@ -95,7 +95,7 @@ var demoSettings = agenda.Settings{BookingEnabled: true, MinNoticeHours: 24, Hor
 
 // seedDemoAgenda puts the demo studio's agenda back: its services, its owner's name and
 // hours, its booking settings and policies, and demoSessions and demoRequests around today
-// in the studio's time zone. Everything else there goes, connected calendars too, so the web
+// in the studio's time zone. Everything else there goes, connected calendars and Instagram too, so the web
 // end-to-end journeys start from the same place. It writes through the service the API uses,
 // except the reset (see resetDemoAgenda).
 func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
@@ -245,7 +245,7 @@ func openDay(today time.Time, n int) time.Time {
 	return day
 }
 
-// resetDemoAgenda deletes the whole agenda of one studio. app_runtime may not delete most
+// resetDemoAgenda deletes the whole agenda of one studio, and what it connected. app_runtime may not delete most
 // of it, and nothing in the app does, so there are no queries for it: these run here, on the
 // owner pool, with the studio set for this transaction alone. The tables have FORCE ROW
 // LEVEL SECURITY, so another studio's rows are out of reach even without the WHERE.
@@ -260,6 +260,8 @@ func resetDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool, demoID uuid.U
 		for _, sql := range []string{
 			`DELETE FROM appointments WHERE tenant_id = $1`,
 			`DELETE FROM calendar_connections WHERE tenant_id = $1`,
+			`DELETE FROM social_connections WHERE tenant_id = $1`,
+			`DELETE FROM crossposts WHERE tenant_id = $1`,
 			`DELETE FROM busy_blocks WHERE tenant_id = $1`,
 			`DELETE FROM agenda_artists WHERE tenant_id = $1`,
 			`DELETE FROM services WHERE tenant_id = $1`,

@@ -156,7 +156,8 @@ func TestSeedOpensTheDemoStudioToBookings(t *testing.T) {
 }
 
 // addAgenda gives a studio a service, a session with a private link, time off, booking
-// settings and policies of its own, as its owner, who has connected a calendar.
+// settings and policies of its own, as its owner, who has connected a calendar and sent a post to
+// the studio's Instagram.
 func addAgenda(t *testing.T, d testdb.DB, slug string) {
 	t.Helper()
 	ctx := context.Background()
@@ -191,9 +192,24 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 			return err
 		}
 		expires := now().Add(time.Minute)
-		return q.StartCalendarConnection(ctx, sqlc.StartCalendarConnectionParams{
+		if err := q.StartCalendarConnection(ctx, sqlc.StartCalendarConnectionParams{
 			TenantID: p.TenantID, UserID: p.UserID, StateHash: []byte("state"), StateExpiresAt: &expires,
+		}); err != nil {
+			return err
+		}
+		if _, err := q.StartSocialConnection(ctx, sqlc.StartSocialConnectionParams{
+			TenantID: p.TenantID, Platform: "instagram", StateHash: []byte("state"), StateUserID: p.UserID, StateExpiresAt: expires,
+		}); err != nil {
+			return err
+		}
+		post, err := q.CreatePost(ctx, sqlc.CreatePostParams{TenantID: p.TenantID, ArtistUserID: p.UserID, Caption: "Do teste"})
+		if err != nil {
+			return err
+		}
+		_, err = q.CreateCrosspost(ctx, sqlc.CreateCrosspostParams{
+			TenantID: p.TenantID, PostID: post.ID, ExternalID: "1", Caption: "Do teste", MediaIds: []uuid.UUID{uuid.New()}, RequestedAt: now(),
 		})
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +240,7 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
 	tables := []string{
 		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
-		"studio_policies", "appointment_links", "calendar_connections",
+		"studio_policies", "appointment_links", "calendar_connections", "social_connections", "crossposts",
 	}
 	seeded := map[string]int{}
 	for _, table := range tables {
@@ -250,8 +266,9 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 			t.Errorf("outro %s = %d after a reseed, want its own %d", table, n, outro[table])
 		}
 	}
-	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 || outro["studio_policies"] != 1 || outro["appointment_links"] != 1 || outro["calendar_connections"] != 1 {
-		t.Errorf("outro agenda = %v, want the test's session with its link, time off, policies and calendar", outro)
+	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 || outro["studio_policies"] != 1 || outro["appointment_links"] != 1 || outro["calendar_connections"] != 1 ||
+		outro["social_connections"] != 1 || outro["crossposts"] != 1 {
+		t.Errorf("outro agenda = %v, want the test's session with its link, time off, policies, calendar and Instagram", outro)
 	}
 }
 
