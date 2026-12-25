@@ -48,12 +48,20 @@ async function visitorOn(browser: Browser, testInfo: TestInfo): Promise<Page> {
   return context.newPage();
 }
 
-/** From the studio's page to the form, up to the first free hour of the first day that has one. */
+/**
+ * The second day with a free hour. The notice the studio asks for ends inside the first one, which can leave it a
+ * single hour, or none by the time it is asked for: too few for two visitors, late in the afternoon.
+ */
+function wholeDay(page: Page): Locator {
+  return chips(page, "book_day_label").nth(1);
+}
+
+/** From the studio's page to the form, up to the first free hour of a whole day. */
 async function fill(page: Page, { name, email }: typeof FIRST): Promise<void> {
   await page.goto("/demo");
   await bookLink(page, SERVICE).click();
   await expectTitle(page, "book_title", { service: SERVICE });
-  await chips(page, "book_day_label").first().click();
+  await wholeDay(page).click();
   await chips(page, "book_time_label").first().click();
   await page.getByLabel(say("intake_name_label"), { exact: true }).fill(name);
   await page.getByLabel(say("book_email_label"), { exact: true }).fill(email);
@@ -161,7 +169,7 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   // Two visitors look at the same free hour.
   await fill(visitor, FIRST);
   await fill(late, LATE);
-  const day = await chips(visitor, "book_day_label").first().textContent();
+  const day = await wholeDay(visitor).textContent();
   const hour = await chips(visitor, "book_time_label").first().textContent();
   await check(visitor, "the form");
   await button(visitor, "book_submit").click();
