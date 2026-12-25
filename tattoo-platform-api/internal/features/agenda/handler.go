@@ -33,6 +33,7 @@ var (
 	errTooManyBookings = api.Error{Code: "too_many_bookings", Message: "too many attempts, try again later"}
 	errBadLocale       = api.Error{Code: "invalid_request", Message: "locale is pt-PT, en or es"}
 	errBadKind         = api.Error{Code: "invalid_request", Message: "kind is not one of a client's messages"}
+	errBadMark         = api.Error{Code: "invalid_request", Message: "state must be done or skipped"}
 	errBadOutcome      = api.Error{Code: "invalid_request", Message: "outcome must be completed or no_show"}
 )
 
@@ -44,6 +45,7 @@ var (
 		ErrBusyBlockNotFound: {Code: "busy_block_not_found", Message: "no such busy block"},
 
 		ErrAppointmentNotFound: {Code: "appointment_not_found", Message: "no such session"},
+		ErrReminderNotFound:    {Code: "reminder_not_found", Message: "no such reminder"},
 		ErrClientNotFound:      {Code: "client_not_found", Message: "no such client"},
 		// Of the public routes.
 		tenancy.ErrStudioNotFound: {Code: "studio_not_found", Message: "studio not found"},

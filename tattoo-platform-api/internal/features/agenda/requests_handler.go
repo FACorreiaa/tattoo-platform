@@ -80,11 +80,7 @@ func (h *Handler) OpenAppointmentMessage(ctx context.Context, req api.OpenAppoin
 	}
 	out, err := h.svc.OpenMessage(ctx, p, req.AppointmentId, Kind(req.Body.Kind))
 	if err == nil {
-		msg := api.AppointmentMessage{Text: out.Text}
-		if out.WhatsAppURL != "" {
-			msg.WhatsappUrl = &out.WhatsAppURL
-		}
-		return api.OpenAppointmentMessage200JSONResponse(msg), nil
+		return api.OpenAppointmentMessage200JSONResponse(messageToAPI(out)), nil
 	}
 	if answer, ok := refusal(notFound, err); ok {
 		return api.OpenAppointmentMessage404JSONResponse(answer), nil
@@ -93,4 +89,12 @@ func (h *Handler) OpenAppointmentMessage(ctx context.Context, req api.OpenAppoin
 		return api.OpenAppointmentMessage409JSONResponse(answer), nil
 	}
 	return nil, err
+}
+
+func messageToAPI(m OpenedMessage) api.AppointmentMessage {
+	out := api.AppointmentMessage{Text: m.Text}
+	if m.WhatsAppURL != "" {
+		out.WhatsappUrl = &m.WhatsAppURL
+	}
+	return out
 }

@@ -971,6 +971,18 @@ func (h *handlers) OpenAppointmentMessage(ctx context.Context, req api.OpenAppoi
 	return h.agenda.OpenAppointmentMessage(ctx, req)
 }
 
+func (h *handlers) ListReminderQueue(ctx context.Context, req api.ListReminderQueueRequestObject) (api.ListReminderQueueResponseObject, error) {
+	return h.agenda.ListReminderQueue(ctx, req)
+}
+
+func (h *handlers) OpenReminder(ctx context.Context, req api.OpenReminderRequestObject) (api.OpenReminderResponseObject, error) {
+	return h.agenda.OpenReminder(ctx, req)
+}
+
+func (h *handlers) MarkReminder(ctx context.Context, req api.MarkReminderRequestObject) (api.MarkReminderResponseObject, error) {
+	return h.agenda.MarkReminder(ctx, req)
+}
+
 func (h *handlers) SetAppointmentOutcome(ctx context.Context, req api.SetAppointmentOutcomeRequestObject) (api.SetAppointmentOutcomeResponseObject, error) {
 	return h.agenda.SetAppointmentOutcome(ctx, req)
 }

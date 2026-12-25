@@ -134,6 +134,7 @@ const AGENDA = {
   busy: [HOLIDAY, FROM_CALENDAR],
   requests: [],
   needsOutcome: [],
+  remindersToSend: 0,
 };
 
 /** An answer of `GET /agenda` with nothing in it but `patch`, for a studio with one artist. */

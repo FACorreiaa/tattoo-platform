@@ -4970,7 +4970,7 @@ paths:
       operationId: listAgenda
       summary: The agenda between two instants (staff only)
       description: >-
-        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all.
+        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range.
       parameters:
         - name: from
           in: query
@@ -5568,6 +5568,145 @@ paths:
         "422":
           description: >-
             too_early (the session has not started) or invalid_value (0 to 1000000000 cents, and only with completed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/reminders:
+    get:
+      operationId: listReminderQueue
+      summary: The reminders to send by hand (staff only)
+      description: >-
+        The reminders whose client has no email, or whose mail did not go through, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare 72 hours after its end. remindersToSend of listAgenda is how many there are.
+      responses:
+        "200":
+          description: >-
+            The reminders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReminderQueue"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/reminders/{reminderId}:
+    put:
+      operationId: markReminder
+      summary: Say that a reminder was sent by hand, or is not going to be (staff only)
+      description: >-
+        Marking one again with the state it has changes nothing. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ReminderId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReminderMark"
+      responses:
+        "204":
+          description: >-
+            Marked.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such reminder (code reminder_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The reminder is not in the queue any more (code invalid_transition), or the active studio changed in another tab (studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/reminders/{reminderId}/message:
+    post:
+      operationId: openReminder
+      summary: What to send for a reminder by hand, with a fresh private link (staff only)
+      description: >-
+        The text of the reminder's mail, in the client's language. Every call mints a new private link to the session, which is in this answer only. Nothing is sent, and the reminder stays in the queue until it is marked. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ReminderId"
+      responses:
+        "200":
+          description: >-
+            The text, and the wa.me link with it typed in when there is a phone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentMessage"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such reminder (code reminder_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The reminder is not in the queue any more (code invalid_transition), or the active studio changed in another tab (studio_changed). No link is minted.
           content:
             application/json:
               schema:
@@ -6316,6 +6455,13 @@ components:
         format: uuid
     AppointmentId:
       name: appointmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ReminderId:
+      name: reminderId
       in: path
       required: true
       schema:
@@ -9227,6 +9373,59 @@ components:
           type: string
           description: >-
             Opens WhatsApp with the text typed in. Absent when neither the session nor its client has a phone.
+    ReminderKind:
+      type: string
+      enum: [h48, h24, aftercare]
+      description: >-
+        48 or 24 hours before the session, or how to look after the tattoo once it is over.
+    Reminder:
+      type: object
+      required: [id, kind, appointmentId, artistId, clientName, serviceName, startsAt, endsAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ReminderKind"
+        appointmentId:
+          type: string
+          format: uuid
+        artistId:
+          type: string
+          format: uuid
+        clientName:
+          type: string
+        phone:
+          type: string
+          description: >-
+            Absent when neither the session nor its client has one.
+        serviceName:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    ReminderQueue:
+      type: object
+      required: [timeZone, reminders]
+      properties:
+        timeZone:
+          type: string
+          description: >-
+            The studio's IANA time zone, which every time is shown in.
+        reminders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Reminder"
+    ReminderMark:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [done, skipped]
     AppointmentOutcome:
       type: object
       required: [outcome]
@@ -9251,7 +9450,7 @@ components:
             $ref: "#/components/schemas/AppointmentWarning"
     Agenda:
       type: object
-      required: [timeZone, artists, appointments, busy, requests, needsOutcome]
+      required: [timeZone, artists, appointments, busy, requests, needsOutcome, remindersToSend]
       properties:
         timeZone:
           type: string
@@ -9281,6 +9480,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Appointment"
+        remindersToSend:
+          type: integer
+          description: >-
+            How many reminders wait to be sent by hand (listReminderQueue).
     CalendarConnection:
       type: object
       required: [status, canWrite, canReadBusy, calendarReady, unreadable]
