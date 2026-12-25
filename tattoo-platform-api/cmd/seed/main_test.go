@@ -71,8 +71,8 @@ func TestSeedIsIdempotent(t *testing.T) {
 		}
 	}
 
-	if n, _ := clientsOf(t, d, "demo"); n != 24 {
-		t.Errorf("demo has %d clients, want 24", n)
+	if n, _ := clientsOf(t, d, "demo"); n != 25 {
+		t.Errorf("demo has %d clients, want 25", n)
 	}
 	if n := count(t, d, `SELECT count(*) FROM memberships m JOIN users u ON u.id = m.user_id JOIN tenants t ON t.id = m.tenant_id
 		WHERE u.email = 'demo@estudio.test' AND t.slug = 'demo' AND m.role = 'owner'`); n != 1 {
@@ -206,7 +206,7 @@ func snapshot(t *testing.T, d testdb.DB) map[string]int {
 		"guest_spots", "client_artists", "vip_tiers", "client_events", "client_scores",
 		"consents", "campaigns", "campaign_messages", "intake_rules", "intakes", "intake_sessions",
 		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
-		"studio_policies", "appointment_links", "calendar_connections",
+		"studio_policies", "appointment_links", "appointment_reminders", "calendar_connections",
 	} {
 		for _, s := range []string{"demo", "outro", "guest-studio"} {
 			out[table+":"+s] = tenantCount(t, d, s, table)
@@ -402,7 +402,7 @@ func currentConsents(t *testing.T, d testdb.DB, channel string, tierNames ...str
 var wantSpread = map[string]int{"Bronze": 4, "Silver": 3, "Gold": 2, "Black": 1}
 
 // The demo studio opens on a believable VIP picture: the default tiers, a spread of
-// Black 1, Gold 2, Silver 3, Bronze 4 and 14 untiered from events dated relative to the
+// Black 1, Gold 2, Silver 3, Bronze 4 and 15 untiered from events dated relative to the
 // seed, email consent for all but one Silver client (so a Gold and Black email reaches 3),
 // WhatsApp consent for four tiered clients, one sent email campaign and one guest-spot
 // draft. A second run adds no events and leaves the spread alone.
@@ -413,8 +413,8 @@ func TestSeedTierSpread(t *testing.T) {
 		t.Fatal(err)
 	}
 	tiers, untiered := demoSpread(t, d)
-	if !maps.Equal(tiers, wantSpread) || untiered != 14 {
-		t.Fatalf("spread = %v, untiered %d; want %v, untiered 14", tiers, untiered, wantSpread)
+	if !maps.Equal(tiers, wantSpread) || untiered != 15 {
+		t.Fatalf("spread = %v, untiered %d; want %v, untiered 15", tiers, untiered, wantSpread)
 	}
 	if n := tenantCount(t, d, "demo", "vip_tiers"); n != 4 {
 		t.Errorf("demo has %d tiers, want the 4 defaults", n)
@@ -455,7 +455,7 @@ func TestSeedTierSpread(t *testing.T) {
 	if n := tenantCount(t, d, "demo", "client_events"); n != events {
 		t.Errorf("events %d -> %d on the second run, want unchanged", events, n)
 	}
-	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 15 {
 		t.Errorf("second run: spread = %v, untiered %d", tiers, untiered)
 	}
 }
@@ -577,7 +577,7 @@ func TestSeedResetsDemoActivity(t *testing.T) {
 			t.Errorf("%s changed: %d -> %d", k, v, second[k])
 		}
 	}
-	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 15 {
 		t.Errorf("after the reset: spread = %v, untiered %d", tiers, untiered)
 	}
 	if email, goldBlack := currentConsents(t, d, "email", "Gold", "Black"); email != 23 || goldBlack != 3 {
@@ -696,8 +696,8 @@ func TestSeedRedatesEvents(t *testing.T) {
 	if err := Run(ctx, d.Owner); err != nil {
 		t.Fatal(err)
 	}
-	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 14 {
-		t.Errorf("at D+200: spread = %v, untiered %d; want %v, untiered 14", tiers, untiered, wantSpread)
+	if tiers, untiered := demoSpread(t, d); !maps.Equal(tiers, wantSpread) || untiered != 15 {
+		t.Errorf("at D+200: spread = %v, untiered %d; want %v, untiered 15", tiers, untiered, wantSpread)
 	}
 	if n := tenantCount(t, d, "demo", "client_events"); n != events {
 		t.Errorf("events %d -> %d at D+200, want unchanged", events, n)
@@ -785,9 +785,9 @@ func TestSeedEngagementSpread(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 10 clients from demoSignals (new 3, active 2, fading 2, lost 3), 13 from the ledger and
-	// Tiago Carvalho, who has nothing.
-	want := map[string]int{"new": 7, "active": 6, "fading": 7, "lost": 3, "never": 1}
+	// 10 clients from demoSignals (new 3, active 2, fading 2, lost 3), 13 from the ledger, and
+	// Tiago Carvalho and reminded, who have nothing.
+	want := map[string]int{"new": 7, "active": 6, "fading": 7, "lost": 3, "never": 2}
 	if !maps.Equal(got, want) {
 		t.Errorf("statuses = %v, want %v", got, want)
 	}

@@ -22,6 +22,10 @@ import {
 } from "./bookingHarness.ts";
 import { ManagePage } from "./ManagePage.tsx";
 
+/** Over an hour before the tests' now. */
+const ENDED = { startsAt: "2027-01-04T07:00:00Z", endsAt: "2027-01-04T09:00:00Z", canCancel: false };
+const NO_AFTERCARE = { ...POLICIES, aftercare: "" };
+
 describe(ManagePage, () => {
   beforeEach(setUp);
 
@@ -193,6 +197,39 @@ describe(ManagePage, () => {
 
     expect(title()).toBe("A tua sessão");
     expect(screen.queryByText("A hora desta sessão já passou.")).not.toBeNull();
+  });
+
+  it.each([
+    ["completed", { status: "completed" }],
+    ["confirmed, and over", { status: "confirmed" }],
+  ] as const)("shows how to look after the tattoo, open, once the session is %s", async (_what, patch) => {
+    expect.assertions(3);
+
+    const aftercare = "Lava com água morna.\nNão coces.";
+    await openLink({
+      [MANAGE]: appointment({ ...ENDED, ...patch, policies: { ...POLICIES, aftercare } }),
+    });
+    const heading = screen.getByRole("heading", { level: 2, name: "Cuidados depois da sessão" });
+    const text = heading.nextElementSibling;
+
+    expect(text?.textContent).toBe(aftercare);
+    expect(text?.className).toContain("whitespace-pre-line");
+    // Right after the facts, and before the policies of a session nobody has closed.
+    expect(heading.parentElement?.previousElementSibling?.textContent).toContain("Leonor Vaz");
+  });
+
+  it.each([
+    ["was missed", { ...ENDED, status: "no_show" }],
+    ["was cancelled", { ...ENDED, status: "cancelled" }],
+    ["is still to come", { status: "confirmed" }],
+    ["is on", { ...ENDED, status: "confirmed", endsAt: "2027-01-04T10:00:01Z" }],
+    ["is over, in a studio without that text", { ...ENDED, status: "completed", policies: NO_AFTERCARE }],
+  ] as const)("has no aftercare when the session %s", async (_what, patch) => {
+    expect.assertions(1);
+
+    await openLink({ [MANAGE]: appointment(patch) });
+
+    expect(screen.queryByText(m.policy_aftercare())).toBeNull();
   });
 
   it("says to wait after too many attempts", async () => {

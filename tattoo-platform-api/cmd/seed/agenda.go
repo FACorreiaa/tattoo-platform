@@ -77,6 +77,14 @@ var demoRequests = []demoRequest{
 	},
 }
 
+// The session of the seeded reminder: demoServices' first, tomorrow, whatever day that is. No
+// session of demoSessions or demoRequests on the owner's next open day is this late, and the
+// others are never tomorrow.
+const (
+	remindedService  = 0
+	remindedStartMin = 17 * 60
+)
+
 // demoRequestLife is how long a studio has to answer a request, as in the agenda.
 const demoRequestLife = 48 * time.Hour
 
@@ -94,10 +102,11 @@ var demoPolicies = agenda.Policies{
 var demoSettings = agenda.Settings{BookingEnabled: true, MinNoticeHours: 24, HorizonDays: 60}
 
 // seedDemoAgenda puts the demo studio's agenda back: its services, its owner's name and
-// hours, its booking settings and policies, and demoSessions and demoRequests around today
-// in the studio's time zone. Everything else there goes, connected calendars too, so the web
-// end-to-end journeys start from the same place. It writes through the service the API uses,
-// except the reset (see resetDemoAgenda).
+// hours, its booking settings and policies, demoSessions and demoRequests around today in the
+// studio's time zone, and one reminder to send by hand. Everything else there goes, connected
+// calendars too, so the web end-to-end journeys start from the same place. It writes through the
+// service the API uses, except the reset (see resetDemoAgenda) and what the service leaves to
+// visitors and to the clock (seedRequests, seedReminder).
 func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
 	owner, err := demoOwner(ctx, runner)
@@ -141,7 +150,10 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	if err := seedSessions(ctx, runner, svc, owner, services, loc); err != nil {
 		return err
 	}
-	return seedRequests(ctx, runner, owner, services, loc)
+	if err := seedRequests(ctx, runner, owner, services, loc); err != nil {
+		return err
+	}
+	return seedReminder(ctx, runner, svc, owner, services[remindedService], loc)
 }
 
 func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, services []uuid.UUID, loc *time.Location) error {
@@ -212,6 +224,41 @@ func seedRequests(ctx context.Context, runner *rls.Runner, owner tenancy.Princip
 	return nil
 }
 
+// seedReminder books reminded for tomorrow, with the reminder of the day before already for
+// staff to send. The agenda makes reminders by the clock, and none for a session booked this
+// late, so this one is written here, as it would write it.
+func seedReminder(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, service uuid.UUID, loc *time.Location) error {
+	var client uuid.UUID
+	err := runner.WithTenant(ctx, rls.System(owner.TenantID), func(q *sqlc.Queries) error {
+		var err error
+		client, err = remindedID(ctx, q, owner.TenantID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("demo reminder: %w", err)
+	}
+	y, m, d := now().In(loc).Date()
+	booked, err := svc.CreateAppointment(ctx, owner, agenda.AppointmentInput{
+		ArtistID: owner.UserID, ServiceID: &service, ClientID: &client,
+		StartsAt: agenda.WallTime(y, m, d+1, remindedStartMin, loc), DurationMinutes: demoServices[remindedService].DurationMinutes,
+		Quiet: true, // as in seedSessions
+	})
+	if err != nil {
+		return fmt.Errorf("demo reminder: %w", err)
+	}
+	err = runner.WithTenant(ctx, rls.System(owner.TenantID), func(q *sqlc.Queries) error {
+		_, err := q.CreateReminder(ctx, sqlc.CreateReminderParams{
+			TenantID: owner.TenantID, AppointmentID: booked.Appointment.ID, Kind: string(agenda.KindH24),
+			StartsAt: booked.Appointment.StartsAt, State: "to_send",
+		})
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("demo reminder: %w", err)
+	}
+	return nil
+}
+
 // studioLocation is the demo studio's own time zone, which its owner can change.
 func studioLocation(ctx context.Context, svc *agenda.Service, owner tenancy.Principal) (*time.Location, error) {
 	at := now()
@@ -255,8 +302,8 @@ func resetDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool, demoID uuid.U
 			demoID.String(), string(rls.RoleSystem)); err != nil {
 			return err
 		}
-		// Sessions name services; hours go with their artist, private links with their session, and
-		// a calendar's own busy times and events with its connection.
+		// Sessions name services; hours go with their artist, private links and reminders with
+		// their session, and a calendar's own busy times and events with its connection.
 		for _, sql := range []string{
 			`DELETE FROM appointments WHERE tenant_id = $1`,
 			`DELETE FROM calendar_connections WHERE tenant_id = $1`,

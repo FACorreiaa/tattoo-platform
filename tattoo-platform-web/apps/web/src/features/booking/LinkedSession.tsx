@@ -29,6 +29,9 @@ const WORDS: Readonly<Record<View, readonly [title: () => string, body: () => st
   failed: [m.manage_failed_title, m.page_failed_body],
 };
 
+/** The session was held, or its time has passed: what is left to say is how to look after the tattoo. */
+const ENDED: ReadonlySet<View> = new Set(["past", "completed"]);
+
 function viewOf(answer: LinkAnswer): View {
   if (answer.kind !== "open") {
     return answer.kind;
@@ -72,7 +75,7 @@ function LinkedSession({ answer, isOver, onCancel, onRetry }: LinkedSessionProps
         <p className="text-base text-muted-foreground">{bodyOf()}</p>
         {isOver ? <ErrorNote>{m.manage_cancel_over()}</ErrorNote> : undefined}
       </div>
-      {appointment === undefined ? undefined : <SessionFacts appointment={appointment} />}
+      {appointment === undefined ? undefined : <SessionFacts appointment={appointment} hasEnded={ENDED.has(view)} />}
       {appointment?.canCancel === true ? (
         <CancelPart isRequest={appointment.status === "requested"} onCancel={onCancel} />
       ) : undefined}

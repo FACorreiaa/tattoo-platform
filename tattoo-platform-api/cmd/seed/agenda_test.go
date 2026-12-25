@@ -77,7 +77,7 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 					from := start.Hour()*60 + start.Minute()
 					return r.Weekday == weekday && r.StartMin <= from && from+int(a.EndsAt.Sub(a.StartsAt).Minutes()) <= r.EndMin
 				})
-				if !open && start.Format(time.DateOnly) != today {
+				if !open && start.Format(time.DateOnly) != today && !isReminded(a) {
 					t.Errorf("session at %s is outside the owner's hours", start)
 				}
 				if a.Status == "requested" {
@@ -109,11 +109,62 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 			if requests != 2 {
 				t.Errorf("%d open requests, want 2", requests)
 			}
-			if before != 2 || onDay != 1 || after != 3 {
-				t.Errorf("sessions before, on and after today = %d, %d, %d; want 2, 1, 3", before, onDay, after)
+			if before != 2 || onDay != 1 || after != 4 {
+				t.Errorf("sessions before, on and after today = %d, %d, %d; want 2, 1, 4", before, onDay, after)
 			}
 			if waiting != 1 || missed != 1 {
 				t.Errorf("past sessions without an outcome = %d, missed = %d; want 1 and 1", waiting, missed)
+			}
+		})
+	}
+}
+
+// isReminded says a is the session of the seeded reminder, the one session that may be on a day
+// the owner does not work.
+func isReminded(a *agenda.Appointment) bool {
+	return a.Client != nil && a.Client.Name == reminded.Name
+}
+
+// The demo studio has one reminder to send by hand, for tomorrow, whatever day it is, and its
+// session is on top of no other. Seeding again leaves the same.
+func TestSeedLeavesOneReminderToSend(t *testing.T) {
+	lisbon, err := time.LoadLocation(demoTimeZone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	d := testdb.New(t)
+	for i := range 7 {
+		// From late on a Monday, when it is still Monday in the studio.
+		at := time.Date(2026, 12, 14+i, 23, 30, 0, 0, lisbon)
+		t.Run(at.Weekday().String(), func(t *testing.T) {
+			seedAt(t, d, at)
+			owner := demoOwnerIn(t, d)
+			svc, got := agendaOf(t, d, owner, at)
+
+			queue, err := svc.ReminderQueue(ctx, owner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(queue.Reminders) != 1 || got.RemindersToSend != 1 || tenantCount(t, d, "demo", "appointment_reminders") != 1 {
+				t.Fatalf("reminders = %+v, %d to send; want one", queue.Reminders, got.RemindersToSend)
+			}
+			r := queue.Reminders[0]
+			start := time.Date(2026, 12, 15+i, 17, 0, 0, 0, lisbon)
+			if r.Kind != agenda.KindH24 || r.ClientName != reminded.Name || r.Phone != reminded.Phone || r.ServiceName != "Flash pequeno" ||
+				!r.StartsAt.Equal(start) || !r.EndsAt.Equal(start.Add(time.Hour)) {
+				t.Errorf("reminder = %+v, want %s's, a day before a small flash at %s", r, reminded.Name, start)
+			}
+			for i := range got.Appointments {
+				a := &got.Appointments[i]
+				for j := range got.Appointments[:i] {
+					if o := &got.Appointments[j]; a.StartsAt.Before(o.EndsAt) && o.StartsAt.Before(a.EndsAt) {
+						t.Errorf("sessions overlap: %s to %s, and %s to %s", a.StartsAt, a.EndsAt, o.StartsAt, o.EndsAt)
+					}
+				}
+			}
+			if n := tenantCountWhere(t, d, "demo", "clients", "email IS NULL"); n != 1 {
+				t.Errorf("%d demo clients without an email, want 1", n)
 			}
 		})
 	}
@@ -224,7 +275,7 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
 	tables := []string{
 		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
-		"studio_policies", "appointment_links", "calendar_connections",
+		"studio_policies", "appointment_links", "appointment_reminders", "calendar_connections",
 	}
 	seeded := map[string]int{}
 	for _, table := range tables {
@@ -232,8 +283,8 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	}
 	addAgenda(t, d, "demo")
 	addAgenda(t, d, "outro")
-	if n := tenantCount(t, d, "demo", "appointments"); n != 9 {
-		t.Fatalf("demo appointments before the reset = %d, want 9", n)
+	if n := tenantCount(t, d, "demo", "appointments"); n != 10 {
+		t.Fatalf("demo appointments before the reset = %d, want 10", n)
 	}
 	outro := map[string]int{}
 	for _, table := range tables {

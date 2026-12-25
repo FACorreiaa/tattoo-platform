@@ -23,10 +23,17 @@ function depositText({ status, depositCents, depositPaid }: PublicAppointment): 
   return status === "requested" ? amount : m.manage_deposit_unpaid({ amount });
 }
 
+interface SessionFactsProps {
+  appointment: PublicAppointment;
+  /** It was held, or its time has passed. */
+  hasEnded: boolean;
+}
+
 /** The session behind a private link. Its client is never named: whoever has the link sees this. */
-function SessionFacts({ appointment }: { appointment: PublicAppointment }): ReactElement {
+function SessionFacts({ appointment, hasEnded }: SessionFactsProps): ReactElement {
   const { serviceName, artistName, timeZone, status, policies } = appointment;
   const zone = zoneNote(timeZone);
+  const aftercare = hasEnded ? (policies?.aftercare ?? "") : "";
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -38,6 +45,12 @@ function SessionFacts({ appointment }: { appointment: PublicAppointment }): Reac
         </Facts>
         {zone === undefined ? undefined : <p className="text-base text-muted-foreground">{zone}</p>}
       </div>
+      {aftercare === "" ? undefined : (
+        <section className="flex max-w-(--container-prose) flex-col gap-3">
+          <h2 className="text-xl font-semibold">{m.policy_aftercare()}</h2>
+          <p className="text-base wrap-anywhere whitespace-pre-line">{aftercare}</p>
+        </section>
+      )}
       {STANDING.has(status) ? <LatePolicies policies={policies} /> : undefined}
     </>
   );
