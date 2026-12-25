@@ -20,7 +20,8 @@ import (
 // Kind is what a message about a session says happened to it.
 type Kind string
 
-// The kinds. KindRequestNew and KindCancelledByClient tell the studio, the others the client.
+// The kinds. KindRequestNew and KindCancelledByClient tell the studio, the others the client. The
+// reminders are in reminders.go.
 const (
 	KindRequestReceived   Kind = "request_received"
 	KindRequestNew        Kind = "request_new"
@@ -45,9 +46,13 @@ func (k Kind) toStudio() bool { return k == KindRequestNew || k == KindCancelled
 // attempts is how many times River tries a mail of this kind (ruling R40). With its wait of
 // attempt^4 seconds, a client's 14 span about 25 hours, so a mail service that is down for a day,
 // or a spent daily quota, loses no news. The studio's 5 span 6 minutes: the console says the same.
+// A reminder's 8 span about 80 minutes, and then staff have it (sendReminder).
 func (k Kind) attempts() int {
-	if k.toStudio() {
+	switch {
+	case k.toStudio():
 		return 5
+	case k.reminds():
+		return 8
 	}
 	return 14
 }
@@ -58,7 +63,8 @@ func (k Kind) late(a *sqlc.Appointment, now time.Time) bool {
 }
 
 // fits says that what a message of this kind says is what the session is at now. A request
-// past its expiry is expired, whether or not it is marked so yet.
+// past its expiry is expired, whether or not it is marked so yet. A reminder never fits: it has
+// a rule of its own (worthSending), and is opened from its card.
 func (k Kind) fits(a *sqlc.Appointment, now time.Time) bool {
 	over := a.Status == statusRequested && !a.ExpiresAt.After(now)
 	open := a.Status == statusRequested && !over
@@ -135,18 +141,24 @@ func (s *Service) OpenMessage(ctx context.Context, p tenancy.Principal, id uuid.
 		if kind.toStudio() || !kind.fits(&row.Appointment, s.now()) {
 			return ErrInvalidTransition
 		}
-		m, _, err := s.clientMessage(ctx, q, &row, kind)
-		if err != nil {
-			return err
-		}
-		out.Text = strings.TrimSpace(m.Text)
-		if phone := clientPhone(&row); phone != "" {
-			out.WhatsAppURL = contact.WhatsAppLink(phone, out.Text)
-		}
-		return nil
+		out, err = s.openIn(ctx, q, &row, kind)
+		return err
 	})
 	if err != nil {
 		return OpenedMessage{}, wrap("open message", err)
+	}
+	return out, nil
+}
+
+// openIn writes the client's message of this kind for staff to send by hand.
+func (s *Service) openIn(ctx context.Context, q *sqlc.Queries, row *sqlc.GetAppointmentViewRow, kind Kind) (OpenedMessage, error) {
+	m, _, err := s.clientMessage(ctx, q, row, kind)
+	if err != nil {
+		return OpenedMessage{}, err
+	}
+	out := OpenedMessage{Text: strings.TrimSpace(m.Text)}
+	if phone := clientPhone(row); phone != "" {
+		out.WhatsAppURL = contact.WhatsAppLink(phone, out.Text)
 	}
 	return out, nil
 }
@@ -174,8 +186,11 @@ func (s *Service) clientMessage(ctx context.Context, q *sqlc.Queries, row *sqlc.
 	}
 	name := mailer.SenderName(studio.Name)
 	data := i18n.AppointmentData{Text: string(kind), Who: name, Button: "see", URL: s.cfg.PublicBaseURL + "/" + slug + "/booking/" + raw}
-	if kind == KindMoved && a.Status == statusRequested {
+	switch {
+	case kind == KindMoved && a.Status == statusRequested:
 		data.Text = textMovedRequest
+	case kind == KindH48, kind == KindH24:
+		data.Text = textReminder
 	}
 	if data.Greeting, err = greeting(locale, firstSet(a.Name, row.ClientName)); err != nil {
 		return mailer.Message{}, nil, err
@@ -184,7 +199,7 @@ func (s *Service) clientMessage(ctx context.Context, q *sqlc.Queries, row *sqlc.
 		return mailer.Message{}, nil, err
 	}
 	switch kind {
-	case KindRequestReceived, KindConfirmed, KindMoved: // still to happen
+	case KindRequestReceived, KindConfirmed, KindMoved, KindH48, KindH24: // still to happen
 		data.Cancel = s.now().Before(a.StartsAt)
 		if a.DepositCents > 0 {
 			data.Paid = a.DepositPaidAt != nil
