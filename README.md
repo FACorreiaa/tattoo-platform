@@ -116,7 +116,9 @@ Read by `tattoo-platform-api/internal/config`.
 | `BLOB_DIR` | `.blobs` | Where the `dev` disk store keeps files (gitignored). Ignored outside `dev` |
 | `GOOGLE_CLIENT_ID` | none | The app's OAuth client at Google, for artists who connect their calendar; its redirect address is `PUBLIC_BASE_URL` + `/api/oauth/google/callback`. Goes with the secret and the key: with neither id nor secret Google is off, with only some the server stops. Not used in `dev` (the fake) |
 | `GOOGLE_CLIENT_SECRET` | none | Its secret |
-| `TOKEN_ENCRYPTION_KEY` | none; a fixed development key in `dev` | 32 bytes in base64 (`openssl rand -base64 32`): encrypts the tokens of connected accounts. With another key every artist has to connect again, and putting the old one back does not undo it |
+| `INSTAGRAM_APP_ID` | none | The Instagram app (in the Meta app, "API setup with Instagram login"; not the Meta app's own id), for studios that publish to their Instagram; its redirect address is `PUBLIC_BASE_URL` + `/api/oauth/instagram/callback`. Goes with the secret and the key, as Google's do. Not used in `dev` (the fake) |
+| `INSTAGRAM_APP_SECRET` | none | Its secret |
+| `TOKEN_ENCRYPTION_KEY` | none; a fixed development key in `dev` | 32 bytes in base64 (`openssl rand -base64 32`): encrypts the tokens of connected accounts. With another key every artist and studio has to connect again, and putting the old one back does not undo it |
 | `INTEGRATIONS_FAKE_SLUGS` | `demo` | Studios, by slug and separated by commas, that get the fake of every integration outside `dev` too, when there is a `TOKEN_ENCRYPTION_KEY`. Empty means `demo` too; to have none, set it to a single comma (`,`) |
 | `TEST_DATABASE_URL` | none | Superuser connection for tests. Dev: `postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable`. Unset skips database tests, except in CI where it fails them. |
 
@@ -135,6 +137,16 @@ Google Calendar, once artists have connected theirs:
   back: the old key does not repair the connections.
 - **`INTEGRATIONS_FAKE_SLUGS`.** Before a studio goes into the list or out of it, its artists disconnect
   their calendars.
+
+Instagram, once studios have connected theirs:
+
+- **It fetches the photos** from `PUBLIC_BASE_URL`, so that address must be public.
+- **Until Meta has reviewed the app,** only accounts with a role on it can connect: add the studio's
+  account as an Instagram tester, and have the owner accept it in Instagram's settings.
+- **"Check Instagram"** on a post means that nobody knows whether it was published. Sending it again only
+  asks Instagram what became of it, and never makes a second post.
+- **Another `TOKEN_ENCRYPTION_KEY`** makes every studio connect again, with an email to its owners. What was
+  published stays known.
 
 ## Commands
 

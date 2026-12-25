@@ -526,6 +526,50 @@ export interface paths {
         patch: operations["updateStudioSettings"];
         trace?: never;
     };
+    "/studio/instagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The studio's own Instagram account (owner)
+         * @description What is stored; it asks nothing of Instagram.
+         */
+        get: operations["getInstagramConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect the studio's Instagram account (owner)
+         * @description Forgets the access. What was published there stays, and stays known, so that connecting the same account again cannot send a post twice. With none connected it does nothing. Send X-Tp-Tenant.
+         */
+        delete: operations["disconnectInstagram"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/studio/instagram/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting an Instagram account (owner)
+         * @description Gives the address to send the browser to, good once and for ten minutes. It comes back to /app/studio with instagram=connected, denied, permission (the account did not let the app publish) or failed. An account already connected keeps working until then. Send X-Tp-Tenant.
+         */
+        post: operations["connectInstagram"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/studio/profile": {
         parameters: {
             query?: never;
@@ -1326,6 +1370,30 @@ export interface paths {
          * @description Every image must be ready. The first publish sets publishedAt; publishing again keeps it. Send X-Tp-Tenant.
          */
         post: operations["publishPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/posts/{postId}/instagram": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A post at the studio's Instagram (owner)
+         * @description Whether it can be sent, how Instagram will crop it, and what became of it. It asks nothing of Instagram.
+         */
+        get: operations["getCrosspost"];
+        put?: never;
+        /**
+         * Publish a post on the studio's Instagram (owner)
+         * @description Sends it in the background: read it again until its state is no longer sending. A post goes to an account once. One that failed can be sent again; when its error is check_instagram, that only asks Instagram what became of it, with the caption it had. Send X-Tp-Tenant.
+         */
+        post: operations["createCrosspost"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3823,6 +3891,57 @@ export interface components {
             bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
         };
+        InstagramConnection: {
+            /**
+             * @description off: this studio has no Instagram to connect to. needs_reauth: the access ended, and the owner must connect again.
+             * @enum {string}
+             */
+            status: "off" | "none" | "active" | "needs_reauth";
+            /** @description The account, when one is or was connected and it is known. */
+            username?: string;
+        };
+        InstagramConnectStart: {
+            url: string;
+        };
+        CrosspostInput: {
+            /** @description May be empty. */
+            caption: string;
+        };
+        CrosspostView: {
+            connection: components["schemas"]["InstagramConnection"];
+            shape?: components["schemas"]["CrosspostShape"];
+            problem?: components["schemas"]["CrosspostProblem"];
+            crosspost?: components["schemas"]["Crosspost"];
+        };
+        /** @description The shape every photo is shown in at Instagram, cropped around its middle: that of the first one. Missing while the post has a problem. */
+        CrosspostShape: {
+            width: number;
+            height: number;
+        };
+        /** @description Why Instagram would not take the post. */
+        CrosspostProblem: {
+            /** @enum {string} */
+            code: "aspect_unsupported" | "aspect_mixed";
+            /**
+             * Format: uuid
+             * @description The first photo it is about.
+             */
+            mediaId: string;
+        };
+        /** @description What became of the post at the account connected now, or last. */
+        Crosspost: {
+            /** @enum {string} */
+            state: "sending" | "published" | "failed";
+            /** @description Its address at Instagram, when it is known. */
+            permalink?: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /**
+             * @description Why it failed. check_instagram: nobody knows whether it was published. With any other, it was not.
+             * @enum {string}
+             */
+            errorCode?: "check_instagram" | "not_connected" | "post_not_published" | "no_permission" | "restricted" | "caption" | "photo" | "not_ready" | "refused";
+        };
         CalendarConnection: {
             /**
              * @description off: this studio has no calendar to connect to. needs_reauth: the access ended, and the caller must connect again.
@@ -5752,6 +5871,163 @@ export interface operations {
             };
             /** @description A day count missing, null or outside 0 to 60, or a time zone missing or not an IANA name such as Europe/Lisbon (code invalid_settings). Or a new time zone while the studio has a request or session that is not over (time_zone_in_use). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getInstagramConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstagramConnection"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or anyone but the owner (owner_only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectInstagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing is connected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or anyone but the owner (owner_only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectInstagram: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to go. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstagramConnectStart"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or anyone but the owner (owner_only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed), or the studio has no Instagram to connect to (instagram_off). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8931,6 +9207,144 @@ export interface operations {
                 };
             };
             /** @description An image is not ready (code media_not_ready), or the caller is a guest and the post has no credit (code invalid_credit). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCrosspost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The post at Instagram. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrosspostView"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or anyone but the owner (owner_only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post in the studio (code post_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCrosspost: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                postId: components["parameters"]["PostId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CrosspostInput"];
+            };
+        };
+        responses: {
+            /** @description On its way. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CrosspostView"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), or anyone but the owner (owner_only). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such post in the studio (code post_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed), the studio has no Instagram to connect to (instagram_off), none is connected (instagram_not_connected) or it must be connected again (instagram_needs_reauth), the post is not on the studio's page (post_not_published), or it was sent already or is on its way (already_crossposted). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 2200 characters, 30 hashtags or 20 mentions, or a control character (code invalid_caption); a photo too tall, too wide or too small for Instagram (aspect_unsupported); or one that would lose too much in the shape of the first (aspect_mixed). getCrosspost names the photo. */
             422: {
                 headers: {
                     [name: string]: unknown;

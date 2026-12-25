@@ -49,6 +49,18 @@ func TestCalendarConfig(t *testing.T) {
 	}
 }
 
+func TestSocialConfig(t *testing.T) {
+	if c := socialConfig(config.Config{Env: "prod", IntegrationsFakeSlugs: []string{"demo"}}); c.Vendor != nil || c.FakeAll || c.Fake == nil || len(c.FakeSlugs) != 1 {
+		t.Errorf("prod without Instagram: %+v", c)
+	}
+	if c := socialConfig(config.Config{Env: "prod", InstagramAppID: "id", InstagramAppSecret: "s"}); c.Vendor == nil || c.FakeAll {
+		t.Error("prod with Instagram: want it, and no fake for everyone")
+	}
+	if c := socialConfig(config.Config{Env: "dev", InstagramAppID: "id", InstagramAppSecret: "s"}); !c.FakeAll {
+		t.Error("dev: want the fake for everyone")
+	}
+}
+
 func TestRootHandler(t *testing.T) {
 	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.Header().Set("X-From", "api") })
 	get := func(h http.Handler, target string) *httptest.ResponseRecorder {

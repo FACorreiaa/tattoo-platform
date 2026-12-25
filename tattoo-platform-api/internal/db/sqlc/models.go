@@ -200,6 +200,25 @@ type Consent struct {
 	CreatedAt      time.Time
 }
 
+type Crosspost struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	PostID         uuid.UUID
+	ExternalID     string
+	Caption        string
+	MediaIds       []uuid.UUID
+	State          string
+	ContainerID    *string
+	PollCount      int32
+	PublishAskedAt *time.Time
+	IgMediaID      *string
+	Permalink      *string
+	ErrorCode      *string
+	RequestedAt    time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
 type GuestSpot struct {
 	TenantID    uuid.UUID
 	ID          uuid.UUID
@@ -347,6 +366,23 @@ type Service struct {
 	ArchivedAt      *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+}
+
+type SocialConnection struct {
+	TenantID       uuid.UUID
+	ID             uuid.UUID
+	Platform       string
+	Status         string
+	ExternalID     *string
+	Username       *string
+	TokenSealed    []byte
+	IssuedAt       *time.Time
+	ExpiresAt      *time.Time
+	StateHash      []byte
+	StateUserID    *uuid.UUID
+	StateExpiresAt *time.Time
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type StudioPolicy struct {

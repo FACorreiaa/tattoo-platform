@@ -36,6 +36,14 @@ type GuestInviteData struct {
 	URL        string
 }
 
+// SocialReconnectData is the data for the "social_reconnect" template, the mail to a studio's
+// owners when the app can no longer reach its Instagram. It names neither the account nor a cause:
+// it may have been our own key.
+type SocialReconnectData struct {
+	StudioName string
+	URL        string
+}
+
 // CalendarReconnectData is the data for the "calendar_reconnect" template, the mail to an artist
 // whose connected calendar the app can no longer reach. It names neither the account nor a cause:
 // it may have been our own key.

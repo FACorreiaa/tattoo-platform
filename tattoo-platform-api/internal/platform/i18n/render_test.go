@@ -98,6 +98,22 @@ func TestMissingMessageKeyIsAnError(t *testing.T) {
 	}
 }
 
+func TestRenderSocialReconnect(t *testing.T) {
+	data := SocialReconnectData{StudioName: "Ink <House>", URL: "https://app.example.com/app/studio#instagram"}
+	for loc, want := range map[string]string{"pt-PT": "Volta a ligar a conta", "en": "Connect the account again", "es": "Vuelve a conectar la cuenta"} {
+		subject, text, html, err := Render(loc, "social_reconnect", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(subject, "Instagram") || !strings.Contains(text, want) || !strings.Contains(text, "Ink <House>") || !strings.Contains(text, data.URL) {
+			t.Errorf("%s: %q\n%s", loc, subject, text)
+		}
+		if strings.Contains(html, "<House>") || !strings.Contains(html, want) || !strings.Contains(html, `href="`+data.URL+`"`) {
+			t.Errorf("%s: html:\n%s", loc, html)
+		}
+	}
+}
+
 func TestRenderCalendarReconnect(t *testing.T) {
 	data := CalendarReconnectData{StudioName: "Ink <House>", URL: "https://app.example.com/app/agenda/settings#agenda-calendar"}
 	for loc, want := range map[string]string{"pt-PT": "Volta a ligá-lo", "en": "Connect it again", "es": "Vuelve a conectarlo"} {

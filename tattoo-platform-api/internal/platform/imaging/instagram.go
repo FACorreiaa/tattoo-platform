@@ -77,6 +77,13 @@ func InstagramFitsWith(firstW, firstH, w, h int) bool {
 	return ok
 }
 
+// InstagramShape is the shape, width to height, that a w×h photo ends with at Instagram: its own,
+// or the nearest one Instagram takes.
+func InstagramShape(w, h int) (width, height int) {
+	r := instagramRatio(w, h)
+	return r.w, r.h
+}
+
 // Instagram makes the JPEG Instagram takes from one of our own variants: within 4:5 to
 // 1.91:1 after a centre crop of at most an eighth of one side, at most 1440 px wide and
 // never upscaled, with transparency on white and no metadata. A shape that needs more is

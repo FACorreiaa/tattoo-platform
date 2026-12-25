@@ -14,10 +14,12 @@
 --     database, and bound to this studio and row (internal/platform/secretbox). Disconnecting
 --     clears the token and keeps the row. Guest stance: denied.
 --   * crossposts: a post sent to an account, at most once to each (external_id is the account),
---     so connecting the same one again cannot send a post twice. container_id is what the
---     platform made of it before it was published, stored as soon as it is known so that no
---     second one is made; publish_asked_at is when publishing it was asked for, set before
---     asking, because an answer can be lost. Guest stance: denied.
+--     so connecting the same one again cannot send a post twice. media_ids are the photos the
+--     owner saw and confirmed, in order: a later change to the post changes nothing here.
+--     container_id is what the platform made of it before it was published, stored as soon as
+--     it is known so that no second one is made; publish_asked_at is when publishing it was
+--     asked for, set before asking, because an answer can be lost. requested_at is when the
+--     owner last asked for it. Guest stance: denied.
 --
 -- Additive for the image that is still running: new tables, and columns it never reads.
 
@@ -76,6 +78,7 @@ CREATE TABLE crossposts (
     post_id          uuid NOT NULL,
     external_id      text NOT NULL,
     caption          text NOT NULL,
+    media_ids        uuid[] NOT NULL CHECK (cardinality(media_ids) > 0),
     state            text NOT NULL DEFAULT 'queued' CHECK (state IN ('queued', 'container', 'published', 'failed')),
     container_id     text,
     poll_count       int NOT NULL DEFAULT 0,
@@ -83,12 +86,14 @@ CREATE TABLE crossposts (
     ig_media_id      text,
     permalink        text,
     error_code       text,
+    requested_at     timestamptz NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now(),
     updated_at       timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (tenant_id, id),
     UNIQUE (tenant_id, post_id, external_id),
     FOREIGN KEY (tenant_id, post_id) REFERENCES posts (tenant_id, id) ON DELETE CASCADE,
     CONSTRAINT crossposts_container CHECK (state <> 'container' OR container_id IS NOT NULL),
+    CONSTRAINT crossposts_asked CHECK (publish_asked_at IS NULL OR container_id IS NOT NULL),
     CONSTRAINT crossposts_failed CHECK ((state = 'failed') = (error_code IS NOT NULL))
 );
 

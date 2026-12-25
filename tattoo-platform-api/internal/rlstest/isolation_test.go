@@ -674,6 +674,7 @@ var fixtures = []fixture{
 			}
 			return q.CreateCrosspost(ctx, sqlc.CreateCrosspostParams{
 				TenantID: tenantID, PostID: post, ExternalID: "17840000000000000", Caption: "Fixture",
+				MediaIds: []uuid.UUID{uuid.New()}, RequestedAt: time.Now(),
 			})
 		},
 	},
