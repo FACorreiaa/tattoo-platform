@@ -13,7 +13,7 @@ test.describe.configure({ mode: "serial" });
 test.afterAll(reseed);
 
 const DEMO_STUDIO = "Estúdio Tinta Demo";
-const DEMO_CLIENTS = 24;
+const DEMO_CLIENTS = 25;
 const SUBJECTS: Readonly<Record<Locale, string>> = {
   "pt-PT": "O teu link de acesso",
   en: "Your sign-in link",

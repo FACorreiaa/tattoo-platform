@@ -6,7 +6,7 @@ import { m } from "@/paraglide/messages.js";
 import { Select } from "@/ui/Select.tsx";
 
 import type { AgendaArtist } from "./agendaQueries.ts";
-import { agendaSearch } from "./agendaSearch.ts";
+import { agendaSearch, useAgendaSearch } from "./agendaSearch.ts";
 import { artistLabel } from "./artistForm.ts";
 
 const EVERYONE = "";
@@ -18,9 +18,10 @@ interface ArtistFilterProps {
   week: string | undefined;
 }
 
-/** Whose agenda is shown, kept in the address with the week. */
+/** Whose agenda is shown, kept in the address with the rest. */
 function ArtistFilter({ artists, artist, week }: ArtistFilterProps): ReactElement {
   const navigate = useNavigate();
+  const { reminders } = useAgendaSearch();
   const options = useMemo(
     () => [
       { value: EVERYONE, label: m.agenda_all_artists() },
@@ -30,10 +31,10 @@ function ArtistFilter({ artists, artist, week }: ArtistFilterProps): ReactElemen
   );
   const choose = useCallback(
     (chosen: string) => {
-      const search = agendaSearch(week, chosen === EVERYONE ? undefined : chosen);
+      const search = agendaSearch({ week, artist: chosen === EVERYONE ? undefined : chosen, reminders });
       void navigate({ to: "/app/agenda", search, resetScroll: false });
     },
-    [navigate, week],
+    [navigate, reminders, week],
   );
   return (
     <Select

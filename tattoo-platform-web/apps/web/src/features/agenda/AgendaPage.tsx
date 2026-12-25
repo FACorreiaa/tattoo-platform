@@ -18,7 +18,7 @@ function renderWeek({ studio }: ActiveSession): ReactElement {
     <section aria-labelledby={HEADING_ID} className="flex flex-col gap-8">
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <h1 id={HEADING_ID} className={CONSOLE_TITLE}>
+          <h1 id={HEADING_ID} tabIndex={-1} className={CONSOLE_TITLE}>
             {m.nav_agenda()}
           </h1>
           <Link to="/app/agenda/new" className={linkButtonStyles("primary")}>
@@ -40,7 +40,7 @@ function renderWeek({ studio }: ActiveSession): ReactElement {
   );
 }
 
-/** `/app/agenda`, for staff: a week of the studio, day by day, after what still waits for an outcome. */
+/** `/app/agenda`, for staff: a week of the studio, day by day, after what still waits for an answer, a reminder or an outcome. */
 function AgendaPage(): ReactElement {
   return <StaffPage title={m.nav_agenda()}>{renderWeek}</StaffPage>;
 }

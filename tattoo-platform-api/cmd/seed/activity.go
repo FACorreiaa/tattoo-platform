@@ -33,7 +33,7 @@ type seedEvent struct {
 }
 
 // demoEvents spread the demo clients across the default tiers (Bronze 50, Silver 150,
-// Gold 350, Black 700): Black 1, Gold 2, Silver 3, Bronze 4, and 14 untiered, three of
+// Gold 350, Black 700): Black 1, Gold 2, Silver 3, Bronze 4, and 15 untiered, three of
 // them with a little activity below Bronze. Every tiered client's latest activity is
 // under 60 days old, so recency is 1.0 and each score is its raw points, well inside its
 // band. Tiago Carvalho has no events: vip.spec.ts records his and needs him untiered.

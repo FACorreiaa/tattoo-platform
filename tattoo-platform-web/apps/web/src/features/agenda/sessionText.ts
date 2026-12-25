@@ -6,23 +6,26 @@ import { m } from "@/paraglide/messages.js";
 import type { Appointment } from "./agendaQueries.ts";
 import { isClosed } from "./sessionActions.ts";
 
+/** When a session, or whatever is about one, starts and ends. */
+type When = Pick<Appointment, "endsAt" | "startsAt">;
+
 /** "segunda-feira, 4 de janeiro, 11:00", in the studio's zone. */
 function startText(startsAt: string, timeZone: string, today: string): string {
   return `${dayTitle(dayInStudio(startsAt, timeZone), today)}, ${clockTime(startsAt, timeZone)}`;
 }
 
 /** "11:00 – 12:00", in the studio's zone. */
-function hoursText({ startsAt, endsAt }: Appointment, timeZone: string): string {
+function hoursText({ startsAt, endsAt }: When, timeZone: string): string {
   return `${clockTime(startsAt, timeZone)} – ${clockTime(endsAt, timeZone)}`;
 }
 
 /** "segunda-feira, 4 de janeiro", in the studio's zone. */
-function dayText({ startsAt }: Appointment, timeZone: string, today: string): string {
+function dayText({ startsAt }: Pick<When, "startsAt">, timeZone: string, today: string): string {
   return dayTitle(dayInStudio(startsAt, timeZone), today);
 }
 
 /** "segunda-feira, 4 de janeiro, 11:00 – 12:00", in the studio's zone. */
-function whenText(session: Appointment, timeZone: string, today: string): string {
+function whenText(session: When, timeZone: string, today: string): string {
   return `${dayText(session, timeZone, today)}, ${hoursText(session, timeZone)}`;
 }
 
