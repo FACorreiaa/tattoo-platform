@@ -306,6 +306,17 @@ func (s *Service) GetPublicPost(ctx context.Context, slug string, id uuid.UUID) 
 // Visibility is decided before the store is reached, so a current ETag never tells that a
 // private image exists.
 func (s *Service) OpenPublicMedia(ctx context.Context, slug string, mediaID uuid.UUID, width int, ext string, current func(etag string) bool) (io.ReadCloser, storage.Object, error) {
+	return s.openPublic(ctx, slug, current, func(q *sqlc.Queries, tenantID uuid.UUID) (string, bool, error) {
+		visible, err := q.PublicMediaVisible(ctx, sqlc.PublicMediaVisibleParams{
+			TenantID: tenantID, MediaID: mediaID, Width: int32(width), Ext: ext, //nolint:gosec // at most five digits
+		})
+		return media.VariantKey(tenantID, mediaID, width, ext), visible, err
+	})
+}
+
+// openPublic opens the object that find names in the slug's studio, if find says that the
+// public may see it, as OpenPublicMedia describes.
+func (s *Service) openPublic(ctx context.Context, slug string, current func(etag string) bool, find func(q *sqlc.Queries, tenantID uuid.UUID) (key string, visible bool, err error)) (io.ReadCloser, storage.Object, error) {
 	st, err := s.studio(ctx, slug)
 	if errors.Is(err, ErrStudioNotFound) {
 		return nil, storage.Object{}, ErrNotFound
@@ -313,11 +324,10 @@ func (s *Service) OpenPublicMedia(ctx context.Context, slug string, mediaID uuid
 	if err != nil {
 		return nil, storage.Object{}, err
 	}
+	var key string
 	var visible bool
 	err = s.db.WithTenant(ctx, rls.System(st.ID), func(q *sqlc.Queries) error {
-		visible, err = q.PublicMediaVisible(ctx, sqlc.PublicMediaVisibleParams{
-			TenantID: st.ID, MediaID: mediaID, Width: int32(width), Ext: ext, //nolint:gosec // at most five digits
-		})
+		key, visible, err = find(q, st.ID)
 		return err
 	})
 	if err != nil {
@@ -326,7 +336,6 @@ func (s *Service) OpenPublicMedia(ctx context.Context, slug string, mediaID uuid
 	if !visible {
 		return nil, storage.Object{}, ErrNotFound
 	}
-	key := media.VariantKey(st.ID, mediaID, width, ext)
 	if current != nil {
 		obj, err := s.store.Stat(ctx, key)
 		if err != nil {

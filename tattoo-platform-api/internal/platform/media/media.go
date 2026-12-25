@@ -99,6 +99,14 @@ func VariantKey(tenantID, mediaID uuid.UUID, width int, ext string) string {
 	return fmt.Sprintf("t/%s/m/%s/%d.%s", tenantID, mediaID, width, ext)
 }
 
+// RenditionFile is the file name of a photo's Instagram copy, in its key and its URL.
+const RenditionFile = "ig.jpg"
+
+// RenditionKey is the blob key of a photo's Instagram copy.
+func RenditionKey(tenantID, mediaID uuid.UUID) string {
+	return fmt.Sprintf("t/%s/m/%s/%s", tenantID, mediaID, RenditionFile)
+}
+
 // ConsolePath is the URL the console reads a variant from; width is its label, as in
 // VariantKey.
 func ConsolePath(mediaID uuid.UUID, width int, ext string) string {
@@ -109,4 +117,9 @@ func ConsolePath(mediaID uuid.UUID, width int, ext string) string {
 // label, as in VariantKey.
 func PublicPath(slug string, mediaID uuid.UUID, width int, ext string) string {
 	return fmt.Sprintf("/api/public/media/%s/%s/%d.%s", slug, mediaID, width, ext)
+}
+
+// PublicRenditionPath is the URL Instagram reads a photo's copy from.
+func PublicRenditionPath(slug string, mediaID uuid.UUID) string {
+	return fmt.Sprintf("/api/public/media/%s/%s/%s", slug, mediaID, RenditionFile)
 }

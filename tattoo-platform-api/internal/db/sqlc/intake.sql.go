@@ -658,7 +658,7 @@ func (q *Queries) ListIntakes(ctx context.Context, arg ListIntakesParams) ([]Lis
 }
 
 const listSessionMedia = `-- name: ListSessionMedia :many
-SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id FROM media
+SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id, ig_width, ig_height, ig_failure FROM media
 WHERE intake_session_id = $1::uuid
 ORDER BY created_at, id
 `
@@ -692,6 +692,9 @@ func (q *Queries) ListSessionMedia(ctx context.Context, sessionID uuid.UUID) ([]
 			&i.UpdatedAt,
 			&i.PhotoStyleID,
 			&i.IntakeSessionID,
+			&i.IgWidth,
+			&i.IgHeight,
+			&i.IgFailure,
 		); err != nil {
 			return nil, err
 		}

@@ -643,6 +643,40 @@ var fixtures = []fixture{
 			})
 		},
 	},
+	{
+		table:        "social_connections",
+		stance:       denied, // the studio's account at Instagram; guests neither use nor see it
+		onePerTenant: true,
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			expires := time.Now().Add(time.Minute)
+			return q.StartSocialConnection(ctx, sqlc.StartSocialConnectionParams{
+				TenantID: tenantID, Platform: "instagram", StateHash: user[:], StateUserID: user, StateExpiresAt: expires,
+			})
+		},
+	},
+	{
+		table:  "crossposts",
+		stance: denied, // what the studio sent to Instagram; guests send nothing and see nothing
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The post is the assignee's own, which a guest may create, so a guest's refused
+			// write of this fixture is refused by the crossposts policy.
+			user, err := userOrStranger(ctx, q, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			post, err := fixturePost(ctx, q, tenantID, user)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			return q.CreateCrosspost(ctx, sqlc.CreateCrosspostParams{
+				TenantID: tenantID, PostID: post, ExternalID: "17840000000000000", Caption: "Fixture",
+			})
+		},
+	},
 }
 
 // fixtureCalendarConnection starts connecting a calendar as assignee, or for uuid.Nil as a new

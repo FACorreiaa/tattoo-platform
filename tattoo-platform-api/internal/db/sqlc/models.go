@@ -287,6 +287,9 @@ type Media struct {
 	UpdatedAt       time.Time
 	PhotoStyleID    *uuid.UUID
 	IntakeSessionID *uuid.UUID
+	IgWidth         *int32
+	IgHeight        *int32
+	IgFailure       *string
 }
 
 type Membership struct {

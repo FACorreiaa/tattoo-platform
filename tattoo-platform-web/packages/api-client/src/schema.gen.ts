@@ -1418,7 +1418,7 @@ export interface paths {
         };
         /**
          * One variant of a studio's public image
-         * @description Answers only for a ready image of the slug's studio that is in a published post or is its logo or cover, at a width and format it has. Every other case is the same 404.
+         * @description Answers only for a ready image of the slug's studio that is in a published post or is its logo or cover, at a width and format it has; or, as ig.jpg, for the Instagram copy of a photo in a published post, which Instagram fetches from here. Every other case is the same 404.
          */
         get: operations["getPublicMedia"];
         put?: never;
