@@ -45,8 +45,11 @@ const (
 	aftercareUntil = 72 * time.Hour
 	// Nobody is reminded of anything before dayStart or from dayEnd on, by the studio's clock.
 	dayStart, dayEnd = 9, 21
-	// settleTimeout bounds storing what became of a reminder's mail.
+	// settleTimeout bounds storing what became of a reminder's mail, which is tried settleTries
+	// times, settlePause apart.
 	settleTimeout = 5 * time.Second
+	settleTries   = 3
+	settlePause   = 200 * time.Millisecond
 	// maxReminderQueue is how many cards the queue shows at once.
 	maxReminderQueue = 200
 
@@ -68,8 +71,9 @@ var ErrReminderNotFound = errors.New("agenda: reminder not found")
 // reminds says a message of this kind is a reminder.
 func (k Kind) reminds() bool { return k == KindH48 || k == KindH24 || k == KindAftercare }
 
-// dueKinds are the reminders of the session a to make at now, in a studio in loc.
-func dueKinds(a *sqlc.Appointment, now time.Time, loc *time.Location) []Kind {
+// dueKinds are the reminders of the session a to make at now, in a studio in loc whose aftercare
+// text is aftercare.
+func dueKinds(a *sqlc.Appointment, aftercare string, now time.Time, loc *time.Location) []Kind {
 	if !daytime(now, loc) {
 		return nil
 	}
@@ -89,7 +93,7 @@ func dueKinds(a *sqlc.Appointment, now time.Time, loc *time.Location) []Kind {
 		// Staff also enter sessions that are past, and what is past is no news.
 		{KindAftercare, a.EndsAt.Add(aftercareFrom), a.EndsAt.Add(aftercareUntil), notice > 0},
 	} {
-		if k.told && !now.Before(k.from) && now.Before(k.until) && k.kind.worthSending(a, a.StartsAt, now) {
+		if k.told && !now.Before(k.from) && now.Before(k.until) && k.kind.worthSending(a, a.StartsAt, aftercare, now) {
 			due = append(due, k.kind)
 		}
 	}
@@ -97,10 +101,11 @@ func dueKinds(a *sqlc.Appointment, now time.Time, loc *time.Location) []Kind {
 }
 
 // worthSending says that a reminder of this kind, made when the session a started at startsAt,
-// still says something at now. It is the one rule for a mail, a card, opening it and marking
-// it. The queue and its count have it in SQL (ListReminderQueue): change them together. It has no
-// lower bound: a card can exist before its time.
-func (k Kind) worthSending(a *sqlc.Appointment, startsAt, now time.Time) bool {
+// still says something at now, in a studio whose aftercare text is aftercare. It is the one rule
+// for a mail, a card, opening it and marking it. The queue and its count have it in SQL
+// (ListReminderQueue): change them together. It has no lower bound: a card can exist before its
+// time, and prepareReminder counts on it.
+func (k Kind) worthSending(a *sqlc.Appointment, startsAt time.Time, aftercare string, now time.Time) bool {
 	if !a.StartsAt.Equal(startsAt) {
 		return false
 	}
@@ -110,7 +115,7 @@ func (k Kind) worthSending(a *sqlc.Appointment, startsAt, now time.Time) bool {
 	case KindH24:
 		return a.Status == statusConfirmed && now.Before(a.StartsAt)
 	case KindAftercare:
-		return (a.Status == statusConfirmed || a.Status == statusCompleted) && now.Before(a.EndsAt.Add(aftercareUntil))
+		return aftercare != "" && (a.Status == statusConfirmed || a.Status == statusCompleted) && now.Before(a.EndsAt.Add(aftercareUntil))
 	}
 	return false
 }
@@ -162,10 +167,7 @@ func (s *Service) queueReminders(ctx context.Context, tenantID uuid.UUID) error 
 			if firstSet(a.Email, sessions[i].ClientEmail) == "" {
 				state = reminderToSend
 			}
-			for _, kind := range dueKinds(a, now, loc) {
-				if kind == KindAftercare && policies.Aftercare == "" {
-					continue
-				}
+			for _, kind := range dueKinds(a, policies.Aftercare, now, loc) {
 				n, err := q.CreateReminder(ctx, sqlc.CreateReminderParams{
 					TenantID: tenantID, AppointmentID: a.ID, Kind: string(kind), StartsAt: a.StartsAt, State: state,
 				})
@@ -201,11 +203,12 @@ func (s *Service) queueReminders(ctx context.Context, tenantID uuid.UUID) error 
 // reminderMail is what to do about a reminder whose mail is due: send msg, wait, or settle it as
 // state. The zero value is nothing.
 type reminderMail struct {
-	id    uuid.UUID     // of the reminder; nil when there is nothing to do
-	state string        // "" while it still waits for its mail
-	wait  time.Duration // until the morning
-	msg   mailer.Message
-	link  []byte
+	id     uuid.UUID     // of the reminder; nil when there is nothing to do
+	state  string        // "" while it still waits for its mail
+	lapsed bool          // it is skipped for no reason but the time
+	wait   time.Duration // until the morning
+	msg    mailer.Message
+	link   []byte
 }
 
 // sendReminder mails one reminder, on the last of the job's tries if last. What the mail service
@@ -223,7 +226,11 @@ func (s *Service) sendReminder(ctx context.Context, a SendAppointmentEmailArgs, 
 		}
 		return wrap("prepare reminder", err)
 	case r.state != "":
-		log.InfoContext(ctx, "reminder not mailed", "state", r.state)
+		if r.lapsed { // the client was to hear from the studio, and did not
+			log.WarnContext(ctx, "reminder lapsed")
+		} else {
+			log.InfoContext(ctx, "reminder not mailed", "state", r.state)
+		}
 		s.settleReminder(ctx, a.TenantID, r.id, r.state)
 		return nil
 	case r.wait > 0:
@@ -274,20 +281,16 @@ func (s *Service) prepareReminder(ctx context.Context, a SendAppointmentEmailArg
 			return err
 		}
 		out.id = r.ID
-		now := s.now()
-		if !a.Mail.worthSending(&row.Appointment, a.StartsAt, now) {
-			out.state = reminderSkipped
-			return nil
+		policies, err := policiesIn(ctx, q)
+		if err != nil {
+			return err
 		}
-		if a.Mail == KindAftercare {
-			policies, err := policiesIn(ctx, q)
-			if err != nil {
-				return err
-			}
-			if policies.Aftercare == "" {
-				out.state = reminderSkipped
-				return nil
-			}
+		now := s.now()
+		if !a.Mail.worthSending(&row.Appointment, a.StartsAt, policies.Aftercare, now) {
+			out.state = reminderSkipped
+			// The rule has no lower bound, so what it says of the earliest time leaves the time out.
+			out.lapsed = a.Mail.worthSending(&row.Appointment, a.StartsAt, policies.Aftercare, time.Time{})
+			return nil
 		}
 		to := clientEmail(&row)
 		if to == "" {
@@ -311,15 +314,27 @@ func (s *Service) prepareReminder(ctx context.Context, a SendAppointmentEmailArg
 
 // settleReminder stores what became of a reminder's mail, on a context detached from the job's,
 // so that a send that took all its time is noted too. One that is no longer queued stays as it
-// is. A failure is only logged: the mail may be out, and an error would send it again now. The
-// next tick finds the reminder still queued.
+// is. One lost connection must not mail the client again, so it is tried a few times. After that
+// a failure is only logged: the mail may be out, and an error would send it again now. The next
+// tick finds the reminder still queued.
 func (s *Service) settleReminder(ctx context.Context, tenantID, id uuid.UUID, state string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
 	defer cancel()
-	if err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
-		return q.SettleReminder(ctx, sqlc.SettleReminderParams{ID: id, State: state})
-	}); err != nil {
-		slog.ErrorContext(ctx, "state of a reminder not stored", "tenant_id", tenantID, "reminder_id", id, "state", state, "err", err)
+	for try := 1; ; try++ {
+		err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+			return q.SettleReminder(ctx, sqlc.SettleReminderParams{ID: id, State: state})
+		})
+		if err == nil {
+			return
+		}
+		if try == settleTries || ctx.Err() != nil {
+			slog.ErrorContext(ctx, "state of a reminder not stored", "tenant_id", tenantID, "reminder_id", id, "state", state, "err", err)
+			return
+		}
+		select {
+		case <-time.After(settlePause):
+		case <-ctx.Done():
+		}
 	}
 }
 
@@ -430,7 +445,11 @@ func (s *Service) cardSession(ctx context.Context, q *sqlc.Queries, r *sqlc.Appo
 	if errors.Is(err, pgx.ErrNoRows) {
 		return row, ErrReminderNotFound // erased since
 	}
-	if err == nil && !Kind(r.Kind).worthSending(&row.Appointment, r.StartsAt, s.now()) {
+	if err != nil {
+		return row, err
+	}
+	policies, err := policiesIn(ctx, q)
+	if err == nil && !Kind(r.Kind).worthSending(&row.Appointment, r.StartsAt, policies.Aftercare, s.now()) {
 		err = ErrInvalidTransition
 	}
 	return row, err

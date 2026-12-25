@@ -407,12 +407,13 @@ type failing struct{ err error }
 
 func (f failing) Send(context.Context, mailer.Message) error { return f.err }
 
-// with is s with an agenda whose mailer is mail.
+// with is s with an agenda whose mailer is mail; its server keeps the other.
 func (s site) with(t *testing.T, mail mailer.Mailer) site {
 	t.Helper()
 	clock := func() time.Time { return testNow.Add(time.Duration(s.offset.Load())) }
 	s.jobs = river.NewWorkers()
-	agenda.NewService(jobstest.Runner(t, s.d.Runtime), clock, nil, nil, nil, nil, mail, agenda.Config{PublicBaseURL: "http://app.test"}).AddWorkers(s.jobs)
+	s.svc = agenda.NewService(jobstest.Runner(t, s.d.Runtime), clock, nil, nil, nil, nil, mail, agenda.Config{PublicBaseURL: "http://app.test"})
+	s.svc.AddWorkers(s.jobs)
 	return s
 }
 
