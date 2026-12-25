@@ -15,7 +15,7 @@ import { isReminderOver, markReminder, openReminder } from "./reminderQueries.ts
 type Step = ReminderMark | "prepare";
 
 interface ReminderCard {
-  /** Does one thing at a time: a press while another is on its way does nothing. */
+  /** Does one thing at a time: a press while another is on its way, or before the card is settled, does nothing. */
   take: (step: Step) => void;
   /** What is on its way. */
   pending: Step | undefined;
@@ -32,15 +32,17 @@ function failureOf(error: unknown, step: Step | undefined): string | undefined {
   return agendaFailureMessage(error, step === "prepare" ? m.session_message_failed : m.agenda_save_failed);
 }
 
+interface ReminderCardWork {
+  /** Whether the card takes presses yet. */
+  isSettled: () => boolean;
+  onOver: (reminderId: string, isMissed: boolean) => void;
+}
+
 /**
  * Prepares and marks one reminder. `onOver` says that its card is done with: it was marked, or `isMissed`, somebody
  * else handled it, or its session went or moved.
  */
-function useReminderCard(
-  studioSlug: string,
-  { id }: Reminder,
-  onOver: (reminderId: string, isMissed: boolean) => void,
-): ReminderCard {
+function useReminderCard(studioSlug: string, { id }: Reminder, { isSettled, onOver }: ReminderCardWork): ReminderCard {
   const queryClient = useQueryClient();
   const flight = useSingleFlight();
   const [message, setMessage] = useState<AppointmentMessage>();
@@ -73,13 +75,14 @@ function useReminderCard(
   useRecheckWhenLost(error);
   const take = useCallback(
     (step: Step) => {
-      if (flight.begin()) {
+      if (isSettled() && flight.begin()) {
         mutate(step);
       }
     },
-    [flight, mutate],
+    [flight, isSettled, mutate],
   );
   return { take, pending: isPending ? variables : undefined, message, failure: failureOf(error, variables) };
 }
 
+export type { ReminderCardWork };
 export { useReminderCard };

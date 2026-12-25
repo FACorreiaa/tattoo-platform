@@ -1315,6 +1315,8 @@
   "reminders_failed": "No se han podido cargar los recordatorios.",
   "reminders_done": "Recordatorios al día",
   "reminders_none": "No hay recordatorios por enviar.",
+  "reminders_more": "Aún hay recordatorios por enviar",
+  "reminders_next": "Ver los siguientes",
   "reminder_h48": "Recordatorio de 48 horas",
   "reminder_h24": "Recordatorio de 24 horas",
   "reminder_sent": "Enviado",

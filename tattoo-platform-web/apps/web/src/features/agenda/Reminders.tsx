@@ -7,8 +7,12 @@ import { LatePart } from "@/features/visitor/LatePart.tsx";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 
+import { SkeletonRows } from "./AgendaRow.tsx";
 import { agendaSearch, useAgendaSearch } from "./agendaSearch.ts";
 import type { ReminderQueue } from "./ReminderQueue.tsx";
+
+/** As the queue itself says while its cards are on their way. */
+const ON_ITS_WAY = <SkeletonRows />;
 
 async function loadQueue(): Promise<typeof ReminderQueue> {
   const module = await import("./ReminderQueue.tsx");
@@ -94,7 +98,7 @@ function Reminders({ studioSlug, count, today }: RemindersProps): ReactElement |
       {isOpen ? (
         <>
           <div className="w-full">
-            <LatePart load={loadQueue} props={queue} missing={m.reminders_failed()} />
+            <LatePart load={loadQueue} props={queue} missing={m.reminders_failed()} waiting={ON_ITS_WAY} />
           </div>
           <Button onPress={close}>{m.common_close()}</Button>
         </>

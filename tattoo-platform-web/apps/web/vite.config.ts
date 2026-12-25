@@ -39,8 +39,8 @@ const LEAN_CHUNK =
  * What to preload with a chunk. Vite writes the whole list of a lazy chunk's imports into the chunk that asks for
  * it, and every route is asked for by the entry, which every public page loads: 2 KiB gzipped of console file
  * names. A lean chunk keeps only its stylesheets there (Vite loads them from this list; today the app has one, in
- * index.html). What it costs: the shared parts of a console screen, of a booking page, of the privacy dialog or of
- * a late part are found once its own chunk is here, one round trip later. The booking pages and the
+ * index.html). What it costs: the shared parts of a console screen, of a booking page, of the privacy dialog, of what
+ * sends the intake or of a late part are found once its own chunk is here, one round trip later. The booking pages and the
  * login pay it so that the studio's page and the intake, which more people open, do not carry their lists. The other
  * public routes and index.html preload everything.
  */
