@@ -63,5 +63,5 @@ async function markReminder(reminderId: string, state: ReminderMark): Promise<vo
   }
 }
 
-export type { Reminder, ReminderMark };
+export type { Reminder, ReminderMark, ReminderQueueRead };
 export { isReminderOver, markReminder, openReminder, remindersQuery };

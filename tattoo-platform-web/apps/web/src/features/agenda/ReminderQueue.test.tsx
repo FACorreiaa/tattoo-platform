@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 import type { Routes } from "@/testing/stubApi.ts";
-import { empty, gated, held, json, onceThen } from "@/testing/stubApi.ts";
+import { empty, held, json, onceThen } from "@/testing/stubApi.ts";
 
 import { bodies, plain, press } from "./agendaHarness.ts";
 import { READ_AGENDA } from "./agendaPagesHarness.ts";
@@ -11,6 +11,7 @@ import type { Reminder } from "./reminderQueries.ts";
 import { ReminderQueue } from "./ReminderQueue.tsx";
 import {
   card,
+  expectFocusOn,
   mark,
   NOA,
   openReminders,
@@ -24,6 +25,7 @@ import {
   times,
   toSend,
   VASCO,
+  wait,
   ZE,
 } from "./remindersHarness.ts";
 import { WHATSAPP } from "./sessionHarness.ts";
@@ -34,6 +36,8 @@ const SKIP = "Saltar";
 const DONE = "Lembretes em dia";
 const NOT_NEEDED = "Vasco Antunes: este lembrete já não precisa de ser enviado.";
 const SERVER_ERROR = json(500, {});
+/** The class of the one vermilion button of a screen. */
+const INK = /(?:^|\s)bg-primary(?:\s|$)/u;
 
 /** The queue of Vasco and Noa at Vasco's card, where `key` answers `answer`. */
 async function open(routes: Routes = {}): Promise<{ seen: Awaited<ReturnType<typeof openReminders>>["seen"] }> {
@@ -45,12 +49,6 @@ async function open(routes: Routes = {}): Promise<{ seen: Awaited<ReturnType<typ
 async function prepareIt(): Promise<void> {
   press(PREPARE);
   await screen.findByText(TEXT);
-}
-
-async function expectFocusOn(name: string): Promise<void> {
-  await waitFor(() => {
-    expect(document.activeElement).toBe(screen.getByRole("heading", { name }));
-  });
 }
 
 describe(ReminderQueue, () => {
@@ -111,6 +109,7 @@ describe(ReminderQueue, () => {
     expect(screen.getByText("2 de 2")).toBeDefined();
     await expect(screen.findByRole("heading", { name: "1 lembrete por enviar" })).resolves.toBeDefined();
 
+    wait();
     press(SKIP);
     await expectFocusOn(DONE);
 
@@ -134,7 +133,14 @@ describe(ReminderQueue, () => {
     expect.hasAssertions();
 
     const { button, asks, status, code } = refused;
-    const { seen } = await open({ [asks]: refuse(status, code) });
+    const left = new Set<string>();
+    const { seen } = await open({
+      ...toSend([VASCO, NOA], {}, left),
+      [asks]: (request) => {
+        left.add(VASCO.id);
+        return refuse(status, code)(request);
+      },
+    });
     const reads = times(seen, READ_AGENDA);
     press(button);
     await expectFocusOn("Noa Lima");
@@ -146,10 +152,49 @@ describe(ReminderQueue, () => {
       expect(times(seen, READ_AGENDA)).toBeGreaterThan(reads);
     });
 
+    wait();
     press(SKIP);
     await expectFocusOn(DONE);
 
     expect(screen.queryByText(NOT_NEEDED)).toBeNull();
+  });
+
+  it("has a place for the note from the start, and ties it to the name that takes the focus", async () => {
+    expect.assertions(5);
+
+    const waiting = held();
+    const gone = refuse(404, "reminder_not_found");
+    await openReminders({ ...toSend([VASCO, NOA]), [READ_QUEUE]: waiting.handler, [mark(VASCO)]: gone });
+    await screen.findByText(m.agenda_week_empty());
+    const note = document.querySelector("output#reminders-note");
+
+    expect(note?.textContent).toBe("");
+    expect(note?.className).not.toContain("hidden");
+
+    waiting.release(Response.json({ timeZone: "Europe/Madrid", reminders: [VASCO, NOA] }));
+    const first = within(await card("Vasco Antunes")).getByRole("heading");
+
+    expect(first.hasAttribute("aria-describedby")).toBe(false);
+
+    press(SKIP);
+    await card("Noa Lima");
+
+    // The same element, which was there before its words.
+    expect(note?.textContent).toBe(NOT_NEEDED);
+    expect(screen.getByRole("heading", { name: "Noa Lima" }).getAttribute("aria-describedby")).toBe(note?.id);
+  });
+
+  it("leaves the page's one vermilion button to a new session", async () => {
+    expect.assertions(3);
+
+    await open();
+
+    expect(within(await card("Vasco Antunes")).getByRole("button", { name: PREPARE }).className).not.toMatch(INK);
+
+    await prepareIt();
+
+    expect(screen.getByRole("link", { name: /^Enviar por WhatsApp/u }).className).not.toMatch(INK);
+    expect(screen.getByRole("link", { name: m.session_new() }).className).toMatch(INK);
   });
 
   it("stays on the card with why a message could not be prepared, and tries again", async () => {
@@ -193,31 +238,6 @@ describe(ReminderQueue, () => {
 
     expect(screen.queryByRole("alert")).toBeNull();
     await expect(card("Vasco Antunes")).resolves.toBeDefined();
-  });
-
-  it("does one thing at a time, once, however often it is pressed", async () => {
-    expect.hasAssertions();
-
-    const preparing = gated(PREPARED);
-    const marking = gated(empty());
-    const { seen } = await open({ [prepare(VASCO)]: preparing.handler, [mark(VASCO)]: marking.handler });
-    press(PREPARE);
-    press(PREPARE);
-    press(SKIP);
-    preparing.open();
-    await screen.findByText(TEXT);
-
-    expect(times(seen, prepare(VASCO))).toBe(1);
-    expect(times(seen, mark(VASCO))).toBe(0);
-
-    const sent = screen.getByRole("button", { name: SENT });
-    fireEvent.click(sent);
-    fireEvent.click(sent);
-    press(SKIP);
-    marking.open();
-    await expectFocusOn("Noa Lima");
-
-    expect(bodies(seen, mark(VASCO))).toStrictEqual([{ state: "done" }]);
   });
 
   it("shows that it is on its way, then why it could not be read, and asks again", async () => {

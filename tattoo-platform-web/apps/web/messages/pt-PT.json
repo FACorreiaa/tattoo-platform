@@ -1315,6 +1315,8 @@
   "reminders_failed": "Não foi possível carregar os lembretes.",
   "reminders_done": "Lembretes em dia",
   "reminders_none": "Não há lembretes para enviar.",
+  "reminders_more": "Ainda há lembretes por enviar",
+  "reminders_next": "Ver os seguintes",
   "reminder_h48": "Lembrete de 48 horas",
   "reminder_h24": "Lembrete de 24 horas",
   "reminder_sent": "Enviado",

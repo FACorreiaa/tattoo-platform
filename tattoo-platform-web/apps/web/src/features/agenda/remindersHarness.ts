@@ -1,5 +1,5 @@
-import { cleanup, screen } from "@testing-library/react";
-import { vi } from "vite-plus/test";
+import { cleanup, screen, waitFor } from "@testing-library/react";
+import { expect, vi } from "vite-plus/test";
 
 import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
@@ -10,7 +10,7 @@ import { openAgenda, READ_AGENDA } from "./agendaPagesHarness.ts";
 import type { Agenda } from "./agendaQueries.ts";
 import type { Reminder } from "./reminderQueries.ts";
 import { WHATSAPP } from "./sessionHarness.ts";
-import { pinClock } from "./settingsHarness.ts";
+import { NOW } from "./settingsHarness.ts";
 
 const OK = 200;
 const NO_CONTENT = 204;
@@ -102,10 +102,22 @@ async function card(name: string): Promise<HTMLElement> {
   return found;
 }
 
-/** Someone in New York, whose studio is in Madrid. */
+/** Waits until the heading `name` has the focus. */
+async function expectFocusOn(name: string): Promise<void> {
+  await waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name }));
+  });
+}
+
+/** Someone in New York, whose studio is in Madrid. Time stands still, but for `wait`. */
 function setUp(): void {
-  pinClock();
+  vi.useFakeTimers({ toFake: ["Date", "performance"], now: NOW });
   setHostZone("America/New_York");
+}
+
+/** Lets `ms` go by at once; half a second is when a card that took another's place listens. */
+function wait(ms = 500): void {
+  vi.advanceTimersByTime(ms);
 }
 
 function tearDown(): void {
@@ -122,6 +134,7 @@ function times(seen: readonly SeenRequest[], key: string): number {
 
 export {
   card,
+  expectFocusOn,
   mark,
   NOA,
   OPEN,
@@ -136,5 +149,6 @@ export {
   times,
   toSend,
   VASCO,
+  wait,
   ZE,
 };

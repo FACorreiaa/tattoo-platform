@@ -1315,6 +1315,8 @@
   "reminders_failed": "We couldn't load the reminders.",
   "reminders_done": "Reminders up to date",
   "reminders_none": "There are no reminders to send.",
+  "reminders_more": "There are more reminders to send",
+  "reminders_next": "See the next ones",
   "reminder_h48": "48-hour reminder",
   "reminder_h24": "24-hour reminder",
   "reminder_sent": "Sent",
