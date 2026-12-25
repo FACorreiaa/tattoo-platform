@@ -1,9 +1,11 @@
 package agenda_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -317,17 +319,188 @@ func TestReminderRateLimited(t *testing.T) {
 	s.wantReminders(t, "h48 sent")
 }
 
-// When the note that a mail went out cannot be stored, that job does not send it twice.
-func TestReminderSentIsNotRetried(t *testing.T) {
+// A second job, which a tick adds when it reads a reminder just before the first one's mail is
+// noted, finds that there is nothing left to do.
+func TestReminderJobAfterTheFirst(t *testing.T) {
 	s := newSite(t)
-	s.session(t, s.ana(t), on(20, 15))
-	s.setClock(on(18, 16))
-	if _, err := s.d.Owner.Exec(t.Context(), `REVOKE UPDATE ON appointment_reminders FROM app_runtime`); err != nil {
-		t.Fatal(err)
+	client := s.ana(t)
+	s.setClock(on(18, 20))
+	for i, state := range []string{"queued", "sent", "to_send", "done", "skipped"} {
+		start := on(20, 10+i)
+		session := s.seed(t, s.artist, client, "confirmed", start)
+		id := s.remind(t, session, agenda.KindH48, state)
+		s.enqueue(t, agenda.SendAppointmentEmailArgs{TenantID: s.a.ID, AppointmentID: session, Mail: agenda.KindH48, StartsAt: start})
+		mails := s.worked(t, 1)
+		if state == "queued" { // the first, whose arguments are no different
+			wantMails(t, mails, "appointment_h48 to "+anaMail)
+			state = "sent"
+		} else if len(mails) != 0 {
+			t.Errorf("a reminder that is %s was mailed: %q", state, mails)
+		}
+		if got := s.stateOf(t, id); got != state {
+			t.Errorf("a reminder that was %s is %s", state, got)
+		}
 	}
-	wantMails(t, s.tick(t, 1), "appointment_h48 to "+anaMail)
-	if got := s.jobStates(t); got != "completed 1 0" {
-		t.Errorf("the job is %q, want done", got)
+}
+
+func (s site) stateOf(t *testing.T, id uuid.UUID) string {
+	t.Helper()
+	return s.text(t, `SELECT state FROM appointment_reminders WHERE id = $1`, id)
+}
+
+// stopping is a mailer that ends the job's context as it answers err.
+type stopping struct {
+	stop context.CancelFunc
+	err  error
+}
+
+func (m stopping) Send(context.Context, mailer.Message) error { m.stop(); return m.err }
+
+// What became of a mail is stored though the job's time ended with the send.
+func TestReminderSettledAfterItsTime(t *testing.T) {
+	for _, c := range []struct {
+		name, want string
+		err        error
+	}{{"taken", "sent", nil}, {"the last try fails", "to_send", context.DeadlineExceeded}} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSite(t)
+			start := on(20, 15)
+			session := s.session(t, s.ana(t), start)
+			s.setClock(on(18, 16))
+			s.queue(t)
+			ctx, stop := context.WithCancel(t.Context())
+			defer stop()
+			err := agenda.SendReminder(s.with(t, stopping{stop, c.err}).svc, ctx, agenda.SendAppointmentEmailArgs{
+				TenantID: s.a.ID, AppointmentID: session, Mail: agenda.KindH48, StartsAt: start,
+			}, true)
+			if !errors.Is(err, c.err) || ctx.Err() == nil {
+				t.Errorf("err = %v, want %v, and the context ended: %v", err, c.err, ctx.Err())
+			}
+			s.wantReminders(t, "h48 "+c.want)
+		})
+	}
+}
+
+// Only a reminder that waits for its mail is settled: what staff, or another job, said stays.
+func TestReminderSettledOnce(t *testing.T) {
+	s := newSite(t)
+	client := s.ana(t)
+	for i, state := range []string{"queued", "sent", "to_send", "done", "skipped"} {
+		id := s.remind(t, s.seed(t, s.artist, client, "confirmed", on(20, 9+i)), agenda.KindH48, state)
+		for _, to := range []string{"sent", "to_send", "skipped"} {
+			agenda.SettleReminder(s.svc, t.Context(), s.a.ID, id, to)
+			if state == "queued" {
+				state = to
+			}
+			if got := s.stateOf(t, id); got != state {
+				t.Errorf("a reminder that was %s is %s, settled as %s", state, got, to)
+			}
+		}
+	}
+}
+
+// The note that a mail went out is tried 3 times. When none is stored, that job does not send
+// the mail twice all the same.
+func TestReminderSentIsNoted(t *testing.T) {
+	for _, c := range []struct {
+		fails       int
+		tries, want string
+	}{{1, "2", "sent"}, {2, "3", "sent"}, {9, "3", "queued"}} {
+		t.Run(fmt.Sprintf("%d fail", c.fails), func(t *testing.T) {
+			s := newSite(t)
+			s.session(t, s.ana(t), on(20, 15))
+			s.setClock(on(18, 16))
+			// What a sequence has counted stays when its transaction fails.
+			if _, err := s.d.Owner.Exec(t.Context(), fmt.Sprintf(`
+				CREATE SEQUENCE tries;
+				GRANT USAGE ON SEQUENCE tries TO app_runtime;
+				CREATE FUNCTION fail_first() RETURNS trigger LANGUAGE plpgsql AS
+					'BEGIN IF nextval(''tries'') <= %d THEN RAISE EXCEPTION ''broken''; END IF; RETURN NEW; END';
+				CREATE TRIGGER fail_first BEFORE UPDATE ON appointment_reminders FOR EACH ROW EXECUTE FUNCTION fail_first()`, c.fails)); err != nil {
+				t.Fatal(err)
+			}
+			wantMails(t, s.tick(t, 1), "appointment_h48 to "+anaMail)
+			if got := s.jobStates(t); got != "completed 1 0" {
+				t.Errorf("the job is %q, want done", got)
+			}
+			if got := s.text(t, `SELECT last_value::text FROM tries`); got != c.tries {
+				t.Errorf("%s tries, want %s", got, c.tries)
+			}
+			s.wantReminders(t, "h48 "+c.want)
+		})
+	}
+}
+
+// A client who was to hear from the studio and did not, because the mail waited too long, is
+// worth a warning. One whose session changed is not, however late it is.
+func TestReminderLapseIsAWarning(t *testing.T) {
+	change := func(path string, body map[string]any) func(*testing.T, site, uuid.UUID) {
+		return func(t *testing.T, s site, id uuid.UUID) {
+			t.Helper()
+			if rec := s.post(t, "/"+id.String()+path, body); rec.Code != http.StatusOK {
+				t.Fatalf("%s = %d %s", path, rec.Code, rec.Body)
+			}
+		}
+	}
+	for _, c := range []struct {
+		name          string
+		kind          string
+		start         time.Time
+		queued, tried time.Time
+		change        func(*testing.T, site, uuid.UUID)
+		jobs          int
+		level         string
+	}{
+		{"h48, a day before", "h48", on(20, 10), on(18, 20), on(19, 10), nil, 1, "WARN"},
+		{"h24, as it starts", "h24", on(20, 10), on(19, 20), on(20, 10), nil, 1, "WARN"},
+		{"aftercare, three days later", "aftercare", on(13, 10), on(14, 12), on(16, 11), nil, 1, "WARN"},
+		{"moved", "h24", on(20, 10), on(19, 20), on(20, 10), change("/move", moveTo(on(25, 11), nil)), 2, "INFO"},
+		{"cancelled", "h24", on(20, 10), on(19, 20), on(20, 10), change("/cancel", nil), 2, "INFO"},
+		{"answered", "aftercare", on(13, 10), on(14, 12), on(16, 11), change("/outcome", map[string]any{"outcome": "no_show"}), 1, "INFO"},
+		{"no text any more", "aftercare", on(13, 10), on(14, 12), on(16, 11), func(t *testing.T, s site, _ uuid.UUID) {
+			t.Helper()
+			s.savePolicies(t, s.owner, map[string]any{"aftercare": ""})
+		}, 1, "INFO"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSite(t)
+			s.savePolicies(t, s.owner, nil)
+			id := s.session(t, s.ana(t), c.start)
+			s.setClock(c.queued)
+			s.queue(t)
+			s.wantReminders(t, c.kind+" queued")
+			if c.change != nil {
+				c.change(t, s, id)
+			}
+			s.setClock(c.tried)
+
+			var log bytes.Buffer
+			old := slog.Default()
+			slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
+			defer slog.SetDefault(old)
+			s.worked(t, c.jobs)
+			s.wantReminders(t, c.kind+" skipped")
+
+			var lines []string
+			for line := range strings.Lines(log.String()) {
+				if strings.Contains(line, `"kind":"`+c.kind+`"`) {
+					lines = append(lines, line)
+				}
+			}
+			if len(lines) != 1 {
+				t.Fatalf("%d lines about the reminder, want 1:\n%s", len(lines), log.String())
+			}
+			for _, want := range []string{`"level":"` + c.level + `"`, s.a.ID.String(), id.String()} {
+				if !strings.Contains(lines[0], want) {
+					t.Errorf("the line has no %s: %s", want, lines[0])
+				}
+			}
+			for _, secret := range []string{"Ana", "Segredo", "@"} {
+				if strings.Contains(lines[0], secret) {
+					t.Errorf("the line has %q: %s", secret, lines[0])
+				}
+			}
+		})
 	}
 }
 
@@ -467,6 +640,7 @@ func TestReminderQueue(t *testing.T) {
 	if got := s.cards(t); len(got) != 0 {
 		t.Fatalf("the queue of a studio with none is %+v", got)
 	}
+	s.savePolicies(t, s.owner, nil)
 	rosa, handle := s.noEmail(t), "bia"
 	bia := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Name: "Bia", InstagramHandle: &handle})
 	over := s.seed(t, s.artist, rosa, "completed", on(18, 10))
@@ -524,6 +698,13 @@ func TestReminderQueue(t *testing.T) {
 			t.Errorf("%s links after a refusal, want %s", n, links)
 		}
 	}
+	// The aftercare has no card while the studio has no text for it.
+	s.savePolicies(t, s.owner, map[string]any{"aftercare": ""})
+	wantCards(earlyCard, lateCard, lateCard48, nextCard)
+	refused(overCard, "skipped")
+	s.savePolicies(t, s.owner, nil)
+	wantCards(overCard, earlyCard, lateCard, lateCard48, nextCard)
+
 	for range 2 {
 		if code := mark(s.artist, earlyCard, "done"); code != http.StatusNoContent {
 			t.Fatalf("done = %d", code)
@@ -574,6 +755,7 @@ func TestReminderQueue(t *testing.T) {
 // The queue is 200 long at most, and the agenda says how many there are.
 func TestReminderQueueIsBounded(t *testing.T) {
 	s := newSite(t)
+	s.savePolicies(t, s.owner, nil)
 	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{})
 	s.hold(t, `WITH sessions AS (
 			INSERT INTO appointments (tenant_id, artist_user_id, client_id, service_name, starts_at, ends_at, status)

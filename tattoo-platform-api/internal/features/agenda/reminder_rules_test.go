@@ -34,6 +34,7 @@ func TestDueKinds(t *testing.T) {
 	// At 10:00 on the Monday after the clocks went forward in Lisbon.
 	spring := func(a *sqlc.Appointment) { a.StartsAt, a.EndsAt = utc(3, 29, 9, 0), utc(3, 29, 10, 0) }
 	h, sec := time.Hour, time.Second
+	const care = "Lava com água."
 	for _, c := range []struct {
 		name   string
 		change func(*sqlc.Appointment)
@@ -103,15 +104,19 @@ func TestDueKinds(t *testing.T) {
 		if c.want != "" {
 			want = []Kind{c.want}
 		}
-		got := dueKinds(&a, c.now, lisbon)
+		got := dueKinds(&a, care, c.now, lisbon)
 		if !slices.Equal(got, want) {
 			t.Errorf("%s: due %q, want %q", c.name, got, want)
 		}
 		// What is due is worth sending.
 		for _, k := range got {
-			if !k.worthSending(&a, a.StartsAt, c.now) {
+			if !k.worthSending(&a, a.StartsAt, care, c.now) {
 				t.Errorf("%s: %s is due and not worth sending", c.name, k)
 			}
+		}
+		// Without a text there is no aftercare, and all the rest is the same.
+		if got := dueKinds(&a, "", c.now, lisbon); c.want == KindAftercare && len(got) != 0 || c.want != KindAftercare && !slices.Equal(got, want) {
+			t.Errorf("%s, in a studio with no aftercare text: due %q", c.name, got)
 		}
 	}
 }
@@ -136,12 +141,13 @@ func TestNextMorning(t *testing.T) {
 }
 
 // The queue and its count, which are SQL, and the rest, which is Go, agree on which reminders
-// are still worth sending, for every kind and status and on each side of every limit.
+// are still worth sending, for every kind and status, on each side of every limit, and whether
+// the studio never had an aftercare text, has one or took it away.
 func TestWorthSendingMatchesSQL(t *testing.T) {
 	d := testdb.New(t)
 	ctx := context.Background()
 	tenant := newTenant(t, d, "studio-a")
-	client := newClient(t, d, tenant)
+	client, owner := newClient(t, d, tenant), newUser(t, d, "owner")
 	start, end := at(10), at(12)
 	type card struct {
 		kind     Kind
@@ -177,31 +183,46 @@ func TestWorthSendingMatchesSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	most := 0
-	for _, edge := range []time.Time{
-		start.Add(-48 * time.Hour), start.Add(-24 * time.Hour), start.Add(-2 * time.Hour), start, end,
-		end.Add(24 * time.Hour), end.Add(72 * time.Hour),
-	} {
-		for _, now := range []time.Time{edge.Add(-time.Microsecond), edge, edge.Add(time.Microsecond)} {
-			listed := map[uuid.UUID]bool{}
+	for version, aftercare := range []string{"", "Lava com água.", ""} {
+		if version > 0 { // before the first the studio has saved nothing
 			if err := rls.New(d.Runtime).WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
-				rows, err := q.ListReminderQueue(ctx, sqlc.ListReminderQueueParams{Now: now, MaxRows: 1000})
-				for i := range rows {
-					listed[rows[i].ID] = true
-				}
+				_, err := q.CreateStudioPolicies(ctx, sqlc.CreateStudioPoliciesParams{TenantID: tenant, Aftercare: aftercare, CreatedBy: owner})
 				return err
 			}); err != nil {
 				t.Fatal(err)
 			}
-			for id, c := range cards {
-				if want := c.kind.worthSending(&c.session, c.startsAt, now); listed[id] != want {
-					t.Errorf("%s of a %s session at %s, made for %s: SQL says %t, Go %t", c.kind, c.session.Status, now, c.startsAt, listed[id], want)
-				}
-			}
-			most = max(most, len(listed))
 		}
-	}
-	if most != 4 { // h48, h24 and aftercare of the confirmed session, aftercare of the completed one
-		t.Errorf("at most %d were worth sending at once, want 4", most)
+		most := 0
+		for _, edge := range []time.Time{
+			start.Add(-48 * time.Hour), start.Add(-24 * time.Hour), start.Add(-2 * time.Hour), start, end,
+			end.Add(24 * time.Hour), end.Add(72 * time.Hour),
+		} {
+			for _, now := range []time.Time{edge.Add(-time.Microsecond), edge, edge.Add(time.Microsecond)} {
+				listed := map[uuid.UUID]bool{}
+				if err := rls.New(d.Runtime).WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
+					rows, err := q.ListReminderQueue(ctx, sqlc.ListReminderQueueParams{Now: now, MaxRows: 1000})
+					for i := range rows {
+						listed[rows[i].ID] = true
+					}
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				for id, c := range cards {
+					if want := c.kind.worthSending(&c.session, c.startsAt, aftercare, now); listed[id] != want {
+						t.Errorf("version %d: %s of a %s session at %s, made for %s: SQL says %t, Go %t",
+							version, c.kind, c.session.Status, now, c.startsAt, listed[id], want)
+					}
+				}
+				most = max(most, len(listed))
+			}
+		}
+		want := 2 // h48 and h24 of the confirmed session
+		if aftercare != "" {
+			want = 4 // and aftercare of that one and the completed one
+		}
+		if most != want {
+			t.Errorf("version %d: at most %d were worth sending at once, want %d", version, most, want)
+		}
 	}
 }

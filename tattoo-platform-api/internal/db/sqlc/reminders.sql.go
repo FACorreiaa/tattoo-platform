@@ -210,6 +210,7 @@ WHERE r.state = 'to_send' AND a.starts_at = r.starts_at
       WHEN 'h48' THEN a.status = 'confirmed' AND $1::timestamptz < a.starts_at - interval '24 hours'
       WHEN 'h24' THEN a.status = 'confirmed' AND $1::timestamptz < a.starts_at
       ELSE a.status IN ('confirmed', 'completed') AND $1::timestamptz < a.ends_at + interval '72 hours'
+          AND (SELECT p.aftercare FROM studio_policies p ORDER BY p.version DESC LIMIT 1) <> ''
       END
 ORDER BY r.starts_at, r.kind, r.id
 LIMIT $2::int
@@ -231,8 +232,9 @@ type ListReminderQueueRow struct {
 
 // The reminders for staff to send by hand, the first session first, at most max_rows of them,
 // and in total how many there are. The CASE is Kind.worthSending, for the time of the session
-// too: change them together (TestWorthSendingMatchesSQL). The queue and its count are both this
-// query, so they cannot differ.
+// too: change them together (TestWorthSendingMatchesSQL). The policies are the version in force,
+// as in GetStudioPolicies; a studio that never saved any has no text, and NULL here. The queue
+// and its count are both this query, so they cannot differ.
 func (q *Queries) ListReminderQueue(ctx context.Context, arg ListReminderQueueParams) ([]ListReminderQueueRow, error) {
 	rows, err := q.db.Query(ctx, listReminderQueue, arg.Now, arg.MaxRows)
 	if err != nil {
