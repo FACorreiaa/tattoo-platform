@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { Preferences } from "@/features/theme/Preferences.tsx";
 import { useChunk } from "@/lib/useChunk.ts";
@@ -29,10 +29,14 @@ function LateVisitorFooter({ slug, studio, counted }: PublicFooterProps): ReactE
   return Part === undefined ? undefined : <Part slug={slug} studio={studio} counted={counted} />;
 }
 
-/** The footer of a studio's public pages: the visitor's part, and the language and theme. */
-function PublicFooter({ slug, studio, counted }: PublicFooterProps): ReactElement {
+/**
+ * The footer of a studio's public pages: the visitor's part, and the language and theme. `children` come first, for
+ * a page that shows the studio; a form leaves them out, so that nothing leads away from it.
+ */
+function PublicFooter({ slug, studio, counted, children }: PublicFooterProps & { children?: ReactNode }): ReactElement {
   return (
     <footer className="mx-auto flex w-full max-w-page flex-wrap items-start justify-end gap-4 px-4 pt-24 pb-8 sm:px-6">
+      {children}
       <LateVisitorFooter slug={slug} studio={studio} counted={counted} />
       <Preferences />
     </footer>

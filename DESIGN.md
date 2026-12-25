@@ -474,6 +474,10 @@ because "Guardar" for the hours is the page's primary.
 The showcase pages (`/{slug}` and `/{slug}/p/{postId}`) are plain markup on the tokens. Their
 controls are the gallery's filter and its "Ver mais", a ghost `Button`.
 
+- **Header.** `/{slug}` from `sm` up, `sticky` on `background` over a `border` line: the studio's name in the
+  display face, "Trabalhos" and "Serviços" while the page has them, and "Pedir orçamento". That button is
+  `ghost` while the hero's is on the screen and `primary` once it is not, so there is one at a time. A phone has
+  the bar at its foot instead. `data-head-bar` keeps what has focus, or was jumped to, clear of it.
 - **Hero.** The studio's cover, else its newest published photo (the API decides, so a filter never changes
   it). Below `lg` it runs edge to edge, cropped to `aspect-4/5` on a phone and `aspect-video` from `sm`, and
   the section 6 fade carries the logo (64 px tall, the API's alt text) and the name. From `lg` it is
@@ -508,7 +512,9 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   trabalhos", the sheet's one `primary`. The URL holds the filter; while it loads, "Filtrar" and
   "Ver mais" are pending. Nothing matching: one sentence and "Limpar filtros". A load that fails
   keeps what was shown, says so and offers to try again.
-- **Footer.** The same on every public page: the language and appearance pickers, without boxes.
+- **Footer.** On every public page: the language and appearance pickers, without boxes. On `/{slug}` and a
+  post, over them and under a `border` line, the studio's name, its links and a `ghost` "Pedir orçamento" (not
+  on a phone's `/{slug}`, whose foot has it), in a lazy chunk. The forms leave that out: nothing leads away.
 - **Post page.** Every image in the artist's order, full width on a phone (square corners) and
   in `container-prose` from `sm` (`radius-sm`); then the title in the display face at `text-3xl`
   (an untitled post gets a screen-reader-only heading), the caption with its line breaks, the

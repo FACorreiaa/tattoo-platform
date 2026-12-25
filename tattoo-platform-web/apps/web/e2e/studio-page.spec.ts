@@ -111,7 +111,7 @@ test("the cover leads the page: the first image in view, loaded at once, and the
   expect(await hero.getAttribute("loading")).not.toBe("lazy");
   await expect(hero).toHaveAttribute("src", new RegExp(`/api/public/media/demo/${made.coverId}/`, "u"));
   await expect(page.locator('link[rel="preload"][as="image"]')).toHaveCount(1);
-  await expect(page.getByRole("link", { name: "Instagram @tinta.demo" })).toHaveAttribute(
+  await expect(page.getByRole("main").getByRole("link", { name: "Instagram @tinta.demo" })).toHaveAttribute(
     "href",
     "https://www.instagram.com/tinta.demo",
   );
