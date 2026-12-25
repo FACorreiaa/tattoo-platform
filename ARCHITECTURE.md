@@ -438,7 +438,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
-**Phase 2c (migrations 00022, agenda, 00023, public booking, and 00025, connected calendars):**
+**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, and 00027, Instagram):**
 
 | Table | Scope | Notes |
 |---|---|---|
@@ -452,6 +452,10 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
 | `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `app_calendar_asked_at` (when it asked for one, while nobody knows whether it was made), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
 | `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. 0 means that what is in the calendar is not known: a write or a deletion is under way, or has to be done again. Goes with its session and with its connection. Only `sync_calendar_event` and `calendar_catch_up` write it (Jobs) |
+| `social_connections` | tenant, denied | One per studio and platform (`UNIQUE (tenant_id, platform)`, only `instagram` so far): `status` `pending`/`active`/`needs_reauth`/`disconnected`, `external_id` (the account) and `username`, `token_sealed` with `issued_at` and `expires_at` (an active one has them all, a disconnected one no token, `CHECK`), and the state of a sign-in under way: `state_hash`, `state_user_id`, `state_expires_at`. Disconnecting keeps the row |
+| `crossposts` | tenant, denied | A post sent to an account, one row for each pair (`UNIQUE (tenant_id, post_id, external_id)`): the `caption` and `media_ids` as they were sent, `state` `queued`/`container`/`published`/`failed`, `container_id`, `publish_asked_at` (publishing was asked for, and nobody knows yet what came of it), `poll_count`, `ig_media_id`, `permalink`, `error_code`, `requested_at`. Goes with its post |
+
+Migration 00027 also gives `media` its Instagram copy: `ig_width` and `ig_height` once it is made, or `ig_failure`.
 
 No agenda operation is open to a guest artist yet, so the scoped policies only hold the line in the
 database. The public ones run as `rls.System` for the studio the slug names.
@@ -586,10 +590,25 @@ database. The public ones run as `rls.System` for the studio the slug names.
   nor its calendar, and the calendar's id goes with the row, so connecting again makes a new one and
   writes the coming sessions into it.
 
+**The studio's Instagram.** The owner connects one account for the studio (`GET` and `DELETE
+/studio/instagram`, `POST /studio/instagram/connect`) and sends published posts to it (`GET` and `POST
+/posts/{postId}/instagram`). Everybody else gets 403 `owner_only`. It works as connected calendars do, but for this:
+
+- **The way back** is `GET /oauth/instagram/callback`, a plain route, so the service checks the role itself.
+  It ends at `/app/studio?instagram=connected`, `denied`, `permission` (publishing was left out) or `failed`.
+- **The token** lasts 60 days and there is no other to renew it with. `refresh_social_token` renews one that
+  is a week old; one that expired, was refused or does not open makes the connection `needs_reauth`.
+- **Disconnecting** clears the token and nothing else. Meta documents no way to end the access from here, so
+  the page says how to do it in Instagram. The row and the crossposts stay: the same account connected
+  again gets no post twice (decision 43).
+- **The photos** are fetched by Instagram from the public media route, as `ig.jpg`: a JPEG of our largest
+  variant, cropped around its middle to between 4:5 and 1.91:1. A photo that would lose more than an
+  eighth of a side is refused before anything is sent, and so is one that would in the shape of the first,
+  which is how Instagram shows them all. So a post must be on the studio's page until it is published there.
+
 **Planned, all tenant-scoped unless noted** (columns in the spec):
 
 - Intake: `llm_usage`
-- Portfolio: `social_connections`, `crossposts` (`posts` and `media` arrived in Phase 2a)
 - Shop: `designs`, `orders`, `licenses`, `download_grants`
 - Global: `stripe_events`, `passkeys` (Phase 4)
 
@@ -705,7 +724,7 @@ against local stub servers, never real keys. Fake and real pass the same contrac
 | `Mailer` | In-memory outbox, readable at `/dev/outbox/latest` | Resend | 0 |
 | `ChatModel` | Scripted dialogue | Anthropic Messages API, `claude-haiku-5-5` | 2 |
 | `Calendar` (`calendars.Calendar`): confirmed sessions out, busy times in, both by jobs | In memory, the same three calendars for everyone | Google Calendar | 2 |
-| `SocialPublisher` | Marks the post published | Instagram | 2 |
+| `SocialPublisher` (`social.SocialPublisher`): a post to an account, by a job | In memory, one account for everyone unless told otherwise | Instagram, the API with Instagram login | 2 |
 | `BlobStore` (`storage.Store`) | Local disk (`.blobs/`), dev-signed PUT at `/dev/blobs/*` | Cloudflare R2, presigned URLs | 2 |
 | `Messenger` | Assisted `wa.me` links (this is the MVP behaviour) | WhatsApp Cloud API, after the MVP | 1 |
 | `Payments` | Instant success | Stripe Connect Express | 3 |
@@ -733,7 +752,8 @@ fake, for every studio; elsewhere the fake for the slugs in `INTEGRATIONS_FAKE_S
 and Google for the others when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set. Without
 `TOKEN_ENCRYPTION_KEY` there is none, the fake included, and the connection's status is `off`. One of
 the two Google settings without the other, both without the key, or a malformed key stops the pod. `dev`
-has a key of its own in the code, which is refused elsewhere.
+has a key of its own in the code, which is refused elsewhere. `social.Config.provider` decides the same way
+for Instagram, with `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`.
 
 The LLM adapter is named for the wire format, not the vendor, so changing
 provider is configuration. It follows `platform/infra/docs/llm-haiku-trial.md`: no
@@ -760,7 +780,7 @@ is configuration plus a `main`.
   it: explicit over magic. Platform jobs that touch only global tables
   (`send_login_link`, `purge_expired_auth`) carry no tenant.
 - **Queues.** `default` (10 at a time), `email` (1 at a time) for studio mail (campaigns,
-  new leads, sessions, a calendar to connect again), `auth_email` (2) for sign-in links alone, so a campaign never holds
+  new leads, sessions, a calendar or an Instagram to connect again), `auth_email` (2) for sign-in links alone, so a campaign never holds
   a sign-in up, `media` (1) for image variants, so two large decodes never share the pod's
   memory, and `integrations` (1) for jobs that call a connected vendor, so two jobs of one process
   never refresh one token at once. Two pods still can, during a rollout, and so can a request that
@@ -772,8 +792,8 @@ is configuration plus a `main`.
   default (checked 2026-12-13), whatever the API key, so the pace leaves the rest to sign-in links. It
   is kept per process: Resend's 429 stays the backstop. The adapter turns that into
   `mailer.RateLimited` carrying `Retry-After` (5 s when absent or unusable, at most a minute), and all
-  five mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail, the calendar's
-  reconnect mail) snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is
+  six mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail, the calendar's and
+  Instagram's reconnect mails) snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is
   an ordinary failure instead.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 15, so 5 are left for requests; raise it with the
@@ -957,6 +977,25 @@ is configuration plus a `main`.
     catch-up. A token refused right after it was renewed waits 15 minutes. A connection that
     is gone or `needs_reauth` leaves a job nothing to do, and Google is not asked. The quarter-hourly jobs
     are not retried, but for a catch-up, and one waits or runs at a time; what an artist does is never dropped for one of them.
+- **Instagram** (`social/jobs.go`, queue `integrations`, but for the mail and the photos' copies). No
+  transaction is open while Instagram is asked.
+
+  | Job | Queued by | Does |
+  |---|---|---|
+  | `make_instagram_rendition` (`media`) | Sending a post, for each photo with no copy yet | Makes `ig.jpg` (`portfolio`) |
+  | `publish_crosspost` | Sending a post, in its transaction | Waits for the copies, makes a container, waits until Instagram has fetched the photos, publishes, and asks for the address |
+  | `refresh_social_all`, `refresh_social_token` | Daily at 04:15 UTC, when there is a `TOKEN_ENCRYPTION_KEY` | Fan out one per studio; renew a token that is a week old |
+  | `send_social_reconnect` (`email`) | The change from `active` to `needs_reauth`, in its transaction | Mails the owners a link to `/app/studio` |
+
+  - *Never twice.* The container's id is stored before it is used, and `publish_asked_at` before publishing is
+    asked for, which only the job that set it may do. After an answer that got lost, the job asks how far the
+    container is; it never makes another. A clear refusal takes `publish_asked_at` back, but only of the
+    first request: a refusal of a later one may mean that the first did it.
+  - *When nobody knows,* the cross-post ends as `check_instagram` and keeps its container. Sending it again then
+    only asks about that one, whatever the post is like by now. After any other failure the way is free.
+  - *Waiting* (for a copy, a container, the daily limit) snoozes and spends no attempt. Ten times in a row
+    without progress ends it as `not_ready`. The address of a published post is a courtesy: without it the
+    post is published all the same.
 - **Not every mail is a job.** The guest invitation stays synchronous in Phase 1b:
   `guests.Service` sends it after the commit, in the request, and the answer's `emailSent`
   says whether it went.
@@ -1102,3 +1141,5 @@ None open.
 | 39 | A 403 from Google with no reason is retried, and is no proof that the calendar is gone; nor is one about the grant or our project (`insufficientPermissions`, `accessNotConfigured`) | Making a new calendar for a wrong setting would leave spare ones and report deletes that never happened. The cost: a sync that is late. | Reading every 403 as "calendar gone". |
 | 40 | Disconnecting deletes the connection, then revokes the access (Data model, Connected calendars) | The other way round, a job could find the access over and mail an artist who is leaving. Revoking ends the grant for every studio where that account is connected, which is accepted. | Revoking first; not revoking. |
 | 41 | Switching to another Google account, or disconnecting in the middle of a sign-in, drops the token without revoking it | Accepted: the grant stays listed in that person's Google account, with no token here, until they remove it. | Revoking the token that is dropped. |
+| 42 | A post goes to Instagram at most once, and an outcome nobody knows is shown as such (Jobs, Instagram) | Instagram has no key to ask twice for the same post. A second one on a studio's profile is worse than asking the owner to look. | Trying again after a timeout. |
+| 43 | Disconnecting Instagram keeps the row and the crossposts, unlike a calendar's | Connecting the same account again must not offer its posts a second time. | Deleting the connection. |
