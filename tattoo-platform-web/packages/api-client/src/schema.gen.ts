@@ -1956,6 +1956,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agenda/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own connected calendar (owner and artists)
+         * @description What is stored; it asks nothing of the calendar's own service.
+         */
+        get: operations["getCalendarConnection"];
+        put?: never;
+        post?: never;
+        /**
+         * Disconnect the caller's calendar (owner and artists)
+         * @description Ends the access, and forgets the connection and the busy times read through it. What is already in the calendar stays there. With none connected it does nothing. Send X-Tp-Tenant.
+         */
+        delete: operations["disconnectCalendar"];
+        options?: never;
+        head?: never;
+        /**
+         * Choose the calendars whose busy times count (owner and artists)
+         * @description Replaces the choice. Send X-Tp-Tenant.
+         */
+        patch: operations["updateCalendarConnection"];
+        trace?: never;
+    };
+    "/agenda/calendar/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start connecting a calendar (owner and artists)
+         * @description Gives the address to send the browser to, good once and for ten minutes. It comes back to /app/agenda/settings with calendar=connected, denied or failed. A calendar already connected keeps working until then. Send X-Tp-Tenant.
+         */
+        post: operations["connectCalendar"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/calendar/calendars": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The calendars of the caller's connected account (owner and artists)
+         * @description Asked of the calendar's own service each time: the main one first, then by name, without the one the app made. Empty when the caller did not allow the list to be read.
+         */
+        get: operations["listCalendars"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agenda/settings": {
         parameters: {
             query?: never;
@@ -3754,6 +3822,44 @@ export interface components {
             requests: components["schemas"]["Appointment"][];
             bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
+        };
+        CalendarConnection: {
+            /**
+             * @description off: this studio has no calendar to connect to. needs_reauth: the access ended, and the caller must connect again.
+             * @enum {string}
+             */
+            status: "off" | "none" | "active" | "needs_reauth";
+            /** @description Whether the caller allowed sessions to be written. */
+            canWrite: boolean;
+            /** @description Whether the caller allowed busy times to be read. */
+            canReadBusy: boolean;
+            /** @description Whether the app has its calendar in the account. With canWrite and without it, the sessions are not there yet. */
+            calendarReady: boolean;
+            /** @description The address of the account, when it is known. */
+            accountLabel?: string;
+            /**
+             * Format: date-time
+             * @description When the busy times were last read.
+             */
+            lastReadAt?: string;
+            /** @description The ids of the chosen calendars that could not be read the last time. */
+            unreadable: string[];
+        };
+        /** @description An empty busyCalendarIds chooses none; a missing one is a 422 invalid_calendars. */
+        CalendarConnectionInput: {
+            busyCalendarIds: string[];
+        };
+        CalendarConnectStart: {
+            url: string;
+        };
+        CalendarInfo: {
+            id: string;
+            name: string;
+            /** @description Whether its busy times count. */
+            selected: boolean;
+        };
+        CalendarList: {
+            items: components["schemas"]["CalendarInfo"][];
         };
         AgendaSettings: {
             bookingEnabled: boolean;
@@ -11055,6 +11161,342 @@ export interface operations {
             };
             /** @description too_early (the session has not started) or invalid_value (0 to 1000000000 cents, and only with completed). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCalendarConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarConnection"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    disconnectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Nothing is connected. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateCalendarConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarConnectionInput"];
+            };
+        };
+        responses: {
+            /** @description The connection as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarConnection"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed), the studio has no calendar to connect to (calendar_off), the caller has connected none (calendar_not_connected), or must connect it again (calendar_needs_reauth). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, over 20 calendars, or one that is not among those listCalendars gives (code invalid_calendars). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The calendar's own service did not answer, or refused (code calendar_unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    connectCalendar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to go. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarConnectStart"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed), or the studio has no calendar to connect to (calendar_off). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listCalendars: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The calendars. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarList"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed), the studio has no calendar to connect to (calendar_off), the caller has connected none (calendar_not_connected), or must connect it again (calendar_needs_reauth). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The calendar's own service did not answer, or refused (code calendar_unavailable). */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

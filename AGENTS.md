@@ -25,10 +25,13 @@ database entry point is `rls.New(pool)` and its `*rls.Runner` methods (not
 Phase 4; the tenant's locale column is `default_locale`; the global-table list is
 the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and guest
 spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
-(not `starts_at`/`ends_at`). From the pilot feedback of 2026-12-17 (spec, "Pilot feedback"):
-health questions are allowed, but only in the pre-appointment form, never in the intake, an LLM
-prompt, a transcript or job arguments; and a client is identified by a personal tokenised link
-with opt-in consent (`client_links`, `consents.channel = 'insights'`), not by an account.
+(not `starts_at`/`ends_at`). For connected calendars: one connection per artist and studio, with the
+state of a sign-in at Google on that row (no `oauth_states` table), and which sessions are in which
+calendar in `calendar_events` (no `gcal_event_id` on `appointments`). From the pilot feedback of
+2026-12-17 (spec, "Pilot feedback"): health questions are allowed, but only in the pre-appointment
+form, never in the intake, an LLM prompt, a transcript or job arguments; and a client is identified by
+a personal tokenised link with opt-in consent (`client_links`, `consents.channel = 'insights'`), not
+by an account.
 
 ## 2. What we are building
 
@@ -145,8 +148,10 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail, new-lead mail and appointment mail),
-  `auth_email` (sign-in links alone) and `media` (image variants, one at a time).
+  `purge_expired_auth`), `email` (campaign mail, new-lead mail, appointment mail and the calendar's
+  reconnect mail),
+  `auth_email` (sign-in links alone), `media` (image variants, one at a time) and
+  `integrations` (calls to a connected vendor, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
   mints the token and stores only its hash, as `send_login_link`, `send_campaign_email` and
   `send_appointment_email` do.
@@ -246,10 +251,12 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      media (upload limits, blob keys, media URL paths),
                                      jobs (River: inserter, worker, queues, DailyAt; jobstest),
                                      token (raw token and its SHA-256),
+                                     secretbox (AES-256-GCM for vendor tokens at rest),
+                                     vendorapi (the errors every vendor adapter returns),
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio, intake, agenda
+                                     styles, insights, polls, portfolio, intake, agenda, calendars
                                      (one package per feature), and sharing (what a shared link
                                      shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
@@ -264,7 +271,12 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      send_appointment_email jobs (it reaches the ledger, the leads
                                      and who a visitor is through its `Ledger`, `Leads` and
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
-                                     in for handler tests
+                                     in for handler tests; calendars an artist's own connected calendar:
+                                     the `Calendar` port, its fake and calendartest, its contract
+                                     suite, the sign-in with Google and the sealed tokens, and the jobs
+                                     that write the sessions, read the busy times and mail about a broken
+                                     connection (agenda queues them through its `CalendarSync` port)
+  internal/adapters/                 vendor code behind a feature's port: googlecalendar
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
@@ -278,6 +290,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      `/$slug/book` form and the private link's page),
                                      agenda (`/app/agenda`, `/app/services`, today's sessions on
                                      the home and the session on the lead card),
+                                     integrations (an artist's own Google Calendar: the card on
+                                     `/app/agenda/settings` and the line on `/app/agenda`),
                                      styles (`/app/styles`), insights (a client's interest and
                                      personal link on the client page; `screen/` is `/app/insights`,
                                      the only code that may import Recharts))
@@ -296,8 +310,9 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
 into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals, only what
 another package exports for them: `intake` and `agenda` import `clients` (`MatchOrCreateIn`),
-and `agenda` imports `vip` and `intake` for the errors its ports return, nothing else. Later
-phases add `internal/adapters/` for vendor code and more platform packages (storage,
+`agenda` imports `vip` and `intake` for the errors its ports return, and `calendars` imports `agenda`
+for `CalendarSync` and `BookingDays`, nothing else. Vendor
+code goes in `internal/adapters/`. Later phases add more platform packages (storage,
 llm, imaging); do not create them before a task needs them.
 
 ## 5. How to add a feature
@@ -414,6 +429,13 @@ llm, imaging); do not create them before a task needs them.
 - **Taking `status = 'requested'` for an open request.** One past `expires_at` is over, and its row
   can say `requested` for 15 minutes more. A query compares `expires_at` with the service's clock, as
   `ListTakenTimes` and `CountOpenRequests` do, and an answer to staff goes through `seenAt`.
+- **Changing a confirmed session outside `agenda.Service.change`.** The artist's calendar is told there
+  and in `CreateAppointment`, nowhere else, and only when `revision` moved. A write that goes round it,
+  or leaves the revision alone, leaves the event as it was (`TestEveryWriteSyncs`).
+- **Calling Google inside a transaction.** It holds a pool connection and row locks for as long as
+  Google takes. Call it from the function given to `calendars.Service.withToken`, which holds none, and
+  store what came of it in a transaction of its own that first checks the connection is still the one
+  that was asked (`current`).
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
   sent. A reminder needs a way of its own.

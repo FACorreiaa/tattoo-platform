@@ -68,7 +68,7 @@ func newSite(t *testing.T) site {
 	tenSvc := tenancy.NewService(runtime)
 	visitors := insights.NewService(runtime, clock, "http://app.test")
 	leads := intake.NewService(runtime, nil, nil, outbox, intake.Config{PublicBaseURL: "http://app.test"}, clock)
-	svc, workers := agenda.NewService(runtime, clock, ledger, leads, visitors, mail, agenda.Config{PublicBaseURL: "http://app.test/"}), river.NewWorkers()
+	svc, workers := agenda.NewService(runtime, clock, ledger, leads, visitors, nil, mail, agenda.Config{PublicBaseURL: "http://app.test/"}), river.NewWorkers()
 	ledger.AddWorkers(workers)
 	svc.AddWorkers(workers)
 	s := site{d: d, svc: svc, mail: mail, visitors: visitors, offset: offset, jobs: workers, server: httpx.NewServer(httpx.Deps{

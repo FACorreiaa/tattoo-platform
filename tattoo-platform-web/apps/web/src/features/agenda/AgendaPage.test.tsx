@@ -8,7 +8,7 @@ import { restoreHostZone, setHostZone } from "@/testing/hostZone.ts";
 import type { Handler, SeenRequest } from "@/testing/stubApi.ts";
 import { held, json, onceThen } from "@/testing/stubApi.ts";
 
-import { agenda, HOLIDAY, OTHER, session } from "./agendaFixtures.ts";
+import { agenda, FROM_CALENDAR, HOLIDAY, OTHER, session } from "./agendaFixtures.ts";
 import { plain } from "./agendaHarness.ts";
 import { AgendaPage } from "./AgendaPage.tsx";
 import { answering, openAgenda, READ_AGENDA, SESSION_PATH, TWO_ARTISTS } from "./agendaPagesHarness.ts";
@@ -208,6 +208,18 @@ describe(AgendaPage, () => {
 
     expect(rows(await screen.findByRole("region", { name: "quarta-feira, 6 de janeiro" }))).toStrictEqual([
       `${m.agenda_all_day()}${m.agenda_block()}Dentista`,
+    ]);
+  });
+
+  it("says that a busy time comes from Google, and not that it is time off", async () => {
+    expect.assertions(1);
+
+    openAgenda("/app/agenda?week=2027-01-11", {
+      routes: answering({ ...TWO_ARTISTS, busy: [{ ...FROM_CALENDAR, note: "Consulta" }] }),
+    });
+
+    expect(rows(await screen.findByRole("region", { name: "segunda-feira, 11 de janeiro" }))).toStrictEqual([
+      `11:00 – 13:30${m.agenda_block_google()}Leonor Vaz`,
     ]);
   });
 

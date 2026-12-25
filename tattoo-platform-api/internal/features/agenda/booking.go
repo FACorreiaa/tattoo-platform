@@ -216,8 +216,7 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 	// Whole days are calendar days of the studio, 23 or 25 hours long when its clocks change.
 	y, m, d := from.Date()
 	start, end := WallTime(y, m, d, 0, b.loc), WallTime(y, m, d+days, 0, b.loc)
-	y, m, d = now.In(b.loc).Date()
-	if closes := WallTime(y, m, d+b.settings.HorizonDays+1, 0, b.loc); closes.Before(end) {
+	if _, closes := bookingDays(now, b.settings.HorizonDays, b.loc); closes.Before(end) {
 		end = closes
 	}
 	if soonest := now.Add(max(time.Duration(b.settings.MinNoticeHours)*time.Hour, leastNotice)); soonest.After(start) {
@@ -235,6 +234,27 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 		taken = append(taken, Span{Start: r.StartsAt, End: r.EndsAt})
 	}
 	return Slots(b.loc, b.artist.Rules, taken, time.Duration(b.service.DurationMinutes)*time.Minute, start, end), nil
+}
+
+// bookingDays is from the start of today in loc to the end of the last day a visitor can book.
+func bookingDays(now time.Time, horizonDays int, loc *time.Location) (from, to time.Time) {
+	y, m, d := now.In(loc).Date()
+	return WallTime(y, m, d, 0, loc), WallTime(y, m, d+horizonDays+1, 0, loc)
+}
+
+// BookingDays is the time a studio takes bookings for at now, from the start of today, in its
+// zone and with the horizon it has set. It is what an artist's busy times are read for.
+func BookingDays(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now time.Time) (from, to time.Time, err error) {
+	settings, err := settingsIn(ctx, q, tenantID)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	loc, err := studioZone(ctx, q, tenantID)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	from, to = bookingDays(now, settings.HorizonDays, loc)
+	return from, to, nil
 }
 
 // slotsOnDayOf are slotsIn on the one day, in the studio's zone, that the instant at falls on.

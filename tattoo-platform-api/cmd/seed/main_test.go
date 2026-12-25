@@ -206,7 +206,7 @@ func snapshot(t *testing.T, d testdb.DB) map[string]int {
 		"guest_spots", "client_artists", "vip_tiers", "client_events", "client_scores",
 		"consents", "campaigns", "campaign_messages", "intake_rules", "intakes", "intake_sessions",
 		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
-		"studio_policies", "appointment_links",
+		"studio_policies", "appointment_links", "calendar_connections",
 	} {
 		for _, s := range []string{"demo", "outro", "guest-studio"} {
 			out[table+":"+s] = tenantCount(t, d, s, table)

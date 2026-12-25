@@ -48,6 +48,7 @@ function ArtistPanels({ studioSlug, role, email }: ArtistPanelsProps): ReactElem
           studioSlug={studioSlug}
           artist={artist}
           canEdit={role === "owner" || (role === "artist" && artist === own)}
+          isOwn={artist === own && role !== "assistant"}
           isHidden={artist.userId !== shown}
         />
       ))}

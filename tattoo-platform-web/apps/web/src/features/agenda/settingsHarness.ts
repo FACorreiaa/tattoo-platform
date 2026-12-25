@@ -7,7 +7,19 @@ import { renderAsMember } from "@/testing/session.tsx";
 import type { Handler, Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
-import { AGENDA, FLASH, HOLIDAY, LONG, OLD, OTHER, OWN, POLICIES, SETTINGS } from "./agendaFixtures.ts";
+import {
+  AGENDA,
+  CALENDAR_OFF,
+  FLASH,
+  HOLIDAY,
+  LONG,
+  OLD,
+  OTHER,
+  OWN,
+  POLICIES,
+  READ_CALENDAR,
+  SETTINGS,
+} from "./agendaFixtures.ts";
 import type { BusyBlock } from "./agendaQueries.ts";
 import { AgendaSettingsPage } from "./AgendaSettingsPage.tsx";
 import { formatBlock } from "./timeOffForm.ts";
@@ -51,10 +63,11 @@ function agendaWith(blocks: readonly BusyBlock[]): Handler {
   };
 }
 
-/** The settings as `role`, with what was asked of the API and the page's own cache. */
+/** The settings as `role`, opened with `search`, with what was asked of the API and the page's own cache. */
 function openSettings(
   role: Parameters<typeof renderAsMember>[0],
   routes: Routes = {},
+  search = "",
 ): ReturnType<typeof renderAsMember> & { seen: SeenRequest[] } {
   const seen = stubApi({
     [ARTISTS]: json(OK, { items: [OTHER, OWN] }),
@@ -62,10 +75,11 @@ function openSettings(
     [READ_LIMITS]: json(OK, SETTINGS),
     [READ_POLICIES]: json(OK, POLICIES),
     [READ_SERVICES]: json(OK, { items: [FLASH, LONG, OLD] }),
+    [READ_CALENDAR]: json(OK, CALENDAR_OFF),
     "GET /me": json(SERVER_ERROR, {}),
     ...routes,
   });
-  return { ...renderAsMember(role, AgendaSettingsPage, "/app/agenda/settings"), seen };
+  return { ...renderAsMember(role, AgendaSettingsPage, `/app/agenda/settings${search}`), seen };
 }
 
 function show(role: Parameters<typeof renderAsMember>[0], routes?: Routes): SeenRequest[] {

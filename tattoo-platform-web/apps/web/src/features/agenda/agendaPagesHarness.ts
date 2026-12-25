@@ -8,7 +8,7 @@ import { asMember } from "@/testing/session.tsx";
 import type { Routes, SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
-import { agenda, FLASH, LONG, OLD, OTHER, OWN, session } from "./agendaFixtures.ts";
+import { agenda, CALENDAR_OFF, FLASH, LONG, OLD, OTHER, OWN, READ_CALENDAR, session } from "./agendaFixtures.ts";
 import { AgendaPage } from "./AgendaPage.tsx";
 import { NewSessionPage } from "./NewSessionPage.tsx";
 import { SessionPage } from "./SessionPage.tsx";
@@ -67,6 +67,7 @@ function openAgenda(path: string, { role = "owner", routes = {} }: OpenOptions =
   const seen = stubApi({
     [READ_AGENDA]: json(OK, agenda()),
     [READ_SERVICES]: json(OK, { items: [FLASH, LONG, OLD] }),
+    [READ_CALENDAR]: json(OK, CALENDAR_OFF),
     ...reading(),
     "GET /me": json(SERVER_ERROR, {}),
     ...routes,

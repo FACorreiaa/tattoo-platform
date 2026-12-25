@@ -86,10 +86,13 @@ interface BlockRowProps {
   names?: ReadonlyMap<string, string> | undefined;
 }
 
-/** Time off on one day, muted: nothing to do there. */
+/** Time off, or a busy time read from the artist's own calendar, on one day. Muted: nothing to do there. */
 function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
   const { block, endsAt, isWholeDay, startsAt } = row;
-  const facts = [block.note ?? undefined, names?.get(block.artistId)].filter((fact) => fact !== undefined);
+  const isFromCalendar = block.source === "google";
+  const facts = [isFromCalendar ? undefined : (block.note ?? undefined), names?.get(block.artistId)].filter(
+    (fact) => fact !== undefined,
+  );
   return (
     <li className={`${ROW} text-muted-foreground`}>
       {isWholeDay ? (
@@ -98,7 +101,7 @@ function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
         <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
       )}
       <span className={ABOUT}>
-        <span className="text-base">{m.agenda_block()}</span>
+        <span className="text-base">{isFromCalendar ? m.agenda_block_google() : m.agenda_block()}</span>
         {facts.length === 0 ? undefined : <span className="text-sm wrap-anywhere">{facts.join(" · ")}</span>}
       </span>
     </li>

@@ -98,6 +98,33 @@ func TestMissingMessageKeyIsAnError(t *testing.T) {
 	}
 }
 
+func TestRenderCalendarReconnect(t *testing.T) {
+	data := CalendarReconnectData{StudioName: "Ink <House>", URL: "https://app.example.com/app/agenda/settings#agenda-calendar"}
+	for loc, want := range map[string]string{"pt-PT": "Volta a ligá-lo", "en": "Connect it again", "es": "Vuelve a conectarlo"} {
+		subject, text, html, err := Render(loc, "calendar_reconnect", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(subject, "Google Calendar") {
+			t.Errorf("%s: subject = %q", loc, subject)
+		}
+		for _, w := range []string{want, "Ink <House>", data.URL} {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s: text has no %q:\n%s", loc, w, text)
+			}
+		}
+		// The key that opens our copy of the access may have changed, and Google done nothing.
+		for _, blame := range []string{"nos dar acesso", "gives us access", "nos da acceso"} {
+			if strings.Contains(text, blame) {
+				t.Errorf("%s: says who ended the access:\n%s", loc, text)
+			}
+		}
+		if strings.Contains(html, "<House>") || !strings.Contains(html, want) || !strings.Contains(html, `href="`+data.URL+`"`) {
+			t.Errorf("%s: html:\n%s", loc, html)
+		}
+	}
+}
+
 func TestRenderGuestInvite(t *testing.T) {
 	data := GuestInviteData{
 		StudioName: "Ink <House>",

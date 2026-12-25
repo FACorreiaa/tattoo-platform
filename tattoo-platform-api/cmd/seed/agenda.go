@@ -95,9 +95,9 @@ var demoSettings = agenda.Settings{BookingEnabled: true, MinNoticeHours: 24, Hor
 
 // seedDemoAgenda puts the demo studio's agenda back: its services, its owner's name and
 // hours, its booking settings and policies, and demoSessions and demoRequests around today
-// in the studio's time zone. Everything else there
-// goes, so the web end-to-end journeys start from the same place. It writes through the
-// service the API uses, except the reset (see resetDemoAgenda).
+// in the studio's time zone. Everything else there goes, connected calendars too, so the web
+// end-to-end journeys start from the same place. It writes through the service the API uses,
+// except the reset (see resetDemoAgenda).
 func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
 	owner, err := demoOwner(ctx, runner)
@@ -108,7 +108,7 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		return fmt.Errorf("reset the demo agenda: %w", err)
 	}
 	// No ledger and no leads: a missed session earns nothing and none here comes from a lead.
-	svc := agenda.NewService(runner, now, nil, nil, nil, nil, agenda.Config{})
+	svc := agenda.NewService(runner, now, nil, nil, nil, nil, nil, agenda.Config{})
 	services := make([]uuid.UUID, len(demoServices))
 	for i, s := range demoServices {
 		stored, err := svc.CreateService(ctx, owner, s)
@@ -255,9 +255,11 @@ func resetDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool, demoID uuid.U
 			demoID.String(), string(rls.RoleSystem)); err != nil {
 			return err
 		}
-		// Sessions name services; hours go with their artist, and private links with their session.
+		// Sessions name services; hours go with their artist, private links with their session, and
+		// a calendar's own busy times and events with its connection.
 		for _, sql := range []string{
 			`DELETE FROM appointments WHERE tenant_id = $1`,
+			`DELETE FROM calendar_connections WHERE tenant_id = $1`,
 			`DELETE FROM busy_blocks WHERE tenant_id = $1`,
 			`DELETE FROM agenda_artists WHERE tenant_id = $1`,
 			`DELETE FROM services WHERE tenant_id = $1`,

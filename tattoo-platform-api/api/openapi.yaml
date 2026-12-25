@@ -5572,6 +5572,263 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /agenda/calendar:
+    get:
+      operationId: getCalendarConnection
+      summary: The caller's own connected calendar (owner and artists)
+      description: >-
+        What is stored; it asks nothing of the calendar's own service.
+      responses:
+        "200":
+          description: >-
+            The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarConnection"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    patch:
+      operationId: updateCalendarConnection
+      summary: Choose the calendars whose busy times count (owner and artists)
+      description: >-
+        Replaces the choice. Send X-Tp-Tenant.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CalendarConnectionInput"
+      responses:
+        "200":
+          description: >-
+            The connection as saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarConnection"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed), the studio has no calendar to connect to (calendar_off), the caller has connected none (calendar_not_connected), or must connect it again (calendar_needs_reauth).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            No list, over 20 calendars, or one that is not among those listCalendars gives (code invalid_calendars).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: >-
+            The calendar's own service did not answer, or refused (code calendar_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: disconnectCalendar
+      summary: Disconnect the caller's calendar (owner and artists)
+      description: >-
+        Ends the access, and forgets the connection and the busy times read through it. What
+        is already in the calendar stays there. With none connected it does nothing. Send
+        X-Tp-Tenant.
+      responses:
+        "204":
+          description: Nothing is connected.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/calendar/connect:
+    post:
+      operationId: connectCalendar
+      summary: Start connecting a calendar (owner and artists)
+      description: >-
+        Gives the address to send the browser to, good once and for ten minutes. It comes
+        back to /app/agenda/settings with calendar=connected, denied or failed. A calendar
+        already connected keeps working until then. Send X-Tp-Tenant.
+      responses:
+        "200":
+          description: >-
+            Where to go.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarConnectStart"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed), or the studio has no calendar to connect to (calendar_off).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /agenda/calendar/calendars:
+    get:
+      operationId: listCalendars
+      summary: The calendars of the caller's connected account (owner and artists)
+      description: >-
+        Asked of the calendar's own service each time: the main one first, then by name,
+        without the one the app made. Empty when the caller did not allow the list to be
+        read.
+      responses:
+        "200":
+          description: >-
+            The calendars.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CalendarList"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The caller has no agenda of their own: only the owner and artists connect a calendar (code artist_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed), the studio has no calendar to connect to (calendar_off), the caller has connected none (calendar_not_connected), or must connect it again (calendar_needs_reauth).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: >-
+            The calendar's own service did not answer, or refused (code calendar_unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /agenda/settings:
     get:
       operationId: getAgendaSettings
@@ -9024,6 +9281,74 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Appointment"
+    CalendarConnection:
+      type: object
+      required: [status, canWrite, canReadBusy, calendarReady, unreadable]
+      properties:
+        status:
+          type: string
+          enum: ["off", none, active, needs_reauth]
+          description: >-
+            off: this studio has no calendar to connect to. needs_reauth: the access ended,
+            and the caller must connect again.
+        canWrite:
+          type: boolean
+          description: Whether the caller allowed sessions to be written.
+        canReadBusy:
+          type: boolean
+          description: Whether the caller allowed busy times to be read.
+        calendarReady:
+          type: boolean
+          description: >-
+            Whether the app has its calendar in the account. With canWrite and without it, the
+            sessions are not there yet.
+        accountLabel:
+          type: string
+          description: The address of the account, when it is known.
+        lastReadAt:
+          type: string
+          format: date-time
+          description: When the busy times were last read.
+        unreadable:
+          type: array
+          description: The ids of the chosen calendars that could not be read the last time.
+          items:
+            type: string
+    CalendarConnectionInput:
+      type: object
+      description: >-
+        An empty busyCalendarIds chooses none; a missing one is a 422 invalid_calendars.
+      required: [busyCalendarIds]
+      properties:
+        busyCalendarIds:
+          type: array
+          items:
+            type: string
+    CalendarConnectStart:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+    CalendarInfo:
+      type: object
+      required: [id, name, selected]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        selected:
+          type: boolean
+          description: Whether its busy times count.
+    CalendarList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CalendarInfo"
     AgendaSettings:
       type: object
       required: [bookingEnabled, minNoticeHours, horizonDays]

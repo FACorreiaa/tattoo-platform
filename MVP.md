@@ -63,7 +63,7 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 **Feature 4: agenda**
 - [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
 - [x] Public booking request confirmed by the artist, with its mails, a private link to see or cancel it, and a WhatsApp message by hand for a client with no email (2c slice 2, PR #43)
-- [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(next after public booking: the pilot artist uses several Google calendars)*
+- [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(built on `feat/phase-2c-calendar`, not merged; off until the owner's Google Cloud client exists)*
 - [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #43)
@@ -132,7 +132,7 @@ becomes of them, and what sessions bring in.
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
 - [ ] *(after the pilot goal, with the shop)* Live Stripe
-- [ ] GDPR export and erase per client. Once Google Calendar is in (2c slice 6), the erase must delete the client's Google events before the cascade takes the sessions. It must take the agendas of the client's artists first, and find the booking requests with no client that have their contacts. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
+- [ ] GDPR export and erase per client. With Google Calendar, the erase must delete the client's Google events before the cascade takes the sessions; where the artist's connection is broken or gone, we cannot delete them. It must take the agendas of the client's artists first, and find the booking requests with no client that have their contacts. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
 - [ ] Load test and accessibility pass
 - [ ] One real artist using it every week in production. Three studios exist, one of them the platform team's own test
 - [ ] Delete old requests by themselves: 12 months after the last change, for those with no client. Nothing is due before 2027-12-23
@@ -234,7 +234,7 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 ## Booking follow-ups (Phase 2c slice 2, not blocking)
 
 - [ ] Before a live studio opens online booking: a public name, weekly hours, services marked for online booking, and its policies
-- [ ] After the first deploy: the answer for a `/{slug}/booking/{token}` page still says `Referrer-Policy: same-origin`, which the ingress may replace (the page's `<meta>` says it too)
+- [x] After the first deploy: `Referrer-Policy` of a `/{slug}/booking/{token}` page, checked in production on 2026-12-24. The ingress replaces the header with `strict-origin-when-cross-origin`, so other sites see only the origin, and the page's `<meta>` says same-origin
 - [x] `pilot-report` counts booking requests ("asked online"), by the week they were asked for; one called off before an answer is no cancelled session, and a confirmed one counts in the week it was confirmed. The nightly purge still takes old ones that came to nothing out of past weeks
 - [ ] Owners already reached are mailed again when a later owner's mail fails; the new-lead mail does the same
 - [ ] An idempotency key with the mail provider, if it takes one: a provider that accepts and never answers could mail a client up to 14 times
@@ -252,8 +252,24 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] A message typed with a no is lost without a word when the answer did not get through and somebody else had declined first
 - [ ] `Cache-Control: no-store` on the answers to cancelling by link and to preparing a message, as on the link's own page (caches do not keep the answer to a POST, so nothing leaks today)
 - [ ] Going back from a post opens `/{slug}` at its top, not where the visitor was (older than public booking)
-- [ ] Before the production release: check what the ingress and Loki logs keep of `/{slug}/booking/{token}` paths, as whoever reads one has the link; the API's own log redacts them
+- [x] Before the production release: what the ingress and Loki logs keep of `/{slug}/booking/{token}` paths, checked 2026-12-24. The API's log redacts the token and Traefik's log has no such path
 - [ ] Promoting the booking release, if it must be undone: roll forward, never the image back alone. With the old one nothing expires open requests, and the links already mailed open no page
+
+## Google Calendar (Phase 2c)
+
+Before its release:
+- [ ] The owner's Google Cloud project: Calendar API on, OAuth web client, the redirect address, the app "In production"
+- [ ] Infra PR: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` in one merge
+- [ ] A copy of `TOKEN_ENCRYPTION_KEY` kept outside the cluster
+- [ ] Known by whoever deploys: after the calendar was off or misconfigured, each artist connects again, or sessions changed meanwhile stay wrong in Google (README)
+- [ ] Known by whoever deploys: another `TOKEN_ENCRYPTION_KEY` makes every artist connect again, and the old key does not undo it (README)
+- [ ] Check that the ingress logs no query of `/api/oauth/google/callback`
+- [ ] Live check with the pilot: a session appears in Google; an hour blocked in a second calendar leaves public booking within 15 minutes; a session changes artist and back; an all-day event, an event marked free, a declined and a tentative invitation and a recurring event each block what they should
+
+Before many studios:
+- [ ] Google's verification of the app, with the privacy page (`/legal/privacy`, waits for the lawyer's text)
+- [ ] A limit on how often an artist can connect or list calendars: one could use up the shared Google quota
+- [ ] Removing or demoting a member must delete their calendar connection, or the jobs go on using it
 
 ## Not in the MVP
 

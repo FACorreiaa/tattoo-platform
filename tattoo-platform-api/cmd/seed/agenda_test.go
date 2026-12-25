@@ -29,7 +29,7 @@ func seedAt(t *testing.T, d testdb.DB, at time.Time) {
 // agendaOf reads a studio's sessions of three weeks around at, as the API does.
 func agendaOf(t *testing.T, d testdb.DB, p tenancy.Principal, at time.Time) (*agenda.Service, agenda.Agenda) {
 	t.Helper()
-	svc := agenda.NewService(rls.New(d.Runtime), func() time.Time { return at }, nil, nil, nil, nil, agenda.Config{})
+	svc := agenda.NewService(rls.New(d.Runtime), func() time.Time { return at }, nil, nil, nil, nil, nil, agenda.Config{})
 	got, err := svc.Agenda(context.Background(), p, at.AddDate(0, 0, -21), at.AddDate(0, 0, 21), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +156,7 @@ func TestSeedOpensTheDemoStudioToBookings(t *testing.T) {
 }
 
 // addAgenda gives a studio a service, a session with a private link, time off, booking
-// settings and policies of its own, as its owner.
+// settings and policies of its own, as its owner, who has connected a calendar.
 func addAgenda(t *testing.T, d testdb.DB, slug string) {
 	t.Helper()
 	ctx := context.Background()
@@ -165,7 +165,7 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc := agenda.NewService(rls.New(d.Runtime), now, nil, nil, nil, nil, agenda.Config{})
+	svc := agenda.NewService(rls.New(d.Runtime), now, nil, nil, nil, nil, nil, agenda.Config{})
 	service, err := svc.CreateService(ctx, p, agenda.StudioService{Name: "Do teste", PriceCents: 50_00, DurationMinutes: 60})
 	if err != nil {
 		t.Fatal(err)
@@ -187,8 +187,13 @@ func addAgenda(t *testing.T, d testdb.DB, slug string) {
 		t.Fatal(err)
 	}
 	err = rls.New(d.Runtime).WithTenant(ctx, rls.System(p.TenantID), func(q *sqlc.Queries) error {
-		_, _, err := svc.MintLinkIn(ctx, q, p.TenantID, booked.Appointment.ID)
-		return err
+		if _, _, err := svc.MintLinkIn(ctx, q, p.TenantID, booked.Appointment.ID); err != nil {
+			return err
+		}
+		expires := now().Add(time.Minute)
+		return q.StartCalendarConnection(ctx, sqlc.StartCalendarConnectionParams{
+			TenantID: p.TenantID, UserID: p.UserID, StateHash: []byte("state"), StateExpiresAt: &expires,
+		})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -219,7 +224,7 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 	seedAt(t, d, time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC))
 	tables := []string{
 		"services", "agenda_artists", "availability_rules", "appointments", "busy_blocks", "agenda_settings",
-		"studio_policies", "appointment_links",
+		"studio_policies", "appointment_links", "calendar_connections",
 	}
 	seeded := map[string]int{}
 	for _, table := range tables {
@@ -245,8 +250,8 @@ func TestSeedResetsOnlyTheDemoAgenda(t *testing.T) {
 			t.Errorf("outro %s = %d after a reseed, want its own %d", table, n, outro[table])
 		}
 	}
-	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 || outro["studio_policies"] != 1 || outro["appointment_links"] != 1 {
-		t.Errorf("outro agenda = %v, want the test's session with its link, time off and policies", outro)
+	if outro["appointments"] != 1 || outro["busy_blocks"] != 1 || outro["studio_policies"] != 1 || outro["appointment_links"] != 1 || outro["calendar_connections"] != 1 {
+		t.Errorf("outro agenda = %v, want the test's session with its link, time off, policies and calendar", outro)
 	}
 }
 
