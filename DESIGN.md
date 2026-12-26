@@ -416,6 +416,10 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 - **Message by hand.** A session's page offers "Preparar mensagem" for as long as a client without an
   email has something to be told; once prepared, "Enviar por WhatsApp" is the page's primary and the
   plain "Abrir WhatsApp" is ghost.
+- **Reminders to send by hand.** A line under the requests counts them and opens the queue in place, one
+  card at a time with "{i} de {n}"; no button in it is primary, "Enviar por WhatsApp" included. The focus
+  goes to the next card's name, and a card that takes another's place ignores presses for 500 ms, so that
+  the second of a quick two does not act on a client nobody has read.
 - **A calendar to connect again.** When Google has ended the access, the artist whose calendar it is, and
   nobody else, gets one line over the requests, with the warning icon and the link "Ligar de novo" to the card
   below. While that is not known, nothing.

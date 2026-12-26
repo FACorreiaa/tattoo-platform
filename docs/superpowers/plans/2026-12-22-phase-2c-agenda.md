@@ -456,23 +456,30 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 - From slice 2: `prepareEmail` (`jobs.go`) sends a client's mail only when its `Revision` is the last one queued (`client_mail_revision`). `h48`, `h24` and `aftercare` need their own path past that check, comparing `starts_at` and the status, and must not be queued through `tellIn`, which would make them the last mail and drop a confirmation that still waits. `SendAppointmentEmailArgs` has no `StartsAt` yet (R24): add it here.
 - `listReminderQueue` (staff) → cards in `to_send`; `openReminder` → `{text, whatsappUrl?}`; `markReminder {state: "done" | "skipped"}`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `TestDueKinds`: 47 h, 25 h, 23 h and 1 h before; booked 30 h before → only `h24`; booked 20 h before → none; requested 60 h and confirmed 30 h before → only `h24`; 08:59 and 21:00 → none, 09:00 → due; across 2027-03-28.
   - `TestReminderOnce`: ticks at 0, 15 and 30 minutes → one mail.
   - `TestReminderAfterMove`: tick, then move, then work the job → nothing for the old time, one for the new.
   - `TestReminderAfterCancel`; `TestReminderWithoutEmail` → a card whose link opens; `TestAftercare`: once, also when the session is closed as `completed` between the tick and the send; not after `no_show`; not without a text.
-- [ ] **Step 2: Run** `go test ./internal/features/agenda/ ./internal/rlstest/`. Expected: FAIL.
-- [ ] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(api): 48 h and 24 h reminders and aftercare`.
+- [x] **Step 2: Run** `go test ./internal/features/agenda/ ./internal/rlstest/`. Expected: FAIL.
+- [x] **Step 3: Implement.** **Step 4: Run** the API check. Expected: PASS.
+- [x] **Step 5: Commit** `feat(api): 48 h and 24 h reminders and aftercare`.
 
 ### Task 12: Reminder queue in the web
 
 **Files:** Create `src/routes/app.agenda.reminders.tsx`, `src/features/agenda/ReminderQueue.tsx`, `e2e/reminders.spec.ts`. Modify the agenda page (a line "3 lembretes por enviar") and `ManagePage.tsx` (aftercare text after the session).
 
-- [ ] **Step 1: Write the failing test** `reminders.spec.ts`: a seeded session tomorrow with a phone and no email → one card, "Abrir WhatsApp" has the right number and a link that opens, "Enviado" removes it and moves focus to the next card; axe.
-- [ ] **Step 2: Run** `vp run web#e2e -- reminders`. Expected: FAIL.
-- [ ] **Step 3: Implement**, on the campaign queue's pattern (`app.campaigns.$campaignId.queue.tsx`). **Step 4: Run** the web check. Expected: PASS.
-- [ ] **Step 5: Commit** `feat(web): WhatsApp reminder queue`.
+- [x] **Step 1: Write the failing test** `reminders.spec.ts`: a seeded session tomorrow with a phone and no email → one card, "Abrir WhatsApp" has the right number and a link that opens, "Enviado" removes it and moves focus to the next card; axe.
+- [x] **Step 2: Run** `vp run web#e2e -- reminders`. Expected: FAIL.
+- [x] **Step 3: Implement**, on the campaign queue's pattern (`app.campaigns.$campaignId.queue.tsx`). **Step 4: Run** the web check. Expected: PASS.
+- [x] **Step 5: Commit** `feat(web): WhatsApp reminder queue`.
+
+**Built differently** (Tasks 11 and 12):
+- The queue has no route of its own: it opens on `/app/agenda` (`?reminders=open`), because a route adds to every public page's first load.
+- `appointment_reminders` (migration 00026) has an `id`, with the plan's key as a `UNIQUE`, and the tick queues every row still `queued`, not only what it inserted.
+- A client with an email gets a card too, after a refused mail or 8 failed tries.
+- The aftercare mail has the link to the session's page, not the text.
+- A card's message is asked for with "Preparar mensagem", which mints its link; "Enviado" comes after it.
 
 ---
 

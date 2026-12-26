@@ -438,7 +438,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
-**Phase 2c (migrations 00022, agenda, 00023, public booking, and 00025, connected calendars):**
+**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, and 00026, reminders):**
 
 | Table | Scope | Notes |
 |---|---|---|
@@ -450,6 +450,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). `requested_at`: when a visitor asked for it, `NULL` for what staff booked. `decline_message` (≤ 500): the studio's words to a client it turns down. `client_mail_revision`: the `revision` at the last mail queued for the client (Jobs, Appointment mail). `app_runtime` has `DELETE`, but the RESTRICTIVE policy `appointments_delete` leaves it to the `system` role, for the nightly purge below: from staff or a guest a `DELETE` finds no row |
 | `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that a form can name the text a client accepted; no form does yet. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
 | `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
+| `appointment_reminders` | tenant, denied | A reminder of a session: `appointment_id`, `kind` `h48`/`h24`/`aftercare`, `starts_at` (the session's start it was made for), `state` `queued`/`sent`/`skipped`/`to_send`/`done`. `UNIQUE (tenant_id, appointment_id, kind, starts_at)` makes each go out once, and a session that moves gets new ones. `app_runtime` has no `DELETE`: a row is what says that the client was told, and it goes only with its session, by the foreign key's cascade |
 | `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `app_calendar_asked_at` (when it asked for one, while nobody knows whether it was made), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
 | `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. 0 means that what is in the calendar is not known: a write or a deletion is under way, or has to be done again. Goes with its session and with its connection. Only `sync_calendar_event` and `calendar_catch_up` write it (Jobs) |
 
@@ -542,6 +543,9 @@ database. The public ones run as `rls.System` for the studio the slug names.
   deletes the client, the erase must take the agendas of their sessions' artists and then their
   leads, in the agenda's order. Otherwise it can deadlock with a booking from a lead: the erase
   holds the client and waits for the lead's row, the booking holds the lead and waits for the client.
+  Storing a reminder takes Postgres's key-share lock on its session, through the foreign key, until the
+  tick commits. The tick takes no agenda, so the agendas do not keep it and an erase apart: each can
+  wait for the other's commit, and with two of the client's sessions due at once they can deadlock.
   The client's events in Google must go before the sessions do: they hold the service and the first
   name. Only `sync_calendar_event` deletes one, and it needs the session, its `calendar_events` row
   and an active connection that may write. The cascade takes the first two, so after it nothing can.
@@ -880,12 +884,13 @@ is configuration plus a `main`.
   waits behind a campaign that is being sent.
 - **The agenda's tick and purge** (`agenda/jobs.go`, queue `default`). `agenda_tick_all`, every 15
   minutes, fans out one `agenda_tick` per studio, which runs `expireDue` (Data model, Phase 2c,
-  Expiry). A studio has one tick waiting or running at a time, and one that fails is not retried:
+  Expiry) and then `queueReminders` (Reminders, below), each in a transaction of its own: one that
+  fails does not stop the other. A studio has one tick waiting or running at a time, and one that fails is not retried:
   the next does its work. `purge_requests_all_tenants` (04:30 UTC) fans out one `purge_requests` per
   studio.
 - **Appointment mail** is one kind of job, `send_appointment_email` on `email` (`agenda/jobs.go`,
-  `mail.go`), queued by `tellIn` in the transaction of the change it tells. Its arguments are ids, what
-  the mail says and the session's `revision`; a decline message waits on the row, because anyone with
+  `mail.go`). All but the reminders (below) are queued by `tellIn` in the transaction of the change they
+  tell, with ids, what the mail says and the session's `revision` as arguments; a decline message waits on the row, because anyone with
   the database can read arguments. The client's own note is in no mail and no WhatsApp text: it may be
   about their health.
   - *To whom.* `request_received`, `confirmed`, `declined`, `expired`, `moved` and `cancelled_by_studio` go
@@ -896,19 +901,50 @@ is configuration plus a `main`.
   - *When it is queued.* A request, an answer, an expiry and a client's cancellation always queue theirs.
     What staff book, move or cancel queues one only while the session has not started, and not when
     they chose not to tell the client (`notifyClient: false`).
-  - *When it is skipped.* The job reads the row again and writes the mail with what it says now. It sends
+  - *When it is skipped.* For all but a reminder, the job reads the row again and writes the mail with what it says now. It sends
     nothing when the status no longer fits, or for `confirmed` and `moved` once the session has started.
     A client's mail must also be the last one queued: `client_mail_revision` is set when one is queued and
     must equal the job's `revision`. So a later mail replaces one that waits, and a change made without a
     mail stops nothing. The studio's two look at the status alone.
-  - *Attempts.* 14 for a client's, about 25 hours, so that a spent daily quota loses no confirmation; 5 for
-    the studio's, about 6 minutes, because the console says the same.
+  - *Attempts.* 8 for a reminder, then a card. 14 for any other of a client's, about 25 hours, so that a
+    spent daily quota loses no confirmation; 5 for the studio's, about 6 minutes, because the console
+    says the same.
   - *The link.* It is stored before the send, and deleted when the mail was certainly not sent
     (`mailer.Refused`: a rate limit, a 4xx other than 408, or a header we refuse ourselves). After a
     timeout, a 408 or a 5xx nobody knows, so it stays: the client may have it. The next try mints its own.
   - Delivery is at least once. A provider that takes every mail and never answers would send a client up
     to 14, and owners already reached are mailed again when a later owner's send fails. The queue is
     shared, so a confirmation can wait behind a large campaign.
+- **Reminders** (`agenda/reminders.go`). A confirmed session has `h48`, made from 48 to 24 hours before
+  its start, and `h24`, from 24 to 2 hours before; a confirmed or completed one has `aftercare`, from 24
+  to 72 hours after its end, when the studio has an aftercare text. A client who was last told the time,
+  or confirmed, less than 50 hours before the start gets no `h48`, less than 26 hours no `h24`, and a
+  session entered once it was past gets no aftercare. `notifyClient: false` does not stop any of them.
+  - *Mail.* The kinds are `h48`, `h24` and `aftercare` of `send_appointment_email`. Their arguments are
+    ids, the kind and `starts_at`, and no `revision`: they are about the session's time, not a change, so
+    they go round `tellIn` and `client_mail_revision`, and a confirmation that waits is still sent. `h48`
+    and `h24` share one text. The aftercare mail has a link to the session's page, which shows the text
+    once the session is over, and not the text itself.
+  - *The tick* stores the reminders that are due (`ON CONFLICT DO NOTHING`), `to_send` for a client with
+    no email and `queued` for the others, and enqueues every `queued` row, not only the new ones. A pod
+    on the previous image, during a rollout or after a rollback, takes a kind it does not know, sends
+    nothing and succeeds; the next tick of a pod that knows the kind queues it again. The job is unique
+    by its arguments while it is available, pending, scheduled, running or to be retried, so there is
+    one at a time.
+  - *Still worth sending.* One rule (`Kind.worthSending`) holds for the job and for staff, and longer
+    than the window a reminder is made in: the session still starts at `starts_at`; `h48` until 24 hours
+    before it and `h24` until the start, both while confirmed; `aftercare` until 72 hours after the end,
+    while confirmed or completed and the studio has a text. `ListReminderQueue` has the same rule in SQL
+    (`TestWorthSendingMatchesSQL`). The job stores one that is not as `skipped`.
+  - *Quiet hours.* Outside 09:00 to 21:00, by the studio's clock, the tick makes nothing, and a mail's
+    job snoozes until 09:00. Staff can send by hand at any hour.
+  - *Cards.* `to_send` is what staff send by hand (`listReminderQueue`, at most 200 at a time): a client
+    with no email, a mail that was certainly refused, or one that failed on the last of 8 tries. A rate
+    limit snoozes and spends no try. `openReminder` writes the message with a new link and changes no
+    state; `markReminder` stores `done` or `skipped`. A card leaves the list while it is not worth
+    sending.
+  - Delivery is at least once. The state is stored after the send, in up to 3 tries; if none is stored,
+    the row stays `queued` and the next tick mails it again.
 - **Connected calendars** (`calendars/jobs.go`, queue `integrations`, but for the mail). No transaction is
   open while Google is asked. Busy times and the account's name are stored only if the connection still has
   the token they were asked with (`current`), and an event is noted only if the app's calendar is still the
@@ -1102,3 +1138,4 @@ None open.
 | 39 | A 403 from Google with no reason is retried, and is no proof that the calendar is gone; nor is one about the grant or our project (`insufficientPermissions`, `accessNotConfigured`) | Making a new calendar for a wrong setting would leave spare ones and report deletes that never happened. The cost: a sync that is late. | Reading every 403 as "calendar gone". |
 | 40 | Disconnecting deletes the connection, then revokes the access (Data model, Connected calendars) | The other way round, a job could find the access over and mail an artist who is leaving. Revoking ends the grant for every studio where that account is connected, which is accepted. | Revoking first; not revoking. |
 | 41 | Switching to another Google account, or disconnecting in the middle of a sign-in, drops the token without revoking it | Accepted: the grant stays listed in that person's Google account, with no token here, until they remove it. | Revoking the token that is dropped. |
+| 42 | A reminder is a row, and its mail is queued from the rows that still wait | The uniqueness of the row makes each go out once. Queueing only what was just inserted would lose a reminder whose job ended with nothing sent, as one worked by the previous image does. What a mail cannot do becomes a card for staff. | A flag on the session; enqueueing only on insert; `tellIn`, which would make a reminder the session's last mail. |

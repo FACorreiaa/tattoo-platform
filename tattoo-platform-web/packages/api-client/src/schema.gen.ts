@@ -1965,7 +1965,7 @@ export interface paths {
         };
         /**
          * The reminders to send by hand (staff only)
-         * @description The reminders whose client has no email, or whose mail did not go through, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare 72 hours after its end. remindersToSend of listAgenda is how many there are.
+         * @description The reminders whose client has no email, or whose mail did not go through, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare 72 hours after its end, or while the studio has no aftercare text. remindersToSend of listAgenda is how many there are.
          */
         get: operations["listReminderQueue"];
         put?: never;
