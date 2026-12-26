@@ -919,7 +919,7 @@ is configuration plus a `main`.
   its start, and `h24`, from 24 to 2 hours before; a confirmed or completed one has `aftercare`, from 24
   to 72 hours after its end, when the studio has an aftercare text. A session that was confirmed, or
   last given its time, less than 50 hours before the start gets no `h48`, less than 26 hours no `h24`, and
-  one entered once it was past gets no aftercare. A quiet booking or move (`notifyClient: false`) counts
+  one booked, or given a new time, length or artist, once it had started gets no aftercare. A quiet booking or move (`notifyClient: false`) counts
   like any other, and so does a change of length or artist alone, whether or not the client was told. So a
   session booked or moved quietly less than 26 hours before gets no mail before it (the aftercare still
   follows), and such a change between 26 and 24 hours before (50 and 48 for `h48`) drops that reminder.
