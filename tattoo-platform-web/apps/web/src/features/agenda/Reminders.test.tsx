@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 
-import { OTHER, session } from "./agendaFixtures.ts";
+import { agenda, OTHER, session } from "./agendaFixtures.ts";
 import { press } from "./agendaHarness.ts";
 import { answering, READ_AGENDA, TWO_ARTISTS } from "./agendaPagesHarness.ts";
 import {
@@ -50,6 +50,18 @@ describe("the reminders to send by hand, on the agenda", () => {
     expect.assertions(2);
 
     await openReminders(answering({ remindersToSend: 0 }), AGENDA);
+    await screen.findByText(m.agenda_week_empty());
+
+    expect(screen.queryByText(/por enviar/u)).toBeNull();
+    expect(screen.queryByRole("button", { name: SEND })).toBeNull();
+  });
+
+  it("says nothing when the API is too old to count them", async () => {
+    expect.assertions(2);
+
+    // What an older build answers, to a page that is newer than it: no count at all.
+    const older = { ...agenda(), remindersToSend: undefined };
+    await openReminders({ ...answering({}), [READ_AGENDA]: () => Response.json(older) }, AGENDA);
     await screen.findByText(m.agenda_week_empty());
 
     expect(screen.queryByText(/por enviar/u)).toBeNull();
