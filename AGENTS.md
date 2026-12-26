@@ -268,7 +268,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      insights only through its small `Visitors` port, wired in
                                      `httpx`/`cmd/server`), agenda the services, the artists' hours
                                      and time off, the sessions, public booking and its private
-                                     links, the policies, and the tick, purge and
+                                     links, the policies, the reminders (mail, and
+                                     a queue to send by hand), and the tick, purge and
                                      send_appointment_email jobs (it reaches the ledger, the leads
                                      and who a visitor is through its `Ledger`, `Leads` and
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
@@ -292,8 +293,9 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      inbox, lead card and intake rules),
                                      booking (public: the services and policies on `/$slug`, the
                                      `/$slug/book` form and the private link's page),
-                                     agenda (`/app/agenda`, `/app/services`, today's sessions on
-                                     the home and the session on the lead card),
+                                     agenda (`/app/agenda`, with the queue of reminders to send
+                                     by hand, `/app/services`, today's sessions on the home and the
+                                     session on the lead card),
                                      integrations (an artist's own Google Calendar: the card on
                                      `/app/agenda/settings` and the line on `/app/agenda`; the studio's
                                      Instagram: the card on `/app/studio` and the panel under a post),
@@ -400,6 +402,9 @@ llm, imaging); do not create them before a task needs them.
   create, withdrawn seeded consents), deletes its leads and visitors' drafts and resets its
   intake rules, but never deletes clients, and `clients.spec.ts` adds one each run. Assert the
   tier spread in `TestSeedTierSpread`, not in e2e.
+- **Spending the seed's one reminder.** `task seed` books Vasco Antunes, a client with a phone and no
+  email, for tomorrow at 17:00, and writes that session's `h24` reminder as `to_send` itself.
+  `reminders.spec.ts` marks it sent, so it reseeds before and after; another spec that marks it must too.
 - **Linking to the client list at `/app`.** `/app` is the console home; the client list is
   `/app/clients`: `/app` became the console home, so the list moved.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
@@ -449,7 +454,9 @@ llm, imaging); do not create them before a task needs them.
   `jobstest.WorkAvailable` never ends. Snooze longer.
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
-  sent. A reminder needs a way of its own.
+  sent. A reminder has a way of its own: `queueReminders` stores and enqueues it,
+  `sendReminder` sends it, and `Kind.worthSending` says whether it still should, written in SQL too in
+  `ListReminderQueue`; change the two together (`TestWorthSendingMatchesSQL`).
 - **Merging a migration numbered below one already on `main`.** goose refuses to run it ("missing
   (out-of-order) migration"), and only on a database that has the later one: production, never CI. The branch
   that merges second renumbers its own above everything on `main`.
