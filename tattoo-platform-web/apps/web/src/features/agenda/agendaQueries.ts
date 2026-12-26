@@ -83,7 +83,10 @@ async function fetchAgenda(query: { from: string; to: string; artistId?: string 
   if (data === undefined) {
     throw new ApiFailureError("GET /agenda", response, error);
   }
-  return data;
+  // A page newer than the API it talks to, during a rollout or after a rollback, gets an answer with no count,
+  // whatever the type says.
+  const sent: Partial<Agenda> = data;
+  return { ...data, remindersToSend: sent.remindersToSend ?? 0 };
 }
 
 /** The time off entered by hand, of every artist, in a window of whole days in the studio. */

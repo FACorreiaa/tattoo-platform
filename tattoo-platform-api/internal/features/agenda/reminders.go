@@ -77,7 +77,9 @@ func dueKinds(a *sqlc.Appointment, aftercare string, now time.Time, loc *time.Lo
 	if !daytime(now, loc) {
 		return nil
 	}
-	known := a.TimeSetAt // when the client was last told the time
+	// When the session was confirmed or last given its time, quiet changes and changes of length or artist
+	// alone included, whether or not the client was told.
+	known := a.TimeSetAt
 	if a.ConfirmedAt != nil && a.ConfirmedAt.After(known) {
 		known = *a.ConfirmedAt
 	}

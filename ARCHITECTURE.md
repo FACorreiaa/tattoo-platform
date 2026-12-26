@@ -917,9 +917,13 @@ is configuration plus a `main`.
     shared, so a confirmation can wait behind a large campaign.
 - **Reminders** (`agenda/reminders.go`). A confirmed session has `h48`, made from 48 to 24 hours before
   its start, and `h24`, from 24 to 2 hours before; a confirmed or completed one has `aftercare`, from 24
-  to 72 hours after its end, when the studio has an aftercare text. A client who was last told the time,
-  or confirmed, less than 50 hours before the start gets no `h48`, less than 26 hours no `h24`, and a
-  session entered once it was past gets no aftercare. `notifyClient: false` does not stop any of them.
+  to 72 hours after its end, when the studio has an aftercare text. A session that was confirmed, or
+  last given its time, less than 50 hours before the start gets no `h48`, less than 26 hours no `h24`, and
+  one entered once it was past gets no aftercare. A quiet booking or move (`notifyClient: false`) counts
+  like any other, and so does a change of length or artist alone, whether or not the client was told. So a
+  session booked or moved quietly less than 26 hours before gets no mail before it (the aftercare still
+  follows), and such a change between 26 and 24 hours before (50 and 48 for `h48`) drops that reminder.
+  `notifyClient: false` stops no other reminder.
   - *Mail.* The kinds are `h48`, `h24` and `aftercare` of `send_appointment_email`. Their arguments are
     ids, the kind and `starts_at`, and no `revision`: they are about the session's time, not a change, so
     they go round `tellIn` and `client_mail_revision`, and a confirmation that waits is still sent. `h48`
