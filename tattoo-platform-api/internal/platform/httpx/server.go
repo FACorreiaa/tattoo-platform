@@ -27,6 +27,7 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/social"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -82,6 +83,9 @@ type Deps struct {
 	// Calendars serves an artist's connected calendar and the public GET
 	// /oauth/google/callback route. Nil only in tests that do not reach it.
 	Calendars *calendars.Handler
+	// Social serves the studio's Instagram and the public GET /oauth/instagram/callback
+	// route. Nil only in tests that do not reach it.
+	Social *social.Handler
 	// Outbox is the dev mailer, read by GET /dev/outbox/latest. Nil outside dev.
 	Outbox *mailer.Outbox
 	// Blobs is the object store; later features presign uploads through it. GET /me reports
@@ -111,6 +115,7 @@ type handlers struct {
 	intake    *intake.Handler
 	agenda    *agenda.Handler
 	calendars *calendars.Handler
+	social    *social.Handler
 }
 
 var _ api.StrictServerInterface = (*handlers)(nil)
@@ -531,6 +536,7 @@ func NewServer(deps Deps) *echo.Echo {
 		intake:    deps.Intake,
 		agenda:    deps.Agenda,
 		calendars: deps.Calendars,
+		social:    deps.Social,
 	}
 	var used func(context.Context, tenancy.Principal)
 	if deps.Identity != nil {
@@ -552,6 +558,10 @@ func NewServer(deps Deps) *echo.Echo {
 	// contract. The access guard does not run for it; the handler checks who is signed in.
 	if deps.Calendars != nil {
 		e.GET("/oauth/google/callback", deps.Calendars.Callback)
+	}
+	// And Instagram here, in the same way.
+	if deps.Social != nil {
+		e.GET("/oauth/instagram/callback", deps.Social.Callback)
 	}
 
 	if deps.MetricsSecret != "" {
@@ -1029,4 +1039,24 @@ func (h *handlers) UpdateCalendarConnection(ctx context.Context, req api.UpdateC
 
 func (h *handlers) DisconnectCalendar(ctx context.Context, req api.DisconnectCalendarRequestObject) (api.DisconnectCalendarResponseObject, error) {
 	return h.calendars.DisconnectCalendar(ctx, req)
+}
+
+func (h *handlers) GetInstagramConnection(ctx context.Context, req api.GetInstagramConnectionRequestObject) (api.GetInstagramConnectionResponseObject, error) {
+	return h.social.GetInstagramConnection(ctx, req)
+}
+
+func (h *handlers) ConnectInstagram(ctx context.Context, req api.ConnectInstagramRequestObject) (api.ConnectInstagramResponseObject, error) {
+	return h.social.ConnectInstagram(ctx, req)
+}
+
+func (h *handlers) DisconnectInstagram(ctx context.Context, req api.DisconnectInstagramRequestObject) (api.DisconnectInstagramResponseObject, error) {
+	return h.social.DisconnectInstagram(ctx, req)
+}
+
+func (h *handlers) GetCrosspost(ctx context.Context, req api.GetCrosspostRequestObject) (api.GetCrosspostResponseObject, error) {
+	return h.social.GetCrosspost(ctx, req)
+}
+
+func (h *handlers) CreateCrosspost(ctx context.Context, req api.CreateCrosspostRequestObject) (api.CreateCrosspostResponseObject, error) {
+	return h.social.CreateCrosspost(ctx, req)
 }

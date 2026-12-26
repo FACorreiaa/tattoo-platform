@@ -3,6 +3,7 @@ package portfolio
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -507,21 +508,33 @@ func (h *Handler) GetPublicPost(ctx context.Context, req api.GetPublicPostReques
 	return api.GetPublicPost200JSONResponse(publicPostToAPI(&post)), nil
 }
 
-// GetPublicMedia streams one variant of a studio's public image; the generated response
+// GetPublicMedia streams one variant of a studio's public image, or the Instagram copy of a
+// photo in a published post (media.RenditionFile); the generated response
 // closes the reader. Every refusal is the same 404, whatever its reason.
 func (h *Handler) GetPublicMedia(ctx context.Context, req api.GetPublicMediaRequestObject) (api.GetPublicMediaResponseObject, error) {
 	match := fileName.FindStringSubmatch(req.File)
+	isRendition := req.File == media.RenditionFile
 	id, ok := parseID(req.MediaId)
-	if match == nil || !ok {
+	if (match == nil && !isRendition) || !ok {
 		return api.GetPublicMedia404JSONResponse(errNotFound), nil
 	}
-	width, _ := strconv.Atoi(match[1]) // at most five digits
-	ext := match[2]
 	var current func(string) bool
 	if req.Params.IfNoneMatch != nil {
 		current = func(etag string) bool { return etagMatches(*req.Params.IfNoneMatch, quoteETag(etag)) }
 	}
-	rc, obj, err := h.svc.OpenPublicMedia(ctx, req.Slug, id, width, ext, current)
+	var (
+		rc  io.ReadCloser
+		obj storage.Object
+		err error
+	)
+	ext := "jpg"
+	if isRendition {
+		rc, obj, err = h.svc.OpenPublicRendition(ctx, req.Slug, id, current)
+	} else {
+		width, _ := strconv.Atoi(match[1]) // at most five digits
+		ext = match[2]
+		rc, obj, err = h.svc.OpenPublicMedia(ctx, req.Slug, id, width, ext, current)
+	}
 	if errors.Is(err, ErrNotFound) {
 		return api.GetPublicMedia404JSONResponse(errNotFound), nil
 	}

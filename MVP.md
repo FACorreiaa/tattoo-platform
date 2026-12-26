@@ -72,7 +72,7 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 
 **Feature 5: portfolio**
 - [x] Posts, uploads, variants, public gallery (#15)
-- [ ] Instagram cross-post, token refresh job (2c)
+- [ ] Instagram cross-post, token refresh job (2c) *(built; off until the owner's Meta app exists, and ticked after the live check below)*
 - [x] *(feedback)* Posts tagged with styles (superseded by tag groups)
 - [x] *(feedback)* Tag groups per studio (Estilo, Assunto), a Tipo per photo, and a combinable, shareable gallery filter (#28)
 
@@ -270,6 +270,19 @@ Before many studios:
 - [ ] Google's verification of the app, with the privacy page (`/legal/privacy`, waits for the lawyer's text)
 - [ ] A limit on how often an artist can connect or list calendars: one could use up the shared Google quota
 - [ ] Removing or demoting a member must delete their calendar connection, or the jobs go on using it
+
+## Instagram (Phase 2c)
+
+Before its release:
+- [ ] The owner's Meta app: the product "Instagram", API setup with Instagram login, the permissions `instagram_business_basic` and `instagram_business_content_publish`, and the redirect address `https://www.betastudio.facorreia.com/api/oauth/instagram/callback`
+- [ ] Each pilot studio's account is professional, is added as an Instagram tester, and its owner accepted it in Instagram's settings
+- [ ] Infra PR: `INSTAGRAM_APP_ID` and `INSTAGRAM_APP_SECRET`, with `TOKEN_ENCRYPTION_KEY` in the same merge if it is not there yet
+- [ ] Check that the ingress logs no query of `/api/oauth/instagram/callback`
+- [ ] Live check: one photo to a **test** account first, then a carousel, then the pilot. Meta's pages disagree on the most photos in a carousel (10 or 20) and posts a day (50 or 100)
+
+Before many studios:
+- [ ] Meta's app review, which needs the privacy page and a way to ask for deletion of data
+- [ ] Unpublishing or deleting a post here does not remove it from Instagram, whose API cannot; the page says so
 
 ## Not in the MVP
 

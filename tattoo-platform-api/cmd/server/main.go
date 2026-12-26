@@ -21,6 +21,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"tt-platform-api/internal/adapters/googlecalendar"
+	"tt-platform-api/internal/adapters/instagram"
 	"tt-platform-api/internal/config"
 	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
@@ -35,6 +36,7 @@ import (
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
 	"tt-platform-api/internal/features/sharing"
+	"tt-platform-api/internal/features/social"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
 	"tt-platform-api/internal/features/vip"
@@ -106,6 +108,7 @@ func run() error {
 	portfolioSvc := portfolio.NewService(runner, blobs, tenSvc, time.Now)
 	intakeSvc := intake.NewService(runner, intakeUploads{portfolioSvc}, insightsSvc, mail,
 		intake.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)
+	socialSvc := social.NewService(runner, time.Now, mail, portfolioSvc, socialConfig(cfg))
 	calendarsSvc := calendars.NewService(runner, time.Now, mail, calendarConfig(cfg))
 	agendaSvc := agenda.NewService(runner, time.Now, vipSvc, intakeSvc, insightsSvc, calendarsSvc, mail, agenda.Config{PublicBaseURL: cfg.PublicBaseURL})
 
@@ -119,6 +122,7 @@ func run() error {
 		intakeSvc.AddWorkers(workers)
 		agendaSvc.AddWorkers(workers)
 		calendarsSvc.AddWorkers(workers)
+		socialSvc.AddWorkers(workers)
 		vipPeriodic, err := vip.PeriodicJobs()
 		if err != nil {
 			return err
@@ -128,7 +132,7 @@ func run() error {
 			return err
 		}
 		stopJobs, err := jobs.Start(ctx, pool, workers,
-			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs(), agenda.PeriodicJobs(), calendarsSvc.PeriodicJobs()))
+			slices.Concat(identity.PeriodicJobs(), vipPeriodic, insightsPeriodic, portfolio.PeriodicJobs(), intake.PeriodicJobs(), agenda.PeriodicJobs(), calendarsSvc.PeriodicJobs(), socialSvc.PeriodicJobs()))
 		if err != nil {
 			return err
 		}
@@ -160,6 +164,7 @@ func run() error {
 		Intake:         intake.NewHandler(intakeSvc, tenSvc),
 		Agenda:         agenda.NewHandler(agendaSvc, tenSvc),
 		Calendars:      calendars.NewHandler(calendarsSvc),
+		Social:         social.NewHandler(socialSvc),
 		Outbox:         outbox,
 		Blobs:          blobs,
 		DevBlobs:       storage.DevHandler(blobs),
@@ -174,6 +179,7 @@ func run() error {
 	procs := runtime.GOMAXPROCS(0) //nolint:forbidigo // 0 reads the value, it sets nothing
 	slog.Info("listening", "addr", cfg.HTTPAddr, "env", cfg.Env, "run_jobs", cfg.RunJobs, "db_max_conns", cfg.DBMaxConns, "web_dir", cfg.WebDir, "web_theme", cfg.WebTheme,
 		"google_calendar", cfg.GoogleClientID != "",
+		"instagram", cfg.InstagramAppID != "",
 		"gomaxprocs", procs, "gomaxprocs_env", os.Getenv("GOMAXPROCS"), "godebug_env", os.Getenv("GODEBUG"))
 
 	// Start returns nil after a clean graceful shutdown on ctx cancellation.
@@ -214,6 +220,19 @@ func calendarConfig(cfg config.Config) calendars.Config {
 	}
 	if cfg.GoogleClientID != "" { // else Vendor stays nil, and not a nil *Client in it
 		c.Vendor = googlecalendar.New(googlecalendar.Config{ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret})
+	}
+	return c
+}
+
+// socialConfig is the Instagram studios connect: the real one when it is configured, and the fake
+// for every studio in dev.
+func socialConfig(cfg config.Config) social.Config {
+	c := social.Config{
+		PublicBaseURL: cfg.PublicBaseURL, Box: cfg.TokenBox,
+		Fake: social.NewFake(time.Now), FakeAll: cfg.Env == "dev", FakeSlugs: cfg.IntegrationsFakeSlugs,
+	}
+	if cfg.InstagramAppID != "" { // else Vendor stays nil, and not a nil *Client in it
+		c.Vendor = instagram.New(instagram.Config{AppID: cfg.InstagramAppID, AppSecret: cfg.InstagramAppSecret})
 	}
 	return c
 }

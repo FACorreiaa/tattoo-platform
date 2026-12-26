@@ -43,14 +43,14 @@ function useCalendarNews(): CalendarNews {
 }
 
 /** Takes the focus to the card's heading, at the top of the screen, once for each `reason`; not without one. */
-function useGoToCard(reason: string | undefined): void {
+function useGoToCard(reason: string | undefined, headingId?: string): void {
   useEffect(() => {
     if (reason !== undefined) {
-      const heading = cardHeading();
+      const heading = cardHeading(headingId);
       heading?.focus({ preventScroll: true });
       heading?.scrollIntoView({ block: "start" });
     }
-  }, [reason]);
+  }, [headingId, reason]);
 }
 
 export type { News };

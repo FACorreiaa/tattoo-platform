@@ -139,3 +139,39 @@ SET photo_style_id = nullif((@style_ids::uuid[])[v.ord], '00000000-0000-0000-000
     updated_at = now()
 FROM unnest(@media_ids::uuid[]) WITH ORDINALITY AS v (media_id, ord)
 WHERE m.id = v.media_id;
+
+-- name: AskForRenditions :many
+-- The ready ones of ids that have no Instagram copy yet, an earlier failure cleared: the
+-- media to queue make_instagram_rendition for.
+UPDATE media
+SET ig_failure = NULL, updated_at = now()
+WHERE id = ANY (@ids::uuid[]) AND state = 'ready' AND ig_width IS NULL
+RETURNING id;
+
+-- name: MarkRenditionReady :execrows
+-- The Instagram copy is stored. Zero rows: the media is gone.
+UPDATE media
+SET ig_width = @width::int, ig_height = @height::int, ig_failure = NULL, updated_at = now()
+WHERE id = @id AND state = 'ready';
+
+-- name: MarkRenditionFailed :exec
+-- reason is aspect or unsupported, or processing_failed when the job's last attempt failed.
+UPDATE media
+SET ig_failure = @reason::text, updated_at = now()
+WHERE id = @id AND state = 'ready' AND ig_width IS NULL;
+
+-- name: PublicRenditionVisible :one
+-- Whether the public may fetch the Instagram copy of a media of tenant_id (the studio the
+-- slug names): it has one, and is in a published post. A logo or a cover never has one. Run
+-- it as rls.System(tenant_id).
+SELECT EXISTS (
+    SELECT 1
+    FROM media m
+    JOIN post_media pm ON pm.tenant_id = m.tenant_id AND pm.media_id = m.id
+    JOIN posts p ON p.tenant_id = pm.tenant_id AND p.id = pm.post_id
+    WHERE m.tenant_id = @tenant_id
+      AND m.id = @media_id
+      AND m.state = 'ready'
+      AND m.ig_width IS NOT NULL
+      AND p.state = 'published'
+)::bool AS visible;

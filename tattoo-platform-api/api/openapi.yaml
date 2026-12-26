@@ -1353,6 +1353,122 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /studio/instagram:
+    get:
+      operationId: getInstagramConnection
+      summary: The studio's own Instagram account (owner)
+      description: >-
+        What is stored; it asks nothing of Instagram.
+      responses:
+        "200":
+          description: The connection.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramConnection"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or anyone but the owner (owner_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: disconnectInstagram
+      summary: Disconnect the studio's Instagram account (owner)
+      description: >-
+        Forgets the access. What was published there stays, and stays known, so that connecting
+        the same account again cannot send a post twice. With none connected it does nothing.
+        Send X-Tp-Tenant.
+      responses:
+        "204":
+          description: Nothing is connected.
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or anyone but the owner (owner_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /studio/instagram/connect:
+    post:
+      operationId: connectInstagram
+      summary: Start connecting an Instagram account (owner)
+      description: >-
+        Gives the address to send the browser to, good once and for ten minutes. It comes back to
+        /app/studio with instagram=connected, denied, permission (the account did not let the app
+        publish) or failed. An account already connected keeps working until then. Send
+        X-Tp-Tenant.
+      responses:
+        "200":
+          description: Where to go.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstagramConnectStart"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or anyone but the owner (owner_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed), or the studio has no Instagram to connect to (instagram_off).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /studio/profile:
     get:
       operationId: getStudioProfile
@@ -3781,6 +3897,115 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /posts/{postId}/instagram:
+    get:
+      operationId: getCrosspost
+      summary: A post at the studio's Instagram (owner)
+      description: >-
+        Whether it can be sent, how Instagram will crop it, and what became of it. It asks nothing
+        of Instagram.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      responses:
+        "200":
+          description: The post at Instagram.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrosspostView"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or anyone but the owner (owner_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such post in the studio (code post_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    post:
+      operationId: createCrosspost
+      summary: Publish a post on the studio's Instagram (owner)
+      description: >-
+        Sends it in the background: read it again until its state is no longer sending. A post
+        goes to an account once. One that failed can be sent again; when its error is
+        check_instagram, that only asks Instagram what became of it, with the caption it had. Send
+        X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/PostId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrosspostInput"
+      responses:
+        "202":
+          description: On its way.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrosspostView"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), or anyone but the owner (owner_only).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such post in the studio (code post_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed), the studio has no Instagram to connect to (instagram_off), none is connected (instagram_not_connected) or it must be connected again (instagram_needs_reauth), the post is not on the studio's page (post_not_published), or it was sent already or is on its way (already_crossposted).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Over 2200 characters, 30 hashtags or 20 mentions, or a control character (code invalid_caption); a photo too tall, too wide or too small for Instagram (aspect_unsupported); or one that would lose too much in the shape of the first (aspect_mixed). getCrosspost names the photo.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /posts/{postId}/unpublish:
     post:
       operationId: unpublishPost
@@ -3947,8 +4172,9 @@ paths:
       summary: One variant of a studio's public image
       description: >-
         Answers only for a ready image of the slug's studio that is in a published post
-        or is its logo or cover, at a width and format it has. Every other case is the
-        same 404.
+        or is its logo or cover, at a width and format it has; or, as ig.jpg, for the
+        Instagram copy of a photo in a published post, which Instagram fetches from here.
+        Every other case is the same 404.
       parameters:
         - $ref: "#/components/parameters/StudioSlug"
         - name: mediaId
@@ -9281,6 +9507,87 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Appointment"
+    InstagramConnection:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: ["off", none, active, needs_reauth]
+          description: >-
+            off: this studio has no Instagram to connect to. needs_reauth: the access ended, and
+            the owner must connect again.
+        username:
+          type: string
+          description: The account, when one is or was connected and it is known.
+    InstagramConnectStart:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+    CrosspostInput:
+      type: object
+      required: [caption]
+      properties:
+        caption:
+          type: string
+          description: May be empty.
+    CrosspostView:
+      type: object
+      required: [connection]
+      properties:
+        connection:
+          $ref: "#/components/schemas/InstagramConnection"
+        shape:
+          $ref: "#/components/schemas/CrosspostShape"
+        problem:
+          $ref: "#/components/schemas/CrosspostProblem"
+        crosspost:
+          $ref: "#/components/schemas/Crosspost"
+    CrosspostShape:
+      type: object
+      description: >-
+        The shape every photo is shown in at Instagram, cropped around its middle: that of the
+        first one. Missing while the post has a problem.
+      required: [width, height]
+      properties:
+        width:
+          type: integer
+        height:
+          type: integer
+    CrosspostProblem:
+      type: object
+      description: Why Instagram would not take the post.
+      required: [code, mediaId]
+      properties:
+        code:
+          type: string
+          enum: [aspect_unsupported, aspect_mixed]
+        mediaId:
+          type: string
+          format: uuid
+          description: The first photo it is about.
+    Crosspost:
+      type: object
+      description: What became of the post at the account connected now, or last.
+      required: [state, requestedAt]
+      properties:
+        state:
+          type: string
+          enum: [sending, published, failed]
+        permalink:
+          type: string
+          description: Its address at Instagram, when it is known.
+        requestedAt:
+          type: string
+          format: date-time
+        errorCode:
+          type: string
+          enum: [check_instagram, not_connected, post_not_published, no_permission, restricted, caption, photo, not_ready, refused]
+          description: >-
+            Why it failed. check_instagram: nobody knows whether it was published. With any other,
+            it was not.
     CalendarConnection:
       type: object
       required: [status, canWrite, canReadBusy, calendarReady, unreadable]

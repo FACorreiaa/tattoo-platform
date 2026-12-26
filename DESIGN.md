@@ -448,6 +448,21 @@ because "Guardar" for the hours is the page's primary.
 - **Disconnecting** asks in a `ModalDialog` that says what stops counting, what stays in Google, that
   connecting again makes a second calendar there, and that the same account in another studio goes too.
 
+### Instagram
+
+For the owner alone, and nothing at all where the studio cannot have one.
+
+- **The card,** last on `/app/studio`, follows Google Calendar's: not connected, connected, an access that ended,
+  what just happened, disconnecting. Its buttons are secondary and ghost: the page's primary is "Guardar".
+- **The panel,** last on a post that is published. "Publicar no Instagram" (secondary) opens the form in place:
+  every photo in the shape Instagram gives it, a caption of its own with its count, the account it goes to, and
+  "Publicar agora" (secondary, as "Guardar alterações" is the primary) with a ghost "Cancelar". Each time
+  something takes the pressed button away, the heading has the focus.
+- **On its way,** one plain line, and that the page can be left. **Published,** the link to it, and no button any more.
+- **A photo that does not fit** is named by its number with what to do, in place of the button. **What failed**
+  has the warning icon and the reason above it. When nobody knows whether it was published, the button is
+  "Verificar outra vez", and the words say that it never publishes twice.
+
 ### Public booking
 
 - **Offer.** After the gallery on `/{slug}`, a lazy chunk: "Serviços" in the display face at `text-3xl`,

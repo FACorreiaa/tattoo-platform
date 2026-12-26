@@ -65,9 +65,13 @@ type Config struct {
 	// connect their calendar. Both empty: Google is off.
 	GoogleClientID     string `env:"GOOGLE_CLIENT_ID"`
 	GoogleClientSecret string `env:"GOOGLE_CLIENT_SECRET"`
+	// InstagramAppID and InstagramAppSecret are the Instagram app's, from the Meta app's "API
+	// setup with Instagram login", for studios that publish there. Both empty: it is off.
+	InstagramAppID     string `env:"INSTAGRAM_APP_ID"`
+	InstagramAppSecret string `env:"INSTAGRAM_APP_SECRET"`
 	// TokenEncryptionKey encrypts the tokens of connected accounts: 32 bytes in base64
-	// (openssl rand -base64 32). Another key, and everybody has to connect again. Google
-	// cannot do without it. In dev it is devTokenKey when none is set.
+	// (openssl rand -base64 32). Another key, and everybody has to connect again. Google and
+	// Instagram cannot do without it. In dev it is devTokenKey when none is set.
 	TokenEncryptionKey string `env:"TOKEN_ENCRYPTION_KEY"`
 	// TokenBox seals with TokenEncryptionKey; nil when there is none. Made by Load.
 	TokenBox *secretbox.Box `env:"-"`
@@ -99,8 +103,8 @@ var Envs = []string{"dev", "staging", "prod"}
 
 // Load parses the environment into a Config. It fails when a required variable is
 // missing, ENV is not one of Envs, TRUSTED_PROXIES is missing outside dev, or a number is
-// out of range, or WEB_THEME is not a theme name, or Google or TOKEN_ENCRYPTION_KEY is only
-// half set.
+// out of range, or WEB_THEME is not a theme name, or Google, Instagram or
+// TOKEN_ENCRYPTION_KEY is only half set.
 func Load() (Config, error) {
 	cfg, err := env.ParseAs[Config]()
 	if err != nil {
@@ -136,17 +140,27 @@ func Load() (Config, error) {
 // tokenBox checks the settings of the connected accounts and returns the box their tokens are
 // sealed in, nil without a key. No error holds a value.
 func tokenBox(cfg Config) (*secretbox.Box, error) {
-	switch hasID, hasSecret := cfg.GoogleClientID != "", cfg.GoogleClientSecret != ""; {
-	case hasID && !hasSecret:
-		return nil, errors.New("config: GOOGLE_CLIENT_ID is set and GOOGLE_CLIENT_SECRET is not")
-	case hasSecret && !hasID:
-		return nil, errors.New("config: GOOGLE_CLIENT_SECRET is set and GOOGLE_CLIENT_ID is not")
+	needs := "" // the name of a vendor's id that is set
+	for _, v := range []struct{ idName, id, secretName, secret string }{
+		{"INSTAGRAM_APP_ID", cfg.InstagramAppID, "INSTAGRAM_APP_SECRET", cfg.InstagramAppSecret},
+		{"GOOGLE_CLIENT_ID", cfg.GoogleClientID, "GOOGLE_CLIENT_SECRET", cfg.GoogleClientSecret},
+	} {
+		switch {
+		case v.id != "" && v.secret == "":
+			return nil, fmt.Errorf("config: %s is set and %s is not", v.idName, v.secretName)
+		case v.secret != "" && v.id == "":
+			return nil, fmt.Errorf("config: %s is set and %s is not", v.secretName, v.idName)
+		case v.id != "":
+			needs = v.idName
+		}
+	}
+	switch {
 	case cfg.TokenEncryptionKey != "":
 		// Below.
 	case cfg.Env == "dev":
 		return secretbox.New([]byte(devTokenKey))
-	case hasID:
-		return nil, errors.New("config: TOKEN_ENCRYPTION_KEY is required with GOOGLE_CLIENT_ID")
+	case needs != "":
+		return nil, fmt.Errorf("config: TOKEN_ENCRYPTION_KEY is required with %s", needs)
 	default:
 		return nil, nil
 	}

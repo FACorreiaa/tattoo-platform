@@ -97,6 +97,7 @@ func (SweepAllTenantsArgs) InsertOpts() river.InsertOpts {
 // AddWorkers registers portfolio's workers.
 func (s *Service) AddWorkers(w *river.Workers) {
 	river.AddWorker(w, &makeVariantsWorker{svc: s})
+	river.AddWorker(w, &makeRenditionWorker{svc: s})
 	river.AddWorker(w, &deleteObjectsWorker{svc: s})
 	river.AddWorker(w, &sweepMediaWorker{svc: s})
 	river.AddWorker(w, &sweepAllTenantsWorker{svc: s})
@@ -274,7 +275,12 @@ var errOriginalTooLarge = errors.New("portfolio: original over media.MaxBytes")
 
 // readOriginal reads the original, at most media.MaxBytes of it.
 func (s *Service) readOriginal(ctx context.Context, tenantID, mediaID uuid.UUID) ([]byte, error) {
-	rc, _, err := s.store.Open(ctx, media.OriginalKey(tenantID, mediaID))
+	return s.readObject(ctx, media.OriginalKey(tenantID, mediaID))
+}
+
+// readObject reads the object at key, at most media.MaxBytes of it.
+func (s *Service) readObject(ctx context.Context, key string) ([]byte, error) {
+	rc, _, err := s.store.Open(ctx, key)
 	if err != nil {
 		return nil, err
 	}
@@ -406,7 +412,7 @@ func unknownVariantKeys(tenantID, mediaID uuid.UUID) []string {
 }
 
 // objectKeys are the blobs a media's row knows: its original and, once it is ready, its
-// variants.
+// variants and the Instagram copy it may have.
 func objectKeys(tenantID, mediaID uuid.UUID, widths []int32, format *string) []string {
 	keys := []string{media.OriginalKey(tenantID, mediaID)}
 	if format == nil {
@@ -415,7 +421,7 @@ func objectKeys(tenantID, mediaID uuid.UUID, widths []int32, format *string) []s
 	for _, w := range widths {
 		keys = append(keys, media.VariantKey(tenantID, mediaID, int(w), *format))
 	}
-	return keys
+	return append(keys, media.RenditionKey(tenantID, mediaID))
 }
 
 func contentTypeFor(ext string) string {

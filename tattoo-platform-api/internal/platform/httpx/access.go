@@ -203,6 +203,13 @@ var operationAccess = map[string]access{
 	"ListCalendars":            accessStaff,
 	"UpdateCalendarConnection": accessStaff,
 	"DisconnectCalendar":       accessStaff,
+	// The studio's own Instagram, and what is sent there. GET /oauth/instagram/callback is a
+	// plain route, not an operation; the service checks the role again for it.
+	"GetInstagramConnection": accessOwner,
+	"ConnectInstagram":       accessOwner,
+	"DisconnectInstagram":    accessOwner,
+	"GetCrosspost":           accessOwner,
+	"CreateCrosspost":        accessOwner,
 	// The studio's policies: staff read them, the owner changes them. The public offer and
 	// its free slots name the studio by slug, so they are not in staleTabOps.
 	"GetPolicies":      accessStaff,

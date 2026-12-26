@@ -12,10 +12,39 @@ import (
 	"github.com/google/uuid"
 )
 
+const askForRenditions = `-- name: AskForRenditions :many
+UPDATE media
+SET ig_failure = NULL, updated_at = now()
+WHERE id = ANY ($1::uuid[]) AND state = 'ready' AND ig_width IS NULL
+RETURNING id
+`
+
+// The ready ones of ids that have no Instagram copy yet, an earlier failure cleared: the
+// media to queue make_instagram_rendition for.
+func (q *Queries) AskForRenditions(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, askForRenditions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createIntakeMedia = `-- name: CreateIntakeMedia :one
 INSERT INTO media (tenant_id, kind, content_type, bytes, intake_session_id)
 VALUES ($1, $2, $3, $4, $5::uuid)
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id, ig_width, ig_height, ig_failure
 `
 
 type CreateIntakeMediaParams struct {
@@ -55,6 +84,9 @@ func (q *Queries) CreateIntakeMedia(ctx context.Context, arg CreateIntakeMediaPa
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
 		&i.IntakeSessionID,
+		&i.IgWidth,
+		&i.IgHeight,
+		&i.IgFailure,
 	)
 	return i, err
 }
@@ -63,7 +95,7 @@ const createMedia = `-- name: CreateMedia :one
 
 INSERT INTO media (tenant_id, kind, content_type, bytes, created_by)
 VALUES ($1, $2, $3, $4, $5)
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id, ig_width, ig_height, ig_failure
 `
 
 type CreateMediaParams struct {
@@ -105,6 +137,9 @@ func (q *Queries) CreateMedia(ctx context.Context, arg CreateMediaParams) (Media
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
 		&i.IntakeSessionID,
+		&i.IgWidth,
+		&i.IgHeight,
+		&i.IgFailure,
 	)
 	return i, err
 }
@@ -171,7 +206,7 @@ func (q *Queries) FailStuckMedia(ctx context.Context, now time.Time) (int64, err
 }
 
 const getMedia = `-- name: GetMedia :one
-SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id FROM media WHERE id = $1
+SELECT tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id, ig_width, ig_height, ig_failure FROM media WHERE id = $1
 `
 
 func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
@@ -196,6 +231,9 @@ func (q *Queries) GetMedia(ctx context.Context, id uuid.UUID) (Media, error) {
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
 		&i.IntakeSessionID,
+		&i.IgWidth,
+		&i.IgHeight,
+		&i.IgFailure,
 	)
 	return i, err
 }
@@ -325,7 +363,7 @@ const markMediaProcessing = `-- name: MarkMediaProcessing :one
 UPDATE media
 SET state = 'processing', updated_at = now()
 WHERE id = $1 AND state = 'pending'
-RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id
+RETURNING tenant_id, id, kind, content_type, bytes, state, failure_reason, width, height, widths, variant_widths, variant_heights, variant_format, created_by, created_at, updated_at, photo_style_id, intake_session_id, ig_width, ig_height, ig_failure
 `
 
 // The upload is complete. No row (pgx.ErrNoRows): no such media, or it was completed
@@ -352,6 +390,9 @@ func (q *Queries) MarkMediaProcessing(ctx context.Context, id uuid.UUID) (Media,
 		&i.UpdatedAt,
 		&i.PhotoStyleID,
 		&i.IntakeSessionID,
+		&i.IgWidth,
+		&i.IgHeight,
+		&i.IgFailure,
 	)
 	return i, err
 }
@@ -398,6 +439,44 @@ func (q *Queries) MarkMediaReady(ctx context.Context, arg MarkMediaReadyParams) 
 	return result.RowsAffected(), nil
 }
 
+const markRenditionFailed = `-- name: MarkRenditionFailed :exec
+UPDATE media
+SET ig_failure = $1::text, updated_at = now()
+WHERE id = $2 AND state = 'ready' AND ig_width IS NULL
+`
+
+type MarkRenditionFailedParams struct {
+	Reason string
+	ID     uuid.UUID
+}
+
+// reason is aspect or unsupported, or processing_failed when the job's last attempt failed.
+func (q *Queries) MarkRenditionFailed(ctx context.Context, arg MarkRenditionFailedParams) error {
+	_, err := q.db.Exec(ctx, markRenditionFailed, arg.Reason, arg.ID)
+	return err
+}
+
+const markRenditionReady = `-- name: MarkRenditionReady :execrows
+UPDATE media
+SET ig_width = $1::int, ig_height = $2::int, ig_failure = NULL, updated_at = now()
+WHERE id = $3 AND state = 'ready'
+`
+
+type MarkRenditionReadyParams struct {
+	Width  int32
+	Height int32
+	ID     uuid.UUID
+}
+
+// The Instagram copy is stored. Zero rows: the media is gone.
+func (q *Queries) MarkRenditionReady(ctx context.Context, arg MarkRenditionReadyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRenditionReady, arg.Width, arg.Height, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const publicMediaVisible = `-- name: PublicMediaVisible :one
 SELECT EXISTS (
     SELECT 1
@@ -438,6 +517,35 @@ func (q *Queries) PublicMediaVisible(ctx context.Context, arg PublicMediaVisible
 		arg.Width,
 		arg.Ext,
 	)
+	var visible bool
+	err := row.Scan(&visible)
+	return visible, err
+}
+
+const publicRenditionVisible = `-- name: PublicRenditionVisible :one
+SELECT EXISTS (
+    SELECT 1
+    FROM media m
+    JOIN post_media pm ON pm.tenant_id = m.tenant_id AND pm.media_id = m.id
+    JOIN posts p ON p.tenant_id = pm.tenant_id AND p.id = pm.post_id
+    WHERE m.tenant_id = $1
+      AND m.id = $2
+      AND m.state = 'ready'
+      AND m.ig_width IS NOT NULL
+      AND p.state = 'published'
+)::bool AS visible
+`
+
+type PublicRenditionVisibleParams struct {
+	TenantID uuid.UUID
+	MediaID  uuid.UUID
+}
+
+// Whether the public may fetch the Instagram copy of a media of tenant_id (the studio the
+// slug names): it has one, and is in a published post. A logo or a cover never has one. Run
+// it as rls.System(tenant_id).
+func (q *Queries) PublicRenditionVisible(ctx context.Context, arg PublicRenditionVisibleParams) (bool, error) {
+	row := q.db.QueryRow(ctx, publicRenditionVisible, arg.TenantID, arg.MediaID)
 	var visible bool
 	err := row.Scan(&visible)
 	return visible, err

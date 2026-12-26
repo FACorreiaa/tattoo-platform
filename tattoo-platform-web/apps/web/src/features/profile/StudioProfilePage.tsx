@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { useMemo } from "react";
 
 import { IntakeRulesForm } from "@/features/intakes/IntakeRulesForm.tsx";
+import { InstagramCard } from "@/features/integrations/InstagramCard.tsx";
 import { standing, useActiveSession } from "@/features/session/activeSession.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
@@ -23,8 +24,8 @@ function OwnerOnly(): ReactElement {
 }
 
 /**
- * `/app/studio`, the owner's: the public page's profile, with a link to see the page, and the rules of
- * its tattoo requests. Anyone else gets a page that says it is the owner's, and nothing is asked of the API.
+ * `/app/studio`, the owner's: the public page's profile, with a link to see the page, the rules of
+ * its tattoo requests, and its Instagram. Anyone else gets a page that says it is the owner's, and nothing is asked of the API.
  */
 function StudioProfilePage(): ReactElement {
   const session = useActiveSession();
@@ -51,6 +52,7 @@ function StudioProfilePage(): ReactElement {
       </div>
       <ProfileLoader studioSlug={studio.slug} />
       <IntakeRulesForm studioSlug={studio.slug} />
+      <InstagramCard studioSlug={studio.slug} />
     </section>
   );
 }

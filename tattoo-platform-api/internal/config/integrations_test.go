@@ -64,6 +64,41 @@ func TestLoadGoogle(t *testing.T) {
 	}
 }
 
+// Instagram follows the same rule, beside Google and without it.
+func TestLoadInstagram(t *testing.T) {
+	key := base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32)))
+	for name, c := range map[string]struct{ env, id, secret, googleID, key, wantErr string }{
+		"all three":          {env: "prod", id: "id", secret: "s", key: key},
+		"no secret":          {env: "prod", id: "id", key: key, wantErr: "INSTAGRAM_APP_SECRET"},
+		"no id":              {env: "prod", secret: "s", key: key, wantErr: "INSTAGRAM_APP_ID"},
+		"no key":             {env: "prod", id: "id", secret: "s", wantErr: "TOKEN_ENCRYPTION_KEY"},
+		"Google is half set": {env: "prod", id: "id", secret: "s", googleID: "g", key: key, wantErr: "GOOGLE_CLIENT_SECRET"},
+		"dev, no secret":     {env: "dev", id: "id", wantErr: "INSTAGRAM_APP_SECRET"},
+		"dev, no key":        {env: "dev", id: "id", secret: "s"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://x")
+			t.Setenv("TRUSTED_PROXIES", "10.42.0.0/16")
+			t.Setenv("ENV", c.env)
+			t.Setenv("GOOGLE_CLIENT_ID", c.googleID)
+			t.Setenv("GOOGLE_CLIENT_SECRET", "")
+			t.Setenv("INSTAGRAM_APP_ID", c.id)
+			t.Setenv("INSTAGRAM_APP_SECRET", c.secret)
+			t.Setenv("TOKEN_ENCRYPTION_KEY", c.key)
+			cfg, err := config.Load()
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Fatalf("err = %v, want one naming %s", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil || cfg.TokenBox == nil || cfg.InstagramAppID != c.id || cfg.InstagramAppSecret != c.secret {
+				t.Errorf("box %t, id %q, %v", cfg.TokenBox != nil, cfg.InstagramAppID, err)
+			}
+		})
+	}
+}
+
 // Both development keys open what the other sealed, so that one written in .env by hand is the
 // one in the code.
 func TestDevelopmentKeyIsFixed(t *testing.T) {

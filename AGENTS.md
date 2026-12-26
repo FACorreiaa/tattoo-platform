@@ -27,7 +27,8 @@ the one in section 3; there are no `SECURITY DEFINER` functions (section 6); and
 spots are calendar days, `starts_on`/`ends_on` inclusive, in the studio's `tenants.time_zone`
 (not `starts_at`/`ends_at`). For connected calendars: one connection per artist and studio, with the
 state of a sign-in at Google on that row (no `oauth_states` table), and which sessions are in which
-calendar in `calendar_events` (no `gcal_event_id` on `appointments`). From the pilot feedback of
+calendar in `calendar_events` (no `gcal_event_id` on `appointments`). The studio's Instagram keeps its
+sign-in's state on its row too. From the pilot feedback of
 2026-12-17 (spec, "Pilot feedback"): health questions are allowed, but only in the pre-appointment
 form, never in the intake, an LLM prompt, a transcript or job arguments; and a client is identified by
 a personal tokenised link with opt-in consent (`client_links`, `consents.channel = 'insights'`), not
@@ -148,8 +149,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
-  `purge_expired_auth`), `email` (campaign mail, new-lead mail, appointment mail and the calendar's
-  reconnect mail),
+  `purge_expired_auth`), `email` (campaign mail, new-lead mail, appointment mail and the
+  reconnect mails of the calendar and Instagram),
   `auth_email` (sign-in links alone), `media` (image variants, one at a time) and
   `integrations` (calls to a connected vendor, one at a time).
 - Never put a raw token in a job's arguments: they sit in `river_job` in plain text. The job
@@ -256,7 +257,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio, intake, agenda, calendars
+                                     styles, insights, polls, portfolio, intake, agenda, calendars, social
                                      (one package per feature), and sharing (what a shared link
                                      shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
@@ -275,8 +276,11 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      the `Calendar` port, its fake and calendartest, its contract
                                      suite, the sign-in with Google and the sealed tokens, and the jobs
                                      that write the sessions, read the busy times and mail about a broken
-                                     connection (agenda queues them through its `CalendarSync` port)
-  internal/adapters/                 vendor code behind a feature's port: googlecalendar
+                                     connection (agenda queues them through its `CalendarSync` port);
+                                     social the studio's Instagram: the `SocialPublisher` port, its fake
+                                     and socialtest, its contract suite, and the jobs that publish a post
+                                     and renew the token (it reaches portfolio through its `Renditions` port)
+  internal/adapters/                 vendor code behind a feature's port: googlecalendar, instagram
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
   apps/web/src/routes/               TanStack Router, file-based
@@ -291,7 +295,8 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      agenda (`/app/agenda`, `/app/services`, today's sessions on
                                      the home and the session on the lead card),
                                      integrations (an artist's own Google Calendar: the card on
-                                     `/app/agenda/settings` and the line on `/app/agenda`),
+                                     `/app/agenda/settings` and the line on `/app/agenda`; the studio's
+                                     Instagram: the card on `/app/studio` and the panel under a post),
                                      styles (`/app/styles`), insights (a client's interest and
                                      personal link on the client page; `screen/` is `/app/insights`,
                                      the only code that may import Recharts))
@@ -436,9 +441,18 @@ llm, imaging); do not create them before a task needs them.
   Google takes. Call it from the function given to `calendars.Service.withToken`, which holds none, and
   store what came of it in a transaction of its own that first checks the connection is still the one
   that was asked (`current`).
+- **Making it easier to send a post to Instagram again.** It must never be there twice, and Instagram has no
+  way to ask for the same post twice. `publish_asked_at` is set before publishing is asked for, and only a clear
+  refusal of the first request, or a container that is no good, takes it back (`TestAmbiguousPublish`,
+  `TestRefusalAfterLostAnswer`). A new way for `publish_crosspost` to fail goes through `fail`, not `failForSure`.
+- **A River snooze of 5 s or less.** The job runs again at once in the same round, so
+  `jobstest.WorkAvailable` never ends. Snooze longer.
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
   sent. A reminder needs a way of its own.
+- **Merging a migration numbered below one already on `main`.** goose refuses to run it ("missing
+  (out-of-order) migration"), and only on a database that has the later one: production, never CI. The branch
+  that merges second renumbers its own above everything on `main`.
 - **`React.lazy` for a part a public page can stand without.** A chunk that does not load (a dropped
   connection, a deploy that took the file away) then replaces the whole page with the error page, and
   `lazy` keeps the failure, so no retry helps. Load it with `useChunk` (`apps/web/src/lib/useChunk.ts`)
