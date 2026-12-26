@@ -297,7 +297,7 @@ func TestEuros(t *testing.T) {
 func TestRenderAppointment(t *testing.T) {
 	texts := []string{
 		"request_received", "confirmed", "declined", "expired", "moved", "moved_request", "cancelled_by_studio",
-		"request_new", "cancelled_by_client",
+		"request_new", "cancelled_by_client", "reminder", "aftercare",
 	}
 	for _, loc := range Locales {
 		for _, text := range texts {

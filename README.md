@@ -60,7 +60,7 @@ and listed under [Environment](#environment).
    `http://localhost:8080/dev/outbox/latest?email=demo@estudio.test`.
 3. Open the link from that message. It works once and expires after 15 minutes.
 
-You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 24 clients. A second
+You land in the console of "Estúdio Tinta Demo" (slug `demo`) with 25 clients. A second
 studio, `outro`, is seeded with one client that the demo owner must never see.
 
 The demo studio also opens on a VIP and campaign picture, dated from the day you seed, so
@@ -68,9 +68,10 @@ it never decays:
 
 - the default tiers (Bronze 50, Silver 150 at 5%, Gold 350 at 10%, Black 700 at 15%);
 - an activity ledger that ranks Marta Costa Black, Inês Rodrigues and João Pereira Gold,
-  Diogo Martins, Miguel Sousa and Sofia Almeida Silver, four clients Bronze, and leaves 14
+  Diogo Martins, Miguel Sousa and Sofia Almeida Silver, four clients Bronze, and leaves 15
   untiered (Tiago Carvalho among them, with no activity);
-- email consent for every client but Sofia Almeida, and WhatsApp consent for Marta, Inês,
+- email consent for every client but Sofia Almeida and Vasco Antunes, who has no email and
+  whose reminder for tomorrow waits to be sent by hand, and WhatsApp consent for Marta, Inês,
   Diogo and Rita Gomes;
 - one sent email campaign ("Oferta Gold e Black") and one guest-spot draft for the guest's
   current spot.

@@ -63,8 +63,8 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 **Feature 4: agenda**
 - [x] Services, weekly hours and time off per artist, and appointments: staff book them (from a lead too), move, cancel and close them as done or missed, which feeds the VIP ledger (2c slice 1, #39)
 - [x] Public booking request confirmed by the artist, with its mails, a private link to see or cancel it, and a WhatsApp message by hand for a client with no email (2c slice 2, PR #43)
-- [ ] Google Calendar: push events, free/busy job into `busy_blocks` *(built on `feat/phase-2c-calendar`, not merged; off until the owner's Google Cloud client exists)*
-- [ ] Reminders 48 h / 24 h: email and assisted WhatsApp
+- [x] Google Calendar: push events, free/busy job into `busy_blocks` *(merged, not released (2c, PR #53); off until the owner's Google Cloud client exists)*
+- [x] Reminders 48 h / 24 h: email and assisted WhatsApp, and the aftercare message (2c, PR #56)
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #43)
 - [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
@@ -270,6 +270,29 @@ Before many studios:
 - [ ] Google's verification of the app, with the privacy page (`/legal/privacy`, waits for the lawyer's text)
 - [ ] A limit on how often an artist can connect or list calendars: one could use up the shared Google quota
 - [ ] Removing or demoting a member must delete their calendar connection, or the jobs go on using it
+
+## Reminders follow-ups (Phase 2c, not blocking)
+
+Before release:
+- [ ] Known by the owner: the first tick in the day (09:00 to 21:00) mails clients of sessions booked before the release, those booked with "Avisar o cliente" unticked too, and sends the aftercare, where the studio has a text, for sessions that ended one to three days before
+- [ ] Known by the owner: a session 24 to 48 hours away at the first tick gets the 48 h reminder at once and the 24 h one later, one 2 to 24 hours away the 24 h one at once (each only if the session was confirmed and had its time 2 hours before that reminder was due), and for a client without an email each of these, and the aftercare of a session that ended 24 to 72 hours before, becomes a card at once
+- [ ] Known by whoever deploys: the migration's Down runs only after the image is rolled back, because the new image reads the table on every agenda
+
+Later:
+- [ ] No switch per studio to turn the 48 h and 24 h reminders off (the aftercare stops when its text is empty)
+- [ ] The campaign's WhatsApp queue has the double-press gap the reminders' queue closed: the second of a quick two acts on the next client
+- [ ] More than 200 cards are shown in parts
+- [ ] A send that outlives the server's stop can go twice
+- [ ] An aftercare that was dropped, because the session was marked as missed, brings no message when the outcome is corrected
+- [ ] Two tabs that prepared the same message can both send it
+- [ ] `/$slug/intake`'s budget has no room
+- [ ] An answered request on `/app/agenda` shows a second vermilion button ("Enviar por WhatsApp") beside "Nova sessão"; DESIGN.md allows one
+- [ ] A card nobody opens leaves no trace, and the count is only on `/app/agenda`, not on the home
+- [ ] "Saltar" and "Enviado" cannot be taken back
+- [ ] A mail that lapses overnight or behind a long queue makes no card, only a warning in the log
+- [ ] When the end of the queue reads the count, the screen is blank for a moment
+- [ ] A client who did not come and was not marked gets the aftercare
+- [ ] An older count can stand for a moment after changing week
 
 ## Not in the MVP
 

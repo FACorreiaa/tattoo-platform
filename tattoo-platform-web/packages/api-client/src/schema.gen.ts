@@ -1781,7 +1781,7 @@ export interface paths {
         };
         /**
          * The agenda between two instants (staff only)
-         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all.
+         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range.
          */
         get: operations["listAgenda"];
         put?: never;
@@ -1950,6 +1950,66 @@ export interface paths {
          * @description completed adds a kept booking and a session of valueCents to the client's VIP ledger; no_show takes back what completed added. Either corrects the other. The outcome the session has already changes nothing. Send X-Tp-Tenant.
          */
         post: operations["setAppointmentOutcome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The reminders to send by hand (staff only)
+         * @description The reminders whose client has no email, or whose mail did not go through, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare 72 hours after its end, or while the studio has no aftercare text. remindersToSend of listAgenda is how many there are.
+         */
+        get: operations["listReminderQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/reminders/{reminderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say that a reminder was sent by hand, or is not going to be (staff only)
+         * @description Marking one again with the state it has changes nothing. Send X-Tp-Tenant.
+         */
+        put: operations["markReminder"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agenda/reminders/{reminderId}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What to send for a reminder by hand, with a fresh private link (staff only)
+         * @description The text of the reminder's mail, in the client's language. Every call mints a new private link to the session, which is in this answer only. Nothing is sent, and the reminder stays in the queue until it is marked. Send X-Tp-Tenant.
+         */
+        post: operations["openReminder"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3799,6 +3859,37 @@ export interface components {
             /** @description Opens WhatsApp with the text typed in. Absent when neither the session nor its client has a phone. */
             whatsappUrl?: string;
         };
+        /**
+         * @description 48 or 24 hours before the session, or how to look after the tattoo once it is over.
+         * @enum {string}
+         */
+        ReminderKind: "h48" | "h24" | "aftercare";
+        Reminder: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ReminderKind"];
+            /** Format: uuid */
+            appointmentId: string;
+            /** Format: uuid */
+            artistId: string;
+            clientName: string;
+            /** @description Absent when neither the session nor its client has one. */
+            phone?: string;
+            serviceName: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        ReminderQueue: {
+            /** @description The studio's IANA time zone, which every time is shown in. */
+            timeZone: string;
+            reminders: components["schemas"]["Reminder"][];
+        };
+        ReminderMark: {
+            /** @enum {string} */
+            state: "done" | "skipped";
+        };
         AppointmentOutcome: {
             /** @enum {string} */
             outcome: "completed" | "no_show";
@@ -3822,6 +3913,8 @@ export interface components {
             requests: components["schemas"]["Appointment"][];
             bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
+            /** @description How many reminders wait to be sent by hand (listReminderQueue). */
+            remindersToSend: number;
         };
         CalendarConnection: {
             /**
@@ -3993,6 +4086,7 @@ export interface components {
         StyleId: string;
         ServiceId: string;
         AppointmentId: string;
+        ReminderId: string;
         ArtistUserId: string;
         BusyBlockId: string;
         StyleGroupId: string;
@@ -11161,6 +11255,189 @@ export interface operations {
             };
             /** @description too_early (the session has not started) or invalid_value (0 to 1000000000 cents, and only with completed). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    listReminderQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reminders. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReminderQueue"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    markReminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reminderId: components["parameters"]["ReminderId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderMark"];
+            };
+        };
+        responses: {
+            /** @description Marked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a request that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such reminder (code reminder_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The reminder is not in the queue any more (code invalid_transition), or the active studio changed in another tab (studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openReminder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reminderId: components["parameters"]["ReminderId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The text, and the wa.me link with it typed in when there is a phone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentMessage"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such reminder (code reminder_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The reminder is not in the queue any more (code invalid_transition), or the active studio changed in another tab (studio_changed). No link is minted. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

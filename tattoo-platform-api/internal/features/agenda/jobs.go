@@ -40,14 +40,27 @@ type SendAppointmentEmailArgs struct {
 	// Revision is the session's when the mail was queued. A mail to the client is sent only
 	// while it is the last one queued (appointments.client_mail_revision, ruling R39).
 	Revision int `json:"revision"`
+	// StartsAt is the session's start a reminder was made for, in UTC, and the zero time of any
+	// other mail. A reminder has no revision: it is about the session's time, not a change.
+	StartsAt time.Time `json:"starts_at,omitzero"`
 }
 
 // Kind implements river.JobArgs.
 func (SendAppointmentEmailArgs) Kind() string { return "send_appointment_email" }
 
 // InsertOpts implements river.JobArgsWithInsertOpts.
+//
+// A reminder has one mail waiting, running or to be tried again: every tick queues it as long as
+// it was not sent (queueReminders). One that ended does not count.
 func (a SendAppointmentEmailArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: a.Mail.attempts()}
+	opts := river.InsertOpts{Queue: jobs.QueueEmail, MaxAttempts: a.Mail.attempts()}
+	if a.Mail.reminds() {
+		opts.UniqueOpts = river.UniqueOpts{ByArgs: true, ByState: []rivertype.JobState{
+			rivertype.JobStateAvailable, rivertype.JobStatePending, rivertype.JobStateRunning, rivertype.JobStateScheduled,
+			rivertype.JobStateRetryable,
+		}}
+	}
+	return opts
 }
 
 // AgendaTickAllArgs is the quarter-hourly tick. It only fans out: one AgendaTick per studio.
@@ -57,7 +70,7 @@ type AgendaTickAllArgs struct{}
 func (AgendaTickAllArgs) Kind() string { return "agenda_tick_all" }
 
 // AgendaTickArgs does what time asks of one studio's agenda: it ends the requests that nobody
-// answered.
+// answered, and queues the reminders that are due.
 type AgendaTickArgs struct {
 	TenantID uuid.UUID `json:"tenant_id"`
 }
@@ -116,6 +129,9 @@ type sendEmailWorker struct {
 }
 
 func (w *sendEmailWorker) Work(ctx context.Context, job *river.Job[SendAppointmentEmailArgs]) error {
+	if job.Args.Mail.reminds() {
+		return w.svc.sendReminder(ctx, job.Args, job.Attempt >= job.MaxAttempts)
+	}
 	return w.svc.sendEmail(ctx, job.Args)
 }
 
@@ -134,7 +150,9 @@ type tickWorker struct {
 }
 
 func (w *tickWorker) Work(ctx context.Context, job *river.Job[AgendaTickArgs]) error {
-	return wrap("tick", w.svc.expireDue(ctx, job.Args.TenantID))
+	// Each is a transaction of its own, and one that fails does not stop the other.
+	expired := w.svc.expireDue(ctx, job.Args.TenantID)
+	return wrap("tick", errors.Join(expired, w.svc.queueReminders(ctx, job.Args.TenantID)))
 }
 
 type purgeAllWorker struct {
@@ -199,7 +217,7 @@ func (s *Service) purgeRequests(ctx context.Context, tenantID uuid.UUID) error {
 
 // sendEmail writes and sends one message about a session: the client's to one address, the
 // studio's to the artist or the owners. One that is not needed any more (prepareEmail), or that
-// has nobody to go to, sends nothing and succeeds.
+// has nobody to go to, sends nothing and succeeds. A reminder has sendReminder.
 //
 // The client's private link is stored before the send, so it works the moment the mail
 // arrives, and deleted when the mail is refused. When nobody can tell whether it went out, the

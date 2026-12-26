@@ -74,7 +74,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
-  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.8 now) passes its 160. `/$slug` measures 117.0 of its 120.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog, what sends the intake (`sendIntake`) and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.7 now) passes its 160. `/$slug` measures 119.7 of its 120.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ### Database access
@@ -267,7 +267,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      insights only through its small `Visitors` port, wired in
                                      `httpx`/`cmd/server`), agenda the services, the artists' hours
                                      and time off, the sessions, public booking and its private
-                                     links, the policies, and the tick, purge and
+                                     links, the policies, the reminders (mail, and
+                                     a queue to send by hand), and the tick, purge and
                                      send_appointment_email jobs (it reaches the ledger, the leads
                                      and who a visitor is through its `Ledger`, `Leads` and
                                      `Visitors` ports, wired in `cmd/server`); identity/identitytest signs users
@@ -288,8 +289,9 @@ tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through
                                      inbox, lead card and intake rules),
                                      booking (public: the services and policies on `/$slug`, the
                                      `/$slug/book` form and the private link's page),
-                                     agenda (`/app/agenda`, `/app/services`, today's sessions on
-                                     the home and the session on the lead card),
+                                     agenda (`/app/agenda`, with the queue of reminders to send
+                                     by hand, `/app/services`, today's sessions on the home and the
+                                     session on the lead card),
                                      integrations (an artist's own Google Calendar: the card on
                                      `/app/agenda/settings` and the line on `/app/agenda`),
                                      styles (`/app/styles`), insights (a client's interest and
@@ -395,6 +397,9 @@ llm, imaging); do not create them before a task needs them.
   create, withdrawn seeded consents), deletes its leads and visitors' drafts and resets its
   intake rules, but never deletes clients, and `clients.spec.ts` adds one each run. Assert the
   tier spread in `TestSeedTierSpread`, not in e2e.
+- **Spending the seed's one reminder.** `task seed` books Vasco Antunes, a client with a phone and no
+  email, for tomorrow at 17:00, and writes that session's `h24` reminder as `to_send` itself.
+  `reminders.spec.ts` marks it sent, so it reseeds before and after; another spec that marks it must too.
 - **Linking to the client list at `/app`.** `/app` is the console home; the client list is
   `/app/clients`: `/app` became the console home, so the list moved.
 - **Leaking whether an email exists.** `POST /auth/magic-link` answers 202 for known and
@@ -438,7 +443,9 @@ llm, imaging); do not create them before a task needs them.
   that was asked (`current`).
 - **Queueing a client's mail that is not about the session's last change through `tellIn`.** It makes
   the mail the session's last (`client_mail_revision`), so a confirmation that still waits is never
-  sent. A reminder needs a way of its own.
+  sent. A reminder has a way of its own: `queueReminders` stores and enqueues it,
+  `sendReminder` sends it, and `Kind.worthSending` says whether it still should, written in SQL too in
+  `ListReminderQueue`; change the two together (`TestWorthSendingMatchesSQL`).
 - **`React.lazy` for a part a public page can stand without.** A chunk that does not load (a dropped
   connection, a deploy that took the file away) then replaces the whole page with the error page, and
   `lazy` keeps the failure, so no retry helps. Load it with `useChunk` (`apps/web/src/lib/useChunk.ts`)

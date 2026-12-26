@@ -209,7 +209,7 @@ func agendaToAPI(a Agenda) api.Agenda {
 	out := api.Agenda{
 		TimeZone: a.TimeZone, Artists: make([]api.AgendaArtist, 0, len(a.Artists)), Appointments: appointmentsToAPI(a.Appointments),
 		Busy: make([]api.BusyBlock, 0, len(a.Busy)), Requests: appointmentsToAPI(a.Requests),
-		NeedsOutcome: appointmentsToAPI(a.NeedsOutcome),
+		NeedsOutcome: appointmentsToAPI(a.NeedsOutcome), RemindersToSend: a.RemindersToSend,
 	}
 	if a.BookingPause != "" {
 		why := api.BookingPauseReason(a.BookingPause)

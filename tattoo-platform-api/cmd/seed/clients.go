@@ -1,5 +1,16 @@
 package main
 
+import (
+	"context"
+	"fmt"
+
+	"github.com/google/uuid"
+
+	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/clients"
+	"tt-platform-api/internal/platform/rls"
+)
+
 // seedClient is one invented client. Every name, address, handle and number is made up;
 // emails use the reserved example.test domain, phones the UK drama range
 // +447700900000-999 (never allocated to real subscribers) and handles the tp.demo. prefix.
@@ -35,4 +46,28 @@ var demoClients = []seedClient{
 	{"Larissa Barbosa", "larissa.barbosa@example.test", "+447700900122", "tp.demo.lari.barbosa.arte"},
 	{"Emily Carter", "emily.carter@example.test", "+447700900123", "tp.demo.emily.carter.ink"},
 	{"Oliver Bennett", "oliver.bennett@example.test", "+447700900124", "tp.demo.oli.bennett.tattoo"},
+}
+
+// reminded is the demo studio's one client without an email, whom staff remind by hand. Not one
+// of demoClients, which are told apart by their emails.
+var reminded = seedClient{Name: "Vasco Antunes", Phone: "+447700900125", Instagram: "tp.demo.vasco.antunes"}
+
+// seedReminded makes sure the demo studio has reminded. An upsert by email would add another on
+// every run, so it is found as the client of a session is: by phone.
+func seedReminded(ctx context.Context, runner *rls.Runner, demoID uuid.UUID) error {
+	err := runner.WithTenant(ctx, rls.System(demoID), func(q *sqlc.Queries) error {
+		_, err := remindedID(ctx, q, demoID)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("client %s: %w", reminded.Name, err)
+	}
+	return nil
+}
+
+func remindedID(ctx context.Context, q *sqlc.Queries, demoID uuid.UUID) (uuid.UUID, error) {
+	id, _, err := clients.MatchOrCreateIn(ctx, q, demoID, clients.Contact{
+		Name: reminded.Name, Phone: reminded.Phone, Instagram: reminded.Instagram,
+	})
+	return id, err
 }

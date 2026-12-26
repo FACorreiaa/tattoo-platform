@@ -643,6 +643,28 @@ var fixtures = []fixture{
 			})
 		},
 	},
+	{
+		table:    "appointment_reminders",
+		stance:   denied, // what the studio's clients were told; guests see none
+		noDelete: true,   // it says that a client was told, and goes only with its session
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The session comes first, so a guest's refused write of this fixture is refused by
+			// appointments' policy; the appointment_reminders policy itself is proved by
+			// TestGuestCannotTouchReminders.
+			appointment, err := fixtureAppointment(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			start := time.Now().Truncate(time.Microsecond)
+			if _, err := q.CreateReminder(ctx, sqlc.CreateReminderParams{
+				TenantID: tenantID, AppointmentID: appointment, Kind: "h24", StartsAt: start, State: "to_send",
+			}); err != nil {
+				return uuid.Nil, err
+			}
+			r, err := q.GetSessionReminder(ctx, sqlc.GetSessionReminderParams{AppointmentID: appointment, Kind: "h24", StartsAt: start})
+			return r.ID, err
+		},
+	},
 }
 
 // fixtureCalendarConnection starts connecting a calendar as assignee, or for uuid.Nil as a new

@@ -66,6 +66,17 @@ type Appointment struct {
 	ClientMailRevision *int32
 }
 
+type AppointmentReminder struct {
+	TenantID      uuid.UUID
+	ID            uuid.UUID
+	AppointmentID uuid.UUID
+	Kind          string
+	StartsAt      time.Time
+	State         string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type AvailabilityRule struct {
 	TenantID     uuid.UUID
 	ID           uuid.UUID

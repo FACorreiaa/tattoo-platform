@@ -193,6 +193,9 @@ var operationAccess = map[string]access{
 	"ConfirmBooking":         accessStaff,
 	"DeclineBooking":         accessStaff,
 	"OpenAppointmentMessage": accessStaff,
+	"ListReminderQueue":      accessStaff,
+	"OpenReminder":           accessStaff,
+	"MarkReminder":           accessStaff,
 	"GetAgendaSettings":      accessOwner,
 	"UpdateAgendaSettings":   accessOwner,
 	// An artist's own connected calendar: the principal names it, never the request. The

@@ -12,6 +12,8 @@ interface LatePartProps<Props> {
   props: Props;
   /** What is said in its place when it does not load. */
   missing: string;
+  /** What stands in its place meanwhile, when anything does. */
+  waiting?: ReactElement;
 }
 
 /**
@@ -19,13 +21,18 @@ interface LatePartProps<Props> {
  * this says what is missing, with a link that opens the page again. Not a button that imports it once more: a browser
  * may keep the failure for as long as the page is open, and the button would be in every studio page's first load.
  */
-function LatePart<Props extends object>({ load, props, missing }: LatePartProps<Props>): ReactElement | undefined {
+function LatePart<Props extends object>({
+  load,
+  props,
+  missing,
+  waiting,
+}: LatePartProps<Props>): ReactElement | undefined {
   const { Part, hasFailed = false } = useChunk(load);
   if (Part !== undefined) {
     return createElement(Part, props);
   }
   if (!hasFailed) {
-    return undefined;
+    return waiting;
   }
   // The address without its fragment, which alone would only scroll; with the gallery's filter.
   const { pathname, search } = globalThis.location;
