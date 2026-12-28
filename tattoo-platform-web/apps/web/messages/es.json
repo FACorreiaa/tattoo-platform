@@ -1124,6 +1124,7 @@
   "agenda_settings_read_only": "El horario y los días libres de cada artista. Solo el propietario del estudio y el propio artista pueden cambiarlos.",
   "agenda_settings_failed": "No se pudieron cargar los horarios.",
   "agenda_artist": "Artista",
+  "agenda_artist_gone": "Ya no está en el estudio",
   "agenda_no_artists": "El estudio todavía no tiene artistas.",
   "agenda_artist_not_found": "Esta persona ya no es artista del estudio.",
   "agenda_name_label": "Nombre público",

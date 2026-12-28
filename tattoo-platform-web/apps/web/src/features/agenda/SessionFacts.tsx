@@ -22,7 +22,7 @@ function SessionFacts({ session, agenda }: OneSession): ReactElement {
         <span className="whitespace-nowrap">{hoursText(session, timeZone)}</span>
       </Fact>
       <Fact label={m.session_service_label()}>{serviceName}</Fact>
-      <Fact label={m.agenda_artist()}>{artist === undefined ? undefined : artistLabel(artist)}</Fact>
+      <Fact label={m.agenda_artist()}>{artist === undefined ? m.agenda_artist_gone() : artistLabel(artist)}</Fact>
       <Fact label={m.session_price()}>{priceText(session)}</Fact>
       <Fact label={m.session_deposit()}>{depositText(session)}</Fact>
       <WhoFacts session={session} />

@@ -1124,6 +1124,7 @@
   "agenda_settings_read_only": "Each artist's hours and time off. Only the studio owner and the artist can change them.",
   "agenda_settings_failed": "The hours could not be loaded.",
   "agenda_artist": "Artist",
+  "agenda_artist_gone": "No longer at the studio",
   "agenda_no_artists": "The studio has no artists yet.",
   "agenda_artist_not_found": "This person is no longer an artist at the studio.",
   "agenda_name_label": "Public name",

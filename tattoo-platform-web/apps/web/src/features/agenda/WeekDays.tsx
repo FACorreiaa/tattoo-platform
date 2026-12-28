@@ -6,12 +6,11 @@ import { Badge } from "@/ui/Badge.tsx";
 
 import type { AgendaDays } from "./agendaDays.ts";
 import { BlockRow, OccupiedRow, SessionRow } from "./AgendaRow.tsx";
+import type { ArtistNames } from "./agendaText.ts";
 import type { DayRow, DayRows } from "./weekRows.ts";
 import { weekRows } from "./weekRows.ts";
 
-type Names = ReadonlyMap<string, string> | undefined;
-
-function Row({ row, timeZone, names }: { row: DayRow; timeZone: string; names: Names }): ReactElement {
+function Row({ row, timeZone, names }: { row: DayRow; timeZone: string; names: ArtistNames }): ReactElement {
   if (row.kind === "session") {
     return <SessionRow session={row.session} timeZone={timeZone} names={names} />;
   }
@@ -24,7 +23,7 @@ function Row({ row, timeZone, names }: { row: DayRow; timeZone: string; names: N
 
 interface DayProps extends DayRows {
   agenda: AgendaDays;
-  names: Names;
+  names: ArtistNames;
 }
 
 function Day({ day, rows, agenda: { timeZone, today }, names }: DayProps): ReactElement {
@@ -44,7 +43,7 @@ function Day({ day, rows, agenda: { timeZone, today }, names }: DayProps): React
 }
 
 /** The days of the week that have something, or one sentence when none does. */
-function WeekDays({ agenda, names }: { agenda: AgendaDays; names: Names }): ReactElement {
+function WeekDays({ agenda, names }: { agenda: AgendaDays; names: ArtistNames }): ReactElement {
   const days = weekRows(agenda);
   if (days.length === 0) {
     return <p className="text-base text-muted-foreground">{m.agenda_week_empty()}</p>;
@@ -59,7 +58,7 @@ function WeekDays({ agenda, names }: { agenda: AgendaDays; names: Names }): Reac
 }
 
 /** The sessions that are over and have no outcome, whatever the week shown; nothing when there are none. */
-function ToClose({ agenda, names }: { agenda: AgendaDays; names: Names }): ReactElement | undefined {
+function ToClose({ agenda, names }: { agenda: AgendaDays; names: ArtistNames }): ReactElement | undefined {
   const { needsOutcome, timeZone, today } = agenda;
   if (needsOutcome.length === 0) {
     return undefined;

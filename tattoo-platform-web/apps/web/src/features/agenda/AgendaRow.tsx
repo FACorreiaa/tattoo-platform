@@ -7,7 +7,8 @@ import { dayInStudio } from "@/lib/studioTime.ts";
 import { m } from "@/paraglide/messages.js";
 
 import type { Appointment } from "./agendaQueries.ts";
-import { personOf } from "./agendaText.ts";
+import type { ArtistNames } from "./agendaText.ts";
+import { nameOn, personOf } from "./agendaText.ts";
 import { SessionBadges } from "./SessionBadges.tsx";
 import type { BlockOfDay, OccupiedOfDay } from "./weekRows.ts";
 
@@ -40,7 +41,7 @@ interface SessionRowProps {
   session: Appointment;
   timeZone: string;
   /** Whose session it is, by the artist's id; left out where that is plain. */
-  names?: ReadonlyMap<string, string> | undefined;
+  names?: ArtistNames;
   /** The day it is in the studio: the row then says its own day, as no heading does. */
   today?: string | undefined;
 }
@@ -51,7 +52,7 @@ function SessionRow({ session, timeZone, names, today }: SessionRowProps): React
   const facts = [
     today === undefined ? undefined : dayTitle(dayInStudio(startsAt, timeZone), today, true),
     serviceName,
-    names?.get(artistId),
+    nameOn(names, artistId),
   ];
   const params = useMemo(() => ({ appointmentId: id }), [id]);
   return (
@@ -83,14 +84,14 @@ function SessionRow({ session, timeZone, names, today }: SessionRowProps): React
 interface BlockRowProps {
   row: BlockOfDay;
   timeZone: string;
-  names?: ReadonlyMap<string, string> | undefined;
+  names?: ArtistNames;
 }
 
 /** Time off, or a busy time read from the artist's own calendar, on one day. Muted: nothing to do there. */
 function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
   const { block, endsAt, isWholeDay, startsAt } = row;
   const isFromCalendar = block.source === "google";
-  const facts = [isFromCalendar ? undefined : (block.note ?? undefined), names?.get(block.artistId)].filter(
+  const facts = [isFromCalendar ? undefined : (block.note ?? undefined), nameOn(names, block.artistId)].filter(
     (fact) => fact !== undefined,
   );
   return (

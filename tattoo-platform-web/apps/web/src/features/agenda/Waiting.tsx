@@ -3,6 +3,7 @@ import type { ReactElement } from "react";
 import { useIsGuest } from "@/features/session/activeSession.ts";
 
 import type { AgendaDays } from "./agendaDays.ts";
+import type { ArtistNames } from "./agendaText.ts";
 import { Reminders } from "./Reminders.tsx";
 import { Requests } from "./Requests.tsx";
 import { ToClose } from "./WeekDays.tsx";
@@ -13,7 +14,7 @@ interface WaitingProps {
   agenda: AgendaDays;
   /** Whether it was asked for with the artist shown now. */
   isOwn: boolean;
-  names: ReadonlyMap<string, string> | undefined;
+  names: ArtistNames;
 }
 
 /**
