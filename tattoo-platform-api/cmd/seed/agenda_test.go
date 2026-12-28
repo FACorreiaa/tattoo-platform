@@ -119,6 +119,39 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 	}
 }
 
+// One session to come has the form its client sent, against the policies in force, and the others
+// still wait for theirs: the session page has both to show.
+func TestSeedSendsOneForm(t *testing.T) {
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	d := testdb.New(t)
+	seedAt(t, d, at)
+	seedAt(t, d, at) // the policies' version goes up, and the form is of the new one
+	owner := demoOwnerIn(t, d)
+	svc, got := agendaOf(t, d, owner, at)
+	policies, err := svc.Policies(context.Background(), owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
+	for i := range got.Appointments {
+		a := &got.Appointments[i]
+		form, err := svc.AppointmentForm(context.Background(), owner, a.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if form == nil {
+			continue
+		}
+		sent++
+		if a.Status != "confirmed" || !a.StartsAt.After(at) || isReminded(a) || form.PolicyVersion != policies.Version || form.SubmittedAt.After(at) || form.Details.Idea == nil {
+			t.Errorf("the form %+v of the session at %s, %s; policies at version %d", form, a.StartsAt, a.Status, policies.Version)
+		}
+	}
+	if sent != 1 {
+		t.Errorf("%d forms, want 1", sent)
+	}
+}
+
 // isReminded says a is the session of the seeded reminder, the one session that may be on a day
 // the owner does not work.
 func isReminded(a *agenda.Appointment) bool {

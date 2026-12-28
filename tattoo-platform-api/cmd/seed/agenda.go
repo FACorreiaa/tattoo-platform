@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"fmt"
+	"math/big"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tt-platform-api/internal/db/sqlc"
@@ -41,6 +43,7 @@ type demoSession struct {
 	openDays int
 	startMin int
 	missed   bool
+	form     bool // the client sent demoForm
 }
 
 // demoSessions are for clients below every tier. The first past one still waits for its
@@ -51,8 +54,17 @@ var demoSessions = []demoSession{
 	{email: "oliver.bennett@example.test", service: 1, openDays: -3, startMin: afternoonStart, missed: true},
 	{email: "carmen.navarro@example.test", service: 1, openDays: 0, startMin: 15 * 60},
 	{email: "ana.ferreira@example.test", service: 0, openDays: 1, startMin: morningStart + 60},
-	{email: "larissa.barbosa@example.test", service: 2, openDays: 2, startMin: afternoonStart},
+	{email: "larissa.barbosa@example.test", service: 2, openDays: 2, startMin: afternoonStart, form: true},
 	{email: "emily.carter@example.test", service: 1, openDays: 4, startMin: morningStart},
+}
+
+// demoForm is what the client of one session to come said before it.
+var demoForm = sqlc.PutAppointmentFormParams{
+	Idea:        new("Uma peónia com folhas, a acompanhar a curva do ombro."),
+	DesignNotes: new("Linha fina e sombra leve, sem cor."),
+	BudgetCents: new(int32(600_00)),
+	View:        new("back"), Zone: new("shoulder"), Side: new("right"),
+	WidthCm: pgtype.Numeric{Int: big.NewInt(18), Valid: true},
 }
 
 // demoRequest is a time a visitor asked for, still waiting for an answer.
@@ -102,11 +114,12 @@ var demoPolicies = agenda.Policies{
 var demoSettings = agenda.Settings{BookingEnabled: true, MinNoticeHours: 24, HorizonDays: 60}
 
 // seedDemoAgenda puts the demo studio's agenda back: its services, its owner's name and
-// hours, its booking settings and policies, demoSessions and demoRequests around today in the
+// hours, its booking settings and policies, demoSessions (one with the form its client sent)
+// and demoRequests around today in the
 // studio's time zone, and one reminder to send by hand. Everything else there goes, connected
 // calendars and Instagram too, so the web end-to-end journeys start from the same place. It
 // writes through the service the API uses, except the reset (see resetDemoAgenda) and what the
-// service leaves to visitors and to the clock (seedRequests, seedReminder).
+// service leaves to visitors and to the clock (seedForm, seedRequests, seedReminder).
 func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	runner := rls.New(ownerPool)
 	owner, err := demoOwner(ctx, runner)
@@ -140,14 +153,15 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	if _, err := svc.UpdateSettings(ctx, owner, demoSettings); err != nil {
 		return fmt.Errorf("demo booking settings: %w", err)
 	}
-	if _, err := svc.PutPolicies(ctx, owner, demoPolicies); err != nil {
+	policies, err := svc.PutPolicies(ctx, owner, demoPolicies)
+	if err != nil {
 		return fmt.Errorf("demo policies: %w", err)
 	}
 	loc, err := studioLocation(ctx, svc, owner)
 	if err != nil {
 		return err
 	}
-	if err := seedSessions(ctx, runner, svc, owner, services, loc); err != nil {
+	if err := seedSessions(ctx, runner, svc, owner, services, policies.Version, loc); err != nil {
 		return err
 	}
 	if err := seedRequests(ctx, runner, owner, services, loc); err != nil {
@@ -156,7 +170,7 @@ func seedDemoAgenda(ctx context.Context, ownerPool *pgxpool.Pool) error {
 	return seedReminder(ctx, runner, svc, owner, services[remindedService], loc)
 }
 
-func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, services []uuid.UUID, loc *time.Location) error {
+func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, owner tenancy.Principal, services []uuid.UUID, policyVersion int, loc *time.Location) error {
 	var clients map[string]uuid.UUID
 	err := runner.WithTenant(ctx, rls.System(owner.TenantID), func(q *sqlc.Queries) error {
 		var err error
@@ -180,6 +194,11 @@ func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, 
 		if err != nil {
 			return fmt.Errorf("demo session of %s: %w", s.email, err)
 		}
+		if s.form {
+			if err := seedForm(ctx, runner, owner.TenantID, booked.Appointment.ID, policyVersion); err != nil {
+				return fmt.Errorf("demo form of %s: %w", s.email, err)
+			}
+		}
 		if !s.missed {
 			continue
 		}
@@ -188,6 +207,18 @@ func seedSessions(ctx context.Context, runner *rls.Runner, svc *agenda.Service, 
 		}
 	}
 	return nil
+}
+
+// seedForm stores demoForm for a session. The service takes a form only through the session's
+// private link, which nobody has here, so it is written as the service would write it.
+func seedForm(ctx context.Context, runner *rls.Runner, tenantID, appointmentID uuid.UUID, policyVersion int) error {
+	form := demoForm
+	form.TenantID, form.AppointmentID, form.SubmittedAt = tenantID, appointmentID, now()
+	form.PolicyVersion = int32(policyVersion) //nolint:gosec // it came from an int4
+	return runner.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+		_, err := q.PutAppointmentForm(ctx, form)
+		return err
+	})
 }
 
 // seedRequests stores demoRequests. The service takes a request only from a visitor, with a
