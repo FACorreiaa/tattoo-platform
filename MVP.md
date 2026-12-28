@@ -67,7 +67,8 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 - [x] Reminders 48 h / 24 h: email and assisted WhatsApp, and the aftercare message (2c, PR #56)
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #43)
-- [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, health questions under explicit consent (audited reads, retention purge), pre-care and aftercare acknowledged
+- [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, 18 or over, the policies with pre-care and aftercare acknowledged (2c slice 5) *(built; ticked when it merges)*
+- [ ] *(feedback)* Health questions in that form, under explicit consent (audited reads, retention purge); they wait for the lawyer's text
 - [x] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text (2c slice 2, PR #43)
 
 **Feature 5: portfolio**

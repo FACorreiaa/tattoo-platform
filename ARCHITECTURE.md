@@ -438,7 +438,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
-**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, 00027, Instagram, and 00028, reminders):**
+**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, 00027, Instagram, 00028, reminders, and 00029, the form before a session):**
 
 | Table | Scope | Notes |
 |---|---|---|
@@ -448,9 +448,10 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `busy_blocks` | tenant, scoped (`artist_user_id`) | Time an artist is not free: `starts_at`, `ends_at`, `note` (≤ 500), `source` `manual`/`google`. A `connection_id` exactly when it is `google` (`CHECK`), and it goes with that connection, by the foreign key's cascade. `read_busy` writes those (Jobs) |
 | `agenda_settings` | tenant, denied | pk `tenant_id`: `booking_enabled`, `min_notice_hours` (0 to 336), `horizon_days` (7 to 90), `health_form_enabled`, `health_retention_months` (1 to 120). No row means the column defaults. The owner saves the first three, which public booking follows, with `bookable_online`; nothing acts on the others until the health form exists |
 | `appointments` | tenant, scoped (`artist_user_id`) | A session: `artist_user_id`, `client_id`, `service_id` with a copy of the service's name and price, `starts_at`, `ends_at`, `status`, `revision`, the `intake_id` it was booked from, the contact it was booked with (checked as on `intakes`), `ledger_event_ids`. No client: then a name and a phone, email or handle (`CHECK`). `requested_at`: when a visitor asked for it, `NULL` for what staff booked. `decline_message` (≤ 500): the studio's words to a client it turns down. `client_mail_revision`: the `revision` at the last mail queued for the client (Jobs, Appointment mail). `app_runtime` has `DELETE`, but the RESTRICTIVE policy `appointments_delete` leaves it to the `system` role, for the nightly purge below: from staff or a guest a `DELETE` finds no row |
-| `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that a form can name the text a client accepted; no form does yet. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
+| `studio_policies` | tenant, denied | pk `(tenant_id, version)`: `deposit`, `cancellation`, `pre_care` and `aftercare` (≤ 2000 each, empty says nothing), `min_age` (0 to 99, 0 says nothing), `created_by`. Every save is a new row and the highest version is in force, so that `appointment_forms` can name the text a client accepted. Append-only (`app_runtime` has no `UPDATE` or `DELETE`) |
 | `appointment_links` | tenant, denied | pk `(tenant_id, token_hash)` (SHA-256), `appointment_id`. The private links to a session, several each. `app_runtime` may insert and delete, never update; they go with their session, by the foreign key's cascade |
 | `appointment_reminders` | tenant, denied | A reminder of a session: `appointment_id`, `kind` `h48`/`h24`/`aftercare`, `starts_at` (the session's start it was made for), `state` `queued`/`sent`/`skipped`/`to_send`/`done`. `UNIQUE (tenant_id, appointment_id, kind, starts_at)` makes each go out once, and a session that moves gets new ones. `app_runtime` has no `DELETE`: a row is what says that the client was told, and it goes only with its session, by the foreign key's cascade |
+| `appointment_forms` | tenant, scoped (the session's artist) | pk `(tenant_id, appointment_id)`: what the client last said before the session: `adult` (always true, `CHECK`: a "no" leaves no row), `policy_version` (the `studio_policies` they accepted, 0 when the studio had none), `idea` and `design_notes` (1 to 1000 each), `budget_cents` (0 to 10000000), `view`, `zone` and `side` (all three or none), `width_cm` (1 to 200), `submitted_at`. All but the first two and the last may be `NULL`: not said. No health information has a place in it. `app_runtime` has no `DELETE`: it goes only with its session, by the foreign key's cascade |
 | `calendar_connections` | tenant, denied | One per artist and studio (`UNIQUE (tenant_id, user_id)`), their account at Google: `status` `pending`/`active`/`needs_reauth`, `state_hash` and `state_expires_at` of a sign-in under way, `token_sealed` (an active one has it, `CHECK`), the `scopes` granted, `account_label` (`NULL` while not known), `app_calendar_id`, `app_calendar_created_at` (when the app last made one in this account), `app_calendar_asked_at` (when it asked for one, while nobody knows whether it was made), `busy_calendar_ids`, `unreadable_calendar_ids`, `last_read_at` (Connected calendars, below) |
 | `calendar_events` | tenant, denied | pk `(tenant_id, appointment_id, connection_id)`: which sessions are in which connection's calendar, with the `synced_revision` each was written at. 0 means that what is in the calendar is not known: a write or a deletion is under way, or has to be done again. Goes with its session and with its connection. Only `sync_calendar_event` and `calendar_catch_up` write it (Jobs) |
 | `social_connections` | tenant, denied | One per studio and platform (`UNIQUE (tenant_id, platform)`, only `instagram` so far): `status` `pending`/`active`/`needs_reauth`/`disconnected`, `external_id` (the account) and `username`, `token_sealed` with `issued_at` and `expires_at` (an active one has them all, a disconnected one no token, `CHECK`), and the state of a sign-in under way: `state_hash`, `state_user_id`, `state_expires_at`. Disconnecting keeps the row |
@@ -539,6 +540,16 @@ database. The public ones run as `rls.System` for the studio the slug names.
   declined, expired or cancelled, 30 days after their session would have ended, when their links stop
   working, and the links with them. It is what the `DELETE` on `appointments` is for. One with a client
   is part of the client's record and stays.
+- **The form before a session** (`agenda/form.go`). `GET` and `PUT /public/studios/{slug}/bookings/{token}/form`,
+  through the session's private link. It is `open` while the session is `confirmed` and has not started,
+  `submitted` once the client sent it, and until the start they can send it again, which replaces the row; else it
+  is `closed` and shows no details. It starts with what the session's lead says, if it came from one. The client says that they are 18 (422
+  `adult_required`, and nothing is stored) and accepts the policies in force (422 `policy_outdated` when the
+  studio changed them meanwhile); the rest is theirs to leave out. Who has the link sees what was sent, as they
+  see the session. Sending it is no change of the session: it raises no `revision`, mails nobody and is no job, but it
+  goes through `agenda.Service.change`, because the row holds its session through the foreign key. Staff read it with `GET
+  /agenda/appointments/{id}/form`, whatever became of the session, and it is in the client's export. The health questions
+  of the spec are not built: they need a table of their own, sealed, with consent and audited reads, never columns here.
 - **The GDPR export and erase** (`internal/features/privacy`, the owner alone). What is a person's:
   every row of their client, and the requests, leads and poll votes of no client that carry the same
   email, phone or Instagram handle, exactly. Both read that from the same two queries.
@@ -677,7 +688,7 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   in the inbox.
 - **Booking limits.** Per address, in memory, per pod, as the intake's: 5 requests stored and 30 sent an
   hour, refused ones included (429 `too_many_bookings` for both); 60 reads of free times and 10
-  cancellations by link a minute (429 `too_many_requests`). In the database: 2 open requests, and 4
+  cancellations by link and 10 forms a minute (429 `too_many_requests`). In the database: 2 open requests, and 4
   made in 24 hours whatever became of them, for one contact (any of the phone, the email and the
   handle) or one client of a personal link (409 `too_many_open_requests`), because each request mails
   an address that may be a stranger's; for the studio, 20 open, and 40 made in 24 hours whatever became
@@ -688,7 +699,7 @@ Money is integer cents. Times are `timestamptz`. Ids are UUIDs.
   pause a studio's booking for up to a day. Someone with a personal link can hold 2 as the client and
   2 with typed contacts: counting them together would tell a visitor whose contact it is.
 - **Private links are not kept.** The 201 that gives a booking's token and every answer of `GET
-  /public/studios/{slug}/bookings/{token}` say `Cache-Control: no-store`.
+  /public/studios/{slug}/bookings/{token}` say `Cache-Control: no-store`, and so do those of its `/form` that show it.
 - **Caller address.** With no `TRUSTED_PROXIES` (dev) it is the connection's, and
   X-Forwarded-For is ignored. Otherwise X-Forwarded-For is believed only when the
   connection comes from a trusted proxy, and the caller is its last entry outside
@@ -940,6 +951,8 @@ is configuration plus a `main`.
     A client's mail must also be the last one queued: `client_mail_revision` is set when one is queued and
     must equal the job's `revision`. So a later mail replaces one that waits, and a change made without a
     mail stops nothing. The studio's two look at the status alone.
+  - *The form.* `confirmed`, `h48` and `h24` ask for the form before the session, by the same link, while the client
+    has not sent it when the mail is written.
   - *Attempts.* 8 for a reminder, then a card. 14 for any other of a client's, about 25 hours, so that a
     spent daily quota loses no confirmation; 5 for the studio's, about 6 minutes, because the console
     says the same.
@@ -1201,3 +1214,4 @@ None open.
 | 44 | A reminder is a row, and its mail is queued from the rows that still wait | The uniqueness of the row makes each go out once. Queueing only what was just inserted would lose a reminder whose job ended with nothing sent, as one worked by the previous image does. What a mail cannot do becomes a card for staff. | A flag on the session; enqueueing only on insert; `tellIn`, which would make a reminder the session's last mail. |
 | 45 | Alerts read the log; there is no `/metrics` for Prometheus yet, which the spec asks for | The log already reaches Loki, and Traefik already counts requests and server errors. A scrape would need a second peer in the app's network policy or a port of its own, and a counter that starts at its first failure shows no increase, which at pilot volume is every failure. Revisit for the cost of the LLM, or when somebody needs a graph. | `client_golang` on a second port; OTLP to Alloy. |
 | 46 | A client's Google events are deleted by jobs after the erase commits, not before the sessions go | Asking Google inside the transaction would hold the agendas and the client while a vendor answers, and doing it before would delete events of an erase that then fails. The event's id comes from the session's, so the job needs no row |
+| 47 | The form before a session is a part of the private link's page, not a page of its own (Phase 2c, slice 5) | A route puts its stub and its preloads in the entry of every public page, and `/{slug}` has 0.2 KiB left of its budget. The form is a chunk that loads after how the session stands is on the screen. The cost: it has no address, so the mails link to the session. | `/{slug}/booking/{token}/form`. |
