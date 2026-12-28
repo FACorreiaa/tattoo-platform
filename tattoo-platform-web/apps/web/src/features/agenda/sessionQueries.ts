@@ -7,6 +7,7 @@ import { ApiFailureError, codeOf, retryOnlyFailures } from "@/lib/apiFailure.ts"
 import type { Appointment } from "./agendaQueries.ts";
 import { agendaKey } from "./agendaQueries.ts";
 
+type AppointmentForm = components["schemas"]["AppointmentForm"];
 type AppointmentInput = components["schemas"]["AppointmentInput"];
 type AppointmentMove = components["schemas"]["AppointmentMove"];
 type AppointmentOutcome = components["schemas"]["AppointmentOutcome"];
@@ -30,6 +31,26 @@ function sessionQuery(studioSlug: string, appointmentId: string) {
   return queryOptions({
     queryKey: [...agendaKey(studioSlug), "session", appointmentId],
     queryFn: () => fetchSession(appointmentId),
+    retry: retryOnlyFailures,
+  });
+}
+
+async function fetchClientForm(appointmentId: string): Promise<AppointmentForm> {
+  const { data, error, response } = await apiClient.GET("/agenda/appointments/{appointmentId}/form", {
+    params: { path: { appointmentId } },
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("GET /agenda/appointments/{appointmentId}/form", response, error);
+  }
+  return data;
+}
+
+/** What the client sent before a session; `form` is absent while there is none. */
+// oxlint-disable-next-line typescript/explicit-function-return-type, typescript/explicit-module-boundary-types -- queryOptions' type carries the key's type
+function clientFormQuery(studioSlug: string, appointmentId: string) {
+  return queryOptions({
+    queryKey: [...agendaKey(studioSlug), "session", appointmentId, "form"],
+    queryFn: () => fetchClientForm(appointmentId),
     retry: retryOnlyFailures,
   });
 }
@@ -97,5 +118,21 @@ async function saveOutcome(appointmentId: string, body: AppointmentOutcome): Pro
   return data;
 }
 
-export type { AppointmentInput, AppointmentMove, AppointmentSaved, AppointmentUpdate, AppointmentWarning };
-export { bookSession, cancelSession, isSessionGone, moveSession, saveOutcome, sessionQuery, updateSession };
+export type {
+  AppointmentForm,
+  AppointmentInput,
+  AppointmentMove,
+  AppointmentSaved,
+  AppointmentUpdate,
+  AppointmentWarning,
+};
+export {
+  bookSession,
+  cancelSession,
+  clientFormQuery,
+  isSessionGone,
+  moveSession,
+  saveOutcome,
+  sessionQuery,
+  updateSession,
+};

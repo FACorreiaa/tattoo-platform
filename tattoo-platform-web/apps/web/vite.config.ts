@@ -33,7 +33,7 @@ const apiProxy = {
  * public route's name starts so.
  */
 const LEAN_CHUNK =
-  /^assets\/(?:app[.-]|login-|auth\.verify-|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-|sendIntake-|StudioContact-|ErrorPage-)/u;
+  /^assets\/(?:app[.-]|login-|auth\.verify-|_slug\.book(?:ing)?[.-]|PrivacyDialog-|VisitorFooter-|Offer-|CancelBooking-|SessionForm-|sendIntake-|StudioContact-|ErrorPage-)/u;
 
 /**
  * What to preload with a chunk. Vite writes the whole list of a lazy chunk's imports into the chunk that asks for

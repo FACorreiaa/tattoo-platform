@@ -30,6 +30,7 @@ interface OpenOptions {
 const READ_SERVICES = "GET /agenda/services";
 const BOOK = "POST /agenda/appointments";
 const READ_SESSION = `GET /agenda/appointments/${session().id}`;
+const READ_FORM = `GET /agenda/appointments/${session().id}/form`;
 const UPDATE = `PATCH /agenda/appointments/${session().id}`;
 const MOVE = `POST /agenda/appointments/${session().id}/move`;
 const CANCEL = `POST /agenda/appointments/${session().id}/cancel`;
@@ -68,6 +69,7 @@ function openAgenda(path: string, { role = "owner", routes = {} }: OpenOptions =
     [READ_AGENDA]: json(OK, agenda()),
     [READ_SERVICES]: json(OK, { items: [FLASH, LONG, OLD] }),
     [READ_CALENDAR]: json(OK, CALENDAR_OFF),
+    [READ_FORM]: json(OK, {}),
     ...reading(),
     "GET /me": json(SERVER_ERROR, {}),
     ...routes,
@@ -95,6 +97,7 @@ export {
   openAgenda,
   OUTCOME,
   READ_AGENDA,
+  READ_FORM,
   READ_SERVICES,
   READ_SESSION,
   reading,

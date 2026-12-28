@@ -1904,6 +1904,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agenda/appointments/{appointmentId}/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the client sent before a session (staff only) */
+        get: operations["getAppointmentForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agenda/appointments/{appointmentId}": {
         parameters: {
             query?: never;
@@ -2312,6 +2329,30 @@ export interface paths {
          * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Calls off a requested or confirmed session for the client, before it starts. A session that is cancelled already, by either side, stays as it is. At most 10 calls a minute from one address.
          */
         post: operations["cancelPublicAppointment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/public/studios/{slug}/bookings/{token}/form": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The form a client fills before a session
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. It changes nothing. Until the client sends the form its details are those of the request the session was booked from, if it was. While the form is closed it has no details.
+         */
+        get: operations["getPublicForm"];
+        /**
+         * Send the form before a session
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. For a confirmed session, until it starts. It replaces the form sent before, what is left out included. The form has no place for health information. At most 10 calls a minute from one address.
+         */
+        put: operations["submitPublicForm"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4210,6 +4251,57 @@ export interface components {
             policies?: components["schemas"]["StudioPolicies"];
             /** @description Whether cancelPublicAppointment would call it off now. */
             canCancel: boolean;
+            form: components["schemas"]["FormState"];
+        };
+        /**
+         * @description Of the form a client fills before a session. closed: the session is not confirmed, or has started. open: it can be filled. submitted: it was sent, and can still be changed.
+         * @enum {string}
+         */
+        FormState: "closed" | "open" | "submitted";
+        /** @description What the client says of the tattoo. Every field may be left out. It is no place for health information. */
+        FormDetails: {
+            /** @description At most 1000 characters. */
+            idea?: string;
+            /** @description The most they would spend, 0 to 10000000. */
+            budgetCents?: number;
+            placement?: components["schemas"]["IntakePlacement"];
+            /**
+             * Format: double
+             * @description 1 to 200, with at most one decimal.
+             */
+            widthCm?: number;
+            /** @description The final design in their words. At most 1000 characters. */
+            designNotes?: string;
+        };
+        PublicForm: {
+            state: components["schemas"]["FormState"];
+            details: components["schemas"]["FormDetails"];
+            /**
+             * Format: date-time
+             * @description When the client last sent it; absent while they have not.
+             */
+            submittedAt?: string;
+            policies?: components["schemas"]["StudioPolicies"];
+            /** @description What acknowledgedPolicyVersion must be now. 0 when the studio never saved any policies. */
+            policyVersion: number;
+        };
+        /** @description adult and acknowledgedPolicyVersion are needed; one that is missing is a 422 of its own, not a 400. */
+        PublicFormInput: {
+            /** @description Whether the client is 18 or over. */
+            adult?: boolean;
+            /** @description The policyVersion of the policies the client read and accepted. */
+            acknowledgedPolicyVersion?: number;
+            details?: components["schemas"]["FormDetails"];
+        };
+        AppointmentForm: {
+            form?: components["schemas"]["SubmittedForm"];
+        };
+        SubmittedForm: {
+            details: components["schemas"]["FormDetails"];
+            /** @description The version of the studio's policies the client accepted; 0 when it had none. */
+            policyVersion: number;
+            /** Format: date-time */
+            submittedAt: string;
         };
         Error: {
             /** @description Stable snake_case identifier clients switch on. */
@@ -11246,6 +11338,64 @@ export interface operations {
             };
         };
     };
+    getAppointmentForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appointmentId: components["parameters"]["AppointmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form last sent, whatever became of the session; form is absent while there is none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppointmentForm"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such session (code appointment_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     getAppointment: {
         parameters: {
             query?: never;
@@ -12826,6 +12976,118 @@ export interface operations {
             };
             /** @description The session has started, or was declined, expired, completed or a no-show (code invalid_transition). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Over 10 calls this minute from this address (code too_many_requests). */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The form. */
+            200: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicForm"];
+                };
+            };
+            /** @description As for getPublicAppointment. */
+            404: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    submitPublicForm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["StudioSlug"];
+                /** @description The raw token of a session's private link. */
+                token: components["parameters"]["BookingToken"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicFormInput"];
+            };
+        };
+        responses: {
+            /** @description The form as it is stored. */
+            200: {
+                headers: {
+                    /** @description Always no-store. */
+                    "Cache-Control": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicForm"];
+                };
+            };
+            /** @description The body is not valid JSON or not of this shape (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description As for getPublicAppointment. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The session is not confirmed, or has started (code form_closed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing is stored. adult_required: the client is not 18 or did not say. policy_outdated: acknowledgedPolicyVersion is not the version in force; read the form again. A field is out of its limits: invalid_idea, invalid_budget, invalid_placement, invalid_size, invalid_design_notes. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
