@@ -69,6 +69,8 @@ func (r Resend) Send(ctx context.Context, m Message) error {
 	}
 	resp, err := client.Do(req)
 	if err != nil {
+		// Status 0: no answer. The error names the URL and the cause, never the message.
+		slog.ErrorContext(ctx, "resend mail failed", "status", 0, "err", err, "request_id", requestid.From(ctx), "recipient", RedactEmail(m.To), "purpose", purpose(m))
 		return fmt.Errorf("mailer: resend request: %w", err)
 	}
 	defer resp.Body.Close()
