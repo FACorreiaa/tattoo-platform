@@ -46,6 +46,22 @@ func (SyncEventArgs) InsertOpts() river.InsertOpts {
 	return river.InsertOpts{Queue: jobs.QueueIntegrations}
 }
 
+// RemoveEventArgs takes a session's event out of a connection's calendar when the session is not
+// there any more to say so: its client was erased. The event's id comes from the session's.
+type RemoveEventArgs struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	ConnectionID  uuid.UUID `json:"connection_id"`
+	AppointmentID uuid.UUID `json:"appointment_id"`
+}
+
+// Kind implements river.JobArgs.
+func (RemoveEventArgs) Kind() string { return "remove_calendar_event" }
+
+// InsertOpts implements river.JobArgsWithInsertOpts.
+func (RemoveEventArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{Queue: jobs.QueueIntegrations}
+}
+
 // CatchUpArgs makes the app's calendar if a connection has none, and queues every session that
 // belongs in it (ruling R57). Not unique, as SyncEventArgs, but for the round's (onceUntilDone).
 type CatchUpArgs struct {
@@ -133,6 +149,7 @@ func onceUntilDone() *river.InsertOpts {
 // AddWorkers registers the calendars' workers.
 func (s *Service) AddWorkers(w *river.Workers) {
 	river.AddWorker(w, &syncEventWorker{svc: s})
+	river.AddWorker(w, &removeEventWorker{svc: s})
 	river.AddWorker(w, &catchUpWorker{svc: s})
 	river.AddWorker(w, &readBusyAllWorker{svc: s})
 	river.AddWorker(w, &readBusyStudioWorker{svc: s})
@@ -162,6 +179,21 @@ type syncEventWorker struct {
 func (w *syncEventWorker) Work(ctx context.Context, job *river.Job[SyncEventArgs]) error {
 	log := slog.With("job", job.Kind, "tenant_id", job.Args.TenantID, "appointment_id", job.Args.AppointmentID)
 	return outcome(ctx, log, w.svc.syncEvent(ctx, job.Args)...)
+}
+
+type removeEventWorker struct {
+	river.WorkerDefaults[RemoveEventArgs]
+	svc *Service
+}
+
+func (w *removeEventWorker) Work(ctx context.Context, job *river.Job[RemoveEventArgs]) error {
+	log := slog.With("job", job.Kind, "tenant_id", job.Args.TenantID, "connection_id", job.Args.ConnectionID, "appointment_id", job.Args.AppointmentID)
+	err := w.svc.removeEvent(ctx, job.Args)
+	if err != nil && idle(err) == nil {
+		// Nothing asks for it again, so the artist has to delete it by hand.
+		log.WarnContext(ctx, "calendar event left", "err", err)
+	}
+	return outcome(ctx, log, err)
 }
 
 type catchUpWorker struct {

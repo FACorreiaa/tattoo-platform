@@ -27,6 +27,7 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/privacy"
 	"tt-platform-api/internal/features/social"
 	"tt-platform-api/internal/features/styles"
 	"tt-platform-api/internal/features/tenancy"
@@ -50,6 +51,9 @@ type Deps struct {
 	// Clients serves the client operations and GET /studio/members. Nil only in tests
 	// that do not reach it.
 	Clients *clients.Handler
+	// Privacy serves the export and the erase of one client. Nil only in tests that do not
+	// reach it.
+	Privacy *privacy.Handler
 	// Guests serves guest spots and studio settings. Nil only in tests that do not reach it.
 	Guests *guests.Handler
 	// VIP serves client activity, scores, the ranking and tiers. Nil only in tests that
@@ -104,6 +108,7 @@ type handlers struct {
 	tenancy   *tenancy.Handler
 	identity  *identity.Handler
 	clients   *clients.Handler
+	privacy   *privacy.Handler
 	guests    *guests.Handler
 	vip       *vip.Handler
 	consent   *consent.Handler
@@ -232,6 +237,16 @@ func (h *handlers) GetClient(ctx context.Context, req api.GetClientRequestObject
 // UpdateClient replaces a client's editable fields.
 func (h *handlers) UpdateClient(ctx context.Context, req api.UpdateClientRequestObject) (api.UpdateClientResponseObject, error) {
 	return h.clients.UpdateClient(ctx, req)
+}
+
+// ExportClient is everything the studio holds about a client, as a file.
+func (h *handlers) ExportClient(ctx context.Context, req api.ExportClientRequestObject) (api.ExportClientResponseObject, error) {
+	return h.privacy.ExportClient(ctx, req)
+}
+
+// EraseClient erases a client and everything about them.
+func (h *handlers) EraseClient(ctx context.Context, req api.EraseClientRequestObject) (api.EraseClientResponseObject, error) {
+	return h.privacy.EraseClient(ctx, req)
 }
 
 // AssignClientArtist assigns a member to a client.
@@ -525,6 +540,7 @@ func NewServer(deps Deps) *echo.Echo {
 		tenancy:   tenancy.NewHandler(deps.Tenancy),
 		identity:  identity.NewHandler(deps.Identity, deps.Env != "dev", storage.Available(deps.Blobs)),
 		clients:   deps.Clients,
+		privacy:   deps.Privacy,
 		guests:    deps.Guests,
 		vip:       deps.VIP,
 		consent:   deps.Consent,

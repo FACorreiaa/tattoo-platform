@@ -479,6 +479,48 @@ func (q *Queries) ListCalendarBlocks(ctx context.Context, connectionID uuid.UUID
 	return items, nil
 }
 
+const listCalendarEventsOf = `-- name: ListCalendarEventsOf :many
+SELECT e.appointment_id, e.connection_id, c.status, c.scopes
+FROM calendar_events e
+JOIN calendar_connections c ON c.tenant_id = e.tenant_id AND c.id = e.connection_id
+WHERE e.appointment_id = ANY($1::uuid[]) AND c.app_calendar_id IS NOT NULL
+ORDER BY e.appointment_id, e.connection_id
+`
+
+type ListCalendarEventsOfRow struct {
+	AppointmentID uuid.UUID
+	ConnectionID  uuid.UUID
+	Status        string
+	Scopes        []string
+}
+
+// Where the events of some sessions are, or may be, with what it takes to reach each. One whose
+// connection has no calendar any more is in none.
+func (q *Queries) ListCalendarEventsOf(ctx context.Context, appointmentIds []uuid.UUID) ([]ListCalendarEventsOfRow, error) {
+	rows, err := q.db.Query(ctx, listCalendarEventsOf, appointmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCalendarEventsOfRow{}
+	for rows.Next() {
+		var i ListCalendarEventsOfRow
+		if err := rows.Scan(
+			&i.AppointmentID,
+			&i.ConnectionID,
+			&i.Status,
+			&i.Scopes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCalendarsOfAppointment = `-- name: ListCalendarsOfAppointment :many
 SELECT c.id FROM calendar_connections c
 JOIN appointments a ON a.tenant_id = c.tenant_id AND a.id = $1

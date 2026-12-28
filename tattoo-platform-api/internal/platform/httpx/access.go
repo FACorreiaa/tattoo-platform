@@ -58,6 +58,10 @@ var operationAccess = map[string]access{
 	"AssignClientArtist":   accessStaff,
 	"UnassignClientArtist": accessStaff,
 	"ListStudioMembers":    accessStaff,
+	// GDPR requests are the owner's to answer: the file holds everything about a client, and
+	// erasing one takes their sessions and amounts out of the studio's history for good.
+	"ExportClient": accessOwner,
+	"EraseClient":  accessOwner,
 	// Open so that a guest outside every window still sees their spots; the handler
 	// needs an active studio, and the guest_spots policy shows a guest only their own.
 	"ListGuestSpots":       accessOpen,

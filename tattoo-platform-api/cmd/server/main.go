@@ -35,6 +35,7 @@ import (
 	"tt-platform-api/internal/features/intake"
 	"tt-platform-api/internal/features/polls"
 	"tt-platform-api/internal/features/portfolio"
+	"tt-platform-api/internal/features/privacy"
 	"tt-platform-api/internal/features/sharing"
 	"tt-platform-api/internal/features/social"
 	"tt-platform-api/internal/features/styles"
@@ -153,6 +154,7 @@ func run() error {
 		Tenancy:        tenSvc,
 		Identity:       idSvc,
 		Clients:        clients.NewHandler(clients.NewService(runner, time.Now)),
+		Privacy:        privacy.NewHandler(privacy.NewService(runner, portfolioSvc, calendarsSvc)),
 		Guests:         guests.NewHandler(guests.NewService(runner, mail, guests.Config{PublicBaseURL: cfg.PublicBaseURL}, time.Now)),
 		VIP:            vip.NewHandler(vipSvc),
 		Consent:        consent.NewHandler(consent.NewService(runner)),

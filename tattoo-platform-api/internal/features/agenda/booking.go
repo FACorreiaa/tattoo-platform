@@ -352,7 +352,7 @@ func (s *Service) RequestBooking(ctx context.Context, studioID uuid.UUID, bucket
 	}
 	var out Requested
 	err = s.db.WithTenantJobs(ctx, rls.System(studioID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
-		if err := lockArtists(ctx, q, studioID, in.ArtistID); err != nil {
+		if err := LockArtists(ctx, q, studioID, in.ArtistID); err != nil {
 			return err
 		}
 		// Read under the lock: the times that are free now stay free until this ends.

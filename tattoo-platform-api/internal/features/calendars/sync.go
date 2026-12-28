@@ -38,6 +38,45 @@ func (s *Service) EnqueueIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueu
 	return enq.Enqueue(ctx, SyncEventArgs{TenantID: tenantID, AppointmentID: appointmentID}, nil)
 }
 
+// RemoveIn queues taking the events of some sessions out of their calendars, in the caller's
+// transaction, which holds the sessions' rows and is about to delete them. It returns how many of
+// the sessions may keep an event, in a calendar that the app cannot write to any more.
+func (s *Service) RemoveIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer, tenantID uuid.UUID, appointmentIDs []uuid.UUID) (left int, err error) {
+	events, err := q.ListCalendarEventsOf(ctx, appointmentIDs)
+	if err != nil || len(events) == 0 {
+		return 0, err
+	}
+	cal, err := s.calendarOf(ctx, q, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	stay := map[uuid.UUID]bool{}
+	for _, e := range events {
+		if cal == nil || e.Status != statusActive || !(Token{Scopes: e.Scopes}).CanWrite() {
+			stay[e.AppointmentID] = true
+			continue
+		}
+		if err := enq.Enqueue(ctx, RemoveEventArgs{TenantID: tenantID, ConnectionID: e.ConnectionID, AppointmentID: e.AppointmentID}, nil); err != nil {
+			return 0, err
+		}
+	}
+	return len(stay), nil
+}
+
+// removeEvent deletes the event of a session that is gone. One that is not there is done.
+func (s *Service) removeEvent(ctx context.Context, a RemoveEventArgs) error {
+	return wrap("remove event", s.withToken(ctx, a.TenantID, a.ConnectionID, func(on access) error {
+		calendar := appCalendar(&on.conn)
+		switch {
+		case calendar == "":
+			return nil
+		case !on.tok.CanWrite():
+			return ErrNeedsReauth // the event stays, as with a broken connection
+		}
+		return on.cal.DeleteEvent(ctx, on.tok, calendar, eventID(a.AppointmentID))
+	}))
+}
+
 // syncEvent makes the calendars a session concerns match it: its artist's, and any its event is
 // still in after a change of artist. One that fails does not stop the others.
 func (s *Service) syncEvent(ctx context.Context, a SyncEventArgs) []error {
@@ -125,9 +164,13 @@ func claim(ctx context.Context, q *sqlc.Queries, c *sqlc.CalendarConnection, app
 //
 // What counts is the calendar, not the token: one renewed during the call is the same account's,
 // and another account has another calendar.
+//
+// A session that was erased meanwhile took its row with it, so nothing would know of the event
+// that was just written. It is taken out again. The session is locked, so that an erase is either
+// done before this looks or finds the row.
 func (s *Service) settle(ctx context.Context, conn sqlc.CalendarConnection, appointmentID uuid.UUID, done *eventWrite) error {
 	var settled bool
-	err := s.db.WithTenant(ctx, rls.System(conn.TenantID), func(q *sqlc.Queries) error {
+	err := s.db.WithTenantJobs(ctx, rls.System(conn.TenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		c, err := q.GetCalendarConnectionForUpdate(ctx, conn.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotConnected
@@ -135,16 +178,18 @@ func (s *Service) settle(ctx context.Context, conn sqlc.CalendarConnection, appo
 		if err != nil {
 			return err
 		}
-		row, err := q.GetAppointmentView(ctx, appointmentID)
+		a, err := q.LockAppointment(ctx, appointmentID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			settled = true // the row went with the session
-			return nil
+			if done.remove {
+				return nil
+			}
+			return enq.Enqueue(ctx, RemoveEventArgs{TenantID: conn.TenantID, ConnectionID: conn.ID, AppointmentID: appointmentID}, nil)
 		}
 		if err != nil {
 			return err
 		}
-		a := &row.Appointment
-		if appCalendar(&c) == done.calendar && a.Revision == done.revision && belongs(a, &c) != done.remove {
+		if appCalendar(&c) == done.calendar && a.Revision == done.revision && belongs(&a, &c) != done.remove {
 			var n int64
 			if done.remove {
 				n, err = q.DeleteCalendarEvent(ctx, sqlc.DeleteCalendarEventParams{AppointmentID: appointmentID, ConnectionID: c.ID})
@@ -166,14 +211,20 @@ func (s *Service) settle(ctx context.Context, conn sqlc.CalendarConnection, appo
 }
 
 // noteEvent makes sure that a session has a row for an event that may be in calendar, so that a
-// later removal knows of it. A calendar that is no longer the connection's needs none.
+// later removal knows of it. A calendar that is no longer the connection's needs none. When the
+// session was erased meanwhile there is no later removal, so it is queued here, as settle does.
 func (s *Service) noteEvent(ctx context.Context, conn sqlc.CalendarConnection, appointmentID uuid.UUID, calendar string) error {
-	return s.db.WithTenant(ctx, rls.System(conn.TenantID), func(q *sqlc.Queries) error {
+	return s.db.WithTenantJobs(ctx, rls.System(conn.TenantID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
 		c, err := q.GetCalendarConnectionForUpdate(ctx, conn.ID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
 		if err != nil || appCalendar(&c) != calendar {
+			return err
+		}
+		if _, err := q.LockAppointment(ctx, appointmentID); errors.Is(err, pgx.ErrNoRows) {
+			return enq.Enqueue(ctx, RemoveEventArgs{TenantID: conn.TenantID, ConnectionID: conn.ID, AppointmentID: appointmentID}, nil)
+		} else if err != nil {
 			return err
 		}
 		return claim(ctx, q, &c, appointmentID)

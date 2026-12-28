@@ -125,6 +125,9 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - Every new tenant table gets a `fixture` entry, with its stance, in
   `internal/rlstest/isolation_test.go` in the same change. A meta-test fails if one is missing. Its `globalTables` allowlist
   (`memberships` only) is not a way out: never add a tenant table to it.
+- A table that holds something of a client, by a foreign key or by their contacts, belongs in the GDPR
+  export (`ExportPerson`) and in the fixture of `TestEraseLeavesNothing`, in the same change. Reach it
+  from the erase too when no `ON DELETE CASCADE` does. A meta-test finds those with a foreign key only.
 - Use composite keys `(tenant_id, id)` and tenant-scoped uniqueness on tenant tables.
 - Migrations must be backward compatible with the image that is already running: in
   production they run before the new pods start. Add first, remove in a later release.
@@ -259,7 +262,8 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
                                      previews written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
-                                     styles, insights, polls, portfolio, intake, agenda, calendars, social
+                                     styles, insights, polls, portfolio, intake, agenda, calendars, social,
+                                     privacy
                                      (one package per feature), and sharing (what a shared link
                                      shows, and the studio card); portfolio owns posts, media,
                                      uploads, the variants job, the sweeps and the public gallery
@@ -282,7 +286,9 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      connection (agenda queues them through its `CalendarSync` port);
                                      social the studio's Instagram: the `SocialPublisher` port, its fake
                                      and socialtest, its contract suite, and the jobs that publish a post
-                                     and renew the token (it reaches portfolio through its `Renditions` port)
+                                     and renew the token (it reaches portfolio through its `Renditions` port);
+                                     privacy the GDPR export and erase of a client, over every table
+                                     that holds something of them
   internal/adapters/                 vendor code behind a feature's port: googlecalendar, instagram
   internal/rlstest/                  isolation suite
 tattoo-platform-web/                 Vite+ monorepo, pnpm 12.28.0 driven through vp
@@ -320,7 +326,8 @@ into the server through `httpx.Deps`. Features may import platform packages
 and `tenancy` (for the principal); they do not import each other's internals, only what
 another package exports for them: `intake` and `agenda` import `clients` (`MatchOrCreateIn`),
 `agenda` imports `vip` and `intake` for the errors its ports return, and `calendars` imports `agenda`
-for `CalendarSync` and `BookingDays`, nothing else. Vendor
+for `CalendarSync` and `BookingDays`, nothing else; `privacy` imports `agenda` for `LockArtists` and
+`portfolio` for its `ErrNotFound`. Vendor
 code goes in `internal/adapters/`. Later phases add more platform packages (storage,
 llm, imaging); do not create them before a task needs them.
 
@@ -402,7 +409,7 @@ llm, imaging); do not create them before a task needs them.
 - **Counting on the demo studio's numbers outside the seed's own test.** `task seed` resets
   the demo studio's VIP and campaign state (events not keyed `seed:<n>`, campaigns it did not
   create, withdrawn seeded consents), deletes its leads and visitors' drafts and resets its
-  intake rules, but never deletes clients, and `clients.spec.ts` adds one each run. Assert the
+  intake rules, but never deletes clients, and `clients.spec.ts` leaves one when it fails. Assert the
   tier spread in `TestSeedTierSpread`, not in e2e.
 - **Spending the seed's one reminder.** `task seed` books Vasco Antunes, a client with a phone and no
   email, for tomorrow at 17:00, and writes that session's `h24` reminder as `to_send` itself.

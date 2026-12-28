@@ -309,6 +309,30 @@ export interface paths {
          */
         put: operations["updateClient"];
         post?: never;
+        /**
+         * Erase a client and everything about them (owner)
+         * @description For a client who asks to be forgotten (GDPR, article 17). It cannot be undone. Everything of the client goes: contacts, activity and amounts, sessions, requests and their images, messages, consents, links and votes, and also the requests, sessions and votes that are no client's but carry the same email, phone or Instagram handle. The studio's past totals drop by the client's amounts. Sessions in a connected calendar are taken out of it, except where calendarEventsLeft says otherwise. Send X-Tp-Tenant.
+         */
+        delete: operations["eraseClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/clients/{clientId}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything the studio holds about a client, as a file (owner)
+         * @description For a client who asks for their data (GDPR, articles 15 and 20). A zip with data.json, which holds what eraseClient would erase, the studio's own notes included, and the client's images under images/. It names no other client and nobody of the studio.
+         */
+        get: operations["exportClient"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2611,6 +2635,10 @@ export interface components {
          * @enum {string}
          */
         ClientSource: "instagram" | "referral" | "walk_in" | "website" | "event" | "other";
+        ClientErased: {
+            /** @description How many of the client's sessions may still be in an artist's own calendar, because its connection is broken or may not write: the artist deletes those by hand. */
+            calendarEventsLeft: number;
+        };
         ClientDetail: {
             /** Format: uuid */
             id: string;
@@ -5011,6 +5039,133 @@ export interface operations {
             };
             /** @description A field is not valid, each with its own code: invalid_name, invalid_email, invalid_phone, invalid_instagram, invalid_locale or invalid_source. referredBy is not a client the caller can see (unknown_referrer), or is this client itself (invalid_referrer). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    eraseClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client is gone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientErased"];
+                };
+            };
+            /** @description No X-Tp-Tenant header (code studio_header_required), or a parameter that does not bind (invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no client with this id (code client_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant names another studio. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    exportClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            /** @description Not signed in (code unauthenticated). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The studio has no client with this id (code client_not_found). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
