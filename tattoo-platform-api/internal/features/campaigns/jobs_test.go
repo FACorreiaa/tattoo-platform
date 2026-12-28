@@ -516,21 +516,23 @@ func TestCampaignEmailsArePaced(t *testing.T) {
 	}
 	f.sendPromo(t, owner, gold, campaigns.Input{})
 
-	const interval = 200 * time.Millisecond
+	const interval = 500 * time.Millisecond
 	cfg := testConfig
 	cfg.EmailInterval = interval
 	rec := &timingMailer{}
 	svc := campaigns.NewService(jobstest.Runner(t, f.d.Runtime), rec, cfg)
+	start := time.Now()
 	if n := jobstest.WorkAvailable(t, f.d.Runtime, workers(svc)); n != 3 {
 		t.Fatalf("worked %d jobs, want 3", n)
 	}
 	if len(rec.at) != 3 {
 		t.Fatalf("%d emails sent, want 3", len(rec.at))
 	}
-	// The limiter spaces the turns, taken just before each send, so one gap can be a
-	// little short. The whole run cannot: the third turn is two intervals after the first.
-	if got := rec.at[2].Sub(rec.at[0]); got < 2*interval-interval/2 {
-		t.Errorf("3 emails in %s, want about %s", got, 2*interval)
+	// The limiter spaces the turns, and a job reads the database between its turn and its send,
+	// so a slow first send makes the gaps between sends shorter than the interval. Measured from
+	// before the first turn, the third send is never early, however slow the machine.
+	if got := rec.at[2].Sub(start); got < 2*interval {
+		t.Errorf("3 emails in %s, want at least %s", got, 2*interval)
 	}
 }
 
