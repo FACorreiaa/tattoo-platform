@@ -25,7 +25,7 @@ const (
 	// accessOwner is the owner only. Anyone else gets 403 owner_only.
 	// On member, staff and owner operations an inactive guest gets 403 guest_spot_inactive.
 	accessOwner
-	// accessMemberItem is accessMember for an operation on one post or media, which RLS
+	// accessMemberItem is accessMember for an operation on one post, media, lead or session, which RLS
 	// limits a guest to their own: an inactive guest is let through, and the handler
 	// answers them that item's 404, as it answers an active guest asking for someone
 	// else's (ruling T3). A 403 would say the item exists.
@@ -117,10 +117,11 @@ var operationAccess = map[string]access{
 	"GetIntakeRules":    accessStaff,
 	"UpdateIntakeRules": accessOwner,
 	"GetPublicIntake":   accessOpen,
-	// The lead inbox holds strangers' contact details and writes clients: staff only.
-	"ListIntakes":     accessStaff,
-	"GetIntake":       accessStaff,
-	"SetIntakeStatus": accessStaff,
+	// The lead inbox. RLS limits a guest to the leads that are for them; making a client of one
+	// or erasing it is for staff.
+	"ListIntakes":     accessMember,
+	"GetIntake":       accessMemberItem,
+	"SetIntakeStatus": accessMemberItem,
 	"ConvertIntake":   accessStaff,
 	"DeleteIntake":    accessStaff,
 	// A visitor's draft and uploads: the slug names the studio and X-Tp-Intake the
@@ -176,7 +177,7 @@ var operationAccess = map[string]access{
 	"ListPublicTags":  accessOpen,
 	"GetPublicPost":   accessOpen,
 	"GetPublicMedia":  accessOpen,
-	// The agenda in the console is for staff only. Services: staff read them, the owner
+	// What the agenda is set up with is for staff only. Services: staff read them, the owner
 	// changes them. An artist changes only their own hours and time off (agenda.Service).
 	"ListServices":      accessStaff,
 	"CreateService":     accessOwner,
@@ -186,17 +187,18 @@ var operationAccess = map[string]access{
 	"PutAgendaArtist":   accessStaff,
 	"CreateBusyBlock":   accessStaff,
 	"DeleteBusyBlock":   accessStaff,
-	// Sessions: any of the staff, for any artist.
-	"ListAgenda":             accessStaff,
+	// Sessions: any of the staff, for any artist. RLS limits a guest to their own, which they answer,
+	// move, call off and say the outcome of; booking one, its terms and its messages are for staff.
+	"ListAgenda":             accessMember,
 	"CreateAppointment":      accessStaff,
-	"GetAppointment":         accessStaff,
-	"GetAppointmentForm":     accessStaff,
+	"GetAppointment":         accessMemberItem,
+	"GetAppointmentForm":     accessMemberItem,
 	"UpdateAppointment":      accessStaff,
-	"MoveAppointment":        accessStaff,
-	"CancelAppointment":      accessStaff,
-	"SetAppointmentOutcome":  accessStaff,
-	"ConfirmBooking":         accessStaff,
-	"DeclineBooking":         accessStaff,
+	"MoveAppointment":        accessMemberItem,
+	"CancelAppointment":      accessMemberItem,
+	"SetAppointmentOutcome":  accessMemberItem,
+	"ConfirmBooking":         accessMemberItem,
+	"DeclineBooking":         accessMemberItem,
 	"OpenAppointmentMessage": accessStaff,
 	"ListReminderQueue":      accessStaff,
 	"OpenReminder":           accessStaff,

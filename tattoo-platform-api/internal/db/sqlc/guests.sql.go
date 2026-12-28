@@ -213,6 +213,42 @@ func (q *Queries) GuestAccessActive(ctx context.Context, now time.Time) (bool, e
 	return active, err
 }
 
+const listAgendaGuests = `-- name: ListAgendaGuests :many
+SELECT DISTINCT ON (s.user_id) s.user_id, s.guest_name
+FROM guest_spots s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE s.status IN ('invited', 'confirmed')
+  AND $1::timestamptz < ((s.ends_on + 1 + t.guest_access_days_after)::timestamp AT TIME ZONE t.time_zone)
+ORDER BY s.user_id, s.starts_on, s.id
+`
+
+type ListAgendaGuestsRow struct {
+	UserID    uuid.UUID
+	GuestName string
+}
+
+// The guests who have an agenda at the studio, with the name of their first such spot: invited or
+// confirmed, and the access a spot gives not closed at now (GuestAccessActive's upper bound).
+func (q *Queries) ListAgendaGuests(ctx context.Context, now time.Time) ([]ListAgendaGuestsRow, error) {
+	rows, err := q.db.Query(ctx, listAgendaGuests, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAgendaGuestsRow{}
+	for rows.Next() {
+		var i ListAgendaGuestsRow
+		if err := rows.Scan(&i.UserID, &i.GuestName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuestSpots = `-- name: ListGuestSpots :many
 SELECT s.id, s.user_id, s.guest_name, u.email, s.starts_on, s.ends_on, s.status, s.announce, s.cancelled_at
 FROM guest_spots s
@@ -295,6 +331,44 @@ func (q *Queries) ListOwnGuestSpots(ctx context.Context) ([]ListOwnGuestSpotsRow
 			&i.EndsOn,
 			&i.Status,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicGuestDays = `-- name: ListPublicGuestDays :many
+SELECT s.user_id, s.starts_on, s.ends_on
+FROM guest_spots s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE s.status = 'confirmed'
+  AND s.announce
+  AND s.ends_on >= ($1::timestamptz AT TIME ZONE t.time_zone)::date
+ORDER BY s.user_id, s.starts_on, s.id
+`
+
+type ListPublicGuestDaysRow struct {
+	UserID   uuid.UUID
+	StartsOn time.Time
+	EndsOn   time.Time
+}
+
+// The days a visitor may ask for a guest: those of their confirmed and announced spots that are not
+// over on the studio's calendar at now, as ListAnnouncedGuestSpots, without its limit of six.
+func (q *Queries) ListPublicGuestDays(ctx context.Context, now time.Time) ([]ListPublicGuestDaysRow, error) {
+	rows, err := q.db.Query(ctx, listPublicGuestDays, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicGuestDaysRow{}
+	for rows.Next() {
+		var i ListPublicGuestDaysRow
+		if err := rows.Scan(&i.UserID, &i.StartsOn, &i.EndsOn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

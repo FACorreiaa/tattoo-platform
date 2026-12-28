@@ -63,8 +63,12 @@ func TestSeedGivesTheDemoStudioAnAgenda(t *testing.T) {
 				t.Errorf("%d services, want 3", len(services))
 			}
 			artists := got.Artists
-			if len(artists) != 1 || artists[0].DisplayName == nil || len(artists[0].Rules) == 0 {
-				t.Fatalf("artists = %+v, want the owner with a public name and hours", artists)
+			if len(artists) != 2 || artists[0].Guest || artists[0].DisplayName == nil || len(artists[0].Rules) == 0 {
+				t.Fatalf("artists = %+v, want the owner first, with a public name and hours", artists)
+			}
+			// The guest is here with no hours: the booking journeys count on one artist to book.
+			if g := artists[1]; !g.Guest || g.GuestName != guestName || g.DisplayName != nil || len(g.Rules) != 0 {
+				t.Errorf("the guest = %+v, want them with no hours", g)
 			}
 
 			today := at.Format(time.DateOnly)

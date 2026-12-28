@@ -8,7 +8,7 @@ import (
 	"tt-platform-api/internal/platform/contact"
 )
 
-// The operations on sessions, for any of the staff and any artist.
+// The operations on sessions, for any of the staff and any artist, and for a guest on their own.
 
 // ListAgenda lists the sessions and the time off between two instants.
 func (h *Handler) ListAgenda(ctx context.Context, req api.ListAgendaRequestObject) (api.ListAgendaResponseObject, error) {
@@ -223,6 +223,13 @@ func agendaToAPI(a Agenda) api.Agenda {
 	}
 	for _, b := range a.Busy {
 		out.Busy = append(out.Busy, busyToAPI(b))
+	}
+	if a.Occupied != nil {
+		occupied := make([]api.OccupiedTime, 0, len(a.Occupied))
+		for _, o := range a.Occupied {
+			occupied = append(occupied, api.OccupiedTime{ArtistName: o.ArtistName, StartsAt: o.StartsAt, EndsAt: o.EndsAt})
+		}
+		out.Occupied = &occupied
 	}
 	return out
 }

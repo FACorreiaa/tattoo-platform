@@ -123,7 +123,7 @@ func (s *Service) list(ctx context.Context, p tenancy.Principal, status, cursor 
 			out.Items = append(out.Items, api.IntakeSummary{
 				Id: in.ID, Status: api.IntakeStatus(in.Status), Name: firstSet(in.Name, rows[i].ClientName),
 				StyleName: rows[i].StyleName, Zone: api.Zone(in.Zone), WidthCm: cmFloat(in.WidthCm),
-				CreatedAt: in.CreatedAt, Thumbnail: thumbnails[in.ID],
+				CreatedAt: in.CreatedAt, Thumbnail: thumbnails[in.ID], ArtistName: optional(rows[i].ArtistName),
 			})
 		}
 		return nil
@@ -276,6 +276,7 @@ func detail(ctx context.Context, q *sqlc.Queries, studioID, id uuid.UUID) (api.I
 		WidthCm:   cmFloat(in.WidthCm), BudgetMaxCents: in.BudgetMaxCents, BudgetAcknowledged: in.BudgetAcknowledged,
 		PreferredDays: []api.Weekday{}, AvailabilityNote: in.AvailabilityNote, Mode: api.IntakeMode(in.Mode),
 		CreatedAt: in.CreatedAt, StatusChangedAt: in.StatusChangedAt, References: []api.MediaRef{},
+		ArtistName: optional(row.ArtistName),
 	}
 	if in.HeightCm.Valid {
 		height := cmFloat(in.HeightCm)

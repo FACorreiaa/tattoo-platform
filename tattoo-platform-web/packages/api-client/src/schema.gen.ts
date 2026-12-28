@@ -1553,8 +1553,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The lead inbox, newest first (staff)
-         * @description Newest createdAt first, ties by id. Pass nextCursor back as cursor, with the same status, for the next page; there is none after the last. counts are of all the studio's leads, whatever the status and page.
+         * The lead inbox, newest first (staff, or a guest artist)
+         * @description Newest createdAt first, ties by id. Pass nextCursor back as cursor, with the same status, for the next page; there is none after the last. counts are of all the studio's leads, whatever the status and page. A guest artist gets the leads that are for them, and their counts.
          */
         get: operations["listIntakes"];
         put?: never;
@@ -1572,7 +1572,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One lead, with the quote to answer it (staff) */
+        /** One lead, with the quote to answer it (staff, or its guest artist) */
         get: operations["getIntake"];
         put?: never;
         post?: never;
@@ -1596,7 +1596,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a lead to another status (staff)
+         * Move a lead to another status (staff, or its guest artist)
          * @description new to replied, new or replied to booked, any but archived to archived, and archived back to new. The status the lead already has changes nothing and answers 200. Send X-Tp-Tenant.
          */
         post: operations["setIntakeStatus"];
@@ -1717,7 +1717,7 @@ export interface paths {
         put?: never;
         /**
          * Submit an intake as a lead
-         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limits (at most 5 stored submits an hour, and 30 attempts, refused ones included) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing, leaves the session usable and does not count against the 5. A stored one ends the session, and mails the studio's owners unless the studio had 5 other leads in the last hour or 20 in the last 24 hours. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client.
+         * @description Public: the slug names the studio, so X-Tp-Tenant is ignored. Checked in this order: the caller's rate limits (at most 5 stored submits an hour, and 30 attempts, refused ones included) and the session; the fields; the studio's hard no's; the acknowledgement of the minimum. A refused submit writes nothing, leaves the session usable and does not count against the 5. A stored one ends the session, and mails the studio's owners unless the studio had 5 other leads in the last hour or 20 in the last 24 hours. asKnownClient is for a visitor with a live personal link of this studio: the lead is linked to that client and contact fields sent anyway are ignored. Without such a link the contact fields are used, and without those it is contact_required. The answer never says anything about a client. With artistId the lead is also that guest artist's, and so is a client of a personal link.
          */
         post: operations["submitIntake"];
         delete?: never;
@@ -1872,8 +1872,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The agenda between two instants (staff only)
-         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range.
+         * The agenda between two instants (staff, or a guest artist)
+         * @description appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range. A guest artist gets their own of all this: artists is them alone, bookingPauseReason is left out, remindersToSend is 0, and occupied says when the others have a session.
          */
         get: operations["listAgenda"];
         put?: never;
@@ -1911,7 +1911,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What the client sent before a session (staff only) */
+        /** What the client sent before a session (staff, or its guest artist) */
         get: operations["getAppointmentForm"];
         put?: never;
         post?: never;
@@ -1929,7 +1929,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * One session (staff only)
+         * One session (staff, or its guest artist)
          * @description A request past its expiresAt is expired from that moment.
          */
         get: operations["getAppointment"];
@@ -1955,7 +1955,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Move a session (staff only)
+         * Move a session (staff, or its guest artist)
          * @description A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Any other mails the client, unless notifyClient is false or the new time is past. Warnings do not stop the move. Send X-Tp-Tenant.
          */
         post: operations["moveAppointment"];
@@ -1975,7 +1975,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Cancel a session (staff only)
+         * Cancel a session (staff, or its guest artist)
          * @description Calls off a requested or confirmed session for the studio. The client gets a mail unless notifyClient is false or the session has started. The body may be left out. Send X-Tp-Tenant.
          */
         post: operations["cancelAppointment"];
@@ -1995,7 +1995,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Confirm a request (staff only)
+         * Confirm a request (staff, or its guest artist)
          * @description The request becomes a confirmed session at the time it holds. One made through a personal link is that client's. Any other is matched with a client by email, phone, then Instagram, or becomes a new client (source website), assigned to the artist. The client gets a mail. Send X-Tp-Tenant.
          */
         post: operations["confirmBooking"];
@@ -2015,7 +2015,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Decline a request (staff only)
+         * Decline a request (staff, or its guest artist)
          * @description Its time is free again. The client gets a mail, with message in it if there is one. The body may be left out. Send X-Tp-Tenant.
          */
         post: operations["declineBooking"];
@@ -2055,7 +2055,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Say how a session ended (staff only)
+         * Say how a session ended (staff, or its guest artist)
          * @description completed adds a kept booking and a session of valueCents to the client's VIP ledger; no_show takes back what completed added. Either corrects the other. The outcome the session has already changes nothing. Send X-Tp-Tenant.
          */
         post: operations["setAppointmentOutcome"];
@@ -2775,6 +2775,11 @@ export interface components {
             cover?: components["schemas"]["PublicImage"];
         };
         PublicGuestSpot: {
+            /**
+             * Format: uuid
+             * @description The guest, as submitIntake and getPublicBooking name them.
+             */
+            artistId: string;
             /** @description The guest's name as the spot gives it. */
             name: string;
             /**
@@ -3588,6 +3593,11 @@ export interface components {
         SubmitIntake: {
             /**
              * Format: uuid
+             * @description The guest artist it is for, one of the public page's guestSpots; left out for the studio.
+             */
+            artistId?: string;
+            /**
+             * Format: uuid
              * @description A style the public intake offers; left out for none.
              */
             styleId?: string;
@@ -3695,6 +3705,8 @@ export interface components {
             status: components["schemas"]["IntakeStatus"];
             /** @description The name the visitor gave, or the client's for a lead sent as a known client. */
             name: string;
+            /** @description The guest artist the lead is for; absent when it is for the studio. */
+            artistName?: string;
             styleName?: string;
             zone: components["schemas"]["Zone"];
             /** Format: double */
@@ -3730,6 +3742,8 @@ export interface components {
             status: components["schemas"]["IntakeStatus"];
             /** @description The name the visitor gave, or the client's for a lead sent as a known client. */
             name: string;
+            /** @description The guest artist the lead is for; absent when it is for the studio. */
+            artistName?: string;
             /** @description What the visitor gave; a lead sent as a known client has no contacts of its own. */
             phone?: string;
             instagram?: string;
@@ -3830,12 +3844,22 @@ export interface components {
             startMin: number | null;
             endMin: number;
         };
-        /** @description An owner or artist. One who never saved has displayName null, bookableOnline false and no rules. */
+        OccupiedTime: {
+            /** @description The artist's public name; left out when they have none. */
+            artistName?: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+        };
+        /** @description An owner, an artist, or a guest who is invited or here. One who never saved has displayName null, bookableOnline false and no rules. */
         AgendaArtist: {
             /** Format: uuid */
             userId: string;
             email: string;
             displayName: string | null;
+            /** @description Only of a guest: their name in the invitation. */
+            guestName?: string;
             bookableOnline: boolean;
             rules: components["schemas"]["AgendaRule"][];
         };
@@ -3882,7 +3906,7 @@ export interface components {
          * @enum {string}
          */
         AppointmentWarning: "outside_hours" | "over_busy";
-        /** @description Who a session is for, as it was given when it was booked. A new one needs a phone, an email or an Instagram handle. */
+        /** @description Who a session is for, as it was given when it was booked. A guest artist gets the client's name alone here when they may not open the client. A new one needs a phone, an email or an Instagram handle. */
         AppointmentContact: {
             name: string;
             /** @description With its country code. A new one may leave it out when the number is of the studio's phoneCountry (Agenda). */
@@ -3921,8 +3945,12 @@ export interface components {
             /** @description Neither the session nor its client has an email, so no mail reaches the client. openAppointmentMessage has what to tell them. */
             contactByHand: boolean;
             clientNote?: string;
+            /** @description Never sent to a guest artist. */
             internalNote?: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description Sent to a guest artist only when the lead is for them.
+             */
             intakeId?: string;
             /** @description Goes up with every change of status, time, artist, service name or client. */
             revision: number;
@@ -3977,7 +4005,7 @@ export interface components {
         };
         BookingConfirmed: {
             appointment: components["schemas"]["Appointment"];
-            client: components["schemas"]["ConfirmedClient"];
+            client?: components["schemas"]["ConfirmedClient"];
         };
         ConfirmedClient: {
             /** Format: uuid */
@@ -4047,6 +4075,8 @@ export interface components {
             artists: components["schemas"]["AgendaArtist"][];
             appointments: components["schemas"]["Appointment"][];
             busy: components["schemas"]["BusyBlock"][];
+            /** @description Only for a guest artist: when the studio's other artists have a session, and nothing else of it. */
+            occupied?: components["schemas"]["OccupiedTime"][];
             requests: components["schemas"]["Appointment"][];
             bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
@@ -4177,7 +4207,7 @@ export interface components {
             /** @description The studio's IANA time zone, which every time is shown in. */
             timeZone: string;
             services: components["schemas"]["PublicService"][];
-            /** @description Who can be booked online, by name: the artists who take bookings and have weekly hours. Empty when booking is closed. */
+            /** @description Who can be booked online, by name: the artists who take bookings and have weekly hours, a guest among them while the studio announces a confirmed visit of theirs that is not over. Empty when booking is closed. */
             artists: components["schemas"]["PublicArtist"][];
             policies?: components["schemas"]["StudioPolicies"];
         };
@@ -4198,6 +4228,16 @@ export interface components {
             /** Format: uuid */
             id: string;
             displayName: string;
+            /**
+             * Format: date
+             * @description Only of a guest artist: the first day they can be booked on, in the studio's calendar. A guest who comes more than once has no free times between their visits.
+             */
+            from?: string;
+            /**
+             * Format: date
+             * @description Only of a guest artist: the last such day, inclusive.
+             */
+            to?: string;
         };
         PublicSlots: {
             slots: string[];
@@ -10081,7 +10121,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10130,7 +10170,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10139,7 +10179,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The studio has no such lead (code intake_not_found). */
+            /** @description No such lead, or not this guest's (code intake_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10266,7 +10306,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10275,7 +10315,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The studio has no such lead (code intake_not_found). */
+            /** @description No such lead, or not this guest's (code intake_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10626,7 +10666,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description A field the studio cannot take (invalid_style, invalid_idea, invalid_placement, invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, reference_not_found), a request it will not take (declined_style, declined_placement, declined_cover_up, declined_below_minimum), or a minimum not acknowledged (minimum_not_acknowledged). */
+            /** @description A field the studio cannot take (invalid_artist, invalid_style, invalid_idea, invalid_placement, invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram, invalid_email, contact_required, reference_not_found), a request it will not take (declined_style, declined_placement, declined_cover_up, declined_below_minimum), or a minimum not acknowledged (minimum_not_acknowledged). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -11007,7 +11047,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not an owner or artist of the studio (code artist_not_found). */
+            /** @description Not an owner or artist of the studio, nor a guest who is invited or here (code artist_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11085,7 +11125,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not an owner or artist of the studio (code artist_not_found). */
+            /** @description Not an owner or artist of the studio, nor a guest who is invited or here (code artist_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11222,7 +11262,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11309,7 +11349,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description artist_not_found (not an owner or artist of the studio), service_not_found (or an archived one), client_not_found or intake_not_found. */
+            /** @description artist_not_found (not an owner or artist of the studio, nor a guest who is invited or here), service_not_found (or an archived one), client_not_found or intake_not_found. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11367,7 +11407,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11376,7 +11416,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11425,7 +11465,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11434,7 +11474,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11576,7 +11616,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11585,7 +11625,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description appointment_not_found, or artist_not_found (not an owner or artist of the studio). */
+            /** @description appointment_not_found (or not this guest's), or artist_not_found (for a guest artist, anyone else; not an owner or artist of the studio, nor a guest who is invited or here). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11656,7 +11696,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11665,7 +11705,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11723,7 +11763,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11732,7 +11772,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11794,7 +11834,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11803,7 +11843,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11945,7 +11985,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive). */
+            /** @description No active studio (code no_active_studio). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11954,7 +11994,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such session (code appointment_not_found). */
+            /** @description No such session, or not this guest's (code appointment_not_found). */
             404: {
                 headers: {
                     [name: string]: unknown;

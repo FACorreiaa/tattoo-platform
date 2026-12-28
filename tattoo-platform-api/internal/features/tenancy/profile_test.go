@@ -409,7 +409,7 @@ func TestPublicStudioGuestSpots(t *testing.T) {
 	var names []string
 	for _, sp := range spots {
 		m, _ := sp.(map[string]any)
-		wantKeys(t, "guest spot", m, "name", "startsOn", "endsOn")
+		wantKeys(t, "guest spot", m, "artistId", "name", "startsOn", "endsOn")
 		names = append(names, m["name"].(string))
 	}
 	// Soonest first, at most six: F, the seventh, is cut.

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"tt-platform-api/internal/api"
 	"tt-platform-api/internal/platform/clientip"
 )
@@ -82,7 +84,11 @@ func (h *Handler) GetPublicBooking(ctx context.Context, req api.GetPublicBooking
 		})
 	}
 	for _, a := range offer.Artists {
-		out.Artists = append(out.Artists, api.PublicArtist{Id: a.ID, DisplayName: a.DisplayName})
+		artist := api.PublicArtist{Id: a.ID, DisplayName: a.DisplayName}
+		if a.Days != nil {
+			artist.From, artist.To = &openapi_types.Date{Time: a.Days.First}, &openapi_types.Date{Time: a.Days.Last}
+		}
+		out.Artists = append(out.Artists, artist)
 	}
 	if offer.Policies != nil {
 		policies := policiesToAPI(*offer.Policies)

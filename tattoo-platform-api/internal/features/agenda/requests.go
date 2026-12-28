@@ -27,17 +27,21 @@ var ErrInvalidMessage = errors.New("agenda: invalid message")
 
 // ConfirmedBooking is a request that became a session, and whose it is.
 type ConfirmedBooking struct {
-	Appointment Appointment // with its Client
-	NewClient   bool        // the studio had none with these contacts
+	Appointment Appointment
+	Client      *ClientRef // whose it is; nil for a guest artist
+	NewClient   bool       // the studio had none with these contacts
 }
 
 // ConfirmBooking makes a request a confirmed session, at the time it holds already. One made
 // through a personal link is that client's; any other is matched with a client by what the
 // visitor typed, or makes a new one, in the same transaction. ErrInvalidTransition when it was
 // answered, called off or has expired.
+//
+// A guest artist is not told whose it is. They are given a client that was made just then, as any
+// artist is, and not one the studio had.
 func (s *Service) ConfirmBooking(ctx context.Context, p tenancy.Principal, id uuid.UUID) (ConfirmedBooking, error) {
 	var out ConfirmedBooking
-	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
+	err := s.changeOwn(ctx, p, id, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
 		if row.Status != statusRequested {
 			return ErrInvalidTransition
 		}
@@ -66,8 +70,13 @@ func (s *Service) ConfirmBooking(ctx context.Context, p tenancy.Principal, id uu
 			return err
 		}
 		out.Appointment, err = view(ctx, q, id)
+		out.Client = out.Appointment.Client
 		return err
 	})
+	if err == nil && p.Role == roleGuest {
+		out.Client, out.NewClient = nil, false
+		err = s.answer(ctx, p, &out.Appointment)
+	}
 	if err != nil {
 		return ConfirmedBooking{}, wrap("confirm booking", err)
 	}
@@ -103,5 +112,8 @@ func (s *Service) DeclineBooking(ctx context.Context, p tenancy.Principal, id uu
 		out, err = view(ctx, q, id)
 		return err
 	})
+	if err == nil {
+		err = s.forGuest(ctx, p, &out)
+	}
 	return out, wrap("decline booking", err)
 }

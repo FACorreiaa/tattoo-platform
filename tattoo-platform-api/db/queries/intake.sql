@@ -1,7 +1,8 @@
 -- Queries for the public intake (00020_intake.sql). Tenant tables: call these inside
 -- rls.WithTenant. A visitor has no account, so their requests run as rls.System of the
--- studio the slug names; guests see none of these tables. clients and styles are joined
--- or written under their own policies.
+-- studio the slug names. A guest sees the leads routed to them (artist_user_id) with their
+-- images, and none of the other tables. clients and styles are joined or written under their
+-- own policies.
 
 -- name: GetIntakeRules :one
 -- No row (pgx.ErrNoRows): the studio never saved rules, so it has the defaults of the
@@ -82,13 +83,13 @@ INSERT INTO intakes (
     tenant_id, client_id, name, phone_e164, instagram_handle, email, locale, source,
     referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui,
     width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days,
-    availability_note, mode
+    availability_note, mode, artist_user_id
 )
 VALUES (
     @tenant_id, @client_id, @name, @phone_e164, @instagram_handle, @email, @locale, @source,
     @referrer_name, @first_tattoo, @cover_up, @style_id, @idea, @view, @zone, @side, @croqui,
     @width_cm, @height_cm, @budget_max_cents, @budget_acknowledged, coalesce(@preferred_days::text[], '{}'::text[]),
-    @availability_note, @mode
+    @availability_note, @mode, @artist_user_id
 )
 RETURNING *;
 
@@ -105,11 +106,17 @@ ORDER BY created_at, id;
 -- name: ListIntakes :many
 -- The inbox, newest first, ties by id descending. Keyset: pass the last row's created_at
 -- and id to get the page after it, or NULL for the first page. A NULL status is every
--- status. A lead of a known client has no name of its own, hence client_name.
-SELECT sqlc.embed(i), c.name AS client_name, s.name AS style_name
+-- status. A lead of a known client has no name of its own, hence client_name. artist_name is the
+-- guest it is for, by their latest spot, or ''.
+SELECT sqlc.embed(i), c.name AS client_name, s.name AS style_name, coalesce(g.guest_name, '')::text AS artist_name
 FROM intakes i
 LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+LEFT JOIN LATERAL (
+    SELECT gs.guest_name FROM guest_spots gs
+    WHERE gs.tenant_id = i.tenant_id AND gs.user_id = i.artist_user_id
+    ORDER BY gs.starts_on DESC, gs.id LIMIT 1
+) g ON true
 WHERE (sqlc.narg(status)::text IS NULL OR i.status = sqlc.narg(status)::text)
   AND (sqlc.narg(after_created_at)::timestamptz IS NULL
        OR (i.created_at, i.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
@@ -126,10 +133,15 @@ SELECT status, count(*) AS count FROM intakes GROUP BY status;
 SELECT sqlc.embed(i),
        c.name AS client_name, c.email AS client_email, c.phone_e164 AS client_phone_e164,
        c.instagram_handle AS client_instagram_handle,
-       s.name AS style_name
+       s.name AS style_name, coalesce(g.guest_name, '')::text AS artist_name
 FROM intakes i
 LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+LEFT JOIN LATERAL (
+    SELECT gs.guest_name FROM guest_spots gs
+    WHERE gs.tenant_id = i.tenant_id AND gs.user_id = i.artist_user_id
+    ORDER BY gs.starts_on DESC, gs.id LIMIT 1
+) g ON true
 WHERE i.id = @id;
 
 -- name: ListIntakeThumbnails :many

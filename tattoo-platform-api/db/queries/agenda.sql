@@ -164,6 +164,29 @@ WHERE a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_a
   AND (sqlc.narg(artist_user_id)::uuid IS NULL OR a.artist_user_id = sqlc.narg(artist_user_id)::uuid)
 ORDER BY a.starts_at, a.id;
 
+-- name: ListOccupiedTimes :many
+-- When the artists other than artist_user_id have a session between from_at and to_at: confirmed,
+-- completed, or a request still open at now. For a guest artist, whose own scope sees none of these
+-- rows, so it runs as system: it selects the artist's public name and the times, and nothing else.
+SELECT g.display_name AS artist_name, a.starts_at, a.ends_at
+FROM appointments a
+LEFT JOIN agenda_artists g ON g.tenant_id = a.tenant_id AND g.user_id = a.artist_user_id
+WHERE a.artist_user_id <> @artist_user_id
+  AND a.starts_at < sqlc.arg(to_at)::timestamptz AND a.ends_at > sqlc.arg(from_at)::timestamptz
+  AND (a.status IN ('confirmed', 'completed') OR (a.status = 'requested' AND a.expires_at > sqlc.arg(now)::timestamptz))
+ORDER BY a.starts_at, a.id;
+
+-- name: ListGuestSessionFacts :many
+-- What a guest artist is told of their own sessions beyond what their scope sees, so it runs as
+-- system: the client's name and whether they have an email (NULL and false when there is no client), and
+-- whether the lead is for this guest.
+SELECT a.id, c.name AS client_name, (c.email IS NOT NULL)::bool AS client_has_email,
+       coalesce(i.artist_user_id = a.artist_user_id, false)::bool AS own_lead
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+LEFT JOIN intakes i ON i.tenant_id = a.tenant_id AND i.id = a.intake_id
+WHERE a.id = ANY(@ids::uuid[]) AND a.artist_user_id = @artist_user_id;
+
 -- name: ListAppointmentsWithoutOutcome :many
 -- As GetAppointmentView, the confirmed sessions that are over at now, the 50 oldest, of one
 -- artist or, with NULL, of all.

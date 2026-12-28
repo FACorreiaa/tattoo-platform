@@ -100,3 +100,24 @@ SELECT id, starts_on, ends_on, status
 FROM guest_spots
 WHERE user_id = app_current_user_id()
 ORDER BY starts_on, id;
+
+-- name: ListAgendaGuests :many
+-- The guests who have an agenda at the studio, with the name of their first such spot: invited or
+-- confirmed, and the access a spot gives not closed at now (GuestAccessActive's upper bound).
+SELECT DISTINCT ON (s.user_id) s.user_id, s.guest_name
+FROM guest_spots s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE s.status IN ('invited', 'confirmed')
+  AND sqlc.arg(now)::timestamptz < ((s.ends_on + 1 + t.guest_access_days_after)::timestamp AT TIME ZONE t.time_zone)
+ORDER BY s.user_id, s.starts_on, s.id;
+
+-- name: ListPublicGuestDays :many
+-- The days a visitor may ask for a guest: those of their confirmed and announced spots that are not
+-- over on the studio's calendar at now, as ListAnnouncedGuestSpots, without its limit of six.
+SELECT s.user_id, s.starts_on, s.ends_on
+FROM guest_spots s
+JOIN tenants t ON t.id = s.tenant_id
+WHERE s.status = 'confirmed'
+  AND s.announce
+  AND s.ends_on >= (sqlc.arg(now)::timestamptz AT TIME ZONE t.time_zone)::date
+ORDER BY s.user_id, s.starts_on, s.id;

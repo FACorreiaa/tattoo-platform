@@ -19,11 +19,11 @@ func (h *Handler) ConfirmBooking(ctx context.Context, req api.ConfirmBookingRequ
 	}
 	out, err := h.svc.ConfirmBooking(ctx, p, req.AppointmentId)
 	if err == nil {
-		client := out.Appointment.Client
-		return api.ConfirmBooking200JSONResponse{
-			Appointment: appointmentToAPI(out.Appointment),
-			Client:      api.ConfirmedClient{Id: client.ID, Name: client.Name, Created: out.NewClient},
-		}, nil
+		answer := api.ConfirmBooking200JSONResponse{Appointment: appointmentToAPI(out.Appointment)}
+		if client := out.Client; client != nil {
+			answer.Client = &api.ConfirmedClient{Id: client.ID, Name: client.Name, Created: out.NewClient}
+		}
+		return answer, nil
 	}
 	if answer, ok := refusal(notFound, err); ok {
 		return api.ConfirmBooking404JSONResponse(answer), nil

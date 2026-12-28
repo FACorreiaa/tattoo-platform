@@ -93,15 +93,15 @@ INSERT INTO intakes (
     tenant_id, client_id, name, phone_e164, instagram_handle, email, locale, source,
     referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui,
     width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days,
-    availability_note, mode
+    availability_note, mode, artist_user_id
 )
 VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13, $14, $15, $16, $17,
     $18, $19, $20, $21, coalesce($22::text[], '{}'::text[]),
-    $23, $24
+    $23, $24, $25
 )
-RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at
+RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at, artist_user_id
 `
 
 type CreateIntakeParams struct {
@@ -129,6 +129,7 @@ type CreateIntakeParams struct {
 	PreferredDays      []string
 	AvailabilityNote   *string
 	Mode               string
+	ArtistUserID       *uuid.UUID
 }
 
 func (q *Queries) CreateIntake(ctx context.Context, arg CreateIntakeParams) (Intake, error) {
@@ -157,6 +158,7 @@ func (q *Queries) CreateIntake(ctx context.Context, arg CreateIntakeParams) (Int
 		arg.PreferredDays,
 		arg.AvailabilityNote,
 		arg.Mode,
+		arg.ArtistUserID,
 	)
 	var i Intake
 	err := row.Scan(
@@ -190,6 +192,7 @@ func (q *Queries) CreateIntake(ctx context.Context, arg CreateIntakeParams) (Int
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
 		&i.RepliedAt,
+		&i.ArtistUserID,
 	)
 	return i, err
 }
@@ -289,13 +292,18 @@ func (q *Queries) DeleteIntakesOfTenant(ctx context.Context, tenantID uuid.UUID)
 }
 
 const getIntake = `-- name: GetIntake :one
-SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at,
+SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at, i.artist_user_id,
        c.name AS client_name, c.email AS client_email, c.phone_e164 AS client_phone_e164,
        c.instagram_handle AS client_instagram_handle,
-       s.name AS style_name
+       s.name AS style_name, coalesce(g.guest_name, '')::text AS artist_name
 FROM intakes i
 LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+LEFT JOIN LATERAL (
+    SELECT gs.guest_name FROM guest_spots gs
+    WHERE gs.tenant_id = i.tenant_id AND gs.user_id = i.artist_user_id
+    ORDER BY gs.starts_on DESC, gs.id LIMIT 1
+) g ON true
 WHERE i.id = $1
 `
 
@@ -306,6 +314,7 @@ type GetIntakeRow struct {
 	ClientPhoneE164       *string
 	ClientInstagramHandle *string
 	StyleName             *string
+	ArtistName            string
 }
 
 // One lead, with its client's name and contacts and its style's name, all NULL when it
@@ -344,11 +353,13 @@ func (q *Queries) GetIntake(ctx context.Context, id uuid.UUID) (GetIntakeRow, er
 		&i.Intake.StatusChangedAt,
 		&i.Intake.UpdatedAt,
 		&i.Intake.RepliedAt,
+		&i.Intake.ArtistUserID,
 		&i.ClientName,
 		&i.ClientEmail,
 		&i.ClientPhoneE164,
 		&i.ClientInstagramHandle,
 		&i.StyleName,
+		&i.ArtistName,
 	)
 	return i, err
 }
@@ -383,8 +394,9 @@ SELECT tenant_id, excluded_style_ids, excluded_zones, accepts_cover_ups, min_ses
 
 // Queries for the public intake (00020_intake.sql). Tenant tables: call these inside
 // rls.WithTenant. A visitor has no account, so their requests run as rls.System of the
-// studio the slug names; guests see none of these tables. clients and styles are joined
-// or written under their own policies.
+// studio the slug names. A guest sees the leads routed to them (artist_user_id) with their
+// images, and none of the other tables. clients and styles are joined or written under their
+// own policies.
 // No row (pgx.ErrNoRows): the studio never saved rules, so it has the defaults of the
 // columns: nothing excluded, cover-ups accepted, no minimum, no reply time, no budget
 // amounts, no privacy text.
@@ -572,10 +584,15 @@ func (q *Queries) ListIntakeUploads(ctx context.Context, intakeID uuid.UUID) ([]
 }
 
 const listIntakes = `-- name: ListIntakes :many
-SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at, c.name AS client_name, s.name AS style_name
+SELECT i.tenant_id, i.id, i.status, i.client_id, i.name, i.phone_e164, i.instagram_handle, i.email, i.locale, i.source, i.referrer_name, i.first_tattoo, i.cover_up, i.style_id, i.idea, i.view, i.zone, i.side, i.croqui, i.width_cm, i.height_cm, i.budget_max_cents, i.budget_acknowledged, i.preferred_days, i.availability_note, i.mode, i.created_at, i.status_changed_at, i.updated_at, i.replied_at, i.artist_user_id, c.name AS client_name, s.name AS style_name, coalesce(g.guest_name, '')::text AS artist_name
 FROM intakes i
 LEFT JOIN clients c ON c.tenant_id = i.tenant_id AND c.id = i.client_id
 LEFT JOIN styles s ON s.tenant_id = i.tenant_id AND s.id = i.style_id
+LEFT JOIN LATERAL (
+    SELECT gs.guest_name FROM guest_spots gs
+    WHERE gs.tenant_id = i.tenant_id AND gs.user_id = i.artist_user_id
+    ORDER BY gs.starts_on DESC, gs.id LIMIT 1
+) g ON true
 WHERE ($1::text IS NULL OR i.status = $1::text)
   AND ($2::timestamptz IS NULL
        OR (i.created_at, i.id) < ($2::timestamptz, $3::uuid))
@@ -594,11 +611,13 @@ type ListIntakesRow struct {
 	Intake     Intake
 	ClientName *string
 	StyleName  *string
+	ArtistName string
 }
 
 // The inbox, newest first, ties by id descending. Keyset: pass the last row's created_at
 // and id to get the page after it, or NULL for the first page. A NULL status is every
-// status. A lead of a known client has no name of its own, hence client_name.
+// status. A lead of a known client has no name of its own, hence client_name. artist_name is the
+// guest it is for, by their latest spot, or ”.
 func (q *Queries) ListIntakes(ctx context.Context, arg ListIntakesParams) ([]ListIntakesRow, error) {
 	rows, err := q.db.Query(ctx, listIntakes,
 		arg.Status,
@@ -644,8 +663,10 @@ func (q *Queries) ListIntakes(ctx context.Context, arg ListIntakesParams) ([]Lis
 			&i.Intake.StatusChangedAt,
 			&i.Intake.UpdatedAt,
 			&i.Intake.RepliedAt,
+			&i.Intake.ArtistUserID,
 			&i.ClientName,
 			&i.StyleName,
+			&i.ArtistName,
 		); err != nil {
 			return nil, err
 		}
@@ -707,7 +728,7 @@ func (q *Queries) ListSessionMedia(ctx context.Context, sessionID uuid.UUID) ([]
 }
 
 const lockIntake = `-- name: LockIntake :one
-SELECT tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at FROM intakes WHERE id = $1 FOR UPDATE
+SELECT tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at, artist_user_id FROM intakes WHERE id = $1 FOR UPDATE
 `
 
 // One lead, locked until the transaction ends: who reads client_id here is the only one
@@ -746,6 +767,7 @@ func (q *Queries) LockIntake(ctx context.Context, id uuid.UUID) (Intake, error) 
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
 		&i.RepliedAt,
+		&i.ArtistUserID,
 	)
 	return i, err
 }
@@ -786,7 +808,7 @@ UPDATE intakes
 SET status = $1, status_changed_at = now(), updated_at = now(),
     replied_at = CASE WHEN $1 IN ('replied', 'booked') THEN coalesce(replied_at, now()) ELSE replied_at END
 WHERE id = $2 AND status = $3
-RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at
+RETURNING tenant_id, id, status, client_id, name, phone_e164, instagram_handle, email, locale, source, referrer_name, first_tattoo, cover_up, style_id, idea, view, zone, side, croqui, width_cm, height_cm, budget_max_cents, budget_acknowledged, preferred_days, availability_note, mode, created_at, status_changed_at, updated_at, replied_at, artist_user_id
 `
 
 type SetIntakeStatusParams struct {
@@ -832,6 +854,7 @@ func (q *Queries) SetIntakeStatus(ctx context.Context, arg SetIntakeStatusParams
 		&i.StatusChangedAt,
 		&i.UpdatedAt,
 		&i.RepliedAt,
+		&i.ArtistUserID,
 	)
 	return i, err
 }

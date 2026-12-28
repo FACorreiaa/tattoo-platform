@@ -101,6 +101,7 @@ type Visitors interface {
 type PublicArtist struct {
 	ID          uuid.UUID
 	DisplayName string
+	Days        *Days // of a guest: from the first day they can be asked for to the last
 }
 
 // Offer is what a studio's public page says about booking.
@@ -134,7 +135,7 @@ func (s *Service) PublicBooking(ctx context.Context, studioID uuid.UUID) (Offer,
 			}
 		}
 		if out.Open {
-			if out.Artists, err = publicArtists(ctx, q, studioID); err != nil {
+			if out.Artists, err = publicArtists(ctx, q, studioID, s.now()); err != nil {
 				return err
 			}
 		}
@@ -158,7 +159,7 @@ func (s *Service) PublicSlots(ctx context.Context, studioID, serviceID, artistID
 	}
 	var out []time.Time
 	err := s.db.WithTenant(ctx, rls.System(studioID), func(q *sqlc.Queries) error {
-		b, err := bookableIn(ctx, q, studioID, serviceID, artistID)
+		b, err := bookableIn(ctx, q, studioID, serviceID, artistID, s.now())
 		if err != nil {
 			return err
 		}
@@ -178,7 +179,7 @@ type bookable struct {
 
 // bookableIn reads what a visitor asks to book, in the caller's transaction: a booking checks
 // it again after it takes the artist's agenda. ErrBookingClosed when it is not on offer.
-func bookableIn(ctx context.Context, q *sqlc.Queries, tenantID, serviceID, artistID uuid.UUID) (bookable, error) {
+func bookableIn(ctx context.Context, q *sqlc.Queries, tenantID, serviceID, artistID uuid.UUID, now time.Time) (bookable, error) {
 	settings, err := settingsIn(ctx, q, tenantID)
 	if err != nil {
 		return bookable{}, err
@@ -193,7 +194,7 @@ func bookableIn(ctx context.Context, q *sqlc.Queries, tenantID, serviceID, artis
 	if err != nil {
 		return bookable{}, err
 	}
-	artists, err := listArtists(ctx, q, tenantID)
+	artists, err := listArtists(ctx, q, tenantID, now)
 	if err != nil {
 		return bookable{}, err
 	}
@@ -211,7 +212,8 @@ func bookableIn(ctx context.Context, q *sqlc.Queries, tenantID, serviceID, artis
 // slotsIn are the free starts of b on days calendar days from the date of from, in b.loc, in
 // the caller's transaction. A start is at least the studio's notice from now, or leastNotice
 // if that is longer, and at the latest on the day HorizonDays after today. What takes a time
-// is what ListTakenTimes says at now, so a request past its expiry takes none.
+// is what ListTakenTimes says at now, so a request past its expiry takes none. A guest has none
+// but on the days they are announced for.
 func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.Time, days int) ([]time.Time, error) {
 	// Whole days are calendar days of the studio, 23 or 25 hours long when its clocks change.
 	y, m, d := from.Date()
@@ -233,7 +235,8 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 	for _, r := range rows {
 		taken = append(taken, Span{Start: r.StartsAt, End: r.EndsAt})
 	}
-	return Slots(b.loc, b.artist.Rules, taken, time.Duration(b.service.DurationMinutes)*time.Minute, start, end), nil
+	free := Slots(b.loc, b.artist.Rules, taken, time.Duration(b.service.DurationMinutes)*time.Minute, start, end)
+	return slices.DeleteFunc(free, func(at time.Time) bool { return !b.artist.hereOn(dateIn(at, b.loc)) }), nil
 }
 
 // bookingDays is from the start of today in loc to the end of the last day a visitor can book.
@@ -263,22 +266,35 @@ func (b *bookable) slotsOnDayOf(ctx context.Context, q *sqlc.Queries, now, at ti
 	return b.slotsIn(ctx, q, now, at.In(b.loc), 1)
 }
 
-// takesBookings says a visitor may book a: they said so, and have a public name and hours.
+// takesBookings says a visitor may book a: they said so, and have a public name and hours, and a
+// guest a visit that the studio announces. Bookings would tell of one it does not.
 func (a *Artist) takesBookings() bool {
-	return a.BookableOnline && a.DisplayName != nil && len(a.Rules) > 0
+	return a.BookableOnline && a.DisplayName != nil && len(a.Rules) > 0 && (!a.Guest || len(a.Days) > 0)
 }
 
-// publicArtists are the artists a visitor can book, by name. A guest is none of listArtists.
-func publicArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) ([]PublicArtist, error) {
-	artists, err := listArtists(ctx, q, tenantID)
+// publicArtists are the artists a visitor can book at now, by name.
+func publicArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now time.Time) ([]PublicArtist, error) {
+	artists, err := listArtists(ctx, q, tenantID, now)
 	if err != nil {
 		return nil, err
 	}
 	var out []PublicArtist
 	for i := range artists {
-		if a := &artists[i]; a.takesBookings() {
-			out = append(out, PublicArtist{ID: a.UserID, DisplayName: *a.DisplayName})
+		a := &artists[i]
+		if !a.takesBookings() {
+			continue
 		}
+		one := PublicArtist{ID: a.UserID, DisplayName: *a.DisplayName}
+		if a.Guest {
+			days := a.Days[0]
+			for _, d := range a.Days {
+				if d.Last.After(days.Last) {
+					days.Last = d.Last
+				}
+			}
+			one.Days = &days
+		}
+		out = append(out, one)
 	}
 	slices.SortFunc(out, func(a, b PublicArtist) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName)), cmp.Compare(a.ID.String(), b.ID.String()))
@@ -356,11 +372,11 @@ func (s *Service) RequestBooking(ctx context.Context, studioID uuid.UUID, bucket
 			return err
 		}
 		// Read under the lock: the times that are free now stay free until this ends.
-		b, err := bookableIn(ctx, q, studioID, in.ServiceID, in.ArtistID)
+		now := s.now()
+		b, err := bookableIn(ctx, q, studioID, in.ServiceID, in.ArtistID, now)
 		if err != nil {
 			return err
 		}
-		now := s.now()
 		free, err := b.slotsOnDayOf(ctx, q, now, in.StartsAt)
 		if err != nil {
 			return err
@@ -386,6 +402,13 @@ func (s *Service) RequestBooking(ctx context.Context, studioID uuid.UUID, bucket
 		created, err := q.CreateAppointment(ctx, row)
 		if err != nil {
 			return slotError(err)
+		}
+		if b.artist.Guest && row.ClientID != nil {
+			// They asked for this guest themselves, through their own link. A contact someone typed
+			// is matched with no client here, so nothing tells the guest the studio knows it.
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: studioID, ClientID: *row.ClientID, UserID: in.ArtistID}); err != nil {
+				return err
+			}
 		}
 		for _, kind := range []Kind{KindRequestReceived, KindRequestNew} {
 			if err := tellIn(ctx, q, enq, &created, kind); err != nil {
