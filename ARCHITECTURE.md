@@ -952,7 +952,7 @@ is configuration plus a `main`.
     must equal the job's `revision`. So a later mail replaces one that waits, and a change made without a
     mail stops nothing. The studio's two look at the status alone.
   - *The form.* `confirmed`, `h48` and `h24` ask for the form before the session, by the same link, while the client
-    has not sent it when the mail is written.
+    has not sent it when the mail is written. So do the messages staff send by hand of the same kinds.
   - *Attempts.* 8 for a reminder, then a card. 14 for any other of a client's, about 25 hours, so that a
     spent daily quota loses no confirmation; 5 for the studio's, about 6 minutes, because the console
     says the same.

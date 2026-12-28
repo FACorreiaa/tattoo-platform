@@ -135,6 +135,11 @@ func TestEveryWriteSyncs(t *testing.T) {
 			_, err := svc.UpdateAppointment(ctx, staff, id, agenda.AppointmentUpdate{InternalNote: &note})
 			return id, err
 		}},
+		{"SubmitForm", "", false, func() (uuid.UUID, error) {
+			id, none := next("confirmed"), 0
+			_, err := svc.SubmitForm(ctx, s.a.ID, link(id), agenda.FormInput{Adult: true, PolicyVersion: &none})
+			return id, err
+		}},
 	} {
 		t.Run(c.method+" "+c.name, func(t *testing.T) {
 			covered[c.method] = true
@@ -155,8 +160,8 @@ func TestEveryWriteSyncs(t *testing.T) {
 
 	// These change no session, or only requests.
 	for _, name := range []string{
-		"AddWorkers", "Agenda", "Appointment", "ArchiveService", "Artists", "CreateBusyBlock", "CreateService", "DeleteBusyBlock",
-		"ListServices", "MarkReminder", "MintLinkIn", "OpenMessage", "OpenReminder", "Policies", "PublicAppointment", "PublicBooking",
+		"AddWorkers", "Agenda", "Appointment", "AppointmentForm", "ArchiveService", "Artists", "CreateBusyBlock", "CreateService", "DeleteBusyBlock",
+		"ListServices", "MarkReminder", "MintLinkIn", "OpenMessage", "OpenReminder", "Policies", "PublicAppointment", "PublicBooking", "PublicForm",
 		"PublicSlots", "PutArtist", "PutPolicies", "ReminderQueue", "RequestBooking", "Settings", "UpdateService", "UpdateSettings",
 	} {
 		covered[name] = true
