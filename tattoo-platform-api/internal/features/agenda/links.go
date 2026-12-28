@@ -62,6 +62,7 @@ type PublicAppointment struct {
 	DepositPaid  bool
 	Policies     *Policies // nil when there is nothing to show
 	CanCancel    bool
+	Form         string // how the form before the session stands
 }
 
 // PublicAppointment returns the session the private link raw opens. It writes nothing: a
@@ -144,6 +145,11 @@ func publicView(ctx context.Context, q *sqlc.Queries, now time.Time, row *sqlc.A
 	case !errors.Is(err, pgx.ErrNoRows):
 		return PublicAppointment{}, err
 	}
+	form, err := formIn(ctx, q, row.ID)
+	if err != nil {
+		return PublicAppointment{}, err
+	}
+	out.Form = formState(row, form, now)
 	policies, err := policiesIn(ctx, q)
 	if err != nil {
 		return PublicAppointment{}, err

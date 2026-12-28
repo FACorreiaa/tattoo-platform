@@ -700,6 +700,25 @@ var fixtures = []fixture{
 			return r.ID, err
 		},
 	},
+	{
+		table:    "appointment_forms",
+		stance:   scoped, // a guest sees the forms of their own sessions
+		idColumn: "appointment_id",
+		noDelete: true, // it goes only with its session
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+			// The session comes first, so a guest's refused write of this fixture is refused by
+			// appointments' policy; the appointment_forms policy itself is proved by
+			// TestGuestAndForms.
+			appointment, err := fixtureAppointment(ctx, q, tenantID, assignee)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			_, err = q.PutAppointmentForm(ctx, sqlc.PutAppointmentFormParams{
+				TenantID: tenantID, AppointmentID: appointment, Idea: ptr("Fixture"), SubmittedAt: time.Now(),
+			})
+			return appointment, err
+		},
+	},
 }
 
 // fixtureCalendarConnection starts connecting a calendar as assignee, or for uuid.Nil as a new

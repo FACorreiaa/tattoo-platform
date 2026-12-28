@@ -236,6 +236,8 @@ func (s *site) fill(t *testing.T) {
 				run(`INSERT INTO appointment_links (tenant_id, token_hash, appointment_id) VALUES ($1, sha256($2::text::bytea), $3)`, s.a, a.String(), a)
 			}
 			run(`INSERT INTO appointment_reminders (tenant_id, appointment_id, kind, starts_at, state) VALUES ($1, $2, 'h48', now(), 'queued')`, s.a, next)
+			run(`INSERT INTO appointment_forms (tenant_id, appointment_id, adult, policy_version, idea, design_notes, submitted_at)
+				VALUES ($1, $2, true, 3, 'the form of ' || $3::text, 'drawn for ' || $3::text, now())`, s.a, next, name)
 			run(`INSERT INTO calendar_events (tenant_id, appointment_id, connection_id, synced_revision) VALUES ($1, $2, $3, 1)`, s.a, next, connection)
 			return client, shown, swapped
 		}
@@ -352,7 +354,7 @@ func TestEraseLeavesNothing(t *testing.T) {
 	// What the fixture must prove: that her traces were there to begin with.
 	for _, table := range []string{
 		"clients", "client_artists", "client_events", "client_scores", "consents", "campaign_messages", "client_signals",
-		"client_engagement", "poll_votes", "unsubscribe_tokens", "client_links", "intakes", "appointments",
+		"client_engagement", "poll_votes", "unsubscribe_tokens", "client_links", "intakes", "appointments", "appointment_forms",
 	} {
 		if before[table] == 0 {
 			t.Errorf("nothing of hers in %s before the erase", table)
@@ -385,6 +387,7 @@ func TestEraseLeavesNothing(t *testing.T) {
 	for table, query := range map[string]string{
 		"links":     `SELECT count(*) FROM appointment_links`,
 		"reminders": `SELECT count(*) * 3 FROM appointment_reminders`,
+		"forms":     `SELECT count(*) * 3 FROM appointment_forms`,
 		"events":    `SELECT count(*) * 3 FROM calendar_events`,
 		"images":    `SELECT count(*) + 1 FROM media`,
 		"assets":    `SELECT count(*) * 3 FROM intake_assets`,
@@ -489,7 +492,7 @@ func TestExport(t *testing.T) {
 			t.Errorf("%s has %d, want %d (%v): %s", key, len(list), want, err, got[key])
 		}
 	}
-	for _, words := range []string{herName, herEmail, herPhone, herHandle, "note of ", "told ", "Hello ", "an idea of ", "about ", picture, `"tier": "Gold"`, `"status": "active"`, `"wasVoided": true`, "The fern", "The moth", "Fine line", "h48"} {
+	for _, words := range []string{herName, herEmail, herPhone, herHandle, "note of ", "told ", "Hello ", "an idea of ", "about ", "the form of ", "drawn for ", `"policyVersion": 3`, picture, `"tier": "Gold"`, `"status": "active"`, `"wasVoided": true`, "The fern", "The moth", "Fine line", "h48"} {
 		if !strings.Contains(data, words) {
 			t.Errorf("the file does not say %q", words)
 		}
@@ -520,7 +523,7 @@ func TestExportOfAlmostNothing(t *testing.T) {
 // takes it is for TestEraseLeavesNothing, whose fixture it belongs in too.
 func TestEveryTableOfAClientIsKnown(t *testing.T) {
 	exported := []string{
-		"appointment_reminders", "appointments", "campaign_messages", "client_engagement", "client_events", "client_scores",
+		"appointment_forms", "appointment_reminders", "appointments", "campaign_messages", "client_engagement", "client_events", "client_scores",
 		"client_signals", "clients", "consents", "intake_assets", "intakes", "poll_votes",
 	}
 	leftOut := []string{

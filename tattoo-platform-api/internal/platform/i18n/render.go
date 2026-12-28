@@ -89,6 +89,7 @@ type AppointmentData struct {
 	Deposit string // from Euros
 	Paid    bool   // the deposit was paid
 	Cancel  bool   // the client can cancel at URL
+	Form    bool   // the client has a form to fill at URL
 	Button  string // "see" or "open"
 	URL     string
 }

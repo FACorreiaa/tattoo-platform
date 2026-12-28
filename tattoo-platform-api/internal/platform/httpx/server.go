@@ -1049,6 +1049,18 @@ func (h *handlers) CancelPublicAppointment(ctx context.Context, req api.CancelPu
 	return h.agenda.CancelPublicAppointment(ctx, req)
 }
 
+func (h *handlers) GetPublicForm(ctx context.Context, req api.GetPublicFormRequestObject) (api.GetPublicFormResponseObject, error) {
+	return h.agenda.GetPublicForm(ctx, req)
+}
+
+func (h *handlers) SubmitPublicForm(ctx context.Context, req api.SubmitPublicFormRequestObject) (api.SubmitPublicFormResponseObject, error) {
+	return h.agenda.SubmitPublicForm(ctx, req)
+}
+
+func (h *handlers) GetAppointmentForm(ctx context.Context, req api.GetAppointmentFormRequestObject) (api.GetAppointmentFormResponseObject, error) {
+	return h.agenda.GetAppointmentForm(ctx, req)
+}
+
 func (h *handlers) GetCalendarConnection(ctx context.Context, req api.GetCalendarConnectionRequestObject) (api.GetCalendarConnectionResponseObject, error) {
 	return h.calendars.GetCalendarConnection(ctx, req)
 }

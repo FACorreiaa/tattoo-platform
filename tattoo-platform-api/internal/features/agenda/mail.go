@@ -207,6 +207,13 @@ func (s *Service) clientMessage(ctx context.Context, q *sqlc.Queries, row *sqlc.
 				return mailer.Message{}, nil, err
 			}
 		}
+		if kind == KindConfirmed || kind.reminds() {
+			form, err := formIn(ctx, q, a.ID)
+			if err != nil {
+				return mailer.Message{}, nil, err
+			}
+			data.Form = formState(a, form, s.now()) == formOpen
+		}
 	case KindDeclined:
 		if a.DeclineMessage != nil {
 			data.Message = strings.Split(*a.DeclineMessage, "\n")

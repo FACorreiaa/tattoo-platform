@@ -190,6 +190,7 @@ var operationAccess = map[string]access{
 	"ListAgenda":             accessStaff,
 	"CreateAppointment":      accessStaff,
 	"GetAppointment":         accessStaff,
+	"GetAppointmentForm":     accessStaff,
 	"UpdateAppointment":      accessStaff,
 	"MoveAppointment":        accessStaff,
 	"CancelAppointment":      accessStaff,
@@ -228,6 +229,8 @@ var operationAccess = map[string]access{
 	"RequestBooking":          accessOpen,
 	"GetPublicAppointment":    accessOpen,
 	"CancelPublicAppointment": accessOpen,
+	"GetPublicForm":           accessOpen,
+	"SubmitPublicForm":        accessOpen,
 }
 
 // staleTabOps are the accessOpen operations that still read or write studio data, so they
