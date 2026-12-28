@@ -214,6 +214,9 @@ A guest artist is a member with role `guest` and one `guest_spots` row per visit
   COMMIT, so inside the transaction a guest's new link is visible before it is checked: no
   API path may read an existing client after a guest-scope insert in the same transaction
   (the migration's header says so too).
+  Migration 00030 adds three for leads: a guest changes only a lead's status and its dates, adds no
+  image to a lead (a foreign key check does not go through RLS, so one could open any image of the
+  studio through `media_guest`), and changes or deletes only media they uploaded.
 - **A failed window check locks the guest out.** If `GuestAccessActive` errors (the
   database is down or slow), authentication fails and the request is a 500, on every
   operation, `GET /me` and `POST /auth/logout` included. This is intended: the check
@@ -417,7 +420,7 @@ so there are no studio subdomains. Everything is one origin:
 
 | Table | Scope | Notes |
 |---|---|---|
-| `media` | tenant, scoped (`created_by`) | One uploaded image: `kind` `post`/`logo`/`cover`, or `reference`/`croqui` (a visitor's intake upload: no `created_by`, so no guest sees it, an `intake_session_id` with no foreign key, and at most 10 MiB; all three by `CHECK`), `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`; `photo_style_id`, a post photo's one Tipo (a value of the photo group, which the service checks). Objects live at `t/{tenant}/m/{id}/…` in the blob store |
+| `media` | tenant, scoped (`created_by`, and to read, the images of a guest's own leads) | One uploaded image: `kind` `post`/`logo`/`cover`, or `reference`/`croqui` (a visitor's intake upload: no `created_by`, so a guest sees it only once it is in a lead that is theirs, an `intake_session_id` with no foreign key, and at most 10 MiB; all three by `CHECK`), `content_type`, `bytes` (1 B to 20 MiB), `state` `pending`/`processing`/`ready`/`failed` with `failure_reason`, the oriented `width`/`height`, `widths` (variant box labels) and `variant_format` `jpg`/`png`; `photo_style_id`, a post photo's one Tipo (a value of the photo group, which the service checks). Objects live at `t/{tenant}/m/{id}/…` in the blob store |
 | `posts` | tenant, scoped (`artist_user_id`) | `title` (≤ 120), `caption` (≤ 2200), `credit` (≤ 80), `state` `draft`/`published`/`unpublished`, `published_at` set on the first publish and kept after. Indexed for the public gallery's keyset |
 | `post_media` | tenant, scoped (through the post's artist; a guest's write must also link media the guest uploaded) | pk `(tenant_id, post_id, position)`, positions 0 to 19, `alt` (≤ 300); a media is in at most one post. Deleting a post removes these rows; a media in a post cannot be deleted |
 | `post_styles` | tenant, scoped (through the post's artist) | pk `(tenant_id, post_id, style_id)`: a post's tags, post-group values only, at most 10 (the API's rule). A new tag must be an active value; one archived since the post got it is kept while it is sent back, and the public page hides it. Deleting a post removes these rows |
@@ -435,8 +438,8 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 |---|---|---|
 | `intake_rules` | tenant, denied | pk `tenant_id`: `excluded_style_ids`, `excluded_zones`, `accepts_cover_ups`, `min_session_cents` (0 to 1000000), `reply_days` (1 to 30, nullable), `budget_options_cents` (empty, or 2 to 4 ascending amounts from the minimum to 10000000), `privacy_text` (1 to 5000 characters, nullable). No row means the column defaults. Never deleted |
 | `intake_sessions` | tenant, denied | A visitor's draft: `token_hash` (unique per studio), `reference_uploads` and `croqui_uploads` (uploads started, at most 9 each and never given back; a lead takes at most 3 references and 1 croqui), `expires_at`. Deleted on submit and once expired |
-| `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
-| `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
+| `intakes` | tenant, scoped (`artist_user_id`) | A submitted intake, which is the lead: `artist_user_id`, the guest artist the visitor asked for (`NULL` when they asked the studio, migration 00030), `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
+| `intake_assets` | tenant, scoped (through its lead; a guest adds none) | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
 **Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, 00027, Instagram, 00028, reminders, and 00029, the form before a session):**
 
@@ -459,8 +462,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 
 Migration 00027 also gives `media` its Instagram copy: `ig_width` and `ig_height` once it is made, or `ig_failure`.
 
-No agenda operation is open to a guest artist yet, so the scoped policies only hold the line in the
-database. The public ones run as `rls.System` for the studio the slug names.
+The public operations run as `rls.System` for the studio the slug names. A guest artist's are below.
 
 - **Statuses.** `requested` becomes `confirmed`, `declined`, `expired` or `cancelled`; `confirmed`
   becomes `completed`, `no_show` or `cancelled`; `completed` and `no_show` can be corrected into
@@ -492,6 +494,23 @@ database. The public ones run as `rls.System` for the studio the slug names.
   INVOKER`, as those of 00007) lets a guest set only a client they can see, and never another
   artist; anything else is SQLSTATE 42501. A client that does not change is not checked, so a guest
   can still move a session that staff matched with a client they do not see.
+- **Guest artists** (Phase 2c, slice 4). The agenda's artists are the owners, the artists, and each guest
+  with an invited or confirmed spot whose access has not closed. Staff set a guest's hours. A visitor can
+  book a guest only on the days of a spot that is confirmed **and announced**, because the free times
+  would otherwise publish a visit the owner chose not to announce. A guest reads their own sessions,
+  forms and time off, moves, cancels, answers and closes their own sessions; booking, terms, messages,
+  reminders, settings and calendars stay with staff.
+  - *What the answers leave out.* Other artists' sessions are `occupied`: the artist's name and the
+    hours, nothing of the client, and other artists' time off is not told at all. A guest's own
+    session has no internal note, `intakeId` only when the lead is theirs, and, when the visitor typed
+    a contact, that contact and never the client it matched, so a new client and a known one look the
+    same. A client they do not see is a name alone.
+  - *Confirming and closing.* Matching a client and writing the ledger reach rows a guest may not see,
+    so these two check that the session is the guest's in the guest's own scope, then run as `system`
+    with the artist checked again under the row's lock, and read the answer back in the guest's scope.
+  - *Whose client it becomes.* A new client, or one who came through their personal link, is assigned
+    to the guest. One matched by a typed contact is not, nor one staff book in: an assignment
+    opens the whole record for good, so staff give it by hand.
 - **Time.** Weekly hours are wall-clock minutes in `tenants.time_zone`; sessions and time off are
   instants. `agenda.WallTime` turns the first into the second, and `toInstant` in
   `apps/web/src/lib/studioTime.ts` is its twin for what staff type: keep them in step. A time the
@@ -1215,3 +1234,5 @@ None open.
 | 45 | Alerts read the log; there is no `/metrics` for Prometheus yet, which the spec asks for | The log already reaches Loki, and Traefik already counts requests and server errors. A scrape would need a second peer in the app's network policy or a port of its own, and a counter that starts at its first failure shows no increase, which at pilot volume is every failure. Revisit for the cost of the LLM, or when somebody needs a graph. | `client_golang` on a second port; OTLP to Alloy. |
 | 46 | A client's Google events are deleted by jobs after the erase commits, not before the sessions go | Asking Google inside the transaction would hold the agendas and the client while a vendor answers, and doing it before would delete events of an erase that then fails. The event's id comes from the session's, so the job needs no row |
 | 47 | The form before a session is a part of the private link's page, not a page of its own (Phase 2c, slice 5) | A route puts its stub and its preloads in the entry of every public page, and `/{slug}` has 0.2 KiB left of its budget. The form is a chunk that loads after how the session stands is on the screen. The cost: it has no address, so the mails link to the session. | `/{slug}/booking/{token}/form`. |
+| 48 | A guest's confirmation and outcome run as `system` after a check in the guest's scope (Phase 2c, slice 4) | They match a client by contact and write the ledger, rows a guest must not see. The check runs twice, the second time under the row's lock. | Policies that show a guest the client and the ledger for the length of one write; leaving both to staff. |
+| 49 | A visitor can book a guest only during an announced spot (Phase 2c, slice 4) | Free times are public, so they would announce a visit the owner has not. The cost: to open booking, the owner must announce. | Every confirmed spot. |

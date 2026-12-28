@@ -44,7 +44,7 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 - [x] Guest role, invites, guest spots, access window, guest-scoped RLS (#4)
 - [x] Guest-spot announcement campaign (#4)
 - [x] Public side: announced spots on `/{slug}` (#15)
-- [ ] Booking and intake routed to the guest (2b/2c)
+- [ ] Booking and intake routed to the guest (2c slice 4) *(built; ticked when it merges)*
 - [x] Guest posts credited (#15)
 
 ## Phase 2: intake, agenda, portfolio, studio profile
@@ -67,7 +67,7 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 - [x] Reminders 48 h / 24 h: email and assisted WhatsApp, and the aftercare message (2c, PR #56)
 - [x] *(feedback)* Services with price, duration and deposit (2c slice 1, #39)
 - [x] *(feedback)* A booking request names a service (concept page) (2c slice 2, PR #43)
-- [ ] *(feedback)* Pre-appointment form: details, budget, placement, final design, 18 or over, the policies with pre-care and aftercare acknowledged (2c slice 5) *(built; ticked when it merges)*
+- [x] *(feedback)* Pre-appointment form: details, budget, placement, final design, 18 or over, the policies with pre-care and aftercare acknowledged (2c slice 5, PR #60)
 - [ ] *(feedback)* Health questions in that form, under explicit consent (audited reads, retention purge); they wait for the lawyer's text
 - [x] *(feedback)* Policies and safety on `/{slug}`: deposit, cancellation, age, pre-care and aftercare text (2c slice 2, PR #43)
 

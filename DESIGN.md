@@ -407,6 +407,8 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note. A busy time read from the artist's Google Calendar is the same row, as "Ocupado (Google
   Calendar)", with no note: it is not time off, so the list of time off in the settings leaves it out.
+- **What a guest artist sees of the others.** The same muted row, "Ocupado" and the artist's name, with no link.
+  Their own sessions are as above, without "Nova sessão", the reminders and the calendar's line.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
   and hours, the service, the contact (or a link to the client's record), the client's note and the
   time left. "Confirmar" and "Recusar" are both ghost `Button`s, because "Nova sessão" is the screen's
