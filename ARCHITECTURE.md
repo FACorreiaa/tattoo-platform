@@ -504,7 +504,9 @@ The public operations run as `rls.System` for the studio the slug names. A guest
     hours, nothing of the client, and other artists' time off is not told at all. A guest's own
     session has no internal note, `intakeId` only when the lead is theirs, and, when the visitor typed
     a contact, that contact and never the client it matched, so a new client and a known one look the
-    same. A client they do not see is a name alone.
+    same. A client they do not see is a name alone. One thing still tells: a new client joins the guest's own
+    client list and a matched one does not, so a guest who looks can work out that the studio knew that
+    contact, though not who it is. Assigning every match would show them the whole record instead.
   - *Confirming and closing.* Matching a client and writing the ledger reach rows a guest may not see,
     so these two check that the session is the guest's in the guest's own scope, then run as `system`
     with the artist checked again under the row's lock, and read the answer back in the guest's scope.
