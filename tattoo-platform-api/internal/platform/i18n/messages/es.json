@@ -163,6 +163,7 @@
   "appointment.deposit": "Señal: %s",
   "appointment.deposit_paid": "Señal: %s (pagada)",
   "appointment.cancel": "Si no puedes venir, cancela la reserva con este enlace.",
+  "appointment.form": "Antes de la sesión, rellena la ficha en la página de tu reserva.",
   "appointment.see": "Ver la reserva",
   "appointment.open": "Ver en la agenda",
   "appointment.fallback": "Si el botón no funciona, copia este enlace en tu navegador:",

@@ -1,6 +1,6 @@
-import type { RouterHistory } from "@tanstack/react-router";
-import { useRouter } from "@tanstack/react-router";
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
+
+import { useHistoryEntry } from "@/lib/useHistoryEntry.ts";
 
 import type { BookingAnswers } from "./bookingAnswers.ts";
 import { NO_ANSWERS } from "./bookingAnswers.ts";
@@ -98,19 +98,9 @@ function useVisit(id: string): BookingVisit {
   );
 }
 
-function entryOf({ location }: RouterHistory): string {
-  const { __TSR_key: key = "" } = location.state;
-  return key;
-}
-
-/**
- * The name of a visit to the form: this page's entry in the browser's history. Read once: on the way to another page
- * the history is already at that page's, with this one still on the screen.
- */
+/** The name of a visit to the form: this page's entry in the browser's history. */
 function useVisitId(slug: string, serviceId: string): string {
-  const { history } = useRouter();
-  // oxlint-disable-next-line react/hook-use-state -- never set again: the first entry names the visit
-  const [entry] = useState(() => entryOf(history));
+  const entry = useHistoryEntry();
   return `${slug}/${serviceId}/${entry}`;
 }
 

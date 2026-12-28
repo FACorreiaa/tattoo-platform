@@ -66,6 +66,21 @@ type Appointment struct {
 	ClientMailRevision *int32
 }
 
+type AppointmentForm struct {
+	TenantID      uuid.UUID
+	AppointmentID uuid.UUID
+	Adult         bool
+	PolicyVersion int32
+	Idea          *string
+	BudgetCents   *int32
+	View          *string
+	Zone          *string
+	Side          *string
+	WidthCm       pgtype.Numeric
+	DesignNotes   *string
+	SubmittedAt   time.Time
+}
+
 type AppointmentReminder struct {
 	TenantID      uuid.UUID
 	ID            uuid.UUID

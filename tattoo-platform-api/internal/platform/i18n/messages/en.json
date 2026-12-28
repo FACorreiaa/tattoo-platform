@@ -163,6 +163,7 @@
   "appointment.deposit": "Deposit: %s",
   "appointment.deposit_paid": "Deposit: %s (paid)",
   "appointment.cancel": "If you can't come, cancel the booking with this link.",
+  "appointment.form": "Before the session, fill in the form on your booking's page.",
   "appointment.see": "See the booking",
   "appointment.open": "Open in the agenda",
   "appointment.fallback": "If the button doesn't work, copy this link into your browser:",

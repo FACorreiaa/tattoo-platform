@@ -67,6 +67,7 @@ const APPOINTMENT: PublicAppointment = {
   depositPaid: false,
   policies: POLICIES,
   canCancel: true,
+  form: "closed",
 };
 
 export {

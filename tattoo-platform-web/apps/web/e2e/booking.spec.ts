@@ -15,6 +15,7 @@ const SERVICE = "Flash pequeno";
 const BY_QUOTE = "Sessão longa";
 const FIRST = { name: `Primeira ${RUN}`, email: `booking-first-${RUN}@example.test` };
 const LATE = { name: `Segunda ${RUN}`, email: `booking-late-${RUN}@example.test` };
+const IDEA = `Um feto ${RUN}`;
 const LINK = /\/demo\/booking\/(?<token>[\w-]{43})$/u;
 
 test.afterAll(reseed);
@@ -118,10 +119,13 @@ function firstSlot(body: string): Date {
   return new Date(start);
 }
 
-async function confirmInTheConsole(page: Page): Promise<void> {
+/** Confirms the first visitor's request; the address of the session it became. */
+async function confirmInTheConsole(page: Page): Promise<string> {
   await page.goto("/app/agenda");
+  const session = await page.getByRole("link", { name: FIRST.name }).first().getAttribute("href");
   await page.getByRole("button", { name: say("request_confirm_named", { name: FIRST.name }) }).click();
   await expect(page.getByText(say("request_client_created"))).toBeVisible();
+  return session ?? "";
 }
 
 /** Opens the link while the code that cancels cannot be fetched: how the session stands is there, and a reload brings it. */
@@ -138,6 +142,32 @@ async function openWithoutCancel(page: Page, url: string): Promise<void> {
   await expect(page).toHaveURL(url);
 }
 
+/** Fills in the form before the session: the age first, then what they want, and the policies as they stand. */
+async function sendForm(page: Page): Promise<void> {
+  await button(page, "form_open").click();
+  await expect(page.locator(":focus")).toHaveText(say("form_title"));
+  await chips(page, "form_adult_label").getByText(say("form_yes"), { exact: true }).click();
+  await page.getByLabel(say("form_idea_label"), { exact: true }).fill(IDEA);
+  await page.getByLabel(say("form_width_label"), { exact: true }).fill("6,5");
+  await check(page, "the form before a session");
+  await button(page, "form_submit").click();
+  // Nothing goes before the policies are accepted.
+  await expect(page.locator(":focus")).toHaveRole("checkbox");
+  await check(page, "a form without a yes to the policies");
+  await page.getByRole("checkbox", { name: say("form_policies_accept") }).click();
+  await button(page, "form_submit").click();
+  await expect(page.getByText(say("form_sent"))).toBeVisible();
+  await check(page, "a session with its form sent");
+}
+
+/** The studio reads the form on the session's page. */
+async function readForm(page: Page, session: string): Promise<void> {
+  await page.goto(session);
+  const form = page.getByRole("region", { name: say("session_form_title") });
+  await expect(form.getByText(IDEA)).toBeVisible();
+  await check(page, "a session's page with its form");
+}
+
 /** Calls the session off through its link; the page then says so, and the focus is on it. */
 async function cancel(page: Page): Promise<void> {
   await button(page, "manage_cancel_session").click();
@@ -152,7 +182,7 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   browser,
   page,
 }, testInfo) => {
-  // Two visitors, the owner and six looks by axe.
+  // Two visitors, the owner and ten looks by axe.
   test.slow();
   // Before any request: the studio's mails about them go where its sign-in link does, and only the latest is kept.
   await signIn(page, say);
@@ -179,11 +209,13 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   await check(visitor, "a sent request");
   await sendTakenThenNext(late);
 
-  await confirmInTheConsole(page);
+  const session = await confirmInTheConsole(page);
 
   asked.length = 0;
   await openWithoutCancel(visitor, url);
   await check(visitor, "a confirmed session");
+  await sendForm(visitor);
+  await readForm(page, session);
   await cancel(visitor);
   // The link's page counts no visit, and its token goes to its own operations alone.
   expect(asked.filter((address) => address.includes("/signals"))).toStrictEqual([]);

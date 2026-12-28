@@ -9,6 +9,8 @@
 {{with .Artist}}{{tf "appointment.artist" .}}
 {{end}}{{tf "appointment.when" .When}}
 {{if .Deposit}}{{if .Paid}}{{tf "appointment.deposit_paid" .Deposit}}{{else}}{{tf "appointment.deposit" .Deposit}}{{end}}
+{{end}}{{if .Form}}
+{{t "appointment.form"}}
 {{end}}{{if .Cancel}}
 {{t "appointment.cancel"}}
 {{end}}

@@ -16,7 +16,7 @@ const deleteAppointments = `-- name: DeleteAppointments :execrows
 DELETE FROM appointments WHERE id = ANY($1::uuid[])
 `
 
-// With their links, reminders and calendar rows. Only the system role finds any.
+// With their forms, links, reminders and calendar rows. Only the system role finds any.
 func (q *Queries) DeleteAppointments(ctx context.Context, ids []uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteAppointments, ids)
 	if err != nil {
@@ -92,7 +92,12 @@ SELECT jsonb_build_object(
             'requestedAt', a.requested_at, 'confirmedAt', a.confirmed_at, 'createdAt', a.created_at,
             'reminders', (SELECT coalesce(jsonb_agg(jsonb_build_object('kind', r.kind, 'state', r.state, 'createdAt', r.created_at)
                     ORDER BY r.created_at, r.id), '[]')
-                FROM appointment_reminders r WHERE r.tenant_id = a.tenant_id AND r.appointment_id = a.id))
+                FROM appointment_reminders r WHERE r.tenant_id = a.tenant_id AND r.appointment_id = a.id),
+            'form', (SELECT jsonb_build_object(
+                    'adult', f.adult, 'policyVersion', f.policy_version, 'idea', f.idea, 'budgetCents', f.budget_cents,
+                    'view', f.view, 'zone', f.zone, 'side', f.side, 'widthCm', f.width_cm, 'designNotes', f.design_notes,
+                    'submittedAt', f.submitted_at)
+                FROM appointment_forms f WHERE f.tenant_id = a.tenant_id AND f.appointment_id = a.id))
             ORDER BY a.starts_at, a.id), '[]')
         FROM appointments a WHERE a.id = ANY($1::uuid[])),
     'requests', (SELECT coalesce(jsonb_agg(jsonb_build_object(

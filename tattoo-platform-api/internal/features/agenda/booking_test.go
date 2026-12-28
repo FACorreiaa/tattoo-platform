@@ -851,6 +851,8 @@ func TestLinkIsNotStored(t *testing.T) {
 		"the session":     {s.visit(t, link), http.StatusOK},
 		"no such session": {s.visit(t, link+"x"), http.StatusNotFound},
 		"no such studio":  {s.visit(t, "/public/studios/nobody/bookings/x"), http.StatusNotFound},
+		"its form":        {s.visit(t, link+"/form"), http.StatusOK},
+		"no such form":    {s.visit(t, link+"x/form"), http.StatusNotFound},
 	} {
 		if got := c.rec.Header().Get("Cache-Control"); c.rec.Code != c.status || got != "no-store" {
 			t.Errorf("%s: %d with Cache-Control %q, want %d with no-store", name, c.rec.Code, got, c.status)
@@ -903,6 +905,7 @@ func TestBookingTokenRedacted(t *testing.T) {
 	}{
 		{http.MethodGet, link, http.StatusOK},
 		{http.MethodPost, link + "/cancel", http.StatusOK},
+		{http.MethodGet, link + "/form", http.StatusOK},
 		// The page the mail links to, and its preview.
 		{http.MethodGet, "/alpha/booking/" + raw, http.StatusOK},
 		{http.MethodHead, "/alpha/booking/" + raw, http.StatusOK},

@@ -22,6 +22,8 @@ const REQUEST = "POST /public/studios/demo/bookings";
 const STUDIO = "GET /public/studios/demo";
 const MANAGE = `GET /public/studios/demo/bookings/${TOKEN}`;
 const CANCEL = `POST /public/studios/demo/bookings/${TOKEN}/cancel`;
+const FORM_READ = `GET /public/studios/demo/bookings/${TOKEN}/form`;
+const FORM_SEND = `PUT /public/studios/demo/bookings/${TOKEN}/form`;
 const OK = 200;
 const CREATED = 201;
 const SETTLE_MS = 20;
@@ -81,8 +83,8 @@ async function openForm(routes: Routes = {}, search = ""): Promise<SeenRequest[]
 
 /** Opens a session's private link. */
 async function openLink(routes: Routes = {}): Promise<SeenRequest[]> {
-  // The page's lazy part, here already: how long a chunk takes to load is not what these tests are about.
-  await import("./CancelBooking.tsx");
+  // The page's lazy parts, here already: how long a chunk takes to load is not what these tests are about.
+  await Promise.all([import("./CancelBooking.tsx"), import("./SessionForm.tsx")]);
   const seen = stubApi({ ...DEFAULTS, ...routes });
   renderRoutes({ "/demo/manage": ManageHarness }, "/demo/manage");
   await screen.findByRole("heading", { level: 1 });
@@ -222,6 +224,8 @@ export {
   chooseTime,
   fill,
   focused,
+  FORM_READ,
+  FORM_SEND,
   INTAKE,
   KNOWN,
   MANAGE,

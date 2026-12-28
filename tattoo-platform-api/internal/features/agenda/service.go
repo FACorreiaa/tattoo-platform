@@ -93,7 +93,7 @@ type Service struct {
 	visitors Visitors
 	calendar CalendarSync // nil: no session is in anyone's calendar
 	// The limits of the public routes, by clientip.Bucket.
-	slotReads, bookings, attempts, cancels *ratelimit.Limiter
+	slotReads, bookings, attempts, cancels, forms *ratelimit.Limiter
 }
 
 // NewService returns a Service on r, which must have a job inserter (rls.Runner.WithJobs).
@@ -108,6 +108,7 @@ func NewService(r *rls.Runner, now func() time.Time, ledger Ledger, leads Leads,
 		bookings:  ratelimit.New(bookingsPerHour, time.Hour, now),
 		attempts:  ratelimit.New(attemptsPerHour, time.Hour, now),
 		cancels:   ratelimit.New(cancelsPerMinute, time.Minute, now),
+		forms:     ratelimit.New(formsPerMinute, time.Minute, now),
 	}
 }
 

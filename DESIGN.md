@@ -486,7 +486,10 @@ For the owner alone, and nothing at all where the studio cannot have one.
   another zone.
 - **Private link.** `/{slug}/booking/{token}` is the status as the title, one sentence on what it means, the
   session's facts, the policies in a closed `Collapsible` (a lazy chunk) while it still stands and, while it can be, a
-  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
+  ghost "Cancelar" that asks in a `ModalDialog`. What happened to the session takes the focus.
+  While the session is ahead, "Ficha antes da sessão" sits between the policies and "Cancelar": a primary button opens the form in place (a
+  lazy chunk), ghost once it was sent. It asks whether they are 18 first; a "Não" says that the form is
+  for adults and that nothing was sent, or that the studio still has what they sent before, and shows no more. The rest can be left blank, and the policies are in full, over the box that accepts them. A part that did not load says so, with a link that opens the page again. Any link that opens nothing gets one page, with the same words.
 
 ### Gallery and post page
 

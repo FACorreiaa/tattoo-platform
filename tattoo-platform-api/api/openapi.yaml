@@ -5441,6 +5441,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /agenda/appointments/{appointmentId}/form:
+    get:
+      operationId: getAppointmentForm
+      summary: What the client sent before a session (staff only)
+      parameters:
+        - $ref: "#/components/parameters/AppointmentId"
+      responses:
+        "200":
+          description: >-
+            The form last sent, whatever became of the session; form is absent while there is none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentForm"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            No such session (code appointment_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /agenda/appointments/{appointmentId}:
     get:
       operationId: getAppointment
@@ -6696,6 +6738,105 @@ paths:
         "409":
           description: >-
             The session has started, or was declined, expired, completed or a no-show (code invalid_transition).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            Over 10 calls this minute from this address (code too_many_requests).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /public/studios/{slug}/bookings/{token}/form:
+    get:
+      operationId: getPublicForm
+      summary: The form a client fills before a session
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. It changes nothing. Until the client sends the form its details are those of the request the session was booked from, if it was. While the form is closed it has no details.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/BookingToken"
+      responses:
+        "200":
+          description: >-
+            The form.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicForm"
+        "404":
+          description: >-
+            As for getPublicAppointment.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      operationId: submitPublicForm
+      summary: Send the form before a session
+      description: >-
+        Public: the slug names the studio, so X-Tp-Tenant is ignored. For a confirmed session, until it starts. It replaces the form sent before, what is left out included. The form has no place for health information. At most 10 calls a minute from one address.
+      parameters:
+        - $ref: "#/components/parameters/StudioSlug"
+        - $ref: "#/components/parameters/BookingToken"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicFormInput"
+      responses:
+        "200":
+          description: >-
+            The form as it is stored.
+          headers:
+            Cache-Control:
+              description: Always no-store.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicForm"
+        "400":
+          description: >-
+            The body is not valid JSON or not of this shape (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            As for getPublicAppointment.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The session is not confirmed, or has started (code form_closed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            Nothing is stored. adult_required: the client is not 18 or did not say. policy_outdated: acknowledgedPolicyVersion is not the version in force; read the form again. A field is out of its limits: invalid_idea, invalid_budget, invalid_placement, invalid_size, invalid_design_notes.
           content:
             application/json:
               schema:
@@ -10164,7 +10305,7 @@ components:
             When the request ends if the studio does not answer.
     PublicAppointment:
       type: object
-      required: [status, serviceName, startsAt, endsAt, timeZone, depositCents, depositPaid, canCancel]
+      required: [status, serviceName, startsAt, endsAt, timeZone, depositCents, depositPaid, canCancel, form]
       properties:
         status:
           $ref: "#/components/schemas/AppointmentStatus"
@@ -10194,6 +10335,83 @@ components:
           type: boolean
           description: >-
             Whether cancelPublicAppointment would call it off now.
+        form:
+          $ref: "#/components/schemas/FormState"
+    FormState:
+      type: string
+      description: >-
+        Of the form a client fills before a session. closed: the session is not confirmed, or has started. open: it can be filled. submitted: it was sent, and can still be changed.
+      enum: [closed, open, submitted]
+    FormDetails:
+      type: object
+      description: >-
+        What the client says of the tattoo. Every field may be left out. It is no place for health information.
+      properties:
+        idea:
+          type: string
+          description: At most 1000 characters.
+        budgetCents:
+          type: integer
+          description: The most they would spend, 0 to 10000000.
+        placement:
+          $ref: "#/components/schemas/IntakePlacement"
+        widthCm:
+          type: number
+          format: double
+          description: 1 to 200, with at most one decimal.
+        designNotes:
+          type: string
+          description: The final design in their words. At most 1000 characters.
+    PublicForm:
+      type: object
+      required: [state, details, policyVersion]
+      properties:
+        state:
+          $ref: "#/components/schemas/FormState"
+        details:
+          $ref: "#/components/schemas/FormDetails"
+        submittedAt:
+          type: string
+          format: date-time
+          description: >-
+            When the client last sent it; absent while they have not.
+        policies:
+          $ref: "#/components/schemas/StudioPolicies"
+        policyVersion:
+          type: integer
+          description: >-
+            What acknowledgedPolicyVersion must be now. 0 when the studio never saved any policies.
+    PublicFormInput:
+      type: object
+      description: >-
+        adult and acknowledgedPolicyVersion are needed; one that is missing is a 422 of its own, not a 400.
+      properties:
+        adult:
+          type: boolean
+          description: Whether the client is 18 or over.
+        acknowledgedPolicyVersion:
+          type: integer
+          description: The policyVersion of the policies the client read and accepted.
+        details:
+          $ref: "#/components/schemas/FormDetails"
+    AppointmentForm:
+      type: object
+      properties:
+        form:
+          $ref: "#/components/schemas/SubmittedForm"
+    SubmittedForm:
+      type: object
+      required: [details, policyVersion, submittedAt]
+      properties:
+        details:
+          $ref: "#/components/schemas/FormDetails"
+        policyVersion:
+          type: integer
+          description: >-
+            The version of the studio's policies the client accepted; 0 when it had none to show.
+        submittedAt:
+          type: string
+          format: date-time
     Error:
       type: object
       required: [code, message]

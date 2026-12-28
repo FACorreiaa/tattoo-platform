@@ -9,6 +9,7 @@ import { PAGE_TITLE } from "@/ui/typography.ts";
 
 import type { CancelAnswer, LinkAnswer } from "./appointmentApi.ts";
 import { CancelPart } from "./CancelPart.tsx";
+import { FormPart } from "./FormPart.tsx";
 import { SessionFacts } from "./SessionFacts.tsx";
 
 type Appointment = Extract<LinkAnswer, { kind: "open" }>["appointment"];
@@ -41,6 +42,8 @@ function viewOf(answer: LinkAnswer): View {
 }
 
 interface LinkedSessionProps {
+  slug: string;
+  token: string;
   answer: LinkAnswer;
   /** It was asked to be cancelled too late. */
   isOver: boolean;
@@ -49,7 +52,7 @@ interface LinkedSessionProps {
 }
 
 /** What a private link opens: the session as it stands, or why there is none. */
-function LinkedSession({ answer, isOver, onCancel, onRetry }: LinkedSessionProps): ReactElement {
+function LinkedSession({ slug, token, answer, isOver, onCancel, onRetry }: LinkedSessionProps): ReactElement {
   const appointment = answer.kind === "open" ? answer.appointment : undefined;
   const view = viewOf(answer);
   const [titleOf, bodyOf] = WORDS[view];
@@ -76,6 +79,9 @@ function LinkedSession({ answer, isOver, onCancel, onRetry }: LinkedSessionProps
         {isOver ? <ErrorNote>{m.manage_cancel_over()}</ErrorNote> : undefined}
       </div>
       {appointment === undefined ? undefined : <SessionFacts appointment={appointment} hasEnded={ENDED.has(view)} />}
+      {appointment === undefined || appointment.form === "closed" ? undefined : (
+        <FormPart slug={slug} token={token} isSent={appointment.form === "submitted"} />
+      )}
       {appointment?.canCancel === true ? (
         <CancelPart isRequest={appointment.status === "requested"} onCancel={onCancel} />
       ) : undefined}

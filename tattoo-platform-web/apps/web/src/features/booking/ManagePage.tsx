@@ -73,7 +73,14 @@ function ManagePage({ slug, token }: { slug: string; token: string }): ReactElem
           <output className="text-lg text-muted-foreground">{m.common_loading()}</output>
         ) : (
           <>
-            <LinkedSession answer={answer} isOver={isOver} onCancel={cancel} onRetry={retry} />
+            <LinkedSession
+              slug={slug}
+              token={token}
+              answer={answer}
+              isOver={isOver}
+              onCancel={cancel}
+              onRetry={retry}
+            />
             <StudioLink slug={slug} />
           </>
         )}

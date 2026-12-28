@@ -161,6 +161,8 @@ Artista: Rui
 Quando: quarta, 20 de janeiro, 10:00 às 11:00 (hora de Lisboa)
 Sinal: 20 €
 
+Antes da sessão, preenche a ficha na página da marcação.
+
 Se não puderes vir, cancela a marcação neste link.
 
 Ver a marcação:

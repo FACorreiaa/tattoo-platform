@@ -163,6 +163,7 @@
   "appointment.deposit": "Sinal: %s",
   "appointment.deposit_paid": "Sinal: %s (pago)",
   "appointment.cancel": "Se não puderes vir, cancela a marcação neste link.",
+  "appointment.form": "Antes da sessão, preenche a ficha na página da marcação.",
   "appointment.see": "Ver a marcação",
   "appointment.open": "Ver na agenda",
   "appointment.fallback": "Se o botão não funcionar, copia este link para o browser:",

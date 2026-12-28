@@ -56,6 +56,7 @@ var (
 	conflict = map[error]api.Error{
 		ErrSlotTaken:         {Code: "slot_taken", Message: "the artist has a request or a session in that time"},
 		ErrInvalidTransition: {Code: "invalid_transition", Message: "the session's status does not allow this"},
+		ErrFormClosed:        {Code: "form_closed", Message: "the form is for a confirmed session, until it starts"},
 		// Of a visitor's request.
 		ErrBookingPaused:       {Code: "booking_paused", Message: "the studio takes no more requests for now, try again later"},
 		ErrTooManyOpenRequests: {Code: "too_many_open_requests", Message: "you have 2 requests waiting for an answer, or made 4 in 24 hours"},
@@ -88,6 +89,14 @@ var (
 		ErrTooEarly:           {Code: "too_early", Message: "the session has not started"},
 		ErrInvalidMessage:     {Code: "invalid_message", Message: "a message is at most 500 characters"},
 		ErrInvalidValue:       {Code: "invalid_value", Message: "only a completed session has a value"},
+		// Of a client's form.
+		ErrAdultRequired:      {Code: "adult_required", Message: "the form is for people who are 18 or over"},
+		ErrPolicyOutdated:     {Code: "policy_outdated", Message: "the policies changed, read the form again"},
+		ErrInvalidIdea:        {Code: "invalid_idea", Message: "an idea is at most 1000 characters"},
+		ErrInvalidDesignNotes: {Code: "invalid_design_notes", Message: "the design is at most 1000 characters"},
+		ErrInvalidBudget:      {Code: "invalid_budget", Message: "a budget is 0 to 10000000 cents"},
+		ErrInvalidPlacement:   {Code: "invalid_placement", Message: "a placement has a view, a zone and a side that exist"},
+		ErrInvalidSize:        {Code: "invalid_size", Message: "a width is 1 to 200 cm, with at most one decimal"},
 		// The ledger's own limit, which it keeps (Ledger).
 		vip.ErrBadValue: {Code: "invalid_value", Message: "a value is 0 to 1000000000 cents"},
 	}

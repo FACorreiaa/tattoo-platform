@@ -224,7 +224,7 @@ func publicAppointmentToAPI(a PublicAppointment) api.PublicAppointment {
 	out := api.PublicAppointment{
 		Status: api.AppointmentStatus(a.Status), ServiceName: a.ServiceName, ArtistName: a.ArtistName,
 		StartsAt: a.StartsAt.UTC(), EndsAt: a.EndsAt.UTC(), TimeZone: a.TimeZone,
-		DepositCents: a.DepositCents, DepositPaid: a.DepositPaid, CanCancel: a.CanCancel,
+		DepositCents: a.DepositCents, DepositPaid: a.DepositPaid, CanCancel: a.CanCancel, Form: api.FormState(a.Form),
 	}
 	if a.Policies != nil {
 		policies := policiesToAPI(*a.Policies)

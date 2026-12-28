@@ -32,7 +32,7 @@ function SessionView({ studio, session, agenda, booked }: SessionViewProps): Rea
         <SessionNote key={said.turn} said={said} variant={session.status === "requested" ? "ghost" : "primary"} />
       )}
       <SessionWork session={session} agenda={agenda} desk={desk} />
-      <SessionTerms session={session} agenda={agenda} desk={desk} />
+      <SessionTerms studioSlug={studio.slug} session={session} agenda={agenda} desk={desk} />
     </article>
   );
 }
