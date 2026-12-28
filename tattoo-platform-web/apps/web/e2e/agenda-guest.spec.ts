@@ -72,6 +72,7 @@ function guestLine(page: Page): Locator {
 /** From the guest spots to the guest's hours: one day of the week, and bookable online. */
 async function openHours(page: Page): Promise<void> {
   await page.goto("/app/guests");
+  await expect(page.getByRole("link", { name: say("guest_hours_named", { name: NAME }) }).first()).toBeVisible();
   await check(page, "the guest spots");
   await page
     .getByRole("link", { name: say("guest_hours_named", { name: NAME }) })
@@ -141,9 +142,11 @@ test("a visitor books a guest artist, who confirms it and sees when the owner is
   await askGuest(visitor);
 
   await guest.goto("/app/agenda");
+  const confirm = guest.getByRole("button", { name: say("request_confirm_named", { name: VISITOR.name }) });
+  await expect(confirm).toBeVisible();
   await expect(guest.getByRole("link", { name: say("session_new") })).toHaveCount(0);
   await checkLarge(guest, "a guest's request");
-  await guest.getByRole("button", { name: say("request_confirm_named", { name: VISITOR.name }) }).click();
+  await confirm.click();
   await expect(guest.locator(":focus")).toContainText(VISITOR.name);
   // The seed's session of tomorrow is the owner's.
   await guest.goto(`/app/agenda?week=${studioDay(1)}`);
@@ -155,8 +158,9 @@ test("a visitor books a guest artist, who confirms it and sees when the owner is
   await guest.getByRole("link", { name: VISITOR.name }).click();
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText(VISITOR.name);
 
-  // The owner opens the same session from their own agenda.
-  await page.goto("/app/agenda");
+  // The owner has it in the week it is in, confirmed, with nothing left to answer.
+  await page.goto(`/app/agenda?week=${studioDay(2)}`);
+  await expect(page.getByRole("main").getByRole("link", { name: VISITOR.name })).toBeVisible();
   await expect(page.getByRole("button", { name: say("request_confirm_named", { name: VISITOR.name }) })).toHaveCount(0);
   await Promise.all([guest.context().close(), visitor.context().close()]);
 });
