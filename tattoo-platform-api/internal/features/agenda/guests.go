@@ -46,6 +46,22 @@ func (a *Artist) hereOn(day time.Time) bool {
 	return !a.Guest || slices.ContainsFunc(a.Days, func(d Days) bool { return !day.Before(d.First) && !day.After(d.Last) })
 }
 
+// daysWithin are the first and the last day from first to last on which a guest is announced and has
+// hours, nil when there is none.
+func (a *Artist) daysWithin(first, last time.Time) *Days {
+	var out *Days
+	for day := first; !day.After(last); day = day.AddDate(0, 0, 1) {
+		if !a.hereOn(day) || len(openingsOn(a.Rules, day.Weekday())) == 0 {
+			continue
+		}
+		if out == nil {
+			out = &Days{First: day}
+		}
+		out.Last = day
+	}
+	return out
+}
+
 // changeOwn is change for the two writes a guest makes as the studio. The guest's own scope is asked
 // first whether the session is theirs, which it is not once their access is over, and it is looked
 // at again under the lock. Staff change it in their scope, as everything.

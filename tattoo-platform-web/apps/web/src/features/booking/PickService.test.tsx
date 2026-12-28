@@ -70,6 +70,18 @@ describe(PickService, () => {
     expect(bodies(seen)).toMatchObject([{ artistId: LEONOR.id }]);
   });
 
+  it.each([
+    ["the day they arrive", "2027-02-20", "2027-02-20"],
+    ["today, once they are here", "2027-01-02", "2027-01-04"],
+  ])("reads the times of a guest artist from %s", async (_when, from, first) => {
+    expect.assertions(1);
+
+    const guest = { ...RUI, from, to: "2027-02-27" };
+    const seen = await openForm({ [BOOKING]: offer({ artists: [LEONOR, guest] }) }, `?artist=${RUI.id}`);
+
+    expect(reads(seen)).toStrictEqual([first]);
+  });
+
   it("says that the service is gone when neither it nor the artist is there", async () => {
     expect.assertions(1);
 

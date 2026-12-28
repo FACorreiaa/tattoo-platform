@@ -497,7 +497,9 @@ The public operations run as `rls.System` for the studio the slug names. A guest
 - **Guest artists** (Phase 2c, slice 4). The agenda's artists are the owners, the artists, and each guest
   with an invited or confirmed spot whose access has not closed. Staff set a guest's hours. A visitor can
   book a guest only on the days of a spot that is confirmed **and announced**, because the free times
-  would otherwise publish a visit the owner chose not to announce. A guest reads their own sessions,
+  would otherwise publish a visit the owner chose not to announce. They are on offer once one of those days,
+  with hours on it, is past the notice and within the horizon, and asked for a quote until then. When a visit
+  is over or called off its sessions and requests stay, and staff move, reassign or cancel them. A guest reads their own sessions,
   forms and time off, moves, cancels, answers and closes their own sessions; booking, terms, messages,
   reminders, settings and calendars stay with staff.
   - *What the answers leave out.* Other artists' sessions are `occupied`: the artist's name and the

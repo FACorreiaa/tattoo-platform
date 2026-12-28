@@ -135,7 +135,7 @@ func (s *Service) PublicBooking(ctx context.Context, studioID uuid.UUID) (Offer,
 			}
 		}
 		if out.Open {
-			if out.Artists, err = publicArtists(ctx, q, studioID, s.now()); err != nil {
+			if out.Artists, err = publicArtists(ctx, q, studioID, settings, s.now()); err != nil {
 				return err
 			}
 		}
@@ -221,7 +221,7 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 	if _, closes := bookingDays(now, b.settings.HorizonDays, b.loc); closes.Before(end) {
 		end = closes
 	}
-	if soonest := now.Add(max(time.Duration(b.settings.MinNoticeHours)*time.Hour, leastNotice)); soonest.After(start) {
+	if soonest := b.settings.soonest(now); soonest.After(start) {
 		start = soonest
 	}
 	if !start.Before(end) {
@@ -237,6 +237,11 @@ func (b *bookable) slotsIn(ctx context.Context, q *sqlc.Queries, now, from time.
 	}
 	free := Slots(b.loc, b.artist.Rules, taken, time.Duration(b.service.DurationMinutes)*time.Minute, start, end)
 	return slices.DeleteFunc(free, func(at time.Time) bool { return !b.artist.hereOn(dateIn(at, b.loc)) }), nil
+}
+
+// soonest is the first instant a visitor can ask for at now.
+func (s Settings) soonest(now time.Time) time.Time {
+	return now.Add(max(time.Duration(s.MinNoticeHours)*time.Hour, leastNotice))
 }
 
 // bookingDays is from the start of today in loc to the end of the last day a visitor can book.
@@ -272,12 +277,17 @@ func (a *Artist) takesBookings() bool {
 	return a.BookableOnline && a.DisplayName != nil && len(a.Rules) > 0 && (!a.Guest || len(a.Days) > 0)
 }
 
-// publicArtists are the artists a visitor can book at now, by name.
-func publicArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now time.Time) ([]PublicArtist, error) {
+// publicArtists are the artists a visitor can book at now, by name: of the guests, those with a day that can be asked for.
+func publicArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, settings Settings, now time.Time) ([]PublicArtist, error) {
 	artists, err := listArtists(ctx, q, tenantID, now)
 	if err != nil {
 		return nil, err
 	}
+	loc, err := studioZone(ctx, q, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	first, last := dateIn(settings.soonest(now), loc), dateIn(now, loc).AddDate(0, 0, settings.HorizonDays)
 	var out []PublicArtist
 	for i := range artists {
 		a := &artists[i]
@@ -286,13 +296,10 @@ func publicArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now
 		}
 		one := PublicArtist{ID: a.UserID, DisplayName: *a.DisplayName}
 		if a.Guest {
-			days := a.Days[0]
-			for _, d := range a.Days {
-				if d.Last.After(days.Last) {
-					days.Last = d.Last
-				}
+			// None that can be asked for yet: a visitor asks them for a quote instead.
+			if one.Days = a.daysWithin(first, last); one.Days == nil {
+				continue
 			}
-			one.Days = &days
 		}
 		out = append(out, one)
 	}

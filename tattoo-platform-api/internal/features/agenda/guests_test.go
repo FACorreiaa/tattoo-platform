@@ -147,6 +147,91 @@ func TestGuestSlotsOnlyInSpot(t *testing.T) {
 	s.booked(t, "", ask(on(16, 17)))
 }
 
+// A guest is on offer only once a visitor can book one of their days: past the notice, within the
+// horizon, and one they work on. The days they are offered with are the first and last of those.
+func TestGuestOfferedOnlyWhenBookable(t *testing.T) {
+	s := newSite(t)
+	s.openBooking(t)
+	s.spot(t, "confirmed", true, 12, 24)
+	monday := []rule{{1, 540, 1080}}
+	for _, c := range []struct {
+		name            string
+		notice, horizon int
+		hours           []rule
+		from, to        string
+	}{
+		{"past the notice", 72, 60, everyDay(), "2027-01-15", "2027-01-24"},
+		{"within the horizon", 24, 7, everyDay(), "2027-01-13", "2027-01-19"},
+		{"on the day they work", 24, 60, monday, "2027-01-18", "2027-01-18"},
+		{"all within the notice", 336, 60, everyDay(), "", ""},
+		{"on the one Tuesday left", 24, 7, []rule{{2, 540, 600}}, "2027-01-19", "2027-01-19"},
+	} {
+		s.settings(t, true, c.notice, c.horizon)
+		want[artistBody](t, s.call(t, s.owner, http.MethodPut, artistPath(s.guest), artistInput("Gui Ink", c.hours...)), http.StatusOK)
+		offer := want[api.PublicBooking](t, s.visit(t, "/public/studios/alpha/booking"), http.StatusOK)
+		i := slices.IndexFunc(offer.Artists, func(a api.PublicArtist) bool { return a.Id == s.guest.id })
+		if c.from == "" {
+			if i >= 0 {
+				t.Errorf("%s: offered as %+v, want no guest", c.name, offer.Artists[i])
+			}
+			continue
+		}
+		if i < 0 {
+			t.Errorf("%s: no guest on offer", c.name)
+			continue
+		}
+		if a := offer.Artists[i]; a.From.String() != c.from || a.To.String() != c.to {
+			t.Errorf("%s: from %s to %s, want %s to %s", c.name, a.From, a.To, c.from, c.to)
+		}
+	}
+}
+
+// A guest's days are the studio's, wherever it is: in Auckland, 13 hours ahead, the first and the last
+// hour of a visit fall on another day in UTC.
+func TestGuestDaysFarFromUTC(t *testing.T) {
+	s := newSite(t)
+	flash := s.openBooking(t)
+	s.hold(t, `UPDATE tenants SET time_zone = 'Pacific/Auckland' WHERE id = $1`, s.a.ID)()
+	s.spot(t, "confirmed", true, 16, 17)
+	var hours []rule
+	for weekday := 1; weekday <= 7; weekday++ {
+		hours = append(hours, rule{weekday, 0, 60}, rule{weekday, 1380, 1440})
+	}
+	want[artistBody](t, s.call(t, s.owner, http.MethodPut, artistPath(s.guest), artistInput("Gui Ink", hours...)), http.StatusOK)
+
+	got := want[slotsBody](t, s.visit(t, slotsPath(flash, s.guest.id, "2027-01-14", 7)), http.StatusOK)
+	// 00:00 and 23:00 of the 16th, then of the 17th.
+	if starts, expected := utc(got.Slots), []string{"01-15 11:00", "01-16 10:00", "01-16 11:00", "01-17 10:00"}; !slices.Equal(starts, expected) {
+		t.Errorf("free times %q, want %q", starts, expected)
+	}
+	offer := want[api.PublicBooking](t, s.visit(t, "/public/studios/alpha/booking"), http.StatusOK)
+	i := slices.IndexFunc(offer.Artists, func(a api.PublicArtist) bool { return a.Id == s.guest.id })
+	if i < 0 || offer.Artists[i].From.String() != "2027-01-16" || offer.Artists[i].To.String() != "2027-01-17" {
+		t.Errorf("offered %+v, want the guest from the 16th to the 17th", offer.Artists)
+	}
+}
+
+// A visit is over or called off, and its sessions stay: staff give them another time, or another artist.
+func TestStaffMoveSessionOfGoneGuest(t *testing.T) {
+	s := newSite(t)
+	s.guestBooking(t)
+	client := s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{Name: "Ana"})
+	id := s.seed(t, s.guest, client, "confirmed", on(15, 10))
+	s.guestIsGone(t)
+
+	path := appointments + "/" + id.String() + "/move"
+	to := map[string]any{"startsAt": on(15, 14), "durationMinutes": 60}
+	if got := want[api.AppointmentSaved](t, s.call(t, s.owner, http.MethodPost, path, to), http.StatusOK).Appointment; !got.StartsAt.Equal(on(15, 14)) || got.ArtistId != s.guest.id {
+		t.Errorf("moved to %+v, want 14:00 with the guest", got)
+	}
+	to["artistId"] = s.artist.id
+	if got := want[api.AppointmentSaved](t, s.call(t, s.owner, http.MethodPost, path, to), http.StatusOK).Appointment; got.ArtistId != s.artist.id {
+		t.Errorf("given to %s, want the studio's artist", got.ArtistId)
+	}
+	to["artistId"] = s.guest.id
+	wantError(t, s.call(t, s.owner, http.MethodPost, path, to), http.StatusNotFound, "artist_not_found")
+}
+
 // From when a visit is cancelled, or no longer announced, nobody can ask for it.
 func TestCancelledSpotStopsSlots(t *testing.T) {
 	for _, change := range []string{`status = 'cancelled', cancelled_at = now()`, `announce = false`} {

@@ -43,7 +43,9 @@ function useBookingForm({ offer, studio, service, artistId }: BookingFormProps, 
     () => ({ ...visit.answers, artistId: visit.answers.artistId || (presetId ?? "") }),
     [presetId, visit.answers],
   );
-  const times = useFreeTimes({ slug, serviceId: service.id, artistId: answers.artistId }, timeZone, visit);
+  const opensOn = artists.find(({ id }) => id === answers.artistId)?.from;
+  const question = { slug, serviceId: service.id, artistId: answers.artistId };
+  const times = useFreeTimes(question, { timeZone, opensOn }, visit);
   const errors = errorsOf(visit, answers, { isKnown, phoneCountry });
   return { visit, answers, errors, problem: problemOf(visit), taken: takenOf(visit), isKnown, times };
 }

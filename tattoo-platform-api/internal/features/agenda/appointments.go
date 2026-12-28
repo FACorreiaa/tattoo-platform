@@ -529,8 +529,11 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 			out, err = saved(ctx, q, p.TenantID, id)
 			return err
 		}
-		if _, err := artistMember(ctx, q, p.TenantID, artist, s.now()); err != nil {
-			return err
+		// Its own artist may have left, or be a guest whose visit is over or called off: it still moves.
+		if artist != row.ArtistUserID {
+			if _, err := artistMember(ctx, q, p.TenantID, artist, s.now()); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		var expires *time.Time
