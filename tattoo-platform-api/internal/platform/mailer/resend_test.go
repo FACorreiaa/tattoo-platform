@@ -353,3 +353,47 @@ func TestResendRefused(t *testing.T) {
 		t.Error("no error is a refusal")
 	}
 }
+
+// Every send that fails is one line at Error, whoever asked for it. The alert rules in the infra
+// repository (observability/alerts/platform_rules.py, tattoo-*) select on its message, status and
+// purpose. Change both together.
+func TestResendLogsEveryFailure(t *testing.T) {
+	answer := func(status int, body string) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		}))
+	}
+	gone := answer(http.StatusOK, "")
+	gone.Close()
+	for name, tt := range map[string]struct {
+		srv    *httptest.Server
+		status string
+	}{
+		"bad key":     {answer(http.StatusUnauthorized, `{}`), "401"},
+		"spent quota": {answer(http.StatusTooManyRequests, `{"name":"daily_quota_exceeded"}`), "429"},
+		"their fault": {answer(http.StatusBadGateway, ``), "502"},
+		"no answer":   {gone, "0"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer tt.srv.Close()
+			logs := captureLogs(t)
+			m := mailer.Resend{APIKey: "k", FromEmail: "f@example.com", BaseURL: tt.srv.URL}
+			if err := m.Send(t.Context(), mailer.Message{To: "ana@example.com", Subject: "S", Text: "secret-link", Purpose: "login_link"}); err == nil {
+				t.Fatal("no error")
+			}
+			out := logs.String()
+			if strings.Contains(out, "ana@example.com") || strings.Contains(out, "secret-link") {
+				t.Errorf("leaked address or body: %s", out)
+			}
+			if strings.Count(out, "\n") != 1 {
+				t.Errorf("want one line: %q", out)
+			}
+			for _, want := range []string{"level=ERROR ", `msg="resend mail failed" `, "status=" + tt.status + " ", "purpose=login_link"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("no %s in %s", want, out)
+				}
+			}
+		})
+	}
+}

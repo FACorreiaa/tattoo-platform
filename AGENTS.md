@@ -147,6 +147,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
   of each kind, held by no one, per failed or rate-limited attempt (ARCHITECTURE.md, Jobs).
 - `db.Migrate` grants nothing. River's tables get their privileges from the defaults in
   00001 and 00009; do not add a blanket `GRANT`, it would undo a later `REVOKE`.
+- The messages `job gave up`, `job queues checked` and `resend mail failed`, and their fields, are what
+  the infra repo's alerts select on. Renaming one silences an alert with no error anywhere.
 - Every queue a job uses is in `jobs.Queues()`, or no worker will ever take it: `default`
   (score recomputes and every job that names no queue, such as
   `purge_expired_auth`), `email` (campaign mail, new-lead mail, appointment mail and the

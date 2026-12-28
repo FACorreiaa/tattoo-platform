@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -75,9 +76,13 @@ func NewInserter(pool *pgxpool.Pool) (*river.Client[pgx.Tx], error) {
 // enqueues periodic on their schedules (only the elected leader does, so several
 // processes do not each enqueue them). It runs until stop is called; cancelling ctx does
 // not stop it, so the caller decides when, after the HTTP server has drained. stop
-// waits for running jobs to finish, or for its own context to end.
+// waits for running jobs to finish, or for its own context to end. It adds the check of the
+// queues (watch.go) to workers, so each call needs its own.
 func Start(ctx context.Context, pool *pgxpool.Pool, workers *river.Workers, periodic []*river.PeriodicJob) (stop func(context.Context) error, err error) {
-	c, err := river.NewClient(riverpgxv5.New(pool), clientConfig(workers, periodic))
+	if err := river.AddWorkerSafely(workers, &checkQueuesWorker{pool: pool}); err != nil {
+		return nil, fmt.Errorf("jobs: check queues: %w", err)
+	}
+	c, err := river.NewClient(riverpgxv5.New(pool), clientConfig(workers, append(slices.Clone(periodic), checkQueues())))
 	if err != nil {
 		return nil, fmt.Errorf("jobs: new client: %w", err)
 	}
@@ -101,6 +106,7 @@ func clientConfig(workers *river.Workers, periodic []*river.PeriodicJob) *river.
 		DiscardedJobRetentionPeriod: discardedJobRetention,
 		ReindexerIndexNames:         []string{},
 		Logger:                      slog.Default(),
+		ErrorHandler:                failures{},
 	}
 }
 

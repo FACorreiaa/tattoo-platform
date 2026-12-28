@@ -818,6 +818,15 @@ is configuration plus a `main`.
   `jobs.DailyAt(hour, loc)` fires at an hour on a zone's wall clock, and `jobs.DailyAtTime`
   at an hour and minute. The agenda's tick and the reading of busy times are intervals instead, every
   15 minutes.
+- **Failures are heard through the log** (`jobs/watch.go`). River logs a failed job at Info, so
+  `jobs.Start` adds an error handler: `job gave up` at Error on the last try, `job failed` at Warn
+  before it, with the kind and never the arguments. The Resend adapter logs `resend mail failed` at
+  Error for every send that failed, with status 0 when nobody answered; a reminder that is refused
+  ends well as a job, so its card and that line are the only signs. `check_queues`, every 5 minutes
+  on `default`, logs `job queues checked` with how long the oldest job that is due has waited. As a
+  job it proves that River is elected, on schedule, working and connected: when the line stops, that
+  is an alert. The alerts are `tattoo-*` in the infra repo's `observability/alerts/platform_rules.py`
+  and select on these messages and fields, so change both together.
 - **Sign-in links** are a `send_login_link` job on `auth_email` (`identity/jobs.go`).
   Its arguments are the address, the locale inputs and the requester bucket; the job
   mints the token, so no raw token is stored. A failed or panicking send deletes the link
@@ -1184,3 +1193,4 @@ None open.
 | 42 | A post goes to Instagram at most once, and an outcome nobody knows is shown as such (Jobs, Instagram) | Instagram has no key to ask twice for the same post. A second one on a studio's profile is worse than asking the owner to look. | Trying again after a timeout. |
 | 43 | Disconnecting Instagram keeps the row and the crossposts, unlike a calendar's | Connecting the same account again must not offer its posts a second time. | Deleting the connection. |
 | 44 | A reminder is a row, and its mail is queued from the rows that still wait | The uniqueness of the row makes each go out once. Queueing only what was just inserted would lose a reminder whose job ended with nothing sent, as one worked by the previous image does. What a mail cannot do becomes a card for staff. | A flag on the session; enqueueing only on insert; `tellIn`, which would make a reminder the session's last mail. |
+| 45 | Alerts read the log; there is no `/metrics` for Prometheus yet, which the spec asks for | The log already reaches Loki, and Traefik already counts requests and server errors. A scrape would need a second peer in the app's network policy or a port of its own, and a counter that starts at its first failure shows no increase, which at pilot volume is every failure. Revisit for the cost of the LLM, or when somebody needs a graph. | `client_golang` on a second port; OTLP to Alloy. |
