@@ -14,7 +14,12 @@ interface WhatsAppLinkProps {
 /** Opens the client's conversation, in another tab: the studio comes back to the session. */
 function WhatsAppLink({ url, variant, label = m.session_whatsapp() }: WhatsAppLinkProps): ReactElement {
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className={linkButtonStyles(variant)}>
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={linkButtonStyles(variant, "max-w-full shrink py-1 whitespace-normal")}
+    >
       {label} <span className="sr-only">{m.session_new_tab()}</span>
     </a>
   );

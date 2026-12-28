@@ -156,8 +156,8 @@ func TestEveryWriteSyncs(t *testing.T) {
 	// These change no session, or only requests.
 	for _, name := range []string{
 		"AddWorkers", "Agenda", "Appointment", "ArchiveService", "Artists", "CreateBusyBlock", "CreateService", "DeleteBusyBlock",
-		"ListServices", "MintLinkIn", "OpenMessage", "Policies", "PublicAppointment", "PublicBooking", "PublicSlots", "PutArtist",
-		"PutPolicies", "RequestBooking", "Settings", "UpdateService", "UpdateSettings",
+		"ListServices", "MarkReminder", "MintLinkIn", "OpenMessage", "OpenReminder", "Policies", "PublicAppointment", "PublicBooking",
+		"PublicSlots", "PutArtist", "PutPolicies", "ReminderQueue", "RequestBooking", "Settings", "UpdateService", "UpdateSettings",
 	} {
 		covered[name] = true
 	}

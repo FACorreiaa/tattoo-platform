@@ -7,7 +7,8 @@ import { m } from "@/paraglide/messages.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 
 import { DAYS_IN_WEEK } from "./agendaDays.ts";
-import { agendaSearch } from "./agendaSearch.ts";
+import type { AgendaSearch } from "./agendaSearch.ts";
+import { agendaSearch, useAgendaSearch } from "./agendaSearch.ts";
 
 // `isPresent` says when "Hoje" is current; by itself the router would mark it on every week.
 const EXACT = { exact: true };
@@ -22,9 +23,15 @@ interface WeekNavProps {
 
 /** The week before, this one and the one after: links, so back returns and a week can be opened by its address. */
 function WeekNav({ monday, isPresent, artist }: WeekNavProps): ReactElement {
-  const previous = useMemo(() => agendaSearch(addDays(monday, -DAYS_IN_WEEK), artist), [artist, monday]);
-  const present = useMemo(() => agendaSearch(undefined, artist), [artist]);
-  const next = useMemo(() => agendaSearch(addDays(monday, DAYS_IN_WEEK), artist), [artist, monday]);
+  const { reminders } = useAgendaSearch();
+  const { previous, present, next } = useMemo(() => {
+    const to = (week?: string): AgendaSearch => agendaSearch({ week, artist, reminders });
+    return {
+      previous: to(addDays(monday, -DAYS_IN_WEEK)),
+      present: to(),
+      next: to(addDays(monday, DAYS_IN_WEEK)),
+    };
+  }, [artist, monday, reminders]);
   return (
     <nav aria-label={m.agenda_weeks()} className="flex flex-wrap gap-2">
       <Link

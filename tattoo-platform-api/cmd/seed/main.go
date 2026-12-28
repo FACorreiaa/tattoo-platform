@@ -43,7 +43,7 @@ func main() {
 		slog.Error("seed", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("seed applied", "demo_clients", len(demoClients))
+	slog.Info("seed applied", "demo_clients", len(demoClients)+1) // and reminded
 }
 
 // run is main without the exit, so the pool is closed on every path.
@@ -97,8 +97,9 @@ var studios = []studio{
 // links (seedDemoProfile), its intake rules, with no leads (seedDemoIntake), and its
 // agenda (seedDemoAgenda), then deletes the seeded users' magic links. It is safe to run
 // any number of times: tenants upsert on slug, users on email, memberships do nothing on
-// conflict, clients upsert on (tenant_id, email), tiers are added only to a studio with
-// none, and seed events are keyed on their note. Each run also resets the demo studio's
+// conflict, clients upsert on (tenant_id, email), the one without an email (seedReminded) is
+// found by phone, tiers are added only to a studio with none, and seed events are keyed on
+// their note. Each run also resets the demo studio's
 // activity, so the web end-to-end journeys start from the same place. Deleting the links
 // resets the users' five-an-hour sign-in limit, so the suite can sign in repeatedly; their
 // sessions are kept. ownerPool must be the app_owner pool.
@@ -125,6 +126,10 @@ func Run(ctx context.Context, ownerPool *pgxpool.Pool) error {
 		if _, err := styles.NewService(runner).EnsureDefaultGroups(ctx, id, demoLocale); err != nil {
 			return fmt.Errorf("default style groups of %s: %w", slug, err)
 		}
+	}
+	// Before the scores are computed, so that the first run gives this client one too.
+	if err := seedReminded(ctx, runner, ids["demo"]); err != nil {
+		return err
 	}
 	if err := seedDemoActivity(ctx, runner, ids["demo"]); err != nil {
 		return err

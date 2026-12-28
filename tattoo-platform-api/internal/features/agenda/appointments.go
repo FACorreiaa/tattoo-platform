@@ -215,6 +215,8 @@ type Agenda struct {
 	Requests     []Appointment
 	BookingPause pauseReason
 	NeedsOutcome []Appointment
+	// RemindersToSend is how long the studio's ReminderQueue is, whichever artist was asked for.
+	RemindersToSend int
 }
 
 // Agenda returns what overlaps the range from to to, of one artist or, with nil, of all.
@@ -276,6 +278,9 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 				return err
 			}
 			out.BookingPause = pauseOf(counts)
+		}
+		if out.RemindersToSend, err = remindersToSend(ctx, q, now); err != nil {
+			return err
 		}
 		over, err := q.ListAppointmentsWithoutOutcome(ctx, sqlc.ListAppointmentsWithoutOutcomeParams{Now: now, ArtistUserID: artistID})
 		for i := range over {
