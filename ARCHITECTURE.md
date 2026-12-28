@@ -539,23 +539,28 @@ database. The public ones run as `rls.System` for the studio the slug names.
   declined, expired or cancelled, 30 days after their session would have ended, when their links stop
   working, and the links with them. It is what the `DELETE` on `appointments` is for. One with a client
   is part of the client's record and stays.
-- **For the GDPR erase, which is not built.** Deleting a client takes their sessions, by the foreign
-  key's cascade; a session that only points at a deleted lead loses `intake_id` and stays. A
-  request with no client has its contact on the row, so erasing a client does not reach it: only the
-  purge does, and nothing erases one sooner. An erase must look for those with the person's contacts.
-  `clients_referred_by_fkey` (00008) refuses to delete a client who referred someone. Before it
-  deletes the client, the erase must take the agendas of their sessions' artists and then their
-  leads, in the agenda's order. Otherwise it can deadlock with a booking from a lead: the erase
-  holds the client and waits for the lead's row, the booking holds the lead and waits for the client.
-  Storing a reminder takes Postgres's key-share lock on its session, through the foreign key, until the
-  tick commits. The tick takes no agenda, so the agendas do not keep it and an erase apart: each can
-  wait for the other's commit, and with two of the client's sessions due at once they can deadlock.
-  The client's events in Google must go before the sessions do: they hold the service and the first
-  name. Only `sync_calendar_event` deletes one, and it needs the session, its `calendar_events` row
-  and an active connection that may write. The cascade takes the first two, so after it nothing can.
-  Cancelling is not enough either, as a completed or missed session cannot be cancelled. Where the
-  connection is broken or gone, or may not write, the event cannot be deleted and stays in the
-  artist's calendar.
+- **The GDPR export and erase** (`internal/features/privacy`, the owner alone). What is a person's:
+  every row of their client, and the requests, leads and poll votes of no client that carry the same
+  email, phone or Instagram handle, exactly. Both read that from the same two queries.
+  `GET /clients/{id}/export` is a zip of `data.json` and the images of their leads, in the largest
+  variant, never the original. It names no other client and nobody of the studio. A test compares the
+  tables whose foreign keys lead to a client with the list it knows, so a new one cannot be forgotten.
+- **The erase** (`DELETE /clients/{id}`) deletes past sessions and amounts too, so the studio's totals
+  drop: the owner's decision of 2026-12-28. It is one transaction, as the system role (the only one that
+  may delete a session), and takes the agendas of the sessions' artists, the sessions, the leads and
+  then the client. Holding the client keeps out whatever would be stored as theirs, because its foreign
+  key waits; what was stored just before shows in a second look, and the erase starts over. It also
+  starts over when Postgres ends it as a deadlock: storing a reminder holds its session through the
+  foreign key, and the tick takes no agenda. The clients they referred stay, referred by nobody. Files
+  go in jobs, twice, as for a lead (`EraseMedia`). Every deletion counts its rows, because a policy
+  that hides a row from a `DELETE` gives no error.
+- **Their events in Google** outlive the rows that say where they are. So the erase queues one
+  `remove_calendar_event` per event, with the ids it needs. A write that was on its way while the session was
+  erased finds that out afterwards, and queues the same. Where the connection is broken or may not write, the
+  event stays, and the answer says how many (`calendarEventsLeft`), so that the artist deletes them.
+  If it breaks between the erase and the job, only the log says so (`calendar event left`).
+- **What an erase does not reach:** the database's backups, until they expire. After a restore, erase again
+  those erased since that backup: the log has their ids (`client erased`), never who they were.
 
 **Connected calendars.** The owner and each artist connect their own Google account, one per studio
 (`GET`, `PATCH` and `DELETE /agenda/calendar`, `POST /agenda/calendar/connect`,
@@ -986,6 +991,7 @@ is configuration plus a `main`.
   | Job | Queued by | Does |
   |---|---|---|
   | `sync_calendar_event` | A change of a session that was or is now confirmed, and a booking staff make, in its transaction; `calendar_catch_up` | Makes the event match the session as it is now |
+  | `remove_calendar_event` | The erase of a client, in its transaction, once per event of theirs; a write to a calendar whose session was erased meanwhile | Deletes the event. It needs no session: the event's id comes from the session's, which is in its arguments |
   | `calendar_catch_up` | A sign-in that succeeded; a write that found the calendar gone; the 15-minute round, for a connection that may write, has no calendar and may get one | Makes the app's calendar if there is none, and queues a sync for every confirmed session that is not over and every session with a `calendar_events` row |
   | `read_busy_all`, `read_busy_studio` | Every 15 minutes, when there is a `TOKEN_ENCRYPTION_KEY` | Fan out one `read_busy` per active connection, and the catch-ups above. For a studio that has no calendar any more, empty what was read from Google instead |
   | `read_busy` | Those, a sign-in, a new choice of calendars, a catch-up that learns the account | Replaces the connection's `google` blocks |
@@ -1194,3 +1200,4 @@ None open.
 | 43 | Disconnecting Instagram keeps the row and the crossposts, unlike a calendar's | Connecting the same account again must not offer its posts a second time. | Deleting the connection. |
 | 44 | A reminder is a row, and its mail is queued from the rows that still wait | The uniqueness of the row makes each go out once. Queueing only what was just inserted would lose a reminder whose job ended with nothing sent, as one worked by the previous image does. What a mail cannot do becomes a card for staff. | A flag on the session; enqueueing only on insert; `tellIn`, which would make a reminder the session's last mail. |
 | 45 | Alerts read the log; there is no `/metrics` for Prometheus yet, which the spec asks for | The log already reaches Loki, and Traefik already counts requests and server errors. A scrape would need a second peer in the app's network policy or a port of its own, and a counter that starts at its first failure shows no increase, which at pilot volume is every failure. Revisit for the cost of the LLM, or when somebody needs a graph. | `client_golang` on a second port; OTLP to Alloy. |
+| 46 | A client's Google events are deleted by jobs after the erase commits, not before the sessions go | Asking Google inside the transaction would hold the agendas and the client while a vendor answers, and doing it before would delete events of an erase that then fails. The event's id comes from the session's, so the job needs no row |

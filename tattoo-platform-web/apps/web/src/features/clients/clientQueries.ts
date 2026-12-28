@@ -8,6 +8,7 @@ import { m } from "@/paraglide/messages.js";
 
 type Client = components["schemas"]["Client"];
 type ClientDetail = components["schemas"]["ClientDetail"];
+type ClientErased = components["schemas"]["ClientErased"];
 type ClientInput = components["schemas"]["ClientInput"];
 type ClientPage = components["schemas"]["ClientList"];
 type ClientRef = components["schemas"]["ClientRef"];
@@ -20,6 +21,7 @@ const REFUSALS: Readonly<Record<string, () => string>> = {
   forbidden_for_guest: () => m.forbidden_for_guest(),
   client_not_found: () => m.client_not_found(),
   not_a_member: () => m.not_a_member(),
+  owner_only: () => m.owner_only(),
 };
 
 /** What to say for a refusal any client operation can get; `fallback` for the rest. */
@@ -113,6 +115,27 @@ async function setArtist(clientId: string, userId: string, assigned: boolean): P
   }
 }
 
+/** Everything the studio holds about the client, as a zip. The owner's alone. */
+async function exportClient(clientId: string): Promise<Blob> {
+  const { data, error, response } = await apiClient.GET("/clients/{clientId}/export", {
+    params: { path: { clientId } },
+    parseAs: "blob",
+  });
+  if (data === undefined) {
+    throw new ApiFailureError("GET /clients/{clientId}/export", response, error);
+  }
+  return data;
+}
+
+/** Erases the client for good, and says how many of their sessions may stay in an artist's calendar. */
+async function eraseClient(clientId: string): Promise<ClientErased> {
+  const { data, error, response } = await apiClient.DELETE("/clients/{clientId}", { params: { path: { clientId } } });
+  if (data === undefined) {
+    throw new ApiFailureError("DELETE /clients/{clientId}", response, error);
+  }
+  return data;
+}
+
 /** Instagram handles are stored without the @ and always shown with it. */
 function atHandle(handle: string): string {
   return `@${handle}`;
@@ -140,7 +163,7 @@ function describeMember(member: StudioMember): string {
 export type { MemberRole, SpotDates } from "@/lib/members.ts";
 export { formatSpotDates } from "@/lib/members.ts";
 export { codeOf, isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
-export type { Client, ClientDetail, ClientInput, ClientPage, ClientRef, ClientSource, StudioMember };
+export type { Client, ClientDetail, ClientErased, ClientInput, ClientPage, ClientRef, ClientSource, StudioMember };
 export {
   ApiFailureError,
   atHandle,
@@ -148,6 +171,8 @@ export {
   clientsKey,
   clientsQuery,
   describeMember,
+  eraseClient,
+  exportClient,
   failureMessage,
   membersQuery,
   saveClient,

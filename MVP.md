@@ -132,7 +132,7 @@ becomes of them, and what sessions bring in.
 - [x] Mail from `betastudio.facorreia.com`, verified in Resend (#793)
 - [x] Media storage on Cloudflare R2 (bucket `tattoo-media`, private), memory limit 512 MiB (infra #809, #810)
 - [ ] *(after the pilot goal, with the shop)* Live Stripe
-- [ ] GDPR export and erase per client. With Google Calendar, the erase must delete the client's Google events before the cascade takes the sessions; where the artist's connection is broken or gone, we cannot delete them. It must take the agendas of the client's artists first, and find the booking requests with no client that have their contacts. More it must handle: ARCHITECTURE.md, Data model, Phase 2c
+- [x] GDPR export and erase per client, the owner alone, on the client's page. The erase takes past sessions and amounts too. *(It does not reach the backups: ARCHITECTURE.md, Data model, Phase 2c)*
 - [x] Alerts for jobs that give up, mail that fails and queues that stand still: the app's log lines (PR #58). *(They ring only once the infra rules are provisioned, after the release)*
 - [ ] Load test and accessibility pass
 - [ ] One real artist using it every week in production. Three studios exist, one of them the platform team's own test

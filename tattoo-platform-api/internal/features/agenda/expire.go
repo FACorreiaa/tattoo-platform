@@ -40,7 +40,7 @@ func (s *Service) expireDueIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqu
 	if err != nil || len(artists) == 0 {
 		return err
 	}
-	if err := lockArtists(ctx, q, tenantID, artists...); err != nil {
+	if err := LockArtists(ctx, q, tenantID, artists...); err != nil {
 		return err
 	}
 	expired, err := q.ExpireRequests(ctx, sqlc.ExpireRequestsParams{Now: now, ArtistUserIds: artists})

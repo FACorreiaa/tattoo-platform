@@ -159,3 +159,12 @@ DELETE FROM busy_blocks WHERE connection_id = @connection_id::uuid;
 INSERT INTO busy_blocks (tenant_id, artist_user_id, source, connection_id, starts_at, ends_at)
 SELECT @tenant_id::uuid, @artist_user_id::uuid, 'google', @connection_id::uuid,
        unnest(@starts_at::timestamptz[]), unnest(@ends_at::timestamptz[]);
+
+-- name: ListCalendarEventsOf :many
+-- Where the events of some sessions are, or may be, with what it takes to reach each. One whose
+-- connection has no calendar any more is in none.
+SELECT e.appointment_id, e.connection_id, c.status, c.scopes
+FROM calendar_events e
+JOIN calendar_connections c ON c.tenant_id = e.tenant_id AND c.id = e.connection_id
+WHERE e.appointment_id = ANY(@appointment_ids::uuid[]) AND c.app_calendar_id IS NOT NULL
+ORDER BY e.appointment_id, e.connection_id;

@@ -637,6 +637,113 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+    delete:
+      operationId: eraseClient
+      summary: Erase a client and everything about them (owner)
+      description: >-
+        For a client who asks to be forgotten (GDPR, article 17). It cannot be undone. Everything of
+        the client goes: contacts, activity and amounts, sessions, requests and their images,
+        messages, consents, links and votes, and also the requests, sessions and votes that are no
+        client's but carry the same email, phone or Instagram handle. The studio's past totals drop
+        by the client's amounts. Sessions in a connected calendar are taken out of it, except where
+        calendarEventsLeft says otherwise. Send X-Tp-Tenant.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The client is gone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientErased"
+        "400":
+          description: >-
+            No X-Tp-Tenant header (code studio_header_required), or a parameter that does not bind (invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant names another studio.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /clients/{clientId}/export:
+    get:
+      operationId: exportClient
+      summary: Everything the studio holds about a client, as a file (owner)
+      description: >-
+        For a client who asks for their data (GDPR, articles 15 and 20). A zip with data.json, which
+        holds what eraseClient would erase, the studio's own notes included, and the client's images
+        under images/. It names no other client and nobody of the studio.
+      parameters:
+        - $ref: "#/components/parameters/ClientId"
+      responses:
+        "200":
+          description: The file.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: >-
+            Not signed in (code unauthenticated).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            No active studio (code no_active_studio), not the owner (owner_only), or a guest whose spot is not active (guest_spot_inactive).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: >-
+            The studio has no client with this id (code client_not_found).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The active studio changed in another tab (code studio_changed): X-Tp-Tenant was sent and names another studio. The header is optional on reads.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /clients/{clientId}/artists/{userId}:
     put:
       operationId: assignClientArtist
@@ -7293,6 +7400,15 @@ components:
       type: string
       description: How the client found the studio.
       enum: [instagram, referral, walk_in, website, event, other]
+    ClientErased:
+      type: object
+      required: [calendarEventsLeft]
+      properties:
+        calendarEventsLeft:
+          type: integer
+          description: >-
+            How many of the client's sessions may still be in an artist's own calendar, because its
+            connection is broken or may not write: the artist deletes those by hand.
     ClientDetail:
       type: object
       required: [id, name, createdAt, tier, artists]

@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+
 import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
@@ -7,8 +9,10 @@ const say = copy("pt-PT");
 const GUEST = "guest@estudio.test";
 const CLIENT_PAGE = /\/app\/clients\/[\da-f-]{36}$/u;
 
-// The seed never deletes clients, so each run adds one more "Ana Teste": the spec finds its own by id.
-test("the owner creates a client, finds her by search, edits her Instagram and assigns the guest", async ({ page }) => {
+// The seed never deletes clients, so a run that failed leaves an "Ana Teste": the spec finds its own by id.
+test("the owner creates a client, finds her, edits her, assigns the guest, exports her data and deletes her", async ({
+  page,
+}) => {
   await signIn(page, say);
   await page.waitForURL("**/app");
 
@@ -55,4 +59,25 @@ test("the owner creates a client, finds her by search, edits her Instagram and a
   await page.getByRole("button", { name: say("client_assign_submit") }).click();
   await expect(page.getByRole("button", { name: say("client_unassign_named", { email: GUEST }) })).toBeVisible();
   expect(await seriousViolations(page), "axe with the guest assigned").toStrictEqual([]);
+
+  const file = page.waitForEvent("download");
+  await page.getByRole("button", { name: say("client_export") }).click();
+  const download = await file;
+  expect(download.suggestedFilename()).toBe("Dados de Ana Teste.zip");
+  // A zip begins with these two letters, and names its files as they are.
+  const bytes = await readFile(await download.path());
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.includes("data.json")).toBe(true);
+
+  await page.getByRole("button", { name: say("client_erase") }).click();
+  const dialog = page.getByRole("dialog", { name: say("client_erase_title") });
+  await expect(dialog.getByText(say("client_erase_totals"))).toBeVisible();
+  expect(await seriousViolations(page), "axe on the deletion").toStrictEqual([]);
+  await dialog.getByRole("button", { name: say("client_erase_confirm") }).click();
+  await page.waitForURL("**/app/clients");
+  await expect(page.getByText(say("client_erased"))).toBeVisible();
+  expect(await seriousViolations(page), "axe on the list after the deletion").toStrictEqual([]);
+  await expect(page.locator(`a[href="${clientPath}"]`)).toHaveCount(0);
+  await page.goto(clientPath);
+  await expect(page.getByText(say("client_not_found"))).toBeVisible();
 });

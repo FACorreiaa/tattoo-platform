@@ -9,6 +9,7 @@ import { Button } from "@/ui/Button.tsx";
 
 import { ArtistList, AssignArtists } from "./AssignArtists.tsx";
 import { ClientTitle, Facts } from "./ClientFacts.tsx";
+import { ClientPrivacy } from "./ClientPrivacy.tsx";
 import type { ClientDetail, MemberRole } from "./clientQueries.ts";
 
 const SECTION_TITLE = "text-xl font-semibold";
@@ -31,7 +32,7 @@ function isStaff(role: MemberRole | undefined): boolean {
 
 /**
  * The client page in view mode: facts, artists, consent, for staff the interest and the personal link,
- * then the VIP sections.
+ * then the VIP sections, and for the owner the export and the deletion of the client's data.
  */
 function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost }: ClientViewProps): ReactElement {
   const editButton = useRef<HTMLButtonElement>(null);
@@ -67,6 +68,7 @@ function ClientView({ client, onEdit, focusEdit, role, studioSlug, onSessionLost
       <ConsentPanel studioSlug={studioSlug} clientId={client.id} />
       {isStaff(role) ? <ClientInsights studioSlug={studioSlug} clientId={client.id} /> : undefined}
       <ClientActivity studioSlug={studioSlug} clientId={client.id} showScore={isStaff(role)} />
+      {role === "owner" ? <ClientPrivacy clientId={client.id} name={client.name} /> : undefined}
     </>
   );
 }

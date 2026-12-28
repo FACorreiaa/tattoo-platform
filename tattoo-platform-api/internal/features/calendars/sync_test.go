@@ -12,9 +12,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
+	"tt-platform-api/internal/db/sqlc"
 	"tt-platform-api/internal/features/agenda"
 	"tt-platform-api/internal/features/calendars"
 	"tt-platform-api/internal/platform/jobs/jobstest"
+	"tt-platform-api/internal/platform/rls"
 	"tt-platform-api/internal/platform/vendorapi"
 )
 
@@ -782,5 +784,105 @@ func TestJobArgsHoldIdsOnly(t *testing.T) {
 		if !kinds[kind] {
 			t.Errorf("no %s ran", kind)
 		}
+	}
+}
+
+// erase deletes sessions as the erase of their client does, and returns how many it says may keep
+// an event.
+func (d *desk) erase(t *testing.T, ids ...uuid.UUID) int {
+	t.Helper()
+	ctx := context.Background()
+	var left int
+	if err := jobstest.Runner(t, d.d.Runtime).WithTenantJobs(ctx, rls.System(d.a.ID), func(q *sqlc.Queries, enq rls.Enqueuer) error {
+		if err := q.LockAppointments(ctx, ids); err != nil {
+			return err
+		}
+		var err error
+		if left, err = d.service(d.config()).RemoveIn(ctx, q, enq, d.a.ID, ids); err != nil {
+			return err
+		}
+		_, err = q.DeleteAppointments(ctx, ids)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return left
+}
+
+// An erased session is in no table any more, and its event goes all the same.
+func TestEraseTakesEventsOut(t *testing.T) {
+	d := linked(t)
+	erased, kept := d.book(t, d.artist, monday), d.book(t, d.artist, monday.Add(2*time.Hour))
+	d.works(t, 2)
+	d.holds(t, d.artist, erased, kept)
+	if left := d.erase(t, erased); left != 0 {
+		t.Errorf("%d events left, want none", left)
+	}
+	d.works(t, 1)
+	d.holds(t, d.artist, kept)
+}
+
+// Nobody can reach the calendar of a connection that broke or may not write, so the erase says
+// that the event may stay.
+func TestEraseCountsEventsOutOfReach(t *testing.T) {
+	for name, change := range map[string]string{
+		"broken":        `UPDATE calendar_connections SET status = 'needs_reauth'`,
+		"may not write": `UPDATE calendar_connections SET scopes = '{}'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := linked(t)
+			id, never := d.book(t, d.artist, monday), d.book(t, d.owner, monday)
+			d.works(t, 2)
+			d.exec(t, d.artist, change)
+			if left := d.erase(t, id, never); left != 1 {
+				t.Errorf("%d events left, want 1", left)
+			}
+			d.silent(t, 0)
+			d.holds(t, d.artist, id)
+		})
+	}
+}
+
+// The connection stops working after the erase has queued the removal: nothing asks again, so the
+// log must say that the event stays.
+func TestEventLeftIsLogged(t *testing.T) {
+	for name, change := range map[string]func(*desk){
+		"broken": func(d *desk) { d.exec(t, d.artist, `UPDATE calendar_connections SET status = 'needs_reauth'`) },
+		"may not write": func(d *desk) {
+			d.fake.Untick(calendars.ScopeAppCalendars)
+			d.connect(t, d.artist)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := linked(t)
+			id := d.book(t, d.artist, monday)
+			d.works(t, 1)
+			d.erase(t, id)
+			change(d)
+			log := captured(t)
+			d.drain(t)
+			d.holds(t, d.artist, id)
+			if !strings.Contains(log.String(), "calendar event left") {
+				t.Errorf("nothing says so in the log:\n%s", log)
+			}
+		})
+	}
+}
+
+// The session is erased while its event is on its way to the vendor. What the erase queued ran
+// before the event was there, so whoever wrote it has to take it out.
+func TestEraseDuringWrite(t *testing.T) {
+	for name, lost := range map[string]error{"answered": nil, "answer lost": &vendorapi.RetryAfterError{After: time.Minute}} {
+		t.Run(name, func(t *testing.T) {
+			d := linked(t)
+			id := d.book(t, d.artist, monday)
+			d.fake.lost = lost
+			d.fake.during("put", func() {
+				d.erase(t, id)
+				d.elsewhere(t)
+			})
+			d.works(t, 2)
+			d.holds(t, d.artist)
+		})
 	}
 }

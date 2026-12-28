@@ -366,7 +366,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 	}
 	var out Saved
 	err = s.db.WithTenantJobs(ctx, p.Scope(), func(q *sqlc.Queries, enq rls.Enqueuer) error {
-		if err := lockArtists(ctx, q, p.TenantID, in.ArtistID); err != nil {
+		if err := LockArtists(ctx, q, p.TenantID, in.ArtistID); err != nil {
 			return err
 		}
 		if _, err := artistMember(ctx, q, p.TenantID, in.ArtistID); err != nil {
@@ -658,7 +658,7 @@ func (s *Service) change(ctx context.Context, scope rls.Scope, id uuid.UUID, to 
 			if to != nil {
 				artists = append(artists, *to)
 			}
-			if err := lockArtists(ctx, q, scope.TenantID, artists...); err != nil {
+			if err := LockArtists(ctx, q, scope.TenantID, artists...); err != nil {
 				return err
 			}
 			row, err := q.LockAppointment(ctx, id)
@@ -712,11 +712,11 @@ func (s *Service) syncIn(ctx context.Context, q *sqlc.Queries, enq rls.Enqueuer,
 	return s.calendar.EnqueueIn(ctx, q, enq, row.TenantID, row.ID)
 }
 
-// lockArtists holds the agendas of the artists ids until the transaction ends. Every write
+// LockArtists holds the agendas of the artists ids until the transaction ends. Every write
 // that sets a slot calls it, once and before it locks a row (planning ruling 2): two
 // writes at once under appointments_no_overlap can deadlock instead of one failing. They
 // are taken in id order, so two moves in opposite directions do not wait for each other.
-func lockArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, ids ...uuid.UUID) error {
+func LockArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, ids ...uuid.UUID) error {
 	ids = slices.Clone(ids)
 	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
 	for _, id := range slices.Compact(ids) {
