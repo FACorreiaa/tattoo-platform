@@ -407,6 +407,8 @@ above the week instead, each row with its day. Cancelled, declined and expired o
 - **Time off.** Muted throughout, no link and no badge: its hours, or "Todo o dia", then "Folga" and
   the note. A busy time read from the artist's Google Calendar is the same row, as "Ocupado (Google
   Calendar)", with no note: it is not time off, so the list of time off in the settings leaves it out.
+- **What a guest artist sees of the others.** The same muted row, "Ocupado" and the artist's name, with no link.
+  Their own sessions are as above, without "Nova sessão", the reminders and the calendar's line.
 - **Requests.** Above everything else, whatever week is open: the name opens the request, then the day
   and hours, the service, the contact (or a link to the client's record), the client's note and the
   time left. "Confirmar" and "Recusar" are both ghost `Button`s, because "Nova sessão" is the screen's
@@ -517,7 +519,9 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   on its own 44 px line after a plain icon (never a network's mark), `primary-text`, or `inverse-foreground`
   on the band: Instagram and TikTok as `@handle` (the network is said to screen readers), a website as its
   host, an email as the address.
-- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}".
+- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}", then
+  one ghost link, "Marcar" when they take bookings online and "Pedir orçamento" when not, whose accessible name says
+  with whom, because the page's own "Pedir orçamento" is another.
   The days come from `Intl` in the page's locale and are read in UTC, so they never move with the visitor's
   time zone.
 - **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped

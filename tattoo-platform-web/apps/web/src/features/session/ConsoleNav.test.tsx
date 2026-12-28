@@ -114,7 +114,7 @@ describe(ConsoleNav, () => {
         m.nav_styles(),
       ],
     ],
-    ["guest", false, () => [m.nav_home(), m.nav_portfolio(), m.nav_my_clients()]],
+    ["guest", false, () => [m.nav_home(), m.nav_agenda(), m.nav_intakes(), m.nav_portfolio(), m.nav_my_clients()]],
     ["guest", true, () => []],
   ])("shows a %s (gated: %s) only their items", async (role, gated, expected) => {
     expect.assertions(1);
@@ -156,7 +156,7 @@ describe(ConsoleNav, () => {
         m.nav_styles(),
       ],
     ],
-    ["guest", () => [m.nav_home(), m.nav_my_clients()]],
+    ["guest", () => [m.nav_home(), m.nav_agenda(), m.nav_intakes(), m.nav_my_clients()]],
   ])("gives a %s no Portfólio while the server cannot take uploads (ruling T26)", async (role, expected) => {
     expect.assertions(1);
 

@@ -289,6 +289,7 @@ type Intake struct {
 	StatusChangedAt    time.Time
 	UpdatedAt          time.Time
 	RepliedAt          *time.Time
+	ArtistUserID       *uuid.UUID
 }
 
 type IntakeRule struct {

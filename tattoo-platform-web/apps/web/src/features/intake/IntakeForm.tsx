@@ -46,7 +46,7 @@ function CurrentScreen({ slug, intake, form }: CurrentScreenProps): ReactElement
   const Step = screen === "summary" ? undefined : STEP_SCREENS[screen];
   return (
     <StepFrame
-      studioName={studioName}
+      studioName={form.guest === undefined ? studioName : `${studioName} · ${form.guest.name}`}
       steps={form.steps}
       screen={screen}
       title={titleOf(screen, client)}

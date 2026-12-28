@@ -12,6 +12,19 @@ const PERIOD_DAYS = 31;
 /** A studio takes bookings at most 90 days ahead, so three periods hold every free time there is. */
 const MAX_PERIODS = 3;
 
+/** Whose days they are, and from which on there can be any. */
+interface Calendar {
+  timeZone: string;
+  /** The first day a guest artist can be booked on; none for the studio's own. */
+  opensOn: string | undefined;
+}
+
+/** Today, or the day a guest artist arrives when that is later. */
+function firstDay({ timeZone, opensOn = "" }: Calendar): string {
+  const today = todayIn(timeZone);
+  return opensOn > today ? opensOn : today;
+}
+
 /** What has been read, for one artist, and at which of the visit's reads. */
 interface Loaded {
   artistId: string;
@@ -69,7 +82,7 @@ async function readPeriods(question: SlotsQuestion, kept: Loaded, wanted: number
  * When the service can start with the artist, by the studio's days. A period is asked for once, and all of them again
  * when the visit's `reads` goes up; until that answer comes the old times stay, but for the one that was taken.
  */
-function useFreeTimes(question: SlotsQuestion, timeZone: string, reading: Reading): FreeTimes {
+function useFreeTimes(question: SlotsQuestion, { timeZone, opensOn }: Calendar, reading: Reading): FreeTimes {
   const { slug, serviceId, artistId } = question;
   const { periods, reads, takenStart } = reading;
   const [loaded, setLoaded] = useState<Loaded>();
@@ -87,7 +100,7 @@ function useFreeTimes(question: SlotsQuestion, timeZone: string, reading: Readin
     const kept =
       have?.artistId === artistId && have.reads === reads
         ? have
-        : { artistId, reads, from: todayIn(timeZone), periods: [] };
+        : { artistId, reads, from: firstDay({ timeZone, opensOn }), periods: [] };
     const read = async (): Promise<void> => {
       setFailure(undefined);
       const answer = await readPeriods({ slug, serviceId, artistId }, kept, periods);
@@ -104,7 +117,7 @@ function useFreeTimes(question: SlotsQuestion, timeZone: string, reading: Readin
     return () => {
       live = false;
     };
-  }, [artistId, periods, reads, serviceId, slug, timeZone]);
+  }, [artistId, opensOn, periods, reads, serviceId, slug, timeZone]);
   const own = loaded?.artistId === artistId ? loaded : undefined;
   const isStale = own !== undefined && own.reads !== reads;
   const days = useMemo(() => {

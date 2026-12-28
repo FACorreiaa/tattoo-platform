@@ -12,6 +12,7 @@ type AgendaArtist = components["schemas"]["AgendaArtist"];
 type AgendaArtistInput = components["schemas"]["AgendaArtistInput"];
 type Appointment = components["schemas"]["Appointment"];
 type BusyBlock = components["schemas"]["BusyBlock"];
+type OccupiedTime = components["schemas"]["OccupiedTime"];
 type BusyBlockInput = components["schemas"]["BusyBlockInput"];
 
 /** The longest range `GET /agenda` answers at once. */
@@ -137,7 +138,16 @@ async function removeTimeOff(blockId: string): Promise<void> {
   }
 }
 
-export type { Agenda, AgendaArtist, AgendaArtistInput, Appointment, BusyBlock, BusyBlockInput, TimeOffPage };
+export type {
+  Agenda,
+  AgendaArtist,
+  AgendaArtistInput,
+  Appointment,
+  BusyBlock,
+  BusyBlockInput,
+  OccupiedTime,
+  TimeOffPage,
+};
 export {
   addTimeOff,
   agendaFailureMessage,

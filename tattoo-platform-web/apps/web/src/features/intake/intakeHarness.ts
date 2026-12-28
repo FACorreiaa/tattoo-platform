@@ -39,6 +39,7 @@ const RULES: PublicIntake = {
   currency: "EUR",
   replyDays: 2,
   chat: false,
+  guests: [],
 };
 
 const KNOWN = json(OK, { known: true, firstName: "Ana", consent: "granted" });

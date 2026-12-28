@@ -217,6 +217,16 @@ type Agenda struct {
 	NeedsOutcome []Appointment
 	// RemindersToSend is how long the studio's ReminderQueue is, whichever artist was asked for.
 	RemindersToSend int
+	// Occupied is when the other artists have a session. Only a guest gets it, staff nil: they get the sessions.
+	Occupied []Occupied
+}
+
+func pointers(list []Appointment) []*Appointment {
+	out := make([]*Appointment, len(list))
+	for i := range list {
+		out[i] = &list[i]
+	}
+	return out
 }
 
 // Agenda returns what overlaps the range from to to, of one artist or, with nil, of all.
@@ -240,7 +250,7 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 			return ErrInvalidRange
 		}
 		out.TimeZone = studio.TimeZone
-		if out.Artists, err = listArtists(ctx, q, p.TenantID); err != nil {
+		if out.Artists, err = s.artists(ctx, q, p); err != nil {
 			return err
 		}
 		if artistID != nil && !slices.ContainsFunc(out.Artists, func(a Artist) bool { return a.UserID == *artistID }) {
@@ -288,6 +298,11 @@ func (s *Service) Agenda(ctx context.Context, p tenancy.Principal, from, to time
 		}
 		return err
 	})
+	if err == nil && p.Role == roleGuest {
+		if out.Occupied, err = s.occupied(ctx, p, from, to); err == nil {
+			err = s.forGuest(ctx, p, slices.Concat(pointers(out.Appointments), pointers(out.Requests), pointers(out.NeedsOutcome))...)
+		}
+	}
 	if err != nil {
 		return Agenda{}, wrap("agenda", err)
 	}
@@ -313,6 +328,9 @@ func (s *Service) Appointment(ctx context.Context, p tenancy.Principal, id uuid.
 		out.WhatsAppURL, err = whatsApp(&row, studio.DefaultLocale)
 		return err
 	})
+	if err == nil {
+		err = s.forGuest(ctx, p, &out)
+	}
 	if err != nil {
 		return Appointment{}, wrap("appointment", err)
 	}
@@ -369,7 +387,7 @@ func (s *Service) CreateAppointment(ctx context.Context, p tenancy.Principal, in
 		if err := LockArtists(ctx, q, p.TenantID, in.ArtistID); err != nil {
 			return err
 		}
-		if _, err := artistMember(ctx, q, p.TenantID, in.ArtistID); err != nil {
+		if _, err := artistMember(ctx, q, p.TenantID, in.ArtistID, s.now()); err != nil {
 			return err
 		}
 		now := s.now()
@@ -487,8 +505,12 @@ func (s *Service) UpdateAppointment(ctx context.Context, p tenancy.Principal, id
 }
 
 // MoveAppointment gives a requested or confirmed session a new time and maybe another
-// artist. A move to the time, length and artist it has changes nothing.
+// artist. A move to the time, length and artist it has changes nothing. For a guest there is no
+// other artist.
 func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id uuid.UUID, in MoveInput) (Saved, error) {
+	if p.Role == roleGuest && in.ArtistID != nil && *in.ArtistID != p.UserID {
+		return Saved{}, ErrArtistNotFound
+	}
 	when, err := s.sessionTime(in.StartsAt, in.DurationMinutes)
 	if err != nil {
 		return Saved{}, err
@@ -507,8 +529,11 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 			out, err = saved(ctx, q, p.TenantID, id)
 			return err
 		}
-		if _, err := artistMember(ctx, q, p.TenantID, artist); err != nil {
-			return err
+		// Its own artist may have left, or be a guest whose visit is over or called off: it still moves.
+		if artist != row.ArtistUserID {
+			if _, err := artistMember(ctx, q, p.TenantID, artist, s.now()); err != nil {
+				return err
+			}
 		}
 		now := s.now()
 		var expires *time.Time
@@ -531,6 +556,9 @@ func (s *Service) MoveAppointment(ctx context.Context, p tenancy.Principal, id u
 		out, err = saved(ctx, q, p.TenantID, id)
 		return err
 	})
+	if err == nil {
+		err = s.forGuest(ctx, p, &out.Appointment)
+	}
 	if err != nil {
 		return Saved{}, wrap("move appointment", err)
 	}
@@ -552,6 +580,9 @@ func (s *Service) CancelAppointment(ctx context.Context, p tenancy.Principal, id
 		out, err = view(ctx, q, id)
 		return err
 	})
+	if err == nil {
+		err = s.forGuest(ctx, p, &out)
+	}
 	return out, wrap("cancel appointment", err)
 }
 
@@ -574,7 +605,7 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 		return Appointment{}, ErrInvalidOutcome
 	}
 	var out Appointment
-	err := s.change(ctx, p.Scope(), id, nil, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
+	err := s.changeOwn(ctx, p, id, func(q *sqlc.Queries, enq rls.Enqueuer, row *sqlc.Appointment) error {
 		switch row.Status {
 		case outcome:
 			var err error
@@ -616,6 +647,9 @@ func (s *Service) SetOutcome(ctx context.Context, p tenancy.Principal, id uuid.U
 		out, err = view(ctx, q, id)
 		return err
 	})
+	if err == nil {
+		err = s.answer(ctx, p, &out)
+	}
 	return out, wrap("set outcome", err)
 }
 

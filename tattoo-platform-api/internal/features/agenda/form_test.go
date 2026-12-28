@@ -350,14 +350,18 @@ func TestFormInMails(t *testing.T) {
 	}
 }
 
-func TestFormIsForStaff(t *testing.T) {
+func TestFormIsForStaffAndItsArtist(t *testing.T) {
 	s := newSite(t)
 	id := s.session(t, s.ana(t), on(20, 10))
 	path := appointments + "/" + id.String() + "/form"
 	// A guest in their window, which is by the real clock.
 	s.hold(t, `INSERT INTO guest_spots (tenant_id, user_id, guest_name, starts_on, ends_on, status)
 		VALUES ($1, $2, 'Gui', CURRENT_DATE - 1, CURRENT_DATE + 1, 'confirmed')`, s.a.ID, s.guest.id)()
-	wantError(t, s.call(t, s.guest, http.MethodGet, path, nil), http.StatusForbidden, "forbidden_for_guest")
+	wantError(t, s.call(t, s.guest, http.MethodGet, path, nil), http.StatusNotFound, "appointment_not_found")
+	s.hold(t, `UPDATE appointments SET artist_user_id = $1`, s.guest.id)()
+	if rec := s.call(t, s.guest, http.MethodGet, path, nil); rec.Code != http.StatusOK {
+		t.Errorf("the form of the guest's own session: %d %s", rec.Code, rec.Body)
+	}
 	wantError(t, s.call(t, s.bOwner, http.MethodGet, path, nil), http.StatusNotFound, "appointment_not_found")
 	wantError(t, s.visit(t, path), http.StatusUnauthorized, "unauthenticated")
 }

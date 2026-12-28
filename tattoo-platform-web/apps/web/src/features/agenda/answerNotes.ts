@@ -13,7 +13,8 @@ type Zone = Pick<AgendaDays, "timeZone" | "today">;
 interface Confirmed {
   /** As the API has it: it may have been moved elsewhere since the page read it. */
   appointment: Appointment;
-  client: Note["client"];
+  /** Left out for a guest who cannot open their record. */
+  client?: Note["client"];
 }
 
 /** What to say once a request is confirmed: for when, whose client record it is on, and what is left to tell them. */

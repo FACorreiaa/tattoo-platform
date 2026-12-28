@@ -4424,11 +4424,12 @@ paths:
   /intakes:
     get:
       operationId: listIntakes
-      summary: The lead inbox, newest first (staff)
+      summary: The lead inbox, newest first (staff, or a guest artist)
       description: >-
         Newest createdAt first, ties by id. Pass nextCursor back as cursor, with the same
         status, for the next page; there is none after the last. counts are of all the
-        studio's leads, whatever the status and page.
+        studio's leads, whatever the status and page. A guest artist gets the leads that are for
+        them, and their counts.
       parameters:
         - name: status
           in: query
@@ -4467,7 +4468,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          description: No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
           content:
             application/json:
               schema:
@@ -4481,7 +4482,7 @@ paths:
   /intakes/{intakeId}:
     get:
       operationId: getIntake
-      summary: One lead, with the quote to answer it (staff)
+      summary: One lead, with the quote to answer it (staff, or its guest artist)
       parameters:
         - $ref: "#/components/parameters/IntakeId"
       responses:
@@ -4498,13 +4499,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          description: No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: The studio has no such lead (code intake_not_found).
+          description: No such lead, or not this guest's (code intake_not_found).
           content:
             application/json:
               schema:
@@ -4561,7 +4562,7 @@ paths:
   /intakes/{intakeId}/status:
     post:
       operationId: setIntakeStatus
-      summary: Move a lead to another status (staff)
+      summary: Move a lead to another status (staff, or its guest artist)
       description: >-
         new to replied, new or replied to booked, any but archived to archived, and archived
         back to new. The status the lead already has changes nothing and answers 200. Send
@@ -4594,13 +4595,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
         "403":
-          description: No active studio (code no_active_studio), or a guest (forbidden_for_guest, guest_spot_inactive).
+          description: No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
-          description: The studio has no such lead (code intake_not_found).
+          description: No such lead, or not this guest's (code intake_not_found).
           content:
             application/json:
               schema:
@@ -4830,7 +4831,8 @@ paths:
         24 hours. asKnownClient is for a visitor with a live personal link of this
         studio: the lead is linked to that client and contact fields sent anyway are
         ignored. Without such a link the contact fields are used, and without those it is
-        contact_required. The answer never says anything about a client.
+        contact_required. The answer never says anything about a client. With artistId the lead is
+        also that guest artist's, and so is a client of a personal link.
       parameters:
         - $ref: "#/components/parameters/StudioSlug"
         - $ref: "#/components/parameters/IntakeToken"
@@ -4873,7 +4875,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            A field the studio cannot take (invalid_style, invalid_idea, invalid_placement,
+            A field the studio cannot take (invalid_artist, invalid_style, invalid_idea, invalid_placement,
             invalid_size, invalid_budget, invalid_name, invalid_phone, invalid_instagram,
             invalid_email, contact_required, reference_not_found), a request it will not take
             (declined_style, declined_placement, declined_cover_up, declined_below_minimum),
@@ -5170,7 +5172,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            Not an owner or artist of the studio (code artist_not_found).
+            Not an owner or artist of the studio, nor a guest who is invited or here (code artist_not_found).
           content:
             application/json:
               schema:
@@ -5232,7 +5234,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            Not an owner or artist of the studio (code artist_not_found).
+            Not an owner or artist of the studio, nor a guest who is invited or here (code artist_not_found).
           content:
             application/json:
               schema:
@@ -5301,9 +5303,9 @@ paths:
   /agenda:
     get:
       operationId: listAgenda
-      summary: The agenda between two instants (staff only)
+      summary: The agenda between two instants (staff, or a guest artist)
       description: >-
-        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range.
+        appointments are the requested, confirmed, completed and no_show sessions that overlap from to to, busy the time off that does, both by start. A request past its expiresAt is expired there, for the minutes until the studio's old requests are cleared, and then no longer in it. requests is every request still open, whatever the range: the first to expire first. needsOutcome is every confirmed session that has ended, whatever the range: oldest first, at most 50. artistId narrows these four to one artist; artists is always all of them, and bookingPauseReason is the whole studio's: left out while it takes requests, and while it takes no bookings online at all. remindersToSend is the whole studio's too, whatever the range. A guest artist gets their own of all this: artists is them alone, bookingPauseReason is left out, remindersToSend is 0, and occupied says when the others have a session.
       parameters:
         - name: from
           in: query
@@ -5353,7 +5355,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio), or a guest whose spot is not active (guest_spot_inactive).
           content:
             application/json:
               schema:
@@ -5422,7 +5424,7 @@ paths:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            artist_not_found (not an owner or artist of the studio), service_not_found (or an archived one), client_not_found or intake_not_found.
+            artist_not_found (not an owner or artist of the studio, nor a guest who is invited or here), service_not_found (or an archived one), client_not_found or intake_not_found.
           content:
             application/json:
               schema:
@@ -5444,7 +5446,7 @@ paths:
   /agenda/appointments/{appointmentId}/form:
     get:
       operationId: getAppointmentForm
-      summary: What the client sent before a session (staff only)
+      summary: What the client sent before a session (staff, or its guest artist)
       parameters:
         - $ref: "#/components/parameters/AppointmentId"
       responses:
@@ -5464,14 +5466,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -5486,7 +5488,7 @@ paths:
   /agenda/appointments/{appointmentId}:
     get:
       operationId: getAppointment
-      summary: One session (staff only)
+      summary: One session (staff, or its guest artist)
       description: >-
         A request past its expiresAt is expired from that moment.
       parameters:
@@ -5508,14 +5510,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -5593,7 +5595,7 @@ paths:
   /agenda/appointments/{appointmentId}/move:
     post:
       operationId: moveAppointment
-      summary: Move a session (staff only)
+      summary: Move a session (staff, or its guest artist)
       description: >-
         A new time, and with artistId another artist, for a requested or confirmed session. A move to the time, length and artist it has changes nothing. Any other mails the client, unless notifyClient is false or the new time is past. Warnings do not stop the move. Send X-Tp-Tenant.
       parameters:
@@ -5628,14 +5630,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            appointment_not_found, or artist_not_found (not an owner or artist of the studio).
+            appointment_not_found (or not this guest's), or artist_not_found (for a guest artist, anyone else; not an owner or artist of the studio, nor a guest who is invited or here).
           content:
             application/json:
               schema:
@@ -5657,7 +5659,7 @@ paths:
   /agenda/appointments/{appointmentId}/cancel:
     post:
       operationId: cancelAppointment
-      summary: Cancel a session (staff only)
+      summary: Cancel a session (staff, or its guest artist)
       description: >-
         Calls off a requested or confirmed session for the studio. The client gets a mail unless notifyClient is false or the session has started. The body may be left out. Send X-Tp-Tenant.
       parameters:
@@ -5692,14 +5694,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -5714,7 +5716,7 @@ paths:
   /agenda/appointments/{appointmentId}/confirm:
     post:
       operationId: confirmBooking
-      summary: Confirm a request (staff only)
+      summary: Confirm a request (staff, or its guest artist)
       description: >-
         The request becomes a confirmed session at the time it holds. One made through a personal link is that client's. Any other is matched with a client by email, phone, then Instagram, or becomes a new client (source website), assigned to the artist. The client gets a mail. Send X-Tp-Tenant.
       parameters:
@@ -5743,14 +5745,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -5765,7 +5767,7 @@ paths:
   /agenda/appointments/{appointmentId}/decline:
     post:
       operationId: declineBooking
-      summary: Decline a request (staff only)
+      summary: Decline a request (staff, or its guest artist)
       description: >-
         Its time is free again. The client gets a mail, with message in it if there is one. The body may be left out. Send X-Tp-Tenant.
       parameters:
@@ -5800,14 +5802,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -5886,7 +5888,7 @@ paths:
   /agenda/appointments/{appointmentId}/outcome:
     post:
       operationId: setAppointmentOutcome
-      summary: Say how a session ended (staff only)
+      summary: Say how a session ended (staff, or its guest artist)
       description: >-
         completed adds a kept booking and a session of valueCents to the client's VIP ledger; no_show takes back what completed added. Either corrects the other. The outcome the session has already changes nothing. Send X-Tp-Tenant.
       parameters:
@@ -5921,14 +5923,14 @@ paths:
                 $ref: "#/components/schemas/Error"
         "403":
           description: >-
-            No active studio (code no_active_studio), a guest (forbidden_for_guest), or a guest whose spot is not active (guest_spot_inactive).
+            No active studio (code no_active_studio).
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "404":
           description: >-
-            No such session (code appointment_not_found).
+            No such session, or not this guest's (code appointment_not_found).
           content:
             application/json:
               schema:
@@ -7738,8 +7740,12 @@ components:
             - $ref: "#/components/schemas/PublicImage"
     PublicGuestSpot:
       type: object
-      required: [name, startsOn, endsOn]
+      required: [artistId, name, startsOn, endsOn]
       properties:
+        artistId:
+          type: string
+          format: uuid
+          description: The guest, as submitIntake and getPublicBooking name them.
         name:
           type: string
           description: The guest's name as the spot gives it.
@@ -9114,7 +9120,7 @@ components:
           description: The tag group the style is in; left out for an ungrouped one.
     PublicIntake:
       type: object
-      required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
+      required: [studioName, locale, styles, guests, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
       properties:
         studioName:
           type: string
@@ -9125,6 +9131,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/IntakeStyle"
+        guests:
+          type: array
+          description: The guest artists a request can be for, each once.
+          items:
+            $ref: "#/components/schemas/IntakeGuest"
         excludedZones:
           type: array
           items:
@@ -9149,6 +9160,16 @@ components:
         chat:
           type: boolean
           description: Whether step 1 can be a chat.
+    IntakeGuest:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: As the studio announces them.
     IntakePhoneCountry:
       type: object
       description: >-
@@ -9169,6 +9190,10 @@ components:
       required:
         [source, coverUp, idea, placement, widthCm, referenceMediaIds, budgetAcknowledged, asKnownClient, preferredDays, locale, mode]
       properties:
+        artistId:
+          type: string
+          format: uuid
+          description: The guest artist it is for, one of PublicIntake.guests; left out for the studio.
         styleId:
           type: string
           format: uuid
@@ -9309,6 +9334,9 @@ components:
         name:
           type: string
           description: The name the visitor gave, or the client's for a lead sent as a known client.
+        artistName:
+          type: string
+          description: The guest artist the lead is for; absent when it is for the studio.
         styleName:
           type: string
         zone:
@@ -9375,6 +9403,9 @@ components:
         name:
           type: string
           description: The name the visitor gave, or the client's for a lead sent as a known client.
+        artistName:
+          type: string
+          description: The guest artist the lead is for; absent when it is for the studio.
         phone:
           type: string
           description: What the visitor gave; a lead sent as a known client has no contacts of its own.
@@ -9561,10 +9592,24 @@ components:
           nullable: true
         endMin:
           type: integer
+    OccupiedTime:
+      type: object
+      required: [startsAt, endsAt]
+      properties:
+        artistName:
+          type: string
+          description: >-
+            The artist's public name; left out when they have none.
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
     AgendaArtist:
       type: object
       description: >-
-        An owner or artist. One who never saved has displayName null, bookableOnline false and no rules.
+        An owner, an artist, or a guest who is invited or here. One who never saved has displayName null, bookableOnline false and no rules.
       required: [userId, email, displayName, bookableOnline, rules]
       properties:
         userId:
@@ -9575,6 +9620,10 @@ components:
         displayName:
           type: string
           nullable: true
+        guestName:
+          type: string
+          description: >-
+            Only of a guest: their name in the invitation.
         bookableOnline:
           type: boolean
         rules:
@@ -9657,7 +9706,7 @@ components:
     AppointmentContact:
       type: object
       description: >-
-        Who a session is for, as it was given when it was booked. A new one needs a phone, an email or an Instagram handle.
+        Who a session is for, as it was given when it was booked. A guest artist gets the client's name alone here when they may not open the client. A new one needs a phone, an email or an Instagram handle.
       required: [name]
       properties:
         name:
@@ -9682,6 +9731,7 @@ components:
           type: string
           format: uuid
         client:
+          # A guest artist gets it only of a client assigned to them, and never when a contact was typed.
           $ref: "#/components/schemas/ClientRef"
         contact:
           $ref: "#/components/schemas/AppointmentContact"
@@ -9727,9 +9777,13 @@ components:
           type: string
         internalNote:
           type: string
+          description: >-
+            Never sent to a guest artist.
         intakeId:
           type: string
           format: uuid
+          description: >-
+            Sent to a guest artist only when the lead is for them.
         revision:
           type: integer
           description: >-
@@ -9818,11 +9872,12 @@ components:
             For the client, at most 500 characters. It is only in the mail, or the text of openAppointmentMessage.
     BookingConfirmed:
       type: object
-      required: [appointment, client]
+      required: [appointment]
       properties:
         appointment:
           $ref: "#/components/schemas/Appointment"
         client:
+          # Left out for a guest artist, who is not told whether the studio knew the contact.
           $ref: "#/components/schemas/ConfirmedClient"
     ConfirmedClient:
       type: object
@@ -9953,6 +10008,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/BusyBlock"
+        occupied:
+          type: array
+          description: >-
+            Only for a guest artist: when the studio's other artists have a session, and nothing else of it.
+          items:
+            $ref: "#/components/schemas/OccupiedTime"
         requests:
           type: array
           items:
@@ -10200,7 +10261,7 @@ components:
         artists:
           type: array
           description: >-
-            Who can be booked online, by name: the artists who take bookings and have weekly hours. Empty when booking is closed.
+            Who can be booked online, by name: the artists who take bookings and have weekly hours, a guest among them while the studio announces a confirmed visit of theirs that is not over. Empty when booking is closed.
           items:
             $ref: "#/components/schemas/PublicArtist"
         policies:
@@ -10239,6 +10300,16 @@ components:
           format: uuid
         displayName:
           type: string
+        from:
+          type: string
+          format: date
+          description: >-
+            Only of a guest artist: the first day they can be booked on, in the studio's calendar. A guest who comes more than once has no free times between their visits.
+        to:
+          type: string
+          format: date
+          description: >-
+            Only of a guest artist: the last such day, inclusive.
     PublicSlots:
       type: object
       required: [slots]

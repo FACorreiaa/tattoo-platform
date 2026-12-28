@@ -32,6 +32,7 @@ function useChange(
 /** The whole form: its draft, session and images, where the visitor is in it, and what its buttons do. */
 function useIntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFormProps): IntakeFormState {
   const place = useFormPlace(slug, intake.styles.length > 0);
+  const guest = intake.guests.find(({ id }) => id === place.artist);
   const work = useIntakeWork(slug, place.visit, intake);
   const { store, uploads, sent } = work;
   const client = visitor.known && !store.draft.notKnown ? visitor : undefined;
@@ -47,6 +48,7 @@ function useIntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFo
     refreshRules,
     work,
     client,
+    guest,
     refusals,
     decline: no.decline,
     onGone,
@@ -69,6 +71,7 @@ function useIntakeForm({ slug, intake, visitor, refreshRules, onGone }: IntakeFo
   return {
     answers: store.draft,
     client,
+    guest,
     uploads,
     steps: moves.steps,
     screen,

@@ -14,11 +14,13 @@ interface BookingFormProps {
   offer: PublicBooking;
   studio: FormStudio;
   service: PublicService;
+  /** The artist they came for, chosen until they choose another. */
+  artistId: string | undefined;
 }
 
 interface BookingFormState {
   visit: BookingVisit;
-  /** As in the visit, but for the artist when there is only one: then nobody chose. */
+  /** As in the visit, but for the artist while nobody chose: the one they came for, or the only one. */
   answers: BookingAnswers;
   errors: AnswerErrors;
   /** Why the last send did not go through, when that is about no single answer. */
@@ -31,17 +33,19 @@ interface BookingFormState {
 }
 
 /** The form as it stands. */
-function useBookingForm({ offer, studio, service }: BookingFormProps, visitId: string): BookingFormState {
+function useBookingForm({ offer, studio, service, artistId }: BookingFormProps, visitId: string): BookingFormState {
   const visit = useVisit(visitId);
   const { slug, visitor, phoneCountry } = studio;
   const { artists, timeZone } = offer;
   const isKnown = visitor.known && !visit.isNotKnown;
-  const onlyId = artists.length === 1 ? artists[0]?.id : undefined;
+  const presetId = artists.length === 1 ? artists[0]?.id : artistId;
   const answers = useMemo(
-    () => (onlyId === undefined ? visit.answers : { ...visit.answers, artistId: onlyId }),
-    [onlyId, visit.answers],
+    () => ({ ...visit.answers, artistId: visit.answers.artistId || (presetId ?? "") }),
+    [presetId, visit.answers],
   );
-  const times = useFreeTimes({ slug, serviceId: service.id, artistId: answers.artistId }, timeZone, visit);
+  const opensOn = artists.find(({ id }) => id === answers.artistId)?.from;
+  const question = { slug, serviceId: service.id, artistId: answers.artistId };
+  const times = useFreeTimes(question, { timeZone, opensOn }, visit);
   const errors = errorsOf(visit, answers, { isKnown, phoneCountry });
   return { visit, answers, errors, problem: problemOf(visit), taken: takenOf(visit), isKnown, times };
 }
@@ -61,7 +65,7 @@ interface BookingFormActions {
 
 /** What the visitor can do to the form. */
 function useBookingActions(
-  { studio: { slug, phoneCountry }, service }: BookingFormProps,
+  { studio: { slug, phoneCountry }, service }: Pick<BookingFormProps, "service" | "studio">,
   visitId: string,
   state: BookingFormState,
 ): BookingFormActions {

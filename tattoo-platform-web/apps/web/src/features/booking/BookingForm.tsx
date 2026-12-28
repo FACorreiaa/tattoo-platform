@@ -13,7 +13,7 @@ import { OpenForm } from "./OpenForm.tsx";
 import type { BookingFormProps } from "./useBookingForm.ts";
 
 /** The form on the frame of a studio's public pages, and what takes its place once the request is in. */
-function BookingForm({ offer, studio, service }: BookingFormProps): ReactElement {
+function BookingForm({ offer, studio, service, artistId }: BookingFormProps): ReactElement {
   const visitId = useVisitId(studio.slug, service.id);
   const { outcome, tries } = useVisit(visitId);
   const root = useRef<HTMLElement>(null);
@@ -30,7 +30,7 @@ function BookingForm({ offer, studio, service }: BookingFormProps): ReactElement
         {outcome.kind === "sent" ? (
           <BookingSent studio={studio} sent={outcome.sent} timeZone={offer.timeZone} />
         ) : (
-          <OpenForm offer={offer} studio={studio} service={service} visitId={visitId} />
+          <OpenForm offer={offer} studio={studio} service={service} artistId={artistId} visitId={visitId} />
         )}
       </main>
       <PublicFooter slug={studio.slug} studio={studio.name} counted="booking_open" />

@@ -4,6 +4,8 @@ import { m } from "@/paraglide/messages.js";
 
 import type { AgendaDays } from "./agendaDays.ts";
 import type { Appointment } from "./agendaQueries.ts";
+import type { ArtistNames } from "./agendaText.ts";
+import { nameOn } from "./agendaText.ts";
 import type { RequestRowProps } from "./RequestRow.tsx";
 import { RequestRow } from "./RequestRow.tsx";
 import { SessionNote } from "./SessionNote.tsx";
@@ -17,7 +19,7 @@ interface RequestListProps
   /** The requests that still wait for an answer. */
   waiting: readonly Appointment[];
   /** The artists' names by their ids; undefined where whose request it is is plain. */
-  names: ReadonlyMap<string, string> | undefined;
+  names: ArtistNames;
 }
 
 /** Why no more requests come in, and what ends it. */
@@ -68,7 +70,7 @@ function RequestList({
               studioSlug={studioSlug}
               request={request}
               zone={agenda}
-              artist={names?.get(request.artistId)}
+              artist={nameOn(names, request.artistId)}
               fateOf={fateOf}
               answered={answered}
               failed={failed}

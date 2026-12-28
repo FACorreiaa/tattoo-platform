@@ -176,7 +176,7 @@ func TestSweepableIntakeMedia(t *testing.T) {
 	// A reference that is in a lead.
 	var inLead uuid.UUID
 	err = r.WithTenant(ctx, rls.System(tenant), func(q *sqlc.Queries) error {
-		intake, err := fixtureIntake(ctx, q, tenant)
+		intake, err := fixtureIntake(ctx, q, tenant, uuid.Nil)
 		if err != nil {
 			return err
 		}

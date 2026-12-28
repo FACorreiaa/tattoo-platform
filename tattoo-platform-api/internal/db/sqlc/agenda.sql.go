@@ -967,6 +967,106 @@ func (q *Queries) ListBusyBlocks(ctx context.Context, arg ListBusyBlocksParams) 
 	return items, nil
 }
 
+const listGuestSessionFacts = `-- name: ListGuestSessionFacts :many
+SELECT a.id, c.name AS client_name, (c.email IS NOT NULL)::bool AS client_has_email,
+       coalesce(i.artist_user_id = a.artist_user_id, false)::bool AS own_lead
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+LEFT JOIN intakes i ON i.tenant_id = a.tenant_id AND i.id = a.intake_id
+WHERE a.id = ANY($1::uuid[]) AND a.artist_user_id = $2
+`
+
+type ListGuestSessionFactsParams struct {
+	Ids          []uuid.UUID
+	ArtistUserID uuid.UUID
+}
+
+type ListGuestSessionFactsRow struct {
+	ID             uuid.UUID
+	ClientName     *string
+	ClientHasEmail bool
+	OwnLead        bool
+}
+
+// What a guest artist is told of their own sessions beyond what their scope sees, so it runs as
+// system: the client's name and whether they have an email (NULL and false when there is no client), and
+// whether the lead is for this guest.
+func (q *Queries) ListGuestSessionFacts(ctx context.Context, arg ListGuestSessionFactsParams) ([]ListGuestSessionFactsRow, error) {
+	rows, err := q.db.Query(ctx, listGuestSessionFacts, arg.Ids, arg.ArtistUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListGuestSessionFactsRow{}
+	for rows.Next() {
+		var i ListGuestSessionFactsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClientName,
+			&i.ClientHasEmail,
+			&i.OwnLead,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOccupiedTimes = `-- name: ListOccupiedTimes :many
+SELECT g.display_name AS artist_name, a.starts_at, a.ends_at
+FROM appointments a
+LEFT JOIN agenda_artists g ON g.tenant_id = a.tenant_id AND g.user_id = a.artist_user_id
+WHERE a.artist_user_id <> $1
+  AND a.starts_at < $2::timestamptz AND a.ends_at > $3::timestamptz
+  AND (a.status IN ('confirmed', 'completed') OR (a.status = 'requested' AND a.expires_at > $4::timestamptz))
+ORDER BY a.starts_at, a.id
+`
+
+type ListOccupiedTimesParams struct {
+	ArtistUserID uuid.UUID
+	ToAt         time.Time
+	FromAt       time.Time
+	Now          time.Time
+}
+
+type ListOccupiedTimesRow struct {
+	ArtistName *string
+	StartsAt   time.Time
+	EndsAt     time.Time
+}
+
+// When the artists other than artist_user_id have a session between from_at and to_at: confirmed,
+// completed, or a request still open at now. For a guest artist, whose own scope sees none of these
+// rows, so it runs as system: it selects the artist's public name and the times, and nothing else.
+func (q *Queries) ListOccupiedTimes(ctx context.Context, arg ListOccupiedTimesParams) ([]ListOccupiedTimesRow, error) {
+	rows, err := q.db.Query(ctx, listOccupiedTimes,
+		arg.ArtistUserID,
+		arg.ToAt,
+		arg.FromAt,
+		arg.Now,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOccupiedTimesRow{}
+	for rows.Next() {
+		var i ListOccupiedTimesRow
+		if err := rows.Scan(&i.ArtistName, &i.StartsAt, &i.EndsAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenRequests = `-- name: ListOpenRequests :many
 SELECT a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.email AS client_email, c.locale AS client_locale,
        (a.status IN ('requested', 'confirmed') AND EXISTS (

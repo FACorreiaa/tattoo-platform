@@ -160,11 +160,18 @@ func (s *Service) UpdateRules(ctx context.Context, p tenancy.Principal, in Rules
 	return out, nil
 }
 
-// Public is what the public form of a studio needs: its rules and the styles it offers, in
-// catalogue order. The studio is known from its slug, so it runs as the system scope.
-func (s *Service) Public(ctx context.Context, tenantID uuid.UUID) (Rules, []Style, error) {
+// Guest is a guest artist whose visit the studio announces: a request can be for them.
+type Guest struct {
+	ID   uuid.UUID
+	Name string
+}
+
+// Public is what the public form of a studio needs: its rules, the styles it offers, in
+// catalogue order, and the guests it announces. The studio is known from its slug, so it runs as the system scope.
+func (s *Service) Public(ctx context.Context, tenantID uuid.UUID) (Rules, []Style, []Guest, error) {
 	var rules Rules
 	var offered []Style
+	var guests []Guest
 	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
 		r, active, err := read(ctx, q, tenantID)
 		if err != nil {
@@ -180,9 +187,15 @@ func (s *Service) Public(ctx context.Context, tenantID uuid.UUID) (Rules, []Styl
 				offered = append(offered, Style{ID: st.ID, Name: st.Name, GroupName: groups.of(st)})
 			}
 		}
-		return nil
+		days, err := q.ListPublicGuestDays(ctx, s.now())
+		for i, d := range days {
+			if i == 0 || d.UserID != days[i-1].UserID { // sorted by guest: one for all their visits
+				guests = append(guests, Guest{ID: d.UserID, Name: d.GuestName})
+			}
+		}
+		return err
 	})
-	return rules, offered, wrap("public", err)
+	return rules, offered, guests, wrap("public", err)
 }
 
 // names is what the studio calls its groups of styles.

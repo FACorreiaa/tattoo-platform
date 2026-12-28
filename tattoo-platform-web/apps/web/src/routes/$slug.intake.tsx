@@ -11,4 +11,8 @@ function Intake(): ReactElement {
 }
 
 // Public and component only: no loader, so nothing of it lands in the chunk every public page loads.
-export const Route = createFileRoute("/$slug/intake")({ component: Intake });
+export const Route = createFileRoute("/$slug/intake")({
+  // Who it is for, when not the studio; `useIntakeForm` looks at it.
+  validateSearch: (search: { artist?: string }) => search,
+  component: Intake,
+});

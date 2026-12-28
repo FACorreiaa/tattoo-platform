@@ -1,13 +1,12 @@
 import type { ReactElement } from "react";
-import { useCallback } from "react";
 
+import { useActiveSession } from "@/features/session/activeSession.ts";
 import type { ActiveSession } from "@/features/session/RequireSession.tsx";
 import { m } from "@/paraglide/messages.js";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
 
 import { IntakeBackLink } from "./IntakeBackLink.tsx";
 import { IntakeCard } from "./IntakeCard.tsx";
-import { IntakeGate } from "./IntakeGate.tsx";
 import type { Intake } from "./intakeQueries.ts";
 import { isIntakeGone } from "./intakeQueries.ts";
 import { LoadFailed } from "./LoadFailed.tsx";
@@ -50,13 +49,10 @@ function IntakeDetail({ studio, intakeId }: { studio: ActiveSession["studio"]; i
   );
 }
 
-/** `/app/intakes/{id}`, staff only: one tattoo request, and what the studio does with it. */
+/** `/app/intakes/{id}`: one tattoo request, and what the studio, or the guest it was sent to, does with it. */
 function IntakePage({ intakeId }: { intakeId: string }): ReactElement {
-  const detail = useCallback(
-    (studio: ActiveSession["studio"]) => <IntakeDetail key={intakeId} studio={studio} intakeId={intakeId} />,
-    [intakeId],
-  );
-  return <IntakeGate>{detail}</IntakeGate>;
+  const { studio } = useActiveSession();
+  return <IntakeDetail key={intakeId} studio={studio} intakeId={intakeId} />;
 }
 
 export { IntakePage };

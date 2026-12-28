@@ -144,17 +144,6 @@ describe("the inbox", () => {
 
     await expect(screen.findByText("Rita Nova")).resolves.toBeDefined();
   });
-
-  it("asks nothing for a guest", async () => {
-    expect.assertions(2);
-
-    const seen = stubApi({});
-    openIntakes("/app/intakes", "guest");
-
-    await expect(screen.findByText(m.forbidden_for_guest())).resolves.toBeDefined();
-
-    expect(seen).toStrictEqual([]);
-  });
 });
 
 describe("more leads", () => {

@@ -35,6 +35,11 @@ function standing({ me, studio }: ActiveSession): Standing {
   return { role, spot, gated: role === "guest" && spot?.access !== "active" };
 }
 
+/** Whether the user is a guest artist here: what only staff may do is then left out. */
+function useIsGuest(): boolean {
+  return standing(useActiveSession()).role === "guest";
+}
+
 /**
  * Whether the server can take uploads (`Me.uploadsAvailable`, ruling T26). While it cannot, the console
  * looks as it did before the portfolio: no Portfólio, a home that is the client list, and no image picker.
@@ -44,4 +49,4 @@ function useUploadsAvailable(): boolean {
 }
 
 export type { Standing };
-export { ActiveSessionContext, standing, useActiveSession, useUploadsAvailable };
+export { ActiveSessionContext, standing, useActiveSession, useIsGuest, useUploadsAvailable };

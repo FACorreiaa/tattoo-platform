@@ -9,7 +9,7 @@ import { TimeFields } from "./TimeFields.tsx";
 import type { Moving } from "./useMoveForm.ts";
 import { useMoveForm } from "./useMoveForm.ts";
 
-/** "Mudar hora", in place: a new time, and another artist when there are several. */
+/** "Mudar hora", in place: a new time, and another artist when there is one. */
 function MoveForm(props: Moving): ReactElement {
   const { artists, timeZone } = props.agenda;
   const { leave } = props.desk;
@@ -22,7 +22,14 @@ function MoveForm(props: Moving): ReactElement {
   );
   return (
     <PanelForm title={m.session_move()} form={form} variant="primary" onLeave={leave}>
-      <TimeFields draft={draft} patch={form.patch} errors={form.errors} timeZone={timeZone} artists={artists} />
+      <TimeFields
+        draft={draft}
+        patch={form.patch}
+        errors={form.errors}
+        timeZone={timeZone}
+        artists={artists}
+        current={props.session.artistId}
+      />
       <NotifyClient reach={reach} isSelected={draft.isTold} onChange={setTold} />
     </PanelForm>
   );

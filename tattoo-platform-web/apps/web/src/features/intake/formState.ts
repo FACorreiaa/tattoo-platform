@@ -24,6 +24,8 @@ interface IntakeFormState
   answers: IntakeAnswers;
   /** The client the visitor is, unless they said the personal link is not theirs. */
   client: Visitor | undefined;
+  /** The guest artist it is for; none for the studio. */
+  guest: PublicIntake["guests"][number] | undefined;
   uploads: IntakeWork["uploads"];
   errors: FieldErrors;
   /** What stands in the way that is about no single answer. */

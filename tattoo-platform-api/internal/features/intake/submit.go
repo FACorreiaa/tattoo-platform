@@ -77,6 +77,7 @@ func refuse(code, message string) *refusal { return &refusal{Code: code, Message
 func badRequest(message string) *refusal { return refuse("invalid_request", message) }
 
 var (
+	refusedArtist     = refuse("invalid_artist", "the studio does not announce this guest artist")
 	refusedStyle      = refuse("invalid_style", "the studio does not offer this style")
 	refusedIdea       = refuse("invalid_idea", "describe the idea in 1 to 1000 characters")
 	refusedPlacement  = refuse("invalid_placement", "the placement is not one the form offers")
@@ -100,10 +101,10 @@ var (
 
 // submit turns the draft of the session raw stands for into a lead of the studio, for the
 // address bucket and the visitor's link cookie, and returns the days the studio replies
-// within. In order: the rate limits and the session, the fields, the hard no's, the
-// acknowledgement of the minimum. Only then is anything written: in one transaction the
-// session is deleted, the lead and its images stored and the owners' mail enqueued, unless
-// the studio had its fill of those.
+// within. In order: the rate limits and the session, the guest artist it is for and the other
+// fields, the hard no's, the acknowledgement of the minimum. Only then is anything written: in one
+// transaction the session is deleted, the lead and its images stored and the owners' mail enqueued,
+// unless the studio had its fill of those.
 func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, cookie string, in api.SubmitIntake) (*int16, error) {
 	if !s.attempts.Allow(bucket) {
 		return nil, ErrTooManyIntakes
@@ -146,6 +147,17 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 		if rules, styles, err = read(ctx, q, studioID); err != nil {
 			return err
 		}
+		if in.ArtistId != nil {
+			// Whether they are announced, not whether they have hours: a guest can take leads
+			// while booking is closed.
+			here, err := q.ListPublicGuestDays(ctx, s.now())
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(here, func(g sqlc.ListPublicGuestDaysRow) bool { return g.UserID == *in.ArtistId }) {
+				return refusedArtist
+			}
+		}
 		uploads, err = q.ListSessionMedia(ctx, sessionID)
 		return err
 	})
@@ -165,7 +177,7 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 	if rules.MinSessionCents > 0 && !in.BudgetAcknowledged {
 		return nil, refusedMinimum
 	}
-	lead.TenantID = studioID
+	lead.TenantID, lead.ArtistUserID = studioID, in.ArtistId
 
 	var intakeID uuid.UUID
 	var mailed bool
@@ -192,6 +204,13 @@ func (s *Service) submit(ctx context.Context, studioID uuid.UUID, raw, bucket, c
 			return err
 		}
 		intakeID = row.ID
+		if clientID != nil && in.ArtistId != nil {
+			// The client asked for this guest themselves, through their own link. A contact someone
+			// typed is matched with no client here, so nothing tells the guest the studio knows it.
+			if err := q.AddClientArtist(ctx, sqlc.AddClientArtistParams{TenantID: studioID, ClientID: *clientID, UserID: *in.ArtistId}); err != nil {
+				return err
+			}
+		}
 		if id := in.CroquiMediaId; id != nil {
 			if err := q.AddIntakeAsset(ctx, sqlc.AddIntakeAssetParams{
 				TenantID: studioID, IntakeID: row.ID, MediaID: *id, Kind: assetCroqui,

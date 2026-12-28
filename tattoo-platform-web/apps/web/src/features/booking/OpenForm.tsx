@@ -10,10 +10,10 @@ import type { BookingFormProps } from "./useBookingForm.ts";
 import { useBookingActions, useBookingForm } from "./useBookingForm.ts";
 
 /** The one form: who with, when, who asks, and what it comes to. */
-function OpenForm({ offer, studio, service, visitId }: BookingFormProps & { visitId: string }): ReactElement {
-  const form = useBookingForm({ offer, studio, service }, visitId);
+function OpenForm({ offer, studio, service, artistId, visitId }: BookingFormProps & { visitId: string }): ReactElement {
+  const form = useBookingForm({ offer, studio, service, artistId }, visitId);
   const { visit, answers, errors, problem, taken, isKnown, times } = form;
-  const actions = useBookingActions({ offer, studio, service }, visitId, form);
+  const actions = useBookingActions({ studio, service }, visitId, form);
   const { change, notMe, moreDays, readAgain, submit, trap } = actions;
   return (
     <form noValidate className="flex flex-col gap-12" onSubmit={submit}>

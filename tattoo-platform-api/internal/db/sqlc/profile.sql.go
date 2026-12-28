@@ -38,7 +38,7 @@ func (q *Queries) GetStudioProfile(ctx context.Context, tenantID uuid.UUID) (Stu
 }
 
 const listAnnouncedGuestSpots = `-- name: ListAnnouncedGuestSpots :many
-SELECT s.guest_name, s.starts_on, s.ends_on
+SELECT s.user_id, s.guest_name, s.starts_on, s.ends_on
 FROM guest_spots s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE s.status = 'confirmed'
@@ -49,6 +49,7 @@ LIMIT 6
 `
 
 type ListAnnouncedGuestSpotsRow struct {
+	UserID    uuid.UUID
 	GuestName string
 	StartsOn  time.Time
 	EndsOn    time.Time
@@ -66,7 +67,12 @@ func (q *Queries) ListAnnouncedGuestSpots(ctx context.Context, now time.Time) ([
 	items := []ListAnnouncedGuestSpotsRow{}
 	for rows.Next() {
 		var i ListAnnouncedGuestSpotsRow
-		if err := rows.Scan(&i.GuestName, &i.StartsOn, &i.EndsOn); err != nil {
+		if err := rows.Scan(
+			&i.UserID,
+			&i.GuestName,
+			&i.StartsOn,
+			&i.EndsOn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

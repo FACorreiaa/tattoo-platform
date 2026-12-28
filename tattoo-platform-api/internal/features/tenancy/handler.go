@@ -46,7 +46,7 @@ func (h *Handler) GetPublicStudio(ctx context.Context, req api.GetPublicStudioRe
 	spots := make([]api.PublicGuestSpot, 0, len(page.GuestSpots))
 	for _, sp := range page.GuestSpots {
 		spots = append(spots, api.PublicGuestSpot{
-			Name: sp.Name, StartsOn: openapi_types.Date{Time: sp.StartsOn}, EndsOn: openapi_types.Date{Time: sp.EndsOn},
+			ArtistId: sp.ArtistID, Name: sp.Name, StartsOn: openapi_types.Date{Time: sp.StartsOn}, EndsOn: openapi_types.Date{Time: sp.EndsOn},
 		})
 	}
 	pr := page.Profile

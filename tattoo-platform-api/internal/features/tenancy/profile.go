@@ -100,6 +100,7 @@ type ProfileInput struct {
 // GuestSpot is an announced guest spot as the public page lists it: dates are calendar
 // days in the studio's time zone, both inclusive.
 type GuestSpot struct {
+	ArtistID         uuid.UUID
 	Name             string
 	StartsOn, EndsOn time.Time
 }
@@ -135,7 +136,7 @@ func (s *Service) PublicPage(ctx context.Context, slug string) (PublicPage, erro
 			return err
 		}
 		for _, sp := range spots {
-			page.GuestSpots = append(page.GuestSpots, GuestSpot{Name: sp.GuestName, StartsOn: sp.StartsOn, EndsOn: sp.EndsOn})
+			page.GuestSpots = append(page.GuestSpots, GuestSpot{ArtistID: sp.UserID, Name: sp.GuestName, StartsOn: sp.StartsOn, EndsOn: sp.EndsOn})
 		}
 		return nil
 	})

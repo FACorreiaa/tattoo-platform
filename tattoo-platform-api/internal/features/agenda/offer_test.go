@@ -127,7 +127,7 @@ func (s site) openBooking(t *testing.T) uuid.UUID {
 	return s.service(t, map[string]any{"name": "Flash", "durationMinutes": 60, "bookableOnline": true})
 }
 
-// guestHours gives alpha's guest a public name and hours, as nothing in the app does yet.
+// guestHours gives alpha's guest a public name and hours but no spot, as after a visit.
 func (s site) guestHours(t *testing.T) {
 	t.Helper()
 	s.system(t, s.a.ID, func(ctx context.Context, q *sqlc.Queries) error {
@@ -156,7 +156,7 @@ func TestPublicOfferHidesEmail(t *testing.T) {
 	quote := s.service(t, map[string]any{"name": "Sleeve", "description": "Big", "priceCents": 45000, "priceFrom": true, "durationMinutes": 300, "depositCents": 10000, "bookableOnline": false})
 	archived := s.service(t, map[string]any{"name": "Old", "bookableOnline": true})
 	want[serviceBody](t, s.call(t, s.owner, http.MethodPost, "/agenda/services/"+archived.String()+"/archive", nil), http.StatusOK)
-	// The guest has everything but the role, the other artist no hours, and the owner did not
+	// The guest has everything but a visit, the other artist no hours, and the owner did not
 	// say they take bookings.
 	s.guestHours(t)
 	want[artistBody](t, s.call(t, s.other, http.MethodPut, artistPath(s.other), artistInput("No hours")), http.StatusOK)
@@ -231,7 +231,7 @@ func TestSlotsClosed(t *testing.T) {
 	want[artistBody](t, s.call(t, s.bArtist, http.MethodPut, artistPath(s.bArtist), artistInput("Beta", everyDay()...)), http.StatusOK)
 	closed("an unknown artist", flash, uuid.New())
 	closed("another studio's artist", flash, s.bArtist.id)
-	closed("a guest", flash, s.guest.id)
+	closed("a guest with no visit", flash, s.guest.id)
 	closed("the assistant", flash, s.assistant.id)
 	closed("an artist with no public name", flash, s.other.id)
 	want[artistBody](t, s.call(t, s.other, http.MethodPut, artistPath(s.other), artistInput("No hours")), http.StatusOK)

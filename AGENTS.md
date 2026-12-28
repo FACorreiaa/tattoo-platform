@@ -75,7 +75,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
-  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog, what sends the intake (`sendIntake`) and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.7 now) passes its 160. `/$slug` measures 119.8 of its 120.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog, what sends the intake (`sendIntake`), a guest's link on `/$slug` (`GuestAsk`) and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.9 now) passes its 160. `/$slug` measures 119.9 of its 120.*
   *Phase 2c slice 5: a module that the intake shares with another page can become a chunk of its own in the intake's first load, and even the words of `m.intake_*` do. So the form before a session has its own fields and `form_*` messages; do not merge the two without measuring.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -119,7 +119,8 @@ runner.GlobalJobs(ctx, func(q *sqlc.Queries, enq rls.Enqueuer) error { … })   
 - **Where RLS cannot draw the line, a trigger does** (`00007_guest_write_guards.sql`). A
   guest can only link a client it created in the same transaction (`client_artists`), and
   can only change its own spot from `invited` to `confirmed`. Anything else is SQLSTATE
-  42501. These are `SECURITY INVOKER` triggers, never definer functions.
+  42501. `00022` and `00030` do the same for sessions, leads, their images and media (ARCHITECTURE.md, Guest access).
+  These are `SECURITY INVOKER` triggers, never definer functions.
 - `Global` is for the global tables only: `users`, `tenants`, `memberships`, `magic_links`,
   `sessions`, `unsubscribe_tokens` and `client_links` (River reaches its own `river_*` tables itself). Never
   use it on a table with an RLS policy.
@@ -353,8 +354,8 @@ llm, imaging); do not create them before a task needs them.
    implements the generated strict-server interface. Register it in `httpx.Deps`, and give
    its `operationId` an access level (open, member, member-item, staff, owner) in `operationAccess`,
    `internal/platform/httpx/access.go`; a test fails when one is missing. `accessMemberItem` is
-   `member` for an operation on one post or media: an inactive guest, or a guest asking about
-   another guest's item, gets that item's 404 (`post_not_found`, `media_not_found`), because a 403
+   `member` for an operation on one post, media, lead or session: an inactive guest, or a guest asking about
+   another guest's item, gets that item's 404 (`post_not_found`, `intake_not_found`…), because a 403
    would say it exists. List and create operations (`ListPosts`, `CreatePost`,
    `CreateMediaUpload`) stay `member` and answer an inactive guest 403 `guest_spot_inactive`. Unsafe
    operations above open then require `X-Tp-Tenant`, which the web client sends, and reads
@@ -400,7 +401,7 @@ llm, imaging); do not create them before a task needs them.
   give each run a fresh API process.
 - **Running out of booking requests in e2e.** Counted the same way: 5 stored requests an hour and
   30 tries, 60 reads of free times a minute; and in the database, 2 open requests and 4 in 24 hours
-  per contact. `booking.spec.ts` stores 2, from two contacts new to each run, and is refused once;
+  per contact. `agenda-guest.spec.ts` stores 1; `booking.spec.ts` stores 2, from two contacts new to each run, and is refused once;
   it opens `/$slug/book` with a bookable service 4 times, which reads the times twice each (React runs
   effects twice in development), and a refusal reads them again. Stub `bookings` with `page.route` for
   anything that is not the journey itself. The studio's mails about a request go to the demo
@@ -414,6 +415,8 @@ llm, imaging); do not create them before a task needs them.
   create, withdrawn seeded consents), deletes its leads and visitors' drafts and resets its
   intake rules, but never deletes clients, and `clients.spec.ts` leaves one when it fails. Assert the
   tier spread in `TestSeedTierSpread`, not in e2e.
+- **Leaving the demo guest with hours.** The seed gives them none, so that the demo studio has one artist to book
+  and the booking journeys meet no choice of artist. A spec that gives them hours reseeds after.
 - **Spending the seed's one reminder.** `task seed` books Vasco Antunes, a client with a phone and no
   email, for tomorrow at 17:00, and writes that session's `h24` reminder as `to_send` itself.
   `reminders.spec.ts` marks it sent, so it reseeds before and after; another spec that marks it must too.

@@ -19,8 +19,8 @@ function StudioParts({
   posts: PublicPostList | undefined;
   failure: number | undefined;
   hasWork: boolean;
-  /** Told whether there are services, once that is known. */
-  onServices: (hasServices: boolean) => void;
+  /** Told the artists to ask a time of, once there are services to show. */
+  onServices: (bookable: readonly string[] | undefined) => void;
 }): ReactElement {
   return (
     <>

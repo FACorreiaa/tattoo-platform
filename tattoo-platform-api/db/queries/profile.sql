@@ -36,7 +36,7 @@ LIMIT 1;
 -- The guest spots the public studio page lists: confirmed, announced, and not yet over on
 -- the studio's own calendar at now (ends_on is inclusive), soonest first, at most six.
 -- Today is computed here in tenants.time_zone, as GuestAccessActive does.
-SELECT s.guest_name, s.starts_on, s.ends_on
+SELECT s.user_id, s.guest_name, s.starts_on, s.ends_on
 FROM guest_spots s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE s.status = 'confirmed'

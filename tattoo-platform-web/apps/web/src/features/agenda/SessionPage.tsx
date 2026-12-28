@@ -1,19 +1,17 @@
 import type { ReactElement } from "react";
-import { useCallback } from "react";
 
-import type { ActiveSession } from "@/features/session/RequireSession.tsx";
+import { useActiveSession } from "@/features/session/activeSession.ts";
+import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 
 import { SessionDetail } from "./SessionDetail.tsx";
-import { StaffPage } from "./StaffPage.tsx";
 
-/** `/app/agenda/{id}`, for staff: one session, and what the studio does with it. */
+/** `/app/agenda/{id}`: one session, and what the studio, or the guest whose it is, does with it. */
 function SessionPage({ appointmentId }: { appointmentId: string }): ReactElement {
-  const detail = useCallback(
-    ({ studio }: ActiveSession) => <SessionDetail key={appointmentId} studio={studio} appointmentId={appointmentId} />,
-    [appointmentId],
-  );
-  return <StaffPage title={m.nav_agenda()}>{detail}</StaffPage>;
+  const { studio } = useActiveSession();
+  // Until the session is here and says whose it is.
+  useDocumentTitle(`${m.nav_agenda()} · ${studio.name}`);
+  return <SessionDetail key={appointmentId} studio={studio} appointmentId={appointmentId} />;
 }
 
 export { SessionPage };

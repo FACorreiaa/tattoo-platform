@@ -13,7 +13,7 @@ interface StaffPageProps {
   children: (session: ActiveSession) => ReactNode;
 }
 
-/** The agenda is staff only: a guest who opens a page of it by its address is told so, and nothing is asked of the API. */
+/** A page for staff only: a guest who opens it by its address is told so, and nothing is asked of the API. */
 function StaffPage({ title, children }: StaffPageProps): ReactElement {
   const session = useActiveSession();
   const { role = "guest" } = standing(session);

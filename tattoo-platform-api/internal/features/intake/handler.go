@@ -154,7 +154,7 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 	if err != nil {
 		return nil, err
 	}
-	rules, styles, err := h.svc.Public(ctx, st.ID)
+	rules, styles, guests, err := h.svc.Public(ctx, st.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +164,7 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 	}
 	out := api.GetPublicIntake200JSONResponse{
 		StudioName: st.Name, Locale: st.DefaultLocale, Styles: make([]api.IntakeStyle, 0, len(styles)),
+		Guests:        make([]api.IntakeGuest, 0, len(guests)),
 		ExcludedZones: zonesToAPI(rules.ExcludedZones), AcceptsCoverUps: rules.AcceptsCoverUps,
 		MinSessionCents: rules.MinSessionCents, ReplyDays: rules.ReplyDays,
 		BudgetOptionsCents: append([]int32{}, rules.BudgetOptionsCents...), PrivacyText: rules.PrivacyText,
@@ -175,6 +176,9 @@ func (h *Handler) GetPublicIntake(ctx context.Context, req api.GetPublicIntakeRe
 	}
 	for _, s := range styles {
 		out.Styles = append(out.Styles, api.IntakeStyle{Id: s.ID, Name: s.Name, GroupName: s.GroupName})
+	}
+	for _, g := range guests {
+		out.Guests = append(out.Guests, api.IntakeGuest{Id: g.ID, Name: g.Name})
 	}
 	return out, nil
 }

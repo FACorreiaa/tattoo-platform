@@ -23,11 +23,15 @@ const (
 	sourceManual    = "manual"
 )
 
-// Artist is an owner or artist of the studio with their public name and weekly hours. One
-// who never saved has no DisplayName, takes no online bookings and has no rules.
+// Artist is someone with an agenda at the studio, with their public name and weekly hours: an
+// owner, an artist, or a guest who is invited or here. One who never saved has no DisplayName,
+// takes no online bookings and has no rules.
 type Artist struct {
 	UserID         uuid.UUID
 	Email          string
+	Guest          bool
+	GuestName      string // a guest's name in the invitation
+	Days           []Days // when a visitor may ask for a guest, by first day
 	DisplayName    *string
 	BookableOnline bool
 	Rules          []Range // by weekday, then start
@@ -59,20 +63,24 @@ type BusyInput struct {
 	Note     string
 }
 
-// Artists returns every owner and artist of the studio, by email.
+// Artists returns everyone with an agenda at the studio, by email.
 func (s *Service) Artists(ctx context.Context, p tenancy.Principal) ([]Artist, error) {
 	var out []Artist
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
 		var err error
-		out, err = listArtists(ctx, q, p.TenantID)
+		out, err = s.artists(ctx, q, p)
 		return err
 	})
 	return out, wrap("artists", err)
 }
 
-// listArtists is every owner and artist of a studio, by email.
-func listArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) ([]Artist, error) {
-	members, err := artistMembers(ctx, q, tenantID)
+// listArtists is everyone with an agenda at a studio at now, by email.
+func listArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now time.Time) ([]Artist, error) {
+	members, err := artistMembers(ctx, q, tenantID, now)
+	if err != nil {
+		return nil, err
+	}
+	days, err := q.ListPublicGuestDays(ctx, now)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +96,13 @@ func listArtists(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) ([]Ar
 	at := map[uuid.UUID]int{}
 	for _, m := range members {
 		at[m.UserID] = len(out)
-		out = append(out, Artist{UserID: m.UserID, Email: m.Email, Rules: []Range{}})
+		m.Rules = []Range{}
+		out = append(out, m)
+	}
+	for _, d := range days {
+		if n, ok := at[d.UserID]; ok {
+			out[n].Days = append(out[n].Days, Days{First: d.StartsOn, Last: d.EndsOn})
+		}
 	}
 	// A row of someone who is no longer an artist here is left out.
 	for i := range saved {
@@ -118,13 +132,13 @@ func (s *Service) PutArtist(ctx context.Context, p tenancy.Principal, userID uui
 	if err != nil {
 		return Artist{}, err
 	}
-	out := Artist{UserID: userID, DisplayName: &name, BookableOnline: in.BookableOnline, Rules: week}
+	var out Artist
 	err = s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		m, err := artistMember(ctx, q, p.TenantID, userID)
-		if err != nil {
+		var err error
+		if out, err = artistMember(ctx, q, p.TenantID, userID, s.now()); err != nil {
 			return err
 		}
-		out.Email = m.Email
+		out.DisplayName, out.BookableOnline, out.Rules = &name, in.BookableOnline, week
 		// The upsert goes first: it locks the artist's row, so two saves at once take
 		// turns and the week is one of theirs, not both.
 		if _, err := q.UpsertAgendaArtist(ctx, sqlc.UpsertAgendaArtistParams{
@@ -172,7 +186,7 @@ func (s *Service) CreateBusyBlock(ctx context.Context, p tenancy.Principal, in B
 	}
 	var out BusyBlock
 	err := s.db.WithTenant(ctx, p.Scope(), func(q *sqlc.Queries) error {
-		if _, err := artistMember(ctx, q, p.TenantID, in.ArtistID); err != nil {
+		if _, err := artistMember(ctx, q, p.TenantID, in.ArtistID, s.now()); err != nil {
 			return err
 		}
 		row, err := q.CreateBusyBlock(ctx, sqlc.CreateBusyBlockParams{
@@ -216,28 +230,48 @@ func mayEdit(p tenancy.Principal, userID uuid.UUID) bool {
 	return p.Role == "owner" || p.UserID == userID
 }
 
-// artistMembers are the members of a studio who have an agenda: its owners and artists.
+// artistMembers are the members of a studio who have an agenda at now, with no more of it than who
+// they are: its owners and artists, and the guests with a spot that is not over (ListAgendaGuests).
 // memberships is global, so the tenant is explicit.
-func artistMembers(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) ([]sqlc.ListStudioMembersRow, error) {
+func artistMembers(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID, now time.Time) ([]Artist, error) {
+	guests, err := q.ListAgendaGuests(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	names := map[uuid.UUID]string{}
+	for _, g := range guests {
+		names[g.UserID] = g.GuestName
+	}
 	rows, err := q.ListStudioMembers(ctx, tenantID)
-	return slices.DeleteFunc(rows, func(m sqlc.ListStudioMembersRow) bool {
-		return m.Role != "owner" && m.Role != "artist"
-	}), err
+	if err != nil {
+		return nil, err
+	}
+	var out []Artist
+	for _, m := range rows {
+		name, isHere := names[m.UserID]
+		switch {
+		case m.Role == "owner" || m.Role == "artist":
+			out = append(out, Artist{UserID: m.UserID, Email: m.Email})
+		case m.Role == roleGuest && isHere:
+			out = append(out, Artist{UserID: m.UserID, Email: m.Email, Guest: true, GuestName: name})
+		}
+	}
+	return out, nil
 }
 
 // artistMember is userID among them; ErrArtistNotFound if they are not one. It is the only
 // guard: the user columns of the agenda point at users, not at this studio's members.
-func artistMember(ctx context.Context, q *sqlc.Queries, tenantID, userID uuid.UUID) (sqlc.ListStudioMembersRow, error) {
-	members, err := artistMembers(ctx, q, tenantID)
+func artistMember(ctx context.Context, q *sqlc.Queries, tenantID, userID uuid.UUID, now time.Time) (Artist, error) {
+	members, err := artistMembers(ctx, q, tenantID, now)
 	if err != nil {
-		return sqlc.ListStudioMembersRow{}, err
+		return Artist{}, err
 	}
 	for _, m := range members {
 		if m.UserID == userID {
 			return m, nil
 		}
 	}
-	return sqlc.ListStudioMembersRow{}, ErrArtistNotFound
+	return Artist{}, ErrArtistNotFound
 }
 
 // cleanWeek checks a week of opening ranges and returns it by weekday, then start. Two

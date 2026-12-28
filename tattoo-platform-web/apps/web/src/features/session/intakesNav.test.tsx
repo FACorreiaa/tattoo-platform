@@ -68,11 +68,20 @@ describe(ConsoleNav, () => {
     expect(intakes.textContent).toBe(m.nav_intakes());
   });
 
-  it.each([false, true])("never asks for the requests as a guest (gated: %s)", async (gated) => {
+  it("counts a guest's own new requests, as the API gives them", async () => {
+    expect.assertions(1);
+
+    stubIntakes(3);
+    navAt("/app", "guest");
+
+    await expect(screen.findByText("3")).resolves.toBeDefined();
+  });
+
+  it("never asks for the requests as a guest outside their window", async () => {
     expect.assertions(1);
 
     const seen = stubIntakes(3);
-    navAt("/app", "guest", gated);
+    navAt("/app", "guest", true);
     await screen.findByText("page");
     await pause(SETTLE_MS);
 

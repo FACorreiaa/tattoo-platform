@@ -1050,6 +1050,7 @@ func TestCreateForOneNewEmailAtOnce(t *testing.T) {
 	}
 }
 
+// A guest with no access: what is for members or staff is refused, a session is not there.
 func TestAppointmentsAreForStaff(t *testing.T) {
 	s := newSite(t)
 	id := s.seed(t, s.artist, s.client(t, s.a.ID, sqlc.CreateClientWithIDParams{}), "confirmed", on(11, 9))
@@ -1057,18 +1058,18 @@ func TestAppointmentsAreForStaff(t *testing.T) {
 	for _, c := range []struct {
 		method, path string
 		body         any
+		status       int
+		code         string
 	}{
-		{http.MethodGet, "/agenda?from=2027-01-13T00:00:00Z&to=2027-01-14T00:00:00Z", nil},
-		{http.MethodPost, appointments, booking(s.artist, on(13, 9), nil)},
-		{http.MethodGet, path, nil},
-		{http.MethodPatch, path, map[string]any{"internalNote": "x"}},
-		{http.MethodPost, path + "/move", moveTo(on(13, 9), nil)},
-		{http.MethodPost, path + "/cancel", nil},
-		{http.MethodPost, path + "/outcome", map[string]any{"outcome": "completed"}},
+		{http.MethodGet, "/agenda?from=2027-01-13T00:00:00Z&to=2027-01-14T00:00:00Z", nil, http.StatusForbidden, "guest_spot_inactive"},
+		{http.MethodPost, appointments, booking(s.artist, on(13, 9), nil), http.StatusForbidden, "guest_spot_inactive"},
+		{http.MethodPatch, path, map[string]any{"internalNote": "x"}, http.StatusForbidden, "guest_spot_inactive"},
+		{http.MethodGet, path, nil, http.StatusNotFound, "appointment_not_found"},
+		{http.MethodPost, path + "/move", moveTo(on(13, 9), nil), http.StatusNotFound, "appointment_not_found"},
+		{http.MethodPost, path + "/cancel", nil, http.StatusNotFound, "appointment_not_found"},
+		{http.MethodPost, path + "/outcome", map[string]any{"outcome": "completed"}, http.StatusNotFound, "appointment_not_found"},
 	} {
-		if rec := s.call(t, s.guest, c.method, c.path, c.body); rec.Code != http.StatusForbidden {
-			t.Errorf("%s %s as a guest: %d %s", c.method, c.path, rec.Code, rec.Body)
-		}
+		wantError(t, s.call(t, s.guest, c.method, c.path, c.body), c.status, c.code)
 	}
 	if row := s.row(t, id); row.Status != "confirmed" || row.Revision != 1 || row.InternalNote != nil {
 		t.Fatalf("a guest changed the session: %+v", row)

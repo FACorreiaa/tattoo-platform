@@ -24,13 +24,16 @@ interface ArtistErrors {
   week?: string;
 }
 
-/** The artist's public name, or their email until they have one: only staff see these pages. */
-function artistLabel({ displayName, email }: AgendaArtist): string {
-  return displayName ?? email;
+/**
+ * The artist's public name. Until they have one, a guest's is the one in the invitation, and anyone else's their
+ * email: only staff see these pages.
+ */
+function artistLabel({ displayName, guestName, email }: AgendaArtist): string {
+  return displayName ?? guestName ?? email;
 }
 
-function draftOfArtist({ displayName, bookableOnline, rules }: AgendaArtist): ArtistDraft {
-  return { displayName: displayName ?? "", bookableOnline, week: weekOf(rules) };
+function draftOfArtist({ displayName, guestName, bookableOnline, rules }: AgendaArtist): ArtistDraft {
+  return { displayName: displayName ?? guestName ?? "", bookableOnline, week: weekOf(rules) };
 }
 
 function checkArtist(draft: ArtistDraft): Checked<ArtistErrors, AgendaArtistInput> {

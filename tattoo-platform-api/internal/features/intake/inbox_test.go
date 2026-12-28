@@ -678,6 +678,8 @@ func (s site) activeGuest(t *testing.T) string {
 	return identitytest.SignIn(t, s.d, idSvc, s.outbox, "guest@alpha.test")
 }
 
+// A lead that is for the studio is not there for a guest, and making a client of one, or erasing it,
+// is not for guests at all.
 func TestGuestSeesNoIntakes(t *testing.T) {
 	s := newSite(t)
 	guest := s.activeGuest(t)
@@ -686,16 +688,21 @@ func TestGuestSeesNoIntakes(t *testing.T) {
 	for _, c := range []struct {
 		method, path string
 		body         any
+		status       int
+		code         string
 	}{
-		{http.MethodGet, "/intakes", nil},
-		{http.MethodGet, path, nil},
-		{http.MethodPost, path + "/status", body{"status": "archived"}},
-		{http.MethodPost, path + "/client", nil},
-		{http.MethodDelete, path, nil},
+		{http.MethodGet, path, nil, http.StatusNotFound, "intake_not_found"},
+		{http.MethodPost, path + "/status", body{"status": "archived"}, http.StatusNotFound, "intake_not_found"},
+		{http.MethodPost, path + "/client", nil, http.StatusForbidden, "forbidden_for_guest"},
+		{http.MethodDelete, path, nil, http.StatusForbidden, "forbidden_for_guest"},
 	} {
-		wantError(t, s.call(t, c.method, c.path, guest, c.body), http.StatusForbidden, "forbidden_for_guest")
+		wantError(t, s.call(t, c.method, c.path, guest, c.body), c.status, c.code)
 		wantError(t, s.call(t, c.method, c.path, "", c.body), http.StatusUnauthorized, "unauthenticated")
 	}
+	if l := ok[api.IntakeList](t, s.call(t, http.MethodGet, "/intakes", guest, nil)); len(l.Items) != 0 || l.Counts.New != 0 {
+		t.Errorf("a guest's inbox %+v, want it empty", l)
+	}
+	wantError(t, s.call(t, http.MethodGet, "/intakes", "", nil), http.StatusUnauthorized, "unauthenticated")
 	if got := s.text(t, `SELECT status FROM intakes`) + " " + s.clients(t); got != "new 0" {
 		t.Errorf("lead and clients %q, want them untouched", got)
 	}

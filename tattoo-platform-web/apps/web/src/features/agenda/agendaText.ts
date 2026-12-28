@@ -32,11 +32,21 @@ function personOf({ client, contact }: Appointment): string {
   return client?.name ?? contact?.name ?? "";
 }
 
-/** An artist's name on each row, when there are several and everyone is shown; undefined otherwise. */
-function artistNames(artists: readonly AgendaArtist[], isEveryone: boolean): ReadonlyMap<string, string> | undefined {
-  return isEveryone && artists.length > 1
-    ? new Map(artists.map((artist) => [artist.userId, artistLabel(artist)]))
-    : undefined;
+/** What each row says of its artist, by their id; undefined where one artist's agenda is shown. */
+type ArtistNames = ReadonlyMap<string, string | undefined> | undefined;
+
+/** The artists' names when everyone is shown. A studio's one artist goes without saying. */
+function artistNames(artists: readonly AgendaArtist[], isEveryone: boolean): ArtistNames {
+  if (!isEveryone || artists.length === 0) {
+    return undefined;
+  }
+  return new Map(artists.map((artist) => [artist.userId, artists.length > 1 ? artistLabel(artist) : undefined]));
 }
 
-export { artistNames, personOf, STATUS_LABELS, weekTitle };
+/** What a row says of its artist, who may have left: a guest does, and their sessions stay. */
+function nameOn(names: ArtistNames, artistId: string): string | undefined {
+  return names === undefined || names.has(artistId) ? names?.get(artistId) : m.agenda_artist_gone();
+}
+
+export type { ArtistNames };
+export { artistNames, nameOn, personOf, STATUS_LABELS, weekTitle };

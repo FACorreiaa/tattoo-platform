@@ -404,6 +404,9 @@ func artistToAPI(a Artist) api.AgendaArtist {
 		UserId: a.UserID, Email: a.Email, DisplayName: a.DisplayName, BookableOnline: a.BookableOnline,
 		Rules: make([]api.AgendaRule, 0, len(a.Rules)),
 	}
+	if a.Guest {
+		out.GuestName = &a.GuestName
+	}
 	for _, r := range a.Rules {
 		out.Rules = append(out.Rules, api.AgendaRule{Weekday: r.Weekday, StartMin: r.StartMin, EndMin: r.EndMin})
 	}

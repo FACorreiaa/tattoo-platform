@@ -19,10 +19,12 @@ interface TimeFieldsProps {
   errors: TimeErrors;
   timeZone: string;
   artists: readonly AgendaArtist[];
+  /** Whose it is already: they may have left since, and are then a choice of their own. */
+  current?: string | undefined;
 }
 
-/** Whose session it is, when the studio has several artists, then its day, hour and length in the studio's zone. */
-function TimeFields({ draft, patch, errors, timeZone, artists }: TimeFieldsProps): ReactElement {
+/** Whose session it is, when there is a choice, then its day, hour and length in the studio's zone. */
+function TimeFields({ draft, patch, errors, timeZone, artists, current }: TimeFieldsProps): ReactElement {
   const setArtist = useCallback(
     (artist: string) => {
       patch({ artist });
@@ -48,10 +50,12 @@ function TimeFields({ draft, patch, errors, timeZone, artists }: TimeFieldsProps
     [patch],
   );
   const durations = useMemo(() => durationOptions(), []);
-  const options = useMemo(
-    () => artists.map((artist) => ({ value: artist.userId, label: artistLabel(artist) })),
-    [artists],
-  );
+  const options = useMemo(() => {
+    const here = artists.map((artist) => ({ value: artist.userId, label: artistLabel(artist) }));
+    return current === undefined || here.some(({ value }) => value === current)
+      ? here
+      : [{ value: current, label: m.agenda_artist_gone() }, ...here];
+  }, [artists, current]);
   return (
     <>
       {options.length > 1 ? (

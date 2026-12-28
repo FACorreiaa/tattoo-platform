@@ -63,6 +63,15 @@ function ServiceRow({
   );
 }
 
+/** The artists to ask a time of: none while the studio takes no bookings; undefined with no services at all. */
+function bookableOf(offer: PublicBooking | undefined): string[] | undefined {
+  if (offer === undefined || offer.services.length === 0) {
+    return undefined;
+  }
+  const canBook = takesBookings(offer) && offer.services.some(({ bookableOnline }) => bookableOnline);
+  return canBook ? offer.artists.map(({ id }) => id) : [];
+}
+
 /**
  * What a studio sells and its policies, on its page. Asked for after the page has painted. The page is whole without
  * it, so a studio with nothing to show, or an answer that does not come, adds nothing.
@@ -72,8 +81,11 @@ function Offer({
   onServices,
 }: {
   slug: string;
-  /** Told whether there are services to show, once that is known; the same function from one render to the next. */
-  onServices?: ((hasServices: boolean) => void) | undefined;
+  /**
+   * Told the artists a visitor can ask a time of, undefined with no services to show, once that is known; the same
+   * function from one render to the next.
+   */
+  onServices?: ((bookable: readonly string[] | undefined) => void) | undefined;
 }): ReactElement | undefined {
   const [answer, setAnswer] = useState<{ slug: string; offer: PublicBooking | undefined }>();
   useEffect(() => {
@@ -82,7 +94,7 @@ function Offer({
       const offer = await getOffer(slug);
       if (live) {
         setAnswer({ slug, offer });
-        onServices?.((offer?.services.length ?? 0) > 0);
+        onServices?.(bookableOf(offer));
       }
     };
     void load();

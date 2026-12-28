@@ -485,22 +485,20 @@ var fixtures = []fixture{
 	},
 	{
 		table:  "intakes",
-		stance: denied, // leads carry visitors' contacts; guests see none
-		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
-			return fixtureIntake(ctx, q, tenantID)
-		},
+		stance: scoped, // a guest sees the leads routed to them (artist_user_id)
+		insert: fixtureIntake,
 	},
 	{
 		table:      "intake_assets",
-		stance:     denied, // a lead's images; guests see none
+		stance:     scoped, // a guest sees the images of the leads routed to them
 		idColumn:   "intake_id",
 		appendOnly: true,
-		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, _ uuid.UUID) (uuid.UUID, error) {
+		insert: func(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
 			// The lead and the media come first (both are foreign keys), so a guest's
 			// refused write of this fixture is refused by intakes' policy; the
 			// intake_assets policy itself is proved by the cross-tenant INSERT in
 			// assertAppendOnly.
-			intake, err := fixtureIntake(ctx, q, tenantID)
+			intake, err := fixtureIntake(ctx, q, tenantID, assignee)
 			if err != nil {
 				return uuid.Nil, err
 			}
@@ -767,13 +765,18 @@ func fixtureAgendaArtist(ctx context.Context, q *sqlc.Queries, tenantID, assigne
 	return a.UserID, err
 }
 
-// fixtureIntake creates a lead of no known client for tenantID and returns its id.
-func fixtureIntake(ctx context.Context, q *sqlc.Queries, tenantID uuid.UUID) (uuid.UUID, error) {
+// fixtureIntake creates a lead of no known client for tenantID, routed to the guest assignee or,
+// for uuid.Nil, to nobody, and returns its id.
+func fixtureIntake(ctx context.Context, q *sqlc.Queries, tenantID, assignee uuid.UUID) (uuid.UUID, error) {
+	var artist *uuid.UUID
+	if assignee != uuid.Nil {
+		artist = &assignee
+	}
 	i, err := q.CreateIntake(ctx, sqlc.CreateIntakeParams{
 		TenantID: tenantID, Name: ptr("Fixture"), InstagramHandle: ptr("fixture"), Locale: "pt-PT",
 		Idea: "Fixture", View: "front", Zone: "forearm", Side: "left",
 		WidthCm:       pgtype.Numeric{Int: big.NewInt(100), Exp: -1, Valid: true},
-		PreferredDays: []string{}, Mode: "form",
+		PreferredDays: []string{}, Mode: "form", ArtistUserID: artist,
 	})
 	return i.ID, err
 }

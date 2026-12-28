@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 
+import { useIsGuest } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
 import { Checkbox } from "@/ui/Checkbox.tsx";
 
@@ -12,13 +13,14 @@ interface NotifyClientProps {
   onChange: (isSelected: boolean) => void;
 }
 
-/** "Avisar o cliente", or, for one without an email, that the message is theirs to send afterwards. */
+/** "Avisar o cliente", or, for one without an email, who tells them. */
 function NotifyClient({ reach, isSelected, onChange }: NotifyClientProps): ReactElement | undefined {
+  const isGuest = useIsGuest();
   if (reach === undefined) {
     return undefined;
   }
   return reach === "hand" ? (
-    <p className="text-base text-muted-foreground">{m.session_tell_hand()}</p>
+    <p className="text-base text-muted-foreground">{isGuest ? m.session_tell_guest() : m.session_tell_hand()}</p>
   ) : (
     <div>
       <Checkbox

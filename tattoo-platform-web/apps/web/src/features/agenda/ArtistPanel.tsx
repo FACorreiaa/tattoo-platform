@@ -20,15 +20,16 @@ interface ArtistPanelProps {
 /** One artist: their name and hours, as a form or to read, their own calendar, then their time off. */
 function ArtistPanel({ studioSlug, artist, canEdit, isOwn, isHidden }: ArtistPanelProps): ReactElement {
   const headingId = `artist-${artist.userId}`;
+  const name = artistLabel(artist);
   return (
     <section aria-labelledby={headingId} hidden={isHidden}>
       <div className="flex flex-col gap-12">
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-1">
             <h2 id={headingId} className="text-xl font-semibold wrap-anywhere">
-              {artistLabel(artist)}
+              {name}
             </h2>
-            {artist.displayName === null ? undefined : (
+            {name === artist.email ? undefined : (
               <p className="text-sm wrap-anywhere text-muted-foreground">{artist.email}</p>
             )}
           </div>

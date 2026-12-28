@@ -8,6 +8,7 @@ import { reseed } from "./global-setup.ts";
 import { contextOptions, copy, navLinks, signIn, studioDay, switcher, switchStudio, typeDate } from "./support.ts";
 
 const say = copy("pt-PT");
+const GUEST_NAV = ["nav_home", "nav_agenda", "nav_intakes", "nav_portfolio", "nav_my_clients"].map((key) => say(key));
 const GUEST = "guest@estudio.test";
 const DEMO_STUDIO = "Estúdio Tinta Demo";
 const GUEST_STUDIO = "Estúdio Convidado";
@@ -59,7 +60,7 @@ test("the guest sees only their own clients, and switches to their studio and ba
     await switchStudio(page, say, { from: GUEST_STUDIO, to: DEMO_STUDIO });
   }
 
-  expect(await navLinks(page, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
+  expect(await navLinks(page, say)).toStrictEqual(GUEST_NAV);
   await Promise.all(
     ASSIGNED.map((name) => expect(page.getByTestId("client-row").filter({ hasText: name })).toBeVisible()),
   );
@@ -151,7 +152,7 @@ async function guestAccepts(guest: Page, journey: Journey): Promise<void> {
   // The home: the studio's name, the guest's newest posts (none yet), then their clients.
   await expect(guest.getByRole("heading", { level: 2, name: say("clients_title") })).toBeVisible();
   await expect(guest.getByText(say("clients_empty"))).toBeVisible();
-  expect(await navLinks(guest, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
+  expect(await navLinks(guest, say)).toStrictEqual(GUEST_NAV);
   expect(await seriousViolations(guest), "axe on the guest's empty client list").toStrictEqual([]);
 }
 
@@ -172,7 +173,7 @@ async function guestCreatesClient(guest: Page, journey: Journey): Promise<void> 
   await guest.waitForURL("**/app/clients");
   await expect(guest.getByTestId("client-row")).toHaveText([GUEST_CLIENT]);
   await expect(guest.locator(`a[href="/app/clients/${journey.guestClientId}"]`)).toBeVisible();
-  expect(await navLinks(guest, say)).toStrictEqual([say("nav_home"), say("nav_portfolio"), say("nav_my_clients")]);
+  expect(await navLinks(guest, say)).toStrictEqual(GUEST_NAV);
   expect(await seriousViolations(guest), "axe on the guest's one client").toStrictEqual([]);
 }
 
