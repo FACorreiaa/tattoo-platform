@@ -18,7 +18,9 @@ interface SendState {
 }
 
 interface UseSendOptions
-  extends Pick<IntakeFormProps, "intake" | "onGone" | "refreshRules" | "slug">, Pick<IntakeFormState, "client"> {
+  extends
+    Pick<IntakeFormProps, "intake" | "onGone" | "refreshRules" | "slug">,
+    Pick<IntakeFormState, "client" | "guest"> {
   place: FormPlace;
   work: IntakeWork;
   refusals: Refusals;
@@ -28,7 +30,7 @@ interface UseSendOptions
 
 /** Sending the draft. What was sent is in `useSent`: this page may have been remounted by then. */
 function useSend(options: UseSendOptions): SendState {
-  const { slug, place, intake, refreshRules, work, client, refusals } = options;
+  const { slug, place, intake, refreshRules, work, client, guest, refusals } = options;
   const { store, session, uploads } = work;
   const { visit } = place;
   const refused: FormOnPage["refused"] = (outcome) => {
@@ -42,7 +44,7 @@ function useSend(options: UseSendOptions): SendState {
     }
   };
   const known = client !== undefined;
-  const deps = { visit, slug, draft: store, session, uploads, intake, known, refreshRules };
+  const deps = { visit, slug, draft: store, session, uploads, intake, known, guest, refreshRules };
   useOnPage(visit, { deps, refused });
   useEffect(() => {
     // In time for "Enviar", and out of the way of the first screen.

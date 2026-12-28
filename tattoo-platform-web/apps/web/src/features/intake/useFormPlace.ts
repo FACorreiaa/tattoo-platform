@@ -26,6 +26,8 @@ declare module "@tanstack/react-router" {
 interface FormPlace extends Place {
   /** The form's steps, in order. */
   steps: readonly StepId[];
+  /** The guest artist in the address, which may be none or anything. */
+  artist: string | undefined;
   /** The screen the address names. */
   named: ScreenId;
   /** Opens a screen in front of this one. */
@@ -49,7 +51,8 @@ function placeOf({ intake, __TSR_key: key = "" }: { intake?: Place; __TSR_key?: 
  */
 function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
   const steps = stepsFor(offersStyles);
-  const { hash, state } = useFormLocation(slug);
+  const { hash, search, state } = useFormLocation(slug);
+  const { artist } = search as { artist?: string };
   const navigate = useNavigate();
   const { history } = useRouter();
   const goBack = useGoBack(history);
@@ -67,7 +70,7 @@ function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
         return;
       }
       const intake = { visit: at.visit, trail: [...at.trail, at.named], mark };
-      void navigate({ to: ".", hash: next, hashScrollIntoView: false, state: { intake } });
+      void navigate({ to: ".", search: true, hash: next, hashScrollIntoView: false, state: { intake } });
     },
     [here, navigate],
   );
@@ -78,7 +81,7 @@ function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
         return;
       }
       const intake = { visit: at.visit, trail: at.trail, mark: at.mark === "declined" ? undefined : at.mark };
-      void navigate({ to: ".", hash: next, hashScrollIntoView: false, replace: true, state: { intake } });
+      void navigate({ to: ".", search: true, hash: next, hashScrollIntoView: false, replace: true, state: { intake } });
     },
     [here, navigate],
   );
@@ -105,8 +108,8 @@ function useFormPlace(slug: string, offersStyles: boolean): FormPlace {
   }, [goBack, here]);
   const { visit, trail, mark } = placeOf(state);
   return useMemo(
-    () => ({ steps, visit, trail, mark, named: screenOf(steps, hash), open, backTo, rename, rewind }),
-    [steps, visit, trail, mark, hash, open, backTo, rename, rewind],
+    () => ({ artist, steps, visit, trail, mark, named: screenOf(steps, hash), open, backTo, rename, rewind }),
+    [artist, steps, visit, trail, mark, hash, open, backTo, rename, rewind],
   );
 }
 

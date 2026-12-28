@@ -65,6 +65,7 @@ function detailLines(intake: Intake): readonly Line[] {
   const { side, view, zone } = placement;
   const first = firstTattoo === true ? m.inbox_yes() : m.inbox_first_no();
   return [
+    [m.inbox_artist(), intake.artistName],
     [m.inbox_zone(), [ZONE_LABELS[zone](), VIEW_LABELS[view](), SIDE_LABELS[side]()].join(" · ")],
     [m.inbox_size(), sizeLabel(intake.widthCm, intake.heightCm)],
     [m.inbox_style(), styleName],

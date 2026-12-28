@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useMemo } from "react";
 
+import { useIsGuest } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
 import { linkButtonStyles } from "@/ui/buttonStyles.ts";
 
@@ -31,15 +32,18 @@ function SkeletonRows(): ReactElement {
   );
 }
 
-/** A studio with no request at all: what will come, and the form that brings it. */
+/** No request at all: what will come, and, to staff, the form that brings it, which is the studio's. */
 function NoIntakes({ studioSlug }: { studioSlug: string }): ReactElement {
+  const isGuest = useIsGuest();
   const params = useMemo(() => ({ slug: studioSlug }), [studioSlug]);
   return (
     <div className="flex flex-col items-start gap-4">
       <p className={LINE}>{m.inbox_empty()}</p>
-      <Link to="/$slug/intake" params={params} className={linkButtonStyles("primary")}>
-        {m.inbox_form_link()}
-      </Link>
+      {isGuest ? undefined : (
+        <Link to="/$slug/intake" params={params} className={linkButtonStyles("primary")}>
+          {m.inbox_form_link()}
+        </Link>
+      )}
     </div>
   );
 }

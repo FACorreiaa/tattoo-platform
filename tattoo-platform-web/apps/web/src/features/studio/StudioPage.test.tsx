@@ -193,13 +193,16 @@ describe(StudioRoute, () => {
 
     // West of UTC, midnight UTC on the 12th is still the 11th: a date read in the visitor's zone would slip.
     setHostZone("America/Los_Angeles");
-    renderStudio({ guestSpots: [{ name: "Rita Ink", startsOn: "2027-01-12", endsOn: "2027-01-20" }] }, NO_POSTS);
+    renderStudio(
+      { guestSpots: [{ artistId: "a1", name: "Rita Ink", startsOn: "2027-01-12", endsOn: "2027-01-20" }] },
+      NO_POSTS,
+    );
     // Read as it is: formatRange puts thin spaces around the dash, which a text query would collapse.
     const spots = await screen.findByRole("list", { name: m.studio_guest_spots_label() });
     const format = new Intl.DateTimeFormat(getLocale(), { day: "numeric", month: "long", timeZone: "UTC" });
     const dates = format.formatRange(new Date("2027-01-12T00:00:00Z"), new Date("2027-01-20T00:00:00Z"));
 
-    expect(spots.textContent).toBe(`${dates}${m.studio_guest_name({ name: "Rita Ink" })}`);
+    expect(spots.textContent.startsWith(`${dates}${m.studio_guest_name({ name: "Rita Ink" })}`)).toBe(true);
     expect(dates).toMatch(/12.*20/u);
   });
 

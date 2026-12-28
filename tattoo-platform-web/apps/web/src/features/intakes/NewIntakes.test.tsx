@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { m } from "@/paraglide/messages.js";
 import { renderRoutes } from "@/testing/renderRoutes.tsx";
+import { asMember } from "@/testing/session.tsx";
 import type { SeenRequest } from "@/testing/stubApi.ts";
 import { json, stubApi } from "@/testing/stubApi.ts";
 
@@ -21,7 +22,7 @@ function Home(): ReactElement {
 
 async function openHome(handler: Parameters<typeof stubApi>[0][string]): Promise<SeenRequest[]> {
   const seen = stubApi({ "GET /intakes": handler });
-  renderRoutes({ "/app": Home }, "/app");
+  renderRoutes({ "/app": asMember("owner", Home) }, "/app");
   await screen.findByText("posts");
   await waitFor(() => {
     if (seen.length === 0) {

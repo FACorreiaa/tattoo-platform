@@ -8,10 +8,15 @@ import { ManagePage } from "./ManagePage.tsx";
 
 /** The pages as the app shows them to the tests: remounted when the language changes. */
 function BookHarness(): ReactElement {
-  const service = new URLSearchParams(globalThis.location.search).get("service") ?? ONLINE.id;
+  const search = new URLSearchParams(globalThis.location.search);
+  const service = search.get("service") ?? ONLINE.id;
   return (
     <LocaleBoundary>
-      <BookPage slug="demo" serviceId={service === "none" ? undefined : service} />
+      <BookPage
+        slug="demo"
+        serviceId={service === "none" ? undefined : service}
+        artistId={search.get("artist") ?? undefined}
+      />
     </LocaleBoundary>
   );
 }

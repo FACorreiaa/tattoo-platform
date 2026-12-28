@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 
+import { useIsGuest } from "@/features/session/activeSession.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
 import type { ButtonVariant } from "@/ui/buttonStyles.ts";
@@ -16,10 +17,10 @@ interface TellClientProps {
 }
 
 /**
- * Tells a client without an email what the studio did. The message has a private link, minted when it is asked for,
+ * What staff send a client without an email about what the studio did. The message has a private link, minted when it is asked for,
  * so it is asked for only on a press, and once: then it stays, to be read, sent or copied.
  */
-function TellClient({ news, variant = "primary" }: TellClientProps): ReactElement {
+function StaffMessage({ news, variant }: Required<TellClientProps>): ReactElement {
   const { prepare, isPending, message, failure } = useClientMessage(news);
   if (message !== undefined) {
     return <PreparedMessage message={message} variant={variant} />;
@@ -33,6 +34,11 @@ function TellClient({ news, variant = "primary" }: TellClientProps): ReactElemen
       </Button>
     </div>
   );
+}
+
+/** A client without an email has to be told by hand: staff with a message, and a guest, who has none, in their words. */
+function TellClient({ news, variant = "primary" }: TellClientProps): ReactElement {
+  return useIsGuest() ? <p>{m.session_tell_guest()}</p> : <StaffMessage news={news} variant={variant} />;
 }
 
 export { TellClient };

@@ -269,13 +269,4 @@ describe(AgendaPage, () => {
       "/app/agenda/settings",
     );
   });
-
-  it("tells a guest it is not theirs, and asks nothing of the API", async () => {
-    expect.assertions(2);
-
-    const { seen } = openAgenda("/app/agenda", { role: "guest" });
-
-    await expect(screen.findByText(m.forbidden_for_guest())).resolves.toBeDefined();
-    expect(seen).toStrictEqual([]);
-  });
 });

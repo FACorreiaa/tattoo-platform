@@ -1,144 +1,16 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import type { ReactElement, RefObject } from "react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { isRefusal, isSessionLost, isStudioSwitch } from "@/lib/apiFailure.ts";
-import { formatSpotDates } from "@/lib/members.ts";
 import { m } from "@/paraglide/messages.js";
 import { Button } from "@/ui/Button.tsx";
-import { ModalDialog } from "@/ui/Dialog.tsx";
 import { ErrorNote } from "@/ui/ErrorNote.tsx";
-import { StatusBadge } from "@/ui/StatusBadge.tsx";
 
 import type { GuestSpot } from "./guestQueries.ts";
-import {
-  cancelSpot,
-  groupSpots,
-  guestFailureMessage,
-  spotsKey,
-  spotsQuery,
-  spotStatusBadge,
-  spotStatusLabel,
-} from "./guestQueries.ts";
-
-interface RowProps {
-  spot: GuestSpot;
-  studioSlug: string;
-  /** Current and upcoming spots can be cancelled; past ones are history. */
-  cancellable: boolean;
-  /** Called with the spot's id once it is cancelled, before the list reloads. */
-  onCancelled: (spotId: string) => void;
-  onSessionLost: (() => void) | undefined;
-}
-
-interface ConfirmCancelProps {
-  isPending: boolean;
-  error: Error | null;
-  close: () => void;
-  onConfirm: () => void;
-}
-
-function ConfirmCancel({ isPending, error, close, onConfirm }: ConfirmCancelProps): ReactElement {
-  return (
-    <>
-      <p className="text-base text-muted-foreground">{m.guest_cancel_body()}</p>
-      {error === null || isStudioSwitch(error) ? undefined : (
-        <ErrorNote>{guestFailureMessage(error, () => m.guest_cancel_failed())}</ErrorNote>
-      )}
-      <div className="flex flex-wrap justify-end gap-3">
-        <Button onPress={close}>{m.guest_cancel_keep()}</Button>
-        <Button variant="primary" isPending={isPending} onPress={onConfirm}>
-          {m.guest_cancel_confirm()}
-        </Button>
-      </div>
-    </>
-  );
-}
-
-/**
- * "Cancelar", then a dialog that asks first: it cannot be undone. A failure is said in the dialog. Once
- * cancelled, the row leaves for the past group and takes this button with it, so `GuestSpots` moves focus.
- */
-function CancelSpot({ spot, studioSlug, onCancelled, onSessionLost }: Omit<RowProps, "cancellable">): ReactElement {
-  const queryClient = useQueryClient();
-  const [isOpen, setIsOpen] = useState(false);
-  const { mutate, reset, isPending, error } = useMutation({
-    mutationFn: () => cancelSpot(spot.id),
-    // Still pending in both of these, so they close the dialog themselves, past the guard in `change`.
-    onSuccess: async () => {
-      onCancelled(spot.id);
-      await queryClient.invalidateQueries({ queryKey: spotsKey(studioSlug) });
-      setIsOpen(false);
-    },
-    onError: (failure) => {
-      // The console says these two, on the page the dialog would cover.
-      if (isSessionLost(failure) || isStudioSwitch(failure)) {
-        setIsOpen(false);
-      }
-      if (isSessionLost(failure)) {
-        onSessionLost?.();
-      }
-    },
-  });
-  const confirm = useCallback(() => {
-    mutate();
-  }, [mutate]);
-  const change = useCallback(
-    (next: boolean) => {
-      // A request on its way cannot be taken back: the dialog stays until it is answered.
-      if (isPending) {
-        return;
-      }
-      // A dialog opened again starts clean.
-      if (next) {
-        reset();
-      }
-      setIsOpen(next);
-    },
-    [isPending, reset],
-  );
-  const dialog = useCallback(
-    (close: () => void) => <ConfirmCancel isPending={isPending} error={error} close={close} onConfirm={confirm} />,
-    [isPending, error, confirm],
-  );
-  const label = m.guest_cancel_named({ name: spot.guestName });
-  const trigger = useMemo(() => <Button aria-label={label}>{m.common_cancel()}</Button>, [label]);
-  return (
-    <ModalDialog
-      title={m.guest_cancel_title({ name: spot.guestName })}
-      trigger={trigger}
-      closeLabel={m.common_close()}
-      isOpen={isOpen}
-      onOpenChange={change}
-    >
-      {dialog}
-    </ModalDialog>
-  );
-}
-
-/** A row: the guest's name in `foreground`; email and days in `muted-foreground`; the status badge and "Cancelar" trailing. */
-function SpotRow({ spot, studioSlug, cancellable, onCancelled, onSessionLost }: RowProps): ReactElement {
-  return (
-    <li className="flex min-h-14 flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-      <div className="flex min-w-0 flex-col gap-1">
-        <span data-slot="guest-name" className="text-base break-words text-foreground">
-          {spot.guestName}
-        </span>
-        <span className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-          <span className="tabular-nums">{formatSpotDates(spot)}</span>
-          <span className="break-all">{spot.email}</span>
-          {spot.announce ? <span>{m.guest_announced()}</span> : undefined}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-4">
-        <StatusBadge state={spotStatusBadge(spot)}>{spotStatusLabel(spot)}</StatusBadge>
-        {cancellable ? (
-          <CancelSpot spot={spot} studioSlug={studioSlug} onCancelled={onCancelled} onSessionLost={onSessionLost} />
-        ) : undefined}
-      </div>
-    </li>
-  );
-}
+import { groupSpots, guestFailureMessage, spotsQuery } from "./guestQueries.ts";
+import type { RowProps } from "./SpotRow.tsx";
+import { SpotRow } from "./SpotRow.tsx";
 
 interface GroupProps extends Omit<RowProps, "spot"> {
   title: string;

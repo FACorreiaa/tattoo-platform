@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useCallback, useMemo } from "react";
 
+import { useIsGuest } from "@/features/session/activeSession.ts";
 import { formatAgo } from "@/features/vip/vipFormat.ts";
 import { ZONE_LABELS } from "@/lib/intakeTerms.ts";
 
@@ -21,9 +22,9 @@ function Thumb({ image }: { image: MediaRef | undefined }): ReactElement {
   );
 }
 
-/** "Fineline · Antebraço · ~14 cm", without the style when the visitor had none in mind. */
-function factsOf({ styleName, zone, widthCm }: IntakeSummary): string {
-  return [styleName, ZONE_LABELS[zone](), sizeLabel(widthCm)].filter((part) => part !== undefined).join(" · ");
+/** "Fineline · Antebraço · ~14 cm · Rita Ink", without the style when the visitor had none in mind, or `artist`. */
+function factsOf({ styleName, zone, widthCm }: IntakeSummary, artist: string | undefined): string {
+  return [styleName, ZONE_LABELS[zone](), sizeLabel(widthCm), artist].filter((part) => part !== undefined).join(" · ");
 }
 
 interface IntakeRowProps {
@@ -34,6 +35,8 @@ interface IntakeRowProps {
 
 /** One request: its image, who asks, what for, and how long ago. The whole row opens the card. */
 function IntakeRow({ intake, takesFocus = false }: IntakeRowProps): ReactElement {
+  // A guest has only their own.
+  const artist = useIsGuest() ? undefined : intake.artistName;
   const params = useMemo(() => ({ intakeId: intake.id }), [intake.id]);
   // The card's way back returns to the filter that the request was found under.
   const search = useMemo(() => searchFor(intake.status), [intake.status]);
@@ -59,7 +62,7 @@ function IntakeRow({ intake, takesFocus = false }: IntakeRowProps): ReactElement
           <span className="text-base font-semibold wrap-anywhere text-foreground group-hover:text-primary-text">
             {intake.name}
           </span>
-          <span className="text-sm wrap-anywhere text-muted-foreground">{factsOf(intake)}</span>
+          <span className="text-sm wrap-anywhere text-muted-foreground">{factsOf(intake, artist)}</span>
         </span>
         <span className="shrink-0 text-sm text-muted-foreground">{formatAgo(intake.createdAt)}</span>
       </Link>

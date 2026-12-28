@@ -1,15 +1,16 @@
 import type { ReactElement } from "react";
 
-import type { ActiveSession } from "@/features/session/RequireSession.tsx";
+import { useActiveSession } from "@/features/session/activeSession.ts";
 import { useDocumentTitle } from "@/lib/useDocumentTitle.ts";
 import { m } from "@/paraglide/messages.js";
 import { CONSOLE_TITLE } from "@/ui/typography.ts";
 
 import { ErasedNote } from "./ErasedNote.tsx";
-import { IntakeGate } from "./IntakeGate.tsx";
 import { IntakeList } from "./IntakeList.tsx";
 
-function Inbox({ studio }: { studio: ActiveSession["studio"] }): ReactElement {
+/** `/app/intakes`: the studio's tattoo requests, or those sent to the guest who looks. */
+function IntakesPage(): ReactElement {
+  const { studio } = useActiveSession();
   useDocumentTitle(`${m.nav_intakes()} · ${studio.name}`);
   return (
     <section aria-labelledby="intakes-title" className="flex flex-col gap-8">
@@ -20,15 +21,6 @@ function Inbox({ studio }: { studio: ActiveSession["studio"] }): ReactElement {
       <IntakeList studioSlug={studio.slug} />
     </section>
   );
-}
-
-function renderInbox(studio: ActiveSession["studio"]): ReactElement {
-  return <Inbox studio={studio} />;
-}
-
-/** `/app/intakes`, staff only: the studio's tattoo requests. */
-function IntakesPage(): ReactElement {
-  return <IntakeGate>{renderInbox}</IntakeGate>;
 }
 
 export { IntakesPage };

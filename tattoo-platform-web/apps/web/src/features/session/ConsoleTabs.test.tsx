@@ -112,13 +112,19 @@ describe(ConsoleTabs, () => {
     expect(elsewhere.getAttribute("aria-current")).toBeNull();
   });
 
-  it("gives a guest their three screens and no Mais", async () => {
+  it("gives a guest their screens and no Mais", async () => {
     expect.assertions(2);
 
     tabsAt("/app", "guest");
     const bar = await screen.findByRole("navigation", { name: m.shell_nav_label() });
 
-    expect(linksIn(bar)).toStrictEqual([m.nav_home(), m.nav_portfolio(), m.nav_my_clients()]);
+    expect(linksIn(bar)).toStrictEqual([
+      m.nav_home(),
+      m.nav_agenda(),
+      m.nav_intakes(),
+      m.nav_portfolio(),
+      m.nav_my_clients(),
+    ]);
     expect(screen.queryByRole("button", { name: m.nav_more() })).toBeNull();
   });
 

@@ -47,7 +47,12 @@ async function getIntake(slug: string): Promise<IntakeAnswer> {
     if (response.status === NOT_FOUND) {
       return { found: false };
     }
-    return data === undefined ? { failed: true } : { found: true, intake: data, visitor };
+    if (data === undefined) {
+      return { failed: true };
+    }
+    // A page newer than the API it talks to, during a rollout, gets an answer with no guests, whatever the type says.
+    const sent: Partial<PublicIntake> = data;
+    return { found: true, intake: { ...data, guests: sent.guests ?? [] }, visitor };
   } catch {
     return { failed: true };
   }

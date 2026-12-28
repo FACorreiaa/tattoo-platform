@@ -32,6 +32,8 @@ interface SendDeps {
   intake: PublicIntake;
   /** The lead goes to the client of the visitor's personal link. */
   known: boolean;
+  /** The guest artist it is for; none for the studio. */
+  guest: PublicIntake["guests"][number] | undefined;
   /** Asks for the studio's rules again, after the API judged by others than the page's. */
   refreshRules: () => Promise<PublicIntake | undefined>;
 }
@@ -40,6 +42,7 @@ interface SendDeps {
 const DECLINES: readonly DeclineCode[] = ["declined_style", "declined_placement", "declined_cover_up"];
 const ABOUT_RULES: ReadonlySet<string> = new Set([
   ...DECLINES,
+  "invalid_artist",
   "invalid_style",
   "declined_below_minimum",
   "minimum_not_acknowledged",
@@ -123,7 +126,7 @@ async function deliver(token: string, body: SubmitIntake, deps: SendDeps): Promi
 
 /** Sends `answers`, the draft as it was at "Enviar", once. The hour's attempts are limited, so nothing here tries again. */
 async function sendIntake(answers: IntakeDraftStore["draft"], deps: SendDeps): Promise<SendOutcome> {
-  const { visit, session, intake, known } = deps;
+  const { visit, session, intake, known, guest } = deps;
   let token = "";
   try {
     token = await session.ensure();
@@ -140,7 +143,7 @@ async function sendIntake(answers: IntakeDraftStore["draft"], deps: SendDeps): P
   if (body === undefined) {
     return say(m.intake_error_request());
   }
-  return deliver(token, body, deps);
+  return deliver(token, guest === undefined ? body : { ...body, artistId: guest.id }, deps);
 }
 
 export type { SendDeps, SendOutcome };

@@ -964,6 +964,7 @@
   "intake_error_reload": "Para enviar o pedido, recarrega a página. As tuas respostas estão guardadas.",
   "intake_error_session": "O pedido esteve aberto demasiado tempo. As tuas respostas estão guardadas: envia outra vez.",
   "intake_error_request": "O estúdio não conseguiu ler uma das respostas. Revê o pedido e tenta outra vez.",
+  "intake_guest_gone": "Este artista já não recebe pedidos. Se enviares outra vez, o pedido vai para o estúdio.",
   "intake_declined_title": "{studio} não faz este trabalho",
   "intake_declined_style": "O estúdio não faz o estilo que escolheste.",
   "intake_declined_placement": "O estúdio não tatua esta zona: {zone}.",
@@ -1375,6 +1376,7 @@
   "book_service_gone_body": "Vê os outros serviços na página do estúdio, ou pede orçamento.",
   "book_artist_label": "Com quem",
   "book_with": "Com {artist}",
+  "book_pick_service": "Escolhe o que queres marcar.",
   "book_day_label": "Dia",
   "book_time_label": "Hora",
   "book_more_days": "Ver mais dias",
@@ -1600,5 +1602,10 @@
   "instagram_failed_photo": "Não foi publicado: o Instagram não aceitou uma das fotografias.",
   "instagram_failed_not_ready": "Não foi publicado: o Instagram demorou demasiado. Tenta outra vez.",
   "instagram_failed_refused": "Não foi publicado: o Instagram recusou. Tenta outra vez.",
-  "agenda_block_google": "Ocupado (Google Calendar)"
+  "agenda_block_google": "Ocupado (Google Calendar)",
+  "agenda_occupied": "Ocupado",
+  "session_tell_guest": "O cliente não tem email, por isso não é avisado. Escreve-lhe, ou pede ao estúdio que o faça.",
+  "guest_hours": "Horário",
+  "guest_hours_named": "Horário de {name}",
+  "inbox_artist": "Para"
 }

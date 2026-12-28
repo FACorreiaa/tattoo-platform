@@ -228,7 +228,7 @@ test("the owner's rules are the form's at once", async ({ page, request }) => {
   await expect(page.getByText(why)).toBeVisible();
 });
 
-test("a guest artist gets no requests and no rules", async ({ page }) => {
+test("a guest artist gets none of the studio's requests, and no rules", async ({ page }) => {
   await signIn(page, say, "guest@estudio.test");
   await page.waitForURL("**/app");
   // The session opens on either of the guest's two studios; they own the other one, which has requests and rules.
@@ -237,18 +237,11 @@ test("a guest artist gets no requests and no rules", async ({ page }) => {
     await switchStudio(page, say, { from: GUEST_STUDIO, to: DEMO_STUDIO });
   }
 
-  const asked: string[] = [];
-  page.on("request", (sent) => {
-    if (/\/api\/intakes?(?:\/|\?|$)/u.test(sent.url())) {
-      asked.push(sent.url());
-    }
-  });
   await page.goto("/app/studio");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("profile_owner_only_title"));
   await expect(page.getByRole("button", { name: say("rules_save") })).toHaveCount(0);
   await page.goto("/app/intakes");
-  await expect(page.getByText(say("forbidden_for_guest"))).toBeVisible();
-  const links = await navLinks(page, say);
-  expect(links.join(" ")).not.toContain(say("nav_intakes"));
-  expect(asked).toStrictEqual([]);
+  // The studio has requests; none was sent to the guest.
+  await expect(page.getByText(say("inbox_empty"))).toBeVisible();
+  await expect(page.getByRole("link", { name: say("inbox_form_link") })).toHaveCount(0);
 });

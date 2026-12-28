@@ -109,6 +109,8 @@ const FIELD_REFUSALS: Readonly<Record<string, FieldRefusal>> = {
 
 /** The refusals about no single answer, said on the summary. */
 const NOTES: Readonly<Record<string, () => string>> = {
+  // The rules were asked for again, so the next request goes to the studio, and the page says so.
+  invalid_artist: () => m.intake_guest_gone(),
   invalid_request: () => m.intake_error_request(),
   too_many_intakes: () => m.intake_error_too_many(),
   too_many_sessions: () => m.intake_error_too_many(),

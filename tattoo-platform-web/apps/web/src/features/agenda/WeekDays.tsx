@@ -5,11 +5,22 @@ import { m } from "@/paraglide/messages.js";
 import { Badge } from "@/ui/Badge.tsx";
 
 import type { AgendaDays } from "./agendaDays.ts";
-import { BlockRow, SessionRow } from "./AgendaRow.tsx";
-import type { DayRows } from "./weekRows.ts";
+import { BlockRow, OccupiedRow, SessionRow } from "./AgendaRow.tsx";
+import type { DayRow, DayRows } from "./weekRows.ts";
 import { weekRows } from "./weekRows.ts";
 
 type Names = ReadonlyMap<string, string> | undefined;
+
+function Row({ row, timeZone, names }: { row: DayRow; timeZone: string; names: Names }): ReactElement {
+  if (row.kind === "session") {
+    return <SessionRow session={row.session} timeZone={timeZone} names={names} />;
+  }
+  return row.kind === "occupied" ? (
+    <OccupiedRow row={row} timeZone={timeZone} />
+  ) : (
+    <BlockRow row={row} timeZone={timeZone} names={names} />
+  );
+}
 
 interface DayProps extends DayRows {
   agenda: AgendaDays;
@@ -24,13 +35,9 @@ function Day({ day, rows, agenda: { timeZone, today }, names }: DayProps): React
         <span>{dayTitle(day, today)}</span> {day === today ? <Badge>{m.agenda_today()}</Badge> : undefined}
       </h3>
       <ul className="divide-y divide-border border-y border-border">
-        {rows.map((row) =>
-          row.kind === "session" ? (
-            <SessionRow key={row.key} session={row.session} timeZone={timeZone} names={names} />
-          ) : (
-            <BlockRow key={row.key} row={row} timeZone={timeZone} names={names} />
-          ),
-        )}
+        {rows.map((row) => (
+          <Row key={row.key} row={row} timeZone={timeZone} names={names} />
+        ))}
       </ul>
     </section>
   );

@@ -208,17 +208,6 @@ describe("a card there is nothing to show on", () => {
     expect(screen.queryByRole("button", { name: m.client_create() })).toBeNull();
   });
 
-  it("asks nothing for a guest, and says the area is not theirs", async () => {
-    expect.assertions(2);
-
-    const seen = stubApi({});
-    openIntakes(PATH, "guest");
-
-    await expect(screen.findByText(m.forbidden_for_guest())).resolves.toBeDefined();
-
-    expect(seen).toStrictEqual([]);
-  });
-
   it("goes back to the filter it was opened from", async () => {
     expect.assertions(1);
 

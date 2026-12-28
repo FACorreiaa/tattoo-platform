@@ -124,13 +124,13 @@ const STUDIO: NavItem = {
 
 /**
  * All staff see the day's work, then what brings clients back, then what the public sees. Owners also run the
- * guest spots and the studio's page. A guest posts during their spot and sees their own clients, and nothing of
- * the agenda, the requests, the ranking, the campaigns, the insights, the polls or the styles. `portfolio` is empty
+ * guest spots and the studio's page. A guest has their own sessions, requests, posts and clients, and
+ * nothing of the ranking, the campaigns, the insights, the polls or the styles. `portfolio` is empty
  * where there is no portfolio to show.
  */
 function roleGroups(role: MemberRole, portfolio: readonly NavItem[]): readonly NavGroup[] {
   if (role === "guest") {
-    return [{ id: "everyday", items: [HOME, ...portfolio, MY_CLIENTS] }];
+    return [{ id: "everyday", items: [HOME, AGENDA, INTAKES, ...portfolio, MY_CLIENTS] }];
   }
   return [
     { id: "everyday", items: [HOME, AGENDA, INTAKES, CLIENTS] },

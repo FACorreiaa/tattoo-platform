@@ -964,6 +964,7 @@
   "intake_error_reload": "To send the request, reload the page. Your answers are saved.",
   "intake_error_session": "The request was open for too long. Your answers are saved: send it again.",
   "intake_error_request": "The studio could not read one of the answers. Check the request and try again.",
+  "intake_guest_gone": "This artist no longer takes requests. If you send it again, it goes to the studio.",
   "intake_declined_title": "{studio} does not do this work",
   "intake_declined_style": "The studio does not do the style you chose.",
   "intake_declined_placement": "The studio does not tattoo this part of the body: {zone}.",
@@ -1375,6 +1376,7 @@
   "book_service_gone_body": "See the other services on the studio's page, or ask for a quote.",
   "book_artist_label": "Who with",
   "book_with": "With {artist}",
+  "book_pick_service": "Choose what to book.",
   "book_day_label": "Day",
   "book_time_label": "Time",
   "book_more_days": "See more days",
@@ -1600,5 +1602,10 @@
   "instagram_failed_photo": "It was not published: Instagram did not take one of the photos.",
   "instagram_failed_not_ready": "It was not published: Instagram took too long. Try again.",
   "instagram_failed_refused": "It was not published: Instagram refused it. Try again.",
-  "agenda_block_google": "Busy (Google Calendar)"
+  "agenda_block_google": "Busy (Google Calendar)",
+  "agenda_occupied": "Busy",
+  "session_tell_guest": "The client has no email, so they are not told. Write to them, or ask the studio to.",
+  "guest_hours": "Hours",
+  "guest_hours_named": "{name}'s hours",
+  "inbox_artist": "For"
 }

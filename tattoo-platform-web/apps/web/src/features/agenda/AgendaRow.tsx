@@ -9,7 +9,7 @@ import { m } from "@/paraglide/messages.js";
 import type { Appointment } from "./agendaQueries.ts";
 import { personOf } from "./agendaText.ts";
 import { SessionBadges } from "./SessionBadges.tsx";
-import type { BlockOfDay } from "./weekRows.ts";
+import type { BlockOfDay, OccupiedOfDay } from "./weekRows.ts";
 
 /** Read between the two hours; the eye has the column. */
 const UNTIL = " – ";
@@ -108,6 +108,20 @@ function BlockRow({ row, timeZone, names }: BlockRowProps): ReactElement {
   );
 }
 
+/** Another artist's session, to a guest: when, and whose. Muted, as time off: it opens nothing. */
+function OccupiedRow({ row, timeZone }: { row: OccupiedOfDay; timeZone: string }): ReactElement {
+  const { artistName, endsAt, startsAt } = row.time;
+  return (
+    <li className={`${ROW} text-muted-foreground`}>
+      <Times startsAt={startsAt} endsAt={endsAt} timeZone={timeZone} />
+      <span className={ABOUT}>
+        <span className="text-base">{m.agenda_occupied()}</span>
+        {artistName === undefined ? undefined : <span className="text-sm wrap-anywhere">{artistName}</span>}
+      </span>
+    </li>
+  );
+}
+
 const SKELETON_WIDTHS = ["w-40", "w-52", "w-36"] as const;
 
 /** Rows on their way, shaped as the real ones. */
@@ -130,4 +144,4 @@ function SkeletonRows(): ReactElement {
   );
 }
 
-export { BlockRow, SessionRow, SkeletonRows };
+export { BlockRow, OccupiedRow, SessionRow, SkeletonRows };

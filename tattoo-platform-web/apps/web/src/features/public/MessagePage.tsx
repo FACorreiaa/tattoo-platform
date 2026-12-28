@@ -11,7 +11,7 @@ function MessagePage({ title, body, children }: { title: string; body: string; c
   return (
     <CenteredPage corner={Preferences}>
       <div className="flex flex-col gap-4">
-        <h1 className={PAGE_TITLE}>{title}</h1>
+        <h1 className={`${PAGE_TITLE} wrap-anywhere`}>{title}</h1>
         <p className="text-base text-muted-foreground">{body}</p>
       </div>
       {children}
