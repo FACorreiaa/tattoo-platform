@@ -476,7 +476,7 @@ type AgendaTickArgs struct{ TenantID uuid.UUID } // agenda_tick, unique per tena
 
 **Built differently** (Tasks 11 and 12):
 - The queue has no route of its own: it opens on `/app/agenda` (`?reminders=open`), because a route adds to every public page's first load.
-- `appointment_reminders` (migration 00026) has an `id`, with the plan's key as a `UNIQUE`, and the tick queues every row still `queued`, not only what it inserted.
+- `appointment_reminders` (migration 00028) has an `id`, with the plan's key as a `UNIQUE`, and the tick queues every row still `queued`, not only what it inserted.
 - A client with an email gets a card too, after a refused mail or 8 failed tries.
 - The aftercare mail has the link to the session's page, not the text.
 - A card's message is asked for with "Preparar mensagem", which mints its link; "Enviado" comes after it.

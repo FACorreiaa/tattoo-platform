@@ -438,7 +438,7 @@ A campaign's audience is VIP tiers plus, optionally, the clients with no tier. S
 | `intakes` | tenant, denied | A submitted intake, which is the lead: `status` `new`/`replied`/`booked`/`archived`, a `client_id` or else a name and a phone or Instagram handle (`CHECK`; contacts checked as on `clients`), the answers as typed columns and `croqui` (jsonb). `replied_at` is when the studio first answered, by a reply or by booking straight away; later moves leave it alone, and `NULL` is not answered, or answered before migration 00024 and moved on since. Staff may erase one that has no client, in any status (migration 00021); one with a client is only archived, and erasing the client removes it |
 | `intake_assets` | tenant, denied | A lead's images: `kind` `reference`/`croqui`, `position` 0 to 2; a media is in at most one lead and cannot be deleted while in one. Written once (`app_runtime` has no `UPDATE` or `DELETE`); goes with its lead, by the foreign key's cascade |
 
-**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, 00026, reminders, and 00027, Instagram):**
+**Phase 2c (migrations 00022, agenda, 00023, public booking, 00025, connected calendars, 00027, Instagram, and 00028, reminders):**
 
 | Table | Scope | Notes |
 |---|---|---|

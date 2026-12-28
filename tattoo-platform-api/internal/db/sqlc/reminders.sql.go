@@ -143,7 +143,7 @@ type ListReminderCandidatesRow struct {
 	ClientEmail *string
 }
 
-// The reminders of sessions (00026_reminders.sql). Guests see none. Run with rls.WithTenant.
+// The reminders of sessions (00028_reminders.sql). Guests see none. Run with rls.WithTenant.
 // The confirmed and completed sessions that start after from_at and by to_at, with the email of
 // their client. Which of them a reminder is due for is dueKinds's to say.
 func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCandidatesParams) ([]ListReminderCandidatesRow, error) {
