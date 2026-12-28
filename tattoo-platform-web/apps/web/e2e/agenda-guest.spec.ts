@@ -92,7 +92,7 @@ async function openHours(page: Page): Promise<void> {
 async function askGuest(page: Page): Promise<void> {
   await page.goto("/demo");
   await guestLine(page)
-    .getByRole("link", { name: say("offer_book"), exact: true })
+    .getByRole("link", { name: say("studio_guest_book_named", { artist: NAME }), exact: true })
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("book_with", { artist: NAME }));
   await checkLarge(page, "what to ask a guest for");
@@ -133,7 +133,7 @@ test("a visitor books a guest artist, who confirms it and sees when the owner is
   // With no hours yet, the guest is only asked for a quote.
   await visitor.goto("/demo");
   await guestLine(visitor)
-    .getByRole("link", { name: say("intake_ask") })
+    .getByRole("link", { name: say("studio_guest_ask_named", { artist: NAME }), exact: true })
     .click();
   await expect(visitor.getByText(`${DEMO_STUDIO} · ${NAME}`)).toBeVisible();
   await check(visitor, "the intake for a guest");

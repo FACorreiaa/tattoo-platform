@@ -35,10 +35,6 @@ function open(booking: Handler): Promise<HTMLElement> {
   return screen.findByRole("list", { name: m.studio_guest_spots_label() });
 }
 
-function describedBy(link: HTMLElement): string | null | undefined {
-  return document.querySelector(`[id="${link.getAttribute("aria-describedby")}"]`)?.textContent;
-}
-
 describe(GuestSpots, () => {
   beforeEach(async () => {
     // The late part, here already: how long a chunk takes to load is not what these tests are about.
@@ -55,7 +51,7 @@ describe(GuestSpots, () => {
 
     const artists = [...OFFER.artists, { id: RITA.artistId, displayName: RITA.name }];
     const spots = await open(json(200, { ...OFFER, artists }));
-    const links = await within(spots).findAllByRole("link", { name: m.offer_book() });
+    const links = await within(spots).findAllByRole("link", { name: m.studio_guest_book_named({ artist: RITA.name }) });
 
     expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
       `/demo/book?artist=${RITA.artistId}`,
@@ -70,15 +66,12 @@ describe(GuestSpots, () => {
     expect.assertions(2);
 
     const spots = await open(booking);
-    const links = await within(spots).findAllByRole("link", { name: m.intake_ask() });
+    const links = await within(spots).findAllByRole("link", { name: m.studio_guest_ask_named({ artist: RITA.name }) });
 
     expect(links.map((link) => link.getAttribute("href"))).toStrictEqual([
       `/demo/intake?artist=${RITA.artistId}`,
       `/demo/intake?artist=${RITA.artistId}`,
     ]);
-    expect(links.map((link) => describedBy(link))).toStrictEqual([
-      m.studio_guest_name({ name: RITA.name }),
-      m.studio_guest_name({ name: RITA.name }),
-    ]);
+    expect(links.map((link) => link.textContent)).toStrictEqual([m.intake_ask(), m.intake_ask()]);
   });
 });

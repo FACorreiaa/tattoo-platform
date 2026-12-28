@@ -519,7 +519,9 @@ controls are the gallery's filter and its "Ver mais", a ghost `Button`.
   on its own 44 px line after a plain icon (never a network's mark), `primary-text`, or `inverse-foreground`
   on the band: Instagram and TikTok as `@handle` (the network is said to screen readers), a website as its
   host, an email as the address.
-- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}".
+- **Guest spots.** One `card` panel each: the days in the display face at `text-2xl`, then "Guest: {name}", then
+  one ghost link, "Marcar" when they take bookings online and "Pedir orçamento" when not, whose accessible name says
+  with whom, because the page's own "Pedir orçamento" is another.
   The days come from `Intl` in the page's locale and are read in UTC, so they never move with the visitor's
   time zone.
 - **Gallery.** Each post's cover image (the photo of the chosen Tipo, else the first), uncropped

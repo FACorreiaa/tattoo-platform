@@ -78,6 +78,8 @@
   "studio_link_tiktok": "TikTok",
   "studio_guest_spots_label": "Guest spots",
   "studio_guest_name": "Guest: {name}",
+  "studio_guest_book_named": "Book with {artist}",
+  "studio_guest_ask_named": "Ask for a quote from {artist}",
   "studio_how_title": "How it works",
   "studio_how_idea_title": "Share your idea",
   "studio_how_idea_body": "Say the style, the size and where on the body. You can add reference images.",

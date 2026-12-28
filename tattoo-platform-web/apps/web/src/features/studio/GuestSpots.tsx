@@ -18,11 +18,6 @@ function spotDates(locale: string, spot: PublicGuestSpot): string {
   return format.formatRange(new Date(`${spot.startsOn}T00:00:00Z`), new Date(`${spot.endsOn}T00:00:00Z`));
 }
 
-/** The id of a spot's name in the page: an artist can have several spots. */
-function nameId({ artistId, startsOn }: PublicGuestSpot): string {
-  return `guest-${artistId}-${startsOn}`;
-}
-
 async function loadGuestAsk(): Promise<typeof GuestAsk> {
   const module = await import("./GuestAsk.tsx");
   return module.GuestAsk;
@@ -53,9 +48,9 @@ function GuestSpots({
       className="mx-auto grid w-full max-w-page gap-4 px-4 pt-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-3"
     >
       {spots.map((spot) => (
-        <li key={nameId(spot)} className="flex min-w-0 flex-col gap-1 rounded-md bg-card p-4">
+        <li key={`${spot.artistId} ${spot.startsOn}`} className="flex min-w-0 flex-col gap-1 rounded-md bg-card p-4">
           <span className="font-serif text-2xl font-medium tracking-display">{spotDates(locale, spot)}</span>
-          <span id={nameId(spot)} className="text-base break-words text-muted-foreground">
+          <span className="text-base break-words text-muted-foreground">
             {m.studio_guest_name({ name: spot.name })}
           </span>
           {/* As tall as the link, so that nothing moves when it comes. */}
@@ -65,7 +60,7 @@ function GuestSpots({
                 slug={slug}
                 artistId={spot.artistId}
                 isBookable={bookable.includes(spot.artistId)}
-                describedBy={nameId(spot)}
+                name={spot.name}
               />
             )}
           </div>
