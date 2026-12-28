@@ -9120,7 +9120,7 @@ components:
           description: The tag group the style is in; left out for an ungrouped one.
     PublicIntake:
       type: object
-      required: [studioName, locale, styles, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
+      required: [studioName, locale, styles, guests, excludedZones, acceptsCoverUps, minSessionCents, budgetOptionsCents, currency, chat]
       properties:
         studioName:
           type: string
@@ -9131,6 +9131,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/IntakeStyle"
+        guests:
+          type: array
+          description: The guest artists a request can be for, each once.
+          items:
+            $ref: "#/components/schemas/IntakeGuest"
         excludedZones:
           type: array
           items:
@@ -9155,6 +9160,16 @@ components:
         chat:
           type: boolean
           description: Whether step 1 can be a chat.
+    IntakeGuest:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: As the studio announces them.
     IntakePhoneCountry:
       type: object
       description: >-
@@ -9178,7 +9193,7 @@ components:
         artistId:
           type: string
           format: uuid
-          description: The guest artist it is for, one of the public page's guestSpots; left out for the studio.
+          description: The guest artist it is for, one of PublicIntake.guests; left out for the studio.
         styleId:
           type: string
           format: uuid

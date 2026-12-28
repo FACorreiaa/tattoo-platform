@@ -46,6 +46,13 @@ func (s site) spots(t *testing.T, set string) {
 func TestSubmitForGuest(t *testing.T) {
 	s := newSite(t)
 	_, guest := s.announcedGuest(t)
+	guests := func() []api.IntakeGuest {
+		t.Helper()
+		return ok[api.PublicIntake](t, s.call(t, http.MethodGet, "/public/studios/alpha/intake", "", nil)).Guests
+	}
+	if got := guests(); len(got) != 1 || got[0] != (api.IntakeGuest{Id: guest, Name: "Guest"}) {
+		t.Errorf("the form can be for %+v, want the guest", got)
+	}
 	s.send201(t, s.session(t), "", with("artistId", guest))
 	if got := s.text(t, `SELECT artist_user_id::text FROM intakes`); got != guest.String() {
 		t.Fatalf("the lead is for %q, want the guest", got)
@@ -77,6 +84,9 @@ func TestSubmitForGuest(t *testing.T) {
 			starts_on = current_date - 1, ends_on = current_date + 1`)
 		s.spots(t, c.change)
 		refused(c.name, guest)
+		if got := guests(); got == nil || len(got) != 0 {
+			t.Errorf("%s: the form can be for %+v, want an empty list", c.name, got)
+		}
 	}
 	if got := s.text(t, `SELECT count(*)::text FROM intakes`); got != "2" {
 		t.Errorf("%s leads, want the two that were taken", got)

@@ -114,7 +114,7 @@ ORDER BY s.user_id, s.starts_on, s.id;
 -- name: ListPublicGuestDays :many
 -- The days a visitor may ask for a guest: those of their confirmed and announced spots that are not
 -- over on the studio's calendar at now, as ListAnnouncedGuestSpots, without its limit of six.
-SELECT s.user_id, s.starts_on, s.ends_on
+SELECT s.user_id, s.guest_name, s.starts_on, s.ends_on
 FROM guest_spots s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE s.status = 'confirmed'

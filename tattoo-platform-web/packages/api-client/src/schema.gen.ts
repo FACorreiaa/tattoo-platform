@@ -3569,6 +3569,8 @@ export interface components {
             /** @description The studio's default locale. */
             locale: string;
             styles: components["schemas"]["IntakeStyle"][];
+            /** @description The guest artists a request can be for, each once. */
+            guests: components["schemas"]["IntakeGuest"][];
             excludedZones: components["schemas"]["Zone"][];
             acceptsCoverUps: boolean;
             /** Format: int32 */
@@ -3583,6 +3585,12 @@ export interface components {
             /** @description Whether step 1 can be a chat. */
             chat: boolean;
         };
+        IntakeGuest: {
+            /** Format: uuid */
+            id: string;
+            /** @description As the studio announces them. */
+            name: string;
+        };
         /** @description The country whose phone numbers the studio takes without a country code, by the studio's time zone. Left out when that names none: every number then needs its code. */
         IntakePhoneCountry: {
             /** @description The country code, such as "+351". */
@@ -3593,7 +3601,7 @@ export interface components {
         SubmitIntake: {
             /**
              * Format: uuid
-             * @description The guest artist it is for, one of the public page's guestSpots; left out for the studio.
+             * @description The guest artist it is for, one of PublicIntake.guests; left out for the studio.
              */
             artistId?: string;
             /**

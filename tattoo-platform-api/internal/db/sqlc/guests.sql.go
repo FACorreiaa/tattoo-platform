@@ -342,7 +342,7 @@ func (q *Queries) ListOwnGuestSpots(ctx context.Context) ([]ListOwnGuestSpotsRow
 }
 
 const listPublicGuestDays = `-- name: ListPublicGuestDays :many
-SELECT s.user_id, s.starts_on, s.ends_on
+SELECT s.user_id, s.guest_name, s.starts_on, s.ends_on
 FROM guest_spots s
 JOIN tenants t ON t.id = s.tenant_id
 WHERE s.status = 'confirmed'
@@ -352,9 +352,10 @@ ORDER BY s.user_id, s.starts_on, s.id
 `
 
 type ListPublicGuestDaysRow struct {
-	UserID   uuid.UUID
-	StartsOn time.Time
-	EndsOn   time.Time
+	UserID    uuid.UUID
+	GuestName string
+	StartsOn  time.Time
+	EndsOn    time.Time
 }
 
 // The days a visitor may ask for a guest: those of their confirmed and announced spots that are not
@@ -368,7 +369,12 @@ func (q *Queries) ListPublicGuestDays(ctx context.Context, now time.Time) ([]Lis
 	items := []ListPublicGuestDaysRow{}
 	for rows.Next() {
 		var i ListPublicGuestDaysRow
-		if err := rows.Scan(&i.UserID, &i.StartsOn, &i.EndsOn); err != nil {
+		if err := rows.Scan(
+			&i.UserID,
+			&i.GuestName,
+			&i.StartsOn,
+			&i.EndsOn,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
