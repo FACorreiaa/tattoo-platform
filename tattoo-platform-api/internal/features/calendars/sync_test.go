@@ -846,18 +846,22 @@ func TestEraseCountsEventsOutOfReach(t *testing.T) {
 // The connection stops working after the erase has queued the removal: nothing asks again, so the
 // log must say that the event stays.
 func TestEventLeftIsLogged(t *testing.T) {
-	for name, change := range map[string]string{
-		"broken":        `UPDATE calendar_connections SET status = 'needs_reauth'`,
-		"may not write": `UPDATE calendar_connections SET scopes = '{}'`,
+	for name, change := range map[string]func(*desk){
+		"broken": func(d *desk) { d.exec(t, d.artist, `UPDATE calendar_connections SET status = 'needs_reauth'`) },
+		"may not write": func(d *desk) {
+			d.fake.Untick(calendars.ScopeAppCalendars)
+			d.connect(t, d.artist)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := linked(t)
 			id := d.book(t, d.artist, monday)
 			d.works(t, 1)
 			d.erase(t, id)
-			d.exec(t, d.artist, change)
+			change(d)
 			log := captured(t)
-			d.silent(t, 1)
+			d.drain(t)
+			d.holds(t, d.artist, id)
 			if !strings.Contains(log.String(), "calendar event left") {
 				t.Errorf("nothing says so in the log:\n%s", log)
 			}
