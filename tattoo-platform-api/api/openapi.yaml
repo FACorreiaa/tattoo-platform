@@ -10408,7 +10408,7 @@ components:
         policyVersion:
           type: integer
           description: >-
-            The version of the studio's policies the client accepted; 0 when it had none.
+            The version of the studio's policies the client accepted; 0 when it had none to show.
         submittedAt:
           type: string
           format: date-time

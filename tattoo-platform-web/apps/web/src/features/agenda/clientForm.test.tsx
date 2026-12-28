@@ -103,6 +103,17 @@ describe("what the client sent before a session, on its page", () => {
     },
   );
 
+  it("no longer says that the client can fill it in once the session has started", async () => {
+    expect.assertions(2);
+
+    const { seen } = await openSession(reading({ startsAt: "2027-01-02T10:00:00Z", endsAt: "2027-01-02T11:00:00Z" }));
+    await waitFor(() => {
+      expect(seen.some(({ key }) => key === READ_FORM)).toBe(true);
+    });
+
+    expect(screen.queryByText(m.session_form_none())).toBeNull();
+  });
+
   it("does not ask for the form of a request, which has none", async () => {
     expect.assertions(1);
 

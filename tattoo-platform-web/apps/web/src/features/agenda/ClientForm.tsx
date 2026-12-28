@@ -7,6 +7,7 @@ import { AgendaFailed } from "./AgendaFailed.tsx";
 import { FormFacts } from "./FormFacts.tsx";
 import { isRequest } from "./sessionActions.ts";
 import { clientFormQuery } from "./sessionQueries.ts";
+import { useHasStarted } from "./useHasStarted.ts";
 import type { OneSession } from "./useSession.ts";
 
 const TITLE_ID = "client-form";
@@ -21,8 +22,9 @@ function ClientForm({ studioSlug, session, agenda }: ClientFormProps): ReactElem
     ...clientFormQuery(studioSlug, session.id),
     enabled: !isRequest(session),
   });
+  const hasStarted = useHasStarted(session.startsAt);
   const form = data?.form;
-  const isMissing = data !== undefined && form === undefined && session.status === "confirmed";
+  const isMissing = data !== undefined && form === undefined && session.status === "confirmed" && !hasStarted;
   if (form === undefined && !isMissing && error === null) {
     return undefined;
   }

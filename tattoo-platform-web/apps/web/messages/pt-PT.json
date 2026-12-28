@@ -1471,6 +1471,7 @@
   "form_missing": "Não foi possível carregar a ficha.",
   "form_adult_label": "Tens 18 anos ou mais?",
   "form_minor": "Esta ficha é só para quem tem 18 anos ou mais. Nada foi enviado. Fala com o estúdio antes da sessão.",
+  "form_minor_sent": "Esta ficha é só para quem tem 18 anos ou mais. O estúdio ainda tem a que enviaste antes. Fala com o estúdio antes da sessão.",
   "form_optional": "O que ainda não souberes, deixa em branco.",
   "form_yes": "Sim",
   "form_no": "Não",

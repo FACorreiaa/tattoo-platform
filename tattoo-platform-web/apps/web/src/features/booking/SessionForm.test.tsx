@@ -59,6 +59,32 @@ describe("the form before a session, on its private link", () => {
     expect(sent(seen)).toStrictEqual([]);
   });
 
+  it("does not tell someone who sent one before that nothing was sent", async () => {
+    expect.assertions(3);
+
+    await openLink({
+      [MANAGE]: appointment({ status: "confirmed", form: "submitted" }),
+      [FORM_READ]: form({ state: "submitted", submittedAt: "2027-01-03T10:00:00Z" }),
+    });
+    await press(m.form_change());
+    choose(m.form_adult_label(), m.form_no());
+
+    expect(screen.getByText(m.form_minor_sent())).toBeDefined();
+    expect(screen.queryByText(m.form_minor())).toBeNull();
+    expect(screen.queryByRole("button", { name: m.form_submit() })).toBeNull();
+  });
+
+  it("reads out that the studio has it, with the title that takes the focus", async () => {
+    expect.assertions(2);
+
+    await openForm({ [FORM_READ]: bare() });
+    ofAge();
+    await press(m.form_submit());
+
+    expect(focused()).toBe(m.form_title());
+    expect(screen.getByText(m.form_sent()).id).toBe(document.activeElement?.getAttribute("aria-describedby"));
+  });
+
   it("starts with what the request said", async () => {
     expect.assertions(4);
 

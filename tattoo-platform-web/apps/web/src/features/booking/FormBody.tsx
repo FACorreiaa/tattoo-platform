@@ -18,7 +18,7 @@ interface FormBodyProps {
   state: Pick<SessionFormState, "change" | "errors" | "isSending" | "problem" | "submit">;
 }
 
-/** Whether they are of age first: only then the rest, and nothing is sent of who is not. */
+/** Whether they are of age first: only then the rest, and nothing is sent of who is not. The studio keeps what they sent before. */
 function FormBody({ form, answers, state }: FormBodyProps): ReactElement {
   const { errors, problem, isSending, change, submit } = state;
   const ages = useMemo(
@@ -45,7 +45,9 @@ function FormBody({ form, answers, state }: FormBodyProps): ReactElement {
     <form noValidate className="flex flex-col gap-6" onSubmit={send}>
       <ChipGroup label={m.form_adult_label()} value={answers.adult} onChange={changeAdult} options={ages} />
       <div aria-live="polite" className="empty:hidden">
-        {answers.adult === "no" ? <p className="text-base">{m.form_minor()}</p> : undefined}
+        {answers.adult === "no" ? (
+          <p className="text-base">{form.submittedAt === undefined ? m.form_minor() : m.form_minor_sent()}</p>
+        ) : undefined}
       </div>
       {answers.adult === "yes" ? (
         <>

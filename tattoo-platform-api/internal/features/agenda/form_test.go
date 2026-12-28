@@ -243,6 +243,26 @@ func TestFormPolicyChanged(t *testing.T) {
 	}
 }
 
+// A studio that emptied its policies shows none, so nobody accepted any.
+func TestFormWithPoliciesTakenBack(t *testing.T) {
+	s := newSite(t)
+	id := s.session(t, s.ana(t), on(20, 10))
+	raw := s.link(t, id)
+	for _, text := range []string{"Old terms.", ""} {
+		want[api.StudioPolicies](t, s.call(t, s.owner, http.MethodPut, "/agenda/policies", map[string]any{
+			"deposit": text, "cancellation": "", "minAge": 0, "preCare": "", "aftercare": "",
+		}), http.StatusOK)
+	}
+	now := s.form(t, raw)
+	if now.Policies != nil || now.Version == 0 {
+		t.Fatalf("the form is %+v, want a version and no policies", now)
+	}
+	want[formBody](t, s.sendForm(t, raw, filled(map[string]any{"acknowledgedPolicyVersion": now.Version})), http.StatusOK)
+	if got := s.staffForm(t, s.artist, id).Form; got == nil || got.Version != 0 {
+		t.Errorf("staff see %+v, want no policies accepted", got)
+	}
+}
+
 func TestFormRefusesFields(t *testing.T) {
 	s := newSite(t)
 	raw := s.link(t, s.session(t, s.ana(t), on(20, 10)))

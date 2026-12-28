@@ -9,6 +9,7 @@ import { FormBody } from "./FormBody.tsx";
 import type { SessionFormProps } from "./useSessionForm.ts";
 import { useSessionForm } from "./useSessionForm.ts";
 
+const NEWS_ID = "session-form-news";
 const PROBLEM = '[aria-invalid="true"], [data-needs-answer]';
 
 /** The form a studio asks for before a session: folded to one button until it is wanted, and again once it is sent. */
@@ -26,12 +27,19 @@ function SessionForm(props: SessionFormProps): ReactElement {
   }, [moves]);
   return (
     <section ref={root} aria-labelledby="session-form" className="flex max-w-(--container-prose) flex-col gap-4">
-      <h2 id="session-form" tabIndex={-1} className="text-xl font-semibold">
+      <h2
+        id="session-form"
+        tabIndex={-1}
+        aria-describedby={stage.kind === "folded" ? NEWS_ID : undefined}
+        className="text-xl font-semibold"
+      >
         {m.form_title()}
       </h2>
       {stage.kind === "folded" ? (
         <>
-          <p className="text-base">{isSent ? m.form_sent() : m.form_lead()}</p>
+          <p id={NEWS_ID} className="text-base">
+            {isSent ? m.form_sent() : m.form_lead()}
+          </p>
           <Button variant={isSent ? "ghost" : "primary"} className="self-start" onPress={open}>
             {isSent ? m.form_change() : m.form_open()}
           </Button>

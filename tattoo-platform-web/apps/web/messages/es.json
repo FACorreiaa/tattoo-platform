@@ -1471,6 +1471,7 @@
   "form_missing": "No se ha podido cargar la ficha.",
   "form_adult_label": "¿Tienes 18 años o más?",
   "form_minor": "Esta ficha es solo para quien tiene 18 años o más. No se ha enviado nada. Habla con el estudio antes de la sesión.",
+  "form_minor_sent": "Esta ficha es solo para quien tiene 18 años o más. El estudio aún tiene la que enviaste antes. Habla con el estudio antes de la sesión.",
   "form_optional": "Lo que aún no sepas, déjalo en blanco.",
   "form_yes": "Sí",
   "form_no": "No",

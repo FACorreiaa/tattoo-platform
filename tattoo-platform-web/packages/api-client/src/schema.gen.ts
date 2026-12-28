@@ -4298,7 +4298,7 @@ export interface components {
         };
         SubmittedForm: {
             details: components["schemas"]["FormDetails"];
-            /** @description The version of the studio's policies the client accepted; 0 when it had none. */
+            /** @description The version of the studio's policies the client accepted; 0 when it had none to show. */
             policyVersion: number;
             /** Format: date-time */
             submittedAt: string;

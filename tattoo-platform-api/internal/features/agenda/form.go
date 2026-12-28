@@ -156,7 +156,10 @@ func (s *Service) SubmitForm(ctx context.Context, studioID uuid.UUID, raw string
 			return ErrPolicyOutdated
 		}
 		form.TenantID, form.AppointmentID = studioID, id
-		form.PolicyVersion, form.SubmittedAt = int32(policies.Version), now //nolint:gosec // it came from an int4
+		form.SubmittedAt = now
+		if !policies.empty() { // the client was shown none, so they accepted none
+			form.PolicyVersion = int32(policies.Version) //nolint:gosec // it came from an int4
+		}
 		stored, err := q.PutAppointmentForm(ctx, form)
 		out = PublicForm{State: formSubmitted, Details: toDetails(&stored), SubmittedAt: &stored.SubmittedAt, Policies: policies}
 		return err

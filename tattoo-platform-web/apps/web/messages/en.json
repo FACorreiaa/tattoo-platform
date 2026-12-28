@@ -1471,6 +1471,7 @@
   "form_missing": "The form could not be loaded.",
   "form_adult_label": "Are you 18 or over?",
   "form_minor": "This form is only for people who are 18 or over. Nothing was sent. Talk to the studio before the session.",
+  "form_minor_sent": "This form is only for people who are 18 or over. The studio still has the one you sent before. Talk to the studio before the session.",
   "form_optional": "Leave blank whatever you don't know yet.",
   "form_yes": "Yes",
   "form_no": "No",
