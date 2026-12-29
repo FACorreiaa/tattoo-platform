@@ -53,10 +53,10 @@ async function visit(browser: Browser, path: string): Promise<{ ms: number; kib:
     await session.send("Network.emulateNetworkConditions", FOUR_G);
     await session.send("Emulation.setCPUThrottlingRate", { rate: SLOWER_CPU });
     let bytes = 0;
-    const pictures: string[] = [];
+    const files: string[] = [];
     page.on("request", (request) => {
-      if (request.resourceType() === "image") {
-        pictures.push(request.url());
+      if (["image", "script"].includes(request.resourceType())) {
+        files.push(request.url());
       }
     });
     session.on("Network.loadingFinished", ({ encodedDataLength }) => {
@@ -75,8 +75,9 @@ async function visit(browser: Browser, path: string): Promise<{ ms: number; kib:
           }).observe({ type: "largest-contentful-paint", buffered: true });
         }),
     );
-    // The server's preload of the cover, the app's own and the <img> must all ask for the same file.
-    expect(pictures, "no picture is asked for twice").toStrictEqual([...new Set(pictures)]);
+    // The server's preload of the cover, the app's own and the <img> must all ask for the same file; so must the
+    // server's preload of a script and what imports it.
+    expect(files, "no picture or script is asked for twice").toStrictEqual([...new Set(files)]);
     return { ...largest, kib: bytes / 1024 };
   } finally {
     await context.close();

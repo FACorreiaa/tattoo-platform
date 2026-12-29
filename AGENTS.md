@@ -75,7 +75,7 @@ as a real pilot, so it is demo-grade polish on production-grade foundations.
   *Theme work, PR B (the owner's "measure, then raise in its own commit"): `/$slug` raised to 115 KiB, because shadcn's `cn` brings tailwind-merge (about 10 KiB) into the shared entry with the public footer's pickers (measured 111.4). `/u/$token` lowered to 120 KiB (measured 115.7 without React Aria).*
   *Owner decision 2026-12-20: `/$slug` raised to 120 KiB (measured 114.7 after Phase 2d), so that Phase 2b's routes have room.*
   *Phase 2b slice 1: `/$slug/intake` is gated at 160 KiB (measured 159.9). Its optional parts (a style's posts, the privacy dialog, the image upload) load with `import()`; keep it that way.*
-  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog, what sends the intake (`sendIntake`), a guest's link on `/$slug` (`GuestAsk`) and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.9 now) passes its 160. `/$slug` measures 119.9 of its 120.*
+  *Phase 2c slice 2: `/$slug/book` is gated at 150 KiB (measured 149.9) and `/$slug/booking/$token` at 130 KiB (129.8). Every route's list of preloads sits in the entry of every page, so these two routes, the sign-in pages, the privacy dialog, what sends the intake (`sendIntake`), a guest's link on `/$slug` (`GuestAsk`) and the parts a public page can stand without, like the console's, load what they import once their own chunk is here (`LEAN_CHUNK` in `vite.config.ts`). Without that `/$slug/intake` (159.9 now) passes its 160. `/$slug` measures 119.9 of its 120. On a first visit to `/$slug/book` the server names its files in the HTML instead (`page-files.json`, ARCHITECTURE.md), which costs the entry nothing.*
   *Phase 2c slice 5: a module that the intake shares with another page can become a chunk of its own in the intake's first load, and even the words of `m.intake_*` do. So the form before a session has its own fields and `form_*` messages; do not merge the two without measuring.*
 - Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
@@ -262,7 +262,7 @@ tattoo-platform-api/                 Go module tt-platform-api, Go 1.27.5
                                      secretbox (AES-256-GCM for vendor tokens at rest),
                                      vendorapi (the errors every vendor adapter returns),
                                      webapp (the web build and /api/ on one origin; WEB_DIR; link
-                                     previews written into the public pages)
+                                     previews and first files written into the public pages)
   internal/features/                 tenancy, identity, clients, guests, vip, consent, campaigns,
                                      styles, insights, polls, portfolio, intake, agenda, calendars, social,
                                      privacy

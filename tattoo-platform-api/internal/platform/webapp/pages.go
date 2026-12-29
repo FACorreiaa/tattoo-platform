@@ -90,17 +90,16 @@ func describe(shell []byte, p Page) []byte {
 	return shellTitle.ReplaceAllLiteral(shell, []byte(b.String()))
 }
 
-// servePage answers with the described shell, or reports false when path has nothing to say.
+// servePage answers with shell, described, or reports false when path has nothing to say.
 // It is not compressed: it is made anew for each request and is under 5 KB, so a gzip writer
 // (about 1 MB of memory) would cost more than it saves.
-func (s site) servePage(w http.ResponseWriter, r *http.Request, pages Pages) bool {
+func servePage(w http.ResponseWriter, r *http.Request, pages Pages, shell file) bool {
 	ctx, cancel := context.WithTimeout(r.Context(), pageTimeout)
 	defer cancel()
 	p, ok := pages.Page(ctx, r.URL.Path)
 	if !ok {
 		return false
 	}
-	shell := s[indexFile]
 	b := describe(shell.plain, p)
 	file{plain: b, contentType: shell.contentType, etag: etagOf(b), cacheControl: shell.cacheControl}.serve(w, r)
 	return true

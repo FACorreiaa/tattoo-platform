@@ -11,6 +11,7 @@
     "src",
     "scripts",
     "paraglide.options.ts",
+    "pageFiles.ts",
     "e2e",
     "vite.config.ts",
     "playwright.config.ts",

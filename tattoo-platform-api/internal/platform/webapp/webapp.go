@@ -51,6 +51,8 @@ type file struct {
 // theme, when given, replaces the build's own on the shell's <html data-theme> (config
 // checks that it is a slug); a shell without that attribute is refused.
 //
+// A page in the build's page-files.json gets a shell that also names the page's own files.
+//
 // pages, when not nil, writes what a public page is about into its shell, and draws cards.
 func New(api http.Handler, files fs.FS, theme string, pages Pages) (http.Handler, error) {
 	site, err := load(files, theme)
@@ -61,6 +63,10 @@ func New(api http.Handler, files fs.FS, theme string, pages Pages) (http.Handler
 		if err := checkTitle(site[indexFile].plain); err != nil {
 			return nil, err
 		}
+	}
+	listed, err := site.takePageFiles()
+	if err != nil {
+		return nil, err
 	}
 	stripped := http.StripPrefix(apiPrefix, api)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +80,7 @@ func New(api http.Handler, files fs.FS, theme string, pages Pages) (http.Handler
 		case strings.HasPrefix(r.URL.Path, apiPrefix+"/"):
 			stripped.ServeHTTP(w, r)
 		default:
-			site.serve(w, r, pages)
+			site.serve(w, r, pages, listed)
 		}
 	}), nil
 }
@@ -168,7 +174,7 @@ func contentType(name string) string {
 	}
 }
 
-func (s site) serve(w http.ResponseWriter, r *http.Request, pages Pages) {
+func (s site) serve(w http.ResponseWriter, r *http.Request, pages Pages, listed []listedPage) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -189,16 +195,16 @@ func (s site) serve(w http.ResponseWriter, r *http.Request, pages Pages) {
 			w.Header().Set("Referrer-Policy", "same-origin")
 			w.Header().Set("X-Robots-Tag", "noindex")
 		}
+		f = s.shellOf(r.URL.Path, listed)
 		if pages != nil {
 			if strings.HasSuffix(r.URL.Path, cardFile) {
 				serveCard(w, r, pages)
 				return
 			}
-			if s.servePage(w, r, pages) {
+			if servePage(w, r, pages, f) {
 				return
 			}
 		}
-		f = s[indexFile]
 	}
 	f.serve(w, r)
 }

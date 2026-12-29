@@ -83,6 +83,14 @@ one image serves any theme (DESIGN.md section 3).
 itself learns its address only once the app and the studio's data are here, with the gallery's photos right behind
 it; on 4G that was 2.3 s to the largest paint, and 1.0 s with the preload (`vp run web#speed`).
 
+**The booking form's files come with the app.** Its route is a lean chunk (`LEAN_CHUNK` in `vite.config.ts`), so the
+app does not know what the route loads until the route is here: two trips, one after the other, before anything is
+asked of the API. The web build therefore writes `page-files.json`, the files of `/$slug/book` (`pageFiles.ts`), and
+at boot `webapp` makes that page a shell that names them. On 4G the largest paint went from 1.8 s to 1.0 s. The
+server refuses a list that names a file the build does not have; `tools/check-bundle.ts` fails when the list is
+missing or is not what the page loads. The list is not the Vite manifest because the image does not keep that. Another
+page joins in `vite.config.ts`, and `checkPageFiles` in `check-bundle.ts` must then expect it.
+
 **Shared links.** The apps that preview a link (WhatsApp, Instagram, iMessage) run no script, so
 `webapp` writes the title, the description and the `og:` tags into the shell of the public
 pages: `/{slug}`, `/{slug}/p/{id}`, `/{slug}/intake` and `/{slug}/poll/{id}`. What they say comes

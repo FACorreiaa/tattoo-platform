@@ -6,6 +6,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
 
+import { pageFiles } from "./pageFiles.ts";
 import { paraglideOptions } from "./paraglide.options.ts";
 
 const apiTarget = process.env["TP_API_URL"] ?? "http://localhost:8080";
@@ -41,8 +42,9 @@ const LEAN_CHUNK =
  * names. A lean chunk keeps only its stylesheets there (Vite loads them from this list; today the app has one, in
  * index.html). What it costs: the shared parts of a console screen, of a booking page, of the privacy dialog, of what
  * sends the intake or of a late part are found once its own chunk is here, one round trip later. The booking pages and the
- * login pay it so that the studio's page and the intake, which more people open, do not carry their lists. The other
- * public routes and index.html preload everything.
+ * login pay it so that the studio's page and the intake, which more people open, do not carry their lists; a first visit
+ * to the booking form does not, because the server names its files in the page (`pageFiles`). The other public routes
+ * and index.html preload everything.
  */
 function preloadsOf(file: string, deps: string[], { hostType }: { hostType: "html" | "js" }): string[] {
   return hostType === "js" && LEAN_CHUNK.test(file) ? deps.filter((dep) => dep.endsWith(".css")) : deps;
@@ -56,6 +58,7 @@ export default defineConfig({
     tailwindcss(),
     // Regenerates src/paraglide from messages/*.json on every dev, build and test run.
     paraglideVitePlugin({ ...paraglideOptions, strategy: [...paraglideOptions.strategy] }),
+    pageFiles({ "/$slug/book": "src/routes/$slug.book.tsx" }),
   ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("src", import.meta.url)) },
