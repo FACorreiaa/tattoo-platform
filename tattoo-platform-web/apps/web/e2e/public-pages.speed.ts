@@ -2,7 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
 import { deleteAllPosts, publishPost, setProfile, signedInStudio, uploadImage } from "./fixtures/images.ts";
-import { contextOptions, copy, signIn } from "./support.ts";
+import { bookableService, contextOptions, copy, signIn } from "./support.ts";
 
 // The design spec: the largest thing on a public page is there within 2 seconds on 4G. Each visit is a first
 // one, with nothing cached, on a phone about four times slower than this machine.
@@ -120,7 +120,9 @@ test("each public page shows within two seconds on 4G", async ({ page, browser }
   await signIn(page, copy("pt-PT"));
   await page.waitForURL("**/app");
   const post = await furnish(page);
-  for (const path of ["/demo", post, "/demo/intake", "/demo/book"]) {
+  // Without a service the page has only a sentence to show.
+  const book = `/demo/book?service=${await bookableService(page.request)}`;
+  for (const path of ["/demo", post, "/demo/intake", book]) {
     // oxlint-disable-next-line no-await-in-loop -- as in middleVisit
     expect.soft(await middleVisit(browser, path), `${path}, the middle of ${VISITS} visits`).toBeLessThan(LIMIT_MS);
   }

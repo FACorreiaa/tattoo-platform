@@ -203,8 +203,20 @@ function contextOptions(options: MaybeOptions): BrowserContextOptions {
   return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
 }
 
+/** The id of the first service that a visitor can book at the demo studio. */
+async function bookableService(request: APIRequestContext): Promise<string> {
+  const response = await request.get("/api/public/studios/demo/booking");
+  const body: unknown = await response.json();
+  const id = /"services":\[\{[^}]*"id":"(?<id>[\w-]+)"/u.exec(JSON.stringify(body))?.groups?.["id"];
+  if (id === undefined) {
+    throw new Error(`the demo studio has nothing to book: GET /booking answered ${response.status()}`);
+  }
+  return id;
+}
+
 export type { Copy, Locale, Outbox };
 export {
+  bookableService,
   campaignCounts,
   clientIdByName,
   contextOptions,

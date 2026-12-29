@@ -7,7 +7,7 @@ import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { expectKeyboard, expectStill } from "./keyboard.ts";
 import { checkScreen } from "./reflow.ts";
-import { clientIdByName, contextOptions, copy, signIn } from "./support.ts";
+import { bookableService, clientIdByName, contextOptions, copy, signIn } from "./support.ts";
 
 // Every screen, opened once: axe in each theme and mode, and nothing sticking out on the smallest phone at twice
 // the text size. A new route fails the first test until it is listed here. One owner sign-in for the file.
@@ -114,7 +114,8 @@ test.beforeAll(async ({ browser }, testInfo) => {
     audience: { tierIds: [], includeUntiered: true },
     body: "Olá {name}! Temos novidades no {studio}.",
   });
-  made.ids = { post, poll, campaign, client: await clientIdByName(page.request, "Vasco Antunes") };
+  const service = await bookableService(page.request);
+  made.ids = { post, poll, campaign, service, client: await clientIdByName(page.request, "Vasco Antunes") };
   await page.close();
 });
 
