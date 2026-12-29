@@ -71,6 +71,41 @@ func TestStudioPage(t *testing.T) {
 	}
 }
 
+// The page leads with its cover, so the shell asks for it at once: with the addresses of the API's answer and the
+// sizes the page itself gives it (heroSizes in the web app), or the browser fetches a second one.
+func TestStudioPageAsksForItsCover(t *testing.T) {
+	w := newWorld()
+	cover := func(width, height int) *tenancy.Image {
+		return &tenancy.Image{MediaID: coverID, Width: width, Height: height, Variants: []media.Variant{
+			{Box: 400, Width: 400, Height: 250, Ext: "jpg"}, {Box: 800, Width: 790, Height: 500, Ext: "jpg"},
+		}}
+	}
+	at := "/api/public/media/casa-negra/" + coverID.String()
+	for _, tc := range []struct {
+		width, height int
+		sizes         string
+	}{
+		// The cases of publicImage.test.ts.
+		{1600, 1067, "(min-width: 64rem) 59vw, (min-width: 40rem) 100vw, 188vw"},
+		{1000, 1500, "(min-width: 64rem) 59vw, 100vw"},
+		{3000, 1000, "(min-width: 64rem) 59vw, (min-width: 40rem) 169vw, 375vw"},
+		{1600, 1000, "(min-width: 64rem) 59vw, (min-width: 40rem) 100vw, 200vw"},
+	} {
+		w.page.Cover = cover(tc.width, tc.height)
+		p, _ := w.service().Page(t.Context(), "/casa-negra")
+		if want := at + "/400.jpg 400w, " + at + "/800.jpg 790w"; p.First.SrcSet != want || p.First.Sizes != tc.sizes {
+			t.Errorf("%d×%d: first = %+v, want %q at %q", tc.width, tc.height, p.First, want, tc.sizes)
+		}
+	}
+	if p, _ := w.service().Page(t.Context(), "/casa-negra/intake"); p.First.SrcSet != "" {
+		t.Errorf("the form asks for %+v, a picture it does not show", p.First)
+	}
+	w.page.Cover = nil
+	if p, _ := w.service().Page(t.Context(), "/casa-negra"); p.First.SrcSet != "" {
+		t.Errorf("without a cover: %+v", p.First)
+	}
+}
+
 func TestAPNGIsSharedSmaller(t *testing.T) {
 	w := newWorld()
 	w.page.Profile.Cover = &tenancy.Image{MediaID: coverID, Variants: []media.Variant{{Box: 400, Ext: "png"}, {Box: 800, Ext: "png"}}}

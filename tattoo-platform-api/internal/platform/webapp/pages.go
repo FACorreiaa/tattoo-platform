@@ -27,6 +27,13 @@ type Page struct {
 	Image                        string // absolute
 	ImageWidth, ImageHeight      int
 	ImageAlt                     string
+	First                        Picture // what the page leads with; the zero Picture for none
+}
+
+// Picture is an image in several sizes, as the page's own <img> has it: srcset and sizes, letter for letter, or
+// the browser fetches it twice.
+type Picture struct {
+	SrcSet, Sizes string
 }
 
 // Pages describes the public pages. path is the request's, starting with a slash.
@@ -48,7 +55,7 @@ func checkTitle(shell []byte) error {
 	return nil
 }
 
-// describe is the shell with p's title and preview tags in place of its title. Every value
+// describe is the shell with p's title, preview tags and first picture in place of its title. Every value
 // is text a studio wrote, so every value is escaped. There is no og:url: apps would open it
 // in place of the link that was shared, and drop the gallery filter in its query.
 func describe(shell []byte, p Page) []byte {
@@ -73,6 +80,12 @@ func describe(shell []byte, p Page) []byte {
 		}
 		tag("property", "og:image:alt", p.ImageAlt)
 		tag("name", "twitter:card", "summary_large_image")
+	}
+	// The page learns of its picture only once the app and the studio are here. Said in the HTML, it is on its way
+	// with them, and before the photos below it.
+	if p.First.SrcSet != "" {
+		b.WriteString("\n    " + `<link rel="preload" as="image" imagesrcset="` + html.EscapeString(p.First.SrcSet) +
+			`" imagesizes="` + html.EscapeString(p.First.Sizes) + `" fetchpriority="high" />`)
 	}
 	return shellTitle.ReplaceAllLiteral(shell, []byte(b.String()))
 }

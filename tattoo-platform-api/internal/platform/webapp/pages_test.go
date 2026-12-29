@@ -81,6 +81,19 @@ func TestASharedPageDescribesItself(t *testing.T) {
 	}
 }
 
+func TestAPageAsksForItsFirstPicture(t *testing.T) {
+	p := webapp.Page{Title: "Casa Negra", First: webapp.Picture{SrcSet: `/a/400.jpg 400w, /a/800.jpg" 800w`, Sizes: "(min-width: 64rem) 59vw, 100vw"}}
+	body := servePages(t, p, http.MethodGet, "/casa-negra").Body.String()
+	want := `<link rel="preload" as="image" imagesrcset="/a/400.jpg 400w, /a/800.jpg&#34; 800w" imagesizes="(min-width: 64rem) 59vw, 100vw" fetchpriority="high" />`
+	if !strings.Contains(body, want) {
+		t.Errorf("no %s in\n%s", want, body)
+	}
+	p.First = webapp.Picture{}
+	if body := servePages(t, p, http.MethodGet, "/casa-negra").Body.String(); strings.Contains(body, "imagesrcset") {
+		t.Errorf("a page without one asks for it:\n%s", body)
+	}
+}
+
 func TestOtherPagesKeepTheShell(t *testing.T) {
 	for _, target := range []string{"/", "/app/clients", "/u/tok", "/auth/verify?token=x", "/ghost"} {
 		if got := servePages(t, casaNegra, http.MethodGet, target).Body.String(); got != pageShell {
