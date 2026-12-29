@@ -4090,7 +4090,7 @@ export interface components {
             requests: components["schemas"]["Appointment"][];
             bookingPauseReason?: components["schemas"]["BookingPauseReason"];
             needsOutcome: components["schemas"]["Appointment"][];
-            /** @description How many reminders wait to be sent by hand (listReminderQueue). */
+            /** @description How many reminders and expired requests wait to be told by hand (listReminderQueue). */
             remindersToSend: number;
         };
         InstagramConnection: {

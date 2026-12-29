@@ -10031,7 +10031,7 @@ components:
         remindersToSend:
           type: integer
           description: >-
-            How many reminders wait to be sent by hand (listReminderQueue).
+            How many reminders and expired requests wait to be told by hand (listReminderQueue).
     InstagramConnection:
       type: object
       required: [status]

@@ -294,6 +294,7 @@ Before release:
 - [ ] Known by the owner: the first tick in the day (09:00 to 21:00) mails clients of sessions booked before the release, those booked with "Avisar o cliente" unticked too, and sends the aftercare, where the studio has a text, for sessions that ended one to three days before
 - [ ] Known by the owner: a session 24 to 48 hours away at the first tick gets the 48 h reminder at once and the 24 h one later, one 2 to 24 hours away the 24 h one at once (each only if the session was confirmed and had its time 2 hours before that reminder was due), and for a client without an email each of these, and the aftercare of a session that ended 24 to 72 hours before, becomes a card at once
 - [ ] Known by whoever deploys: the migration's Down runs only after the image is rolled back, because the new image reads the table on every agenda
+- [ ] Known by the owner: the first tick after the cards of expired requests are released makes one for each request that expired before it, whose client has no email and whose time ended less than 72 hours ago, those staff already wrote to by hand too
 
 Later:
 - [ ] No switch per studio to turn the 48 h and 24 h reminders off (the aftercare stops when its text is empty)
