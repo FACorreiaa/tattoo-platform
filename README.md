@@ -193,6 +193,7 @@ tattoo-platform/
   Taskfile.yml  docker-compose.yml
   .github/workflows/         ci-api.yml, ci-web.yml
   docs/superpowers/          spec and phase plans
+  docs/manual-tests.md       what to try by hand in the live app
   tattoo-platform-api/       Go module tt-platform-api
     api/openapi.yaml         the API contract; server and client are generated from it
     cmd/server, cmd/migrate, cmd/seed, cmd/create-studio, cmd/add-member, cmd/pilot-report

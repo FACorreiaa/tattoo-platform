@@ -9,7 +9,7 @@ tests, and write the PR beside it. Do not tick partial work; split the line inst
 this file disagree, the spec wins: fix this file in the same change.
 
 **The pilot comes first (owner decision, 2026-12-24).** The spec's MVP is 8 features + the pilot
-launch. Done: 3 of 8 (1, clients and VIP; 6, studio profile; 8, insights and polls). What a studio
+launch. Done: 4 of 8 (1, clients and VIP; 2, guest artists; 6, studio profile; 8, insights and polls). What a studio
 needs every day is built first; the AI chat, the placement sketch (croqui) and the design shop wait
 until the pilot goal is met, and what the artists ask for then decides which comes first.
 
@@ -17,9 +17,10 @@ until the pilot goal is met, and what the artists ask for then decides which com
 weeks, and each gets at least 2 real requests a week. `task pilot` shows the numbers; the bio link is
 checked by eye.
 
-**Order now:** staff access and pilot numbers, public booking (2c slice 2), daily counters, Google
-Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram cross-post. Status on
-2026-12-24. Feature 8 and the lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
+**Order:** staff access and pilot numbers, public booking (2c slice 2), daily counters, Google
+Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram cross-post. All built
+on 2026-12-29; Google Calendar and Instagram stay off until the owner's accounts with them exist.
+Feature 8 and the lines marked *(feedback)* come from the pilot artist's review (spec, "Pilot feedback (2026-12-17)").
 
 **Phase 2 is planned as four plans** (2a studio page and portfolio, 2b intake, 2c agenda and Instagram, 2d insights and polls from the pilot feedback); see `docs/superpowers/plans/2026-12-16-phase-2a-studio-page-and-portfolio.md`, "Phase 2 split", and the Phase 2d plan below.
 
@@ -44,7 +45,7 @@ Calendar, reminders, the pre-appointment form, guests in the agenda, Instagram c
 - [x] Guest role, invites, guest spots, access window, guest-scoped RLS (#4)
 - [x] Guest-spot announcement campaign (#4)
 - [x] Public side: announced spots on `/{slug}` (#15)
-- [ ] Booking and intake routed to the guest (2c slice 4) *(built; ticked when it merges)*
+- [x] Booking and intake routed to the guest (2c slice 4, PR #61)
 - [x] Guest posts credited (#15)
 
 ## Phase 2: intake, agenda, portfolio, studio profile
@@ -230,12 +231,12 @@ blocks the pilot. Fix one with a test, then tick it here with its PR.
 - [ ] "Voltar à agenda" keeps the week and the artist
 - [ ] `invalid_request` on a write says something: today it shows nothing (`sessionQueries.ts:40`, `useSessionDesk.ts:114`)
 - [ ] Test rows for moving only the day and only the length of a session
-- [ ] An artist who leaves the studio while they have future sessions: the move form cannot keep them as the artist (`TimeFields.tsx:57`)
+- [x] An artist who leaves the studio while they have future sessions: the move form keeps them as the artist, and the agenda says they have left (PR #61)
 - [ ] A change of time zone minds future time off: `FutureAppointmentsExist` ignores it, so an all-day block is no longer all day in the new zone
 
 ## Booking follow-ups (Phase 2c slice 2, not blocking)
 
-- [ ] Before a live studio opens online booking: a public name, weekly hours, services marked for online booking, and its policies
+- [ ] Before a live studio opens online booking: a public name, weekly hours, services marked for online booking, and its policies. To try it with a guest artist: `docs/manual-tests.md`
 - [x] After the first deploy: `Referrer-Policy` of a `/{slug}/booking/{token}` page, checked in production on 2026-12-24. The ingress replaces the header with `strict-origin-when-cross-origin`, so other sites see only the origin, and the page's `<meta>` says same-origin
 - [x] `pilot-report` counts booking requests ("asked online"), by the week they were asked for; one called off before an answer is no cancelled session, and a confirmed one counts in the week it was confirmed. The nightly purge still takes old ones that came to nothing out of past weeks
 - [ ] Owners already reached are mailed again when a later owner's mail fails; the new-lead mail does the same
