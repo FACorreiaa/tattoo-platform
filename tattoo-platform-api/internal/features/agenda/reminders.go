@@ -19,7 +19,8 @@ import (
 
 // What a client is reminded of: the session, twice, and how to look after the tattoo. The tick
 // makes each reminder once, for the time the session has (appointment_reminders). Its mail is a
-// job, and what a mail cannot do is a card for staff.
+// job, and what a mail cannot do is a card for staff. So is a request that expired and whose
+// client has no email: KindExpired is no reminder, but its card is one of these rows.
 
 // The kinds of reminder. They are about the session's time, not about a change of it, so none
 // of them is the session's last mail (tellIn), and worthSending stands where fits, late and
@@ -43,6 +44,9 @@ const (
 	// The aftercare is due between these after the session's end.
 	aftercareFrom  = 24 * time.Hour
 	aftercareUntil = 72 * time.Hour
+	// expiredUntil is how long after the time that was asked for staff may still say that a request
+	// expired. One can end two hours before that time, in the night or on a day off.
+	expiredUntil = 72 * time.Hour
 	// Nobody is reminded of anything before dayStart or from dayEnd on, by the studio's clock.
 	dayStart, dayEnd = 9, 21
 	// settleTimeout bounds storing what became of a reminder's mail, which is tried settleTries
@@ -118,6 +122,8 @@ func (k Kind) worthSending(a *sqlc.Appointment, startsAt time.Time, aftercare st
 		return a.Status == statusConfirmed && now.Before(a.StartsAt)
 	case KindAftercare:
 		return aftercare != "" && (a.Status == statusConfirmed || a.Status == statusCompleted) && now.Before(a.EndsAt.Add(aftercareUntil))
+	case KindExpired: // CreateExpiredCards has this in SQL too
+		return a.Status == statusExpired && now.Before(a.EndsAt.Add(expiredUntil))
 	}
 	return false
 }
@@ -135,6 +141,25 @@ func nextMorning(now time.Time, loc *time.Location) time.Time {
 		return morning
 	}
 	return WallTime(y, m, d+1, dayStart*60, loc)
+}
+
+// queueExpiredCards makes a card of each request that expired and whose client has no email, once.
+// It looks at what is stored and not at what the tick has just marked: any write marks old
+// requests (expireDue), and so does a server of a version that makes no cards.
+func (s *Service) queueExpiredCards(ctx context.Context, tenantID uuid.UUID) error {
+	var made int64
+	err := s.db.WithTenant(ctx, rls.System(tenantID), func(q *sqlc.Queries) error {
+		var err error
+		made, err = q.CreateExpiredCards(ctx, s.now())
+		return err
+	})
+	if err != nil {
+		return wrap("queue expired cards", err)
+	}
+	if made > 0 {
+		slog.InfoContext(ctx, "cards of expired requests made", "tenant_id", tenantID, "cards", made)
+	}
+	return nil
 }
 
 // queueReminders makes the studio's reminders that are due, each once for the time its session
@@ -348,6 +373,7 @@ type Reminder struct {
 	ArtistID      uuid.UUID
 	ClientName    string
 	Phone         string // "" when neither the session nor its client has one
+	Instagram     string // the handle, likewise
 	ServiceName   string
 	StartsAt      time.Time
 	EndsAt        time.Time
@@ -374,6 +400,7 @@ func (s *Service) ReminderQueue(ctx context.Context, p tenancy.Principal) (Remin
 				ID: r.ID, Kind: Kind(r.Kind), AppointmentID: a.ID, ArtistID: a.ArtistUserID, ServiceName: a.ServiceName, StartsAt: a.StartsAt, EndsAt: a.EndsAt,
 				// As the agenda names them, and the phone the link is made with (clientPhone).
 				ClientName: firstSet(r.ClientName, a.Name), Phone: firstSet(a.PhoneE164, r.ClientPhoneE164),
+				Instagram: firstSet(a.InstagramHandle, r.ClientInstagramHandle),
 			})
 		}
 		return err

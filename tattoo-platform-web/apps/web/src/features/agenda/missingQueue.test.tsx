@@ -28,7 +28,7 @@ describe("the agenda without the queue of reminders", () => {
     globalThis.history.replaceState(undefined, "", OPEN);
     openAgenda(OPEN, { routes: toSend([VASCO]) });
 
-    await expect(screen.findByText("Não foi possível carregar os lembretes.")).resolves.toBeDefined();
+    await expect(screen.findByText("Não foi possível carregar as mensagens.")).resolves.toBeDefined();
     expect(screen.getByRole("link", { name: m.common_reload() }).getAttribute("href")).toBe(OPEN);
     await expect(screen.findByText(m.agenda_week_empty())).resolves.toBeDefined();
     expect(screen.getByRole("button", { name: m.common_close() })).toBeDefined();

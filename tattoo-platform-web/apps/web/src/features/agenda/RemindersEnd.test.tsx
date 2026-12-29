@@ -25,9 +25,9 @@ import {
 } from "./remindersHarness.ts";
 
 const SKIP = "Saltar";
-const DONE = "Lembretes em dia";
-const MORE = "Ainda há lembretes por enviar";
-const NEXT = "Ver os seguintes";
+const DONE = "Mensagens em dia";
+const MORE = "Ainda há mensagens por enviar";
+const NEXT = "Ver as seguintes";
 const SERVER_ERROR = json(500, {});
 const ONLY_NOA = json(200, { timeZone: "Europe/Madrid", reminders: [NOA] });
 const NONE = json(200, { timeZone: "Europe/Madrid", reminders: [] });
@@ -84,7 +84,7 @@ describe(RemindersEnd, () => {
 
     expect(screen.getByText("1 de 1")).toBeDefined();
 
-    // Pressed twice, "Ver os seguintes" does nothing to the card that comes in its place.
+    // Pressed twice, "Ver as seguintes" does nothing to the card that comes in its place.
     press(SKIP);
     await pause(20);
 

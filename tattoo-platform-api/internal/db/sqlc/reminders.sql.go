@@ -12,6 +12,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const createExpiredCards = `-- name: CreateExpiredCards :execrows
+INSERT INTO appointment_reminders (tenant_id, appointment_id, kind, starts_at, state)
+SELECT a.tenant_id, a.id, 'expired', a.starts_at, 'to_send'
+FROM appointments a
+LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
+WHERE a.status = 'expired' AND $1::timestamptz < a.ends_at + interval '72 hours'
+  AND coalesce(a.email, '') = '' AND coalesce(c.email, '') = ''
+ON CONFLICT (tenant_id, appointment_id, kind, starts_at) DO NOTHING
+`
+
+// A card for each request that expired and whose client has no email, its own or its client's
+// (clientEmail), while there is still time to say so (Kind.worthSending). One that had its card
+// already gets no other.
+func (q *Queries) CreateExpiredCards(ctx context.Context, now time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, createExpiredCards, now)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createReminder = `-- name: CreateReminder :execrows
 INSERT INTO appointment_reminders (tenant_id, appointment_id, kind, starts_at, state)
 VALUES ($1, $2, $3, $4, $5)
@@ -201,7 +222,7 @@ func (q *Queries) ListReminderCandidates(ctx context.Context, arg ListReminderCa
 }
 
 const listReminderQueue = `-- name: ListReminderQueue :many
-SELECT r.id, r.kind, a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, count(*) OVER () AS total
+SELECT r.id, r.kind, a.tenant_id, a.id, a.artist_user_id, a.client_id, a.service_id, a.service_name, a.price_cents, a.price_from, a.deposit_cents, a.deposit_paid_at, a.starts_at, a.ends_at, a.status, a.expires_at, a.confirmed_at, a.time_set_at, a.revision, a.intake_id, a.name, a.phone_e164, a.instagram_handle, a.email, a.locale, a.client_note, a.internal_note, a.cancelled_by, a.ledger_event_ids, a.created_at, a.updated_at, a.requested_at, a.decline_message, a.client_mail_revision, c.name AS client_name, c.phone_e164 AS client_phone_e164, c.instagram_handle AS client_instagram_handle, count(*) OVER () AS total
 FROM appointment_reminders r
 JOIN appointments a ON a.tenant_id = r.tenant_id AND a.id = r.appointment_id
 LEFT JOIN clients c ON c.tenant_id = a.tenant_id AND c.id = a.client_id
@@ -209,6 +230,7 @@ WHERE r.state = 'to_send' AND a.starts_at = r.starts_at
   AND CASE r.kind
       WHEN 'h48' THEN a.status = 'confirmed' AND $1::timestamptz < a.starts_at - interval '24 hours'
       WHEN 'h24' THEN a.status = 'confirmed' AND $1::timestamptz < a.starts_at
+      WHEN 'expired' THEN a.status = 'expired' AND $1::timestamptz < a.ends_at + interval '72 hours'
       ELSE a.status IN ('confirmed', 'completed') AND $1::timestamptz < a.ends_at + interval '72 hours'
           AND (SELECT p.aftercare FROM studio_policies p ORDER BY p.version DESC LIMIT 1) <> ''
       END
@@ -222,12 +244,13 @@ type ListReminderQueueParams struct {
 }
 
 type ListReminderQueueRow struct {
-	ID              uuid.UUID
-	Kind            string
-	Appointment     Appointment
-	ClientName      *string
-	ClientPhoneE164 *string
-	Total           int64
+	ID                    uuid.UUID
+	Kind                  string
+	Appointment           Appointment
+	ClientName            *string
+	ClientPhoneE164       *string
+	ClientInstagramHandle *string
+	Total                 int64
 }
 
 // The reminders for staff to send by hand, the first session first, at most max_rows of them,
@@ -281,6 +304,7 @@ func (q *Queries) ListReminderQueue(ctx context.Context, arg ListReminderQueuePa
 			&i.Appointment.ClientMailRevision,
 			&i.ClientName,
 			&i.ClientPhoneE164,
+			&i.ClientInstagramHandle,
 			&i.Total,
 		); err != nil {
 			return nil, err

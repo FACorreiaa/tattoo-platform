@@ -19,8 +19,8 @@ interface RemindersEndProps {
 }
 
 /**
- * The end of the queue: "Lembretes em dia", or, when the agenda still counts some (more than one read lists, or new
- * ones), that there are more, and "Ver os seguintes". Until the agenda was read again nobody knows which, and it says
+ * The end of the queue: "Mensagens em dia", or, when the agenda still counts some (more than one read lists, or new
+ * ones), that there are more, and "Ver as seguintes". Until the agenda was read again nobody knows which, and it says
  * neither.
  */
 function RemindersEnd({ studioSlug, queue, noteId }: RemindersEndProps): ReactElement {

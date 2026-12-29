@@ -132,3 +132,60 @@ func TestNewIsSafeInParallel(t *testing.T) {
 		})
 	}
 }
+
+// Undoing the cards of expired requests deletes them, which the older rule would refuse, and
+// leaves the reminders.
+func TestExpiredCardsDownKeepsReminders(t *testing.T) {
+	d, ctx := testdb.New(t), context.Background()
+	conn := stdlib.OpenDBFromPool(d.Owner)
+	defer conn.Close()
+	provider, err := goose.NewProvider(goose.DialectPostgres, conn, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tenant string
+	if err := d.Owner.QueryRow(ctx, `INSERT INTO tenants (slug, name) VALUES ('alpha', 'alpha') RETURNING id`).Scan(&tenant); err != nil {
+		t.Fatal(err)
+	}
+	// kinds are the studio's rows, after sql with its id when there is one.
+	kinds := func(sql string) (out string) {
+		t.Helper()
+		if err := pgx.BeginFunc(ctx, d.Owner, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_id', $1, true), set_config('app.role', 'system', true)`, tenant); err != nil {
+				return err
+			}
+			if sql != "" {
+				if _, err := tx.Exec(ctx, sql, tenant); err != nil {
+					return err
+				}
+			}
+			return tx.QueryRow(ctx, `SELECT coalesce(string_agg(kind, ' ' ORDER BY kind), '') FROM appointment_reminders`).Scan(&out)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	both := kinds(`
+		WITH u AS (INSERT INTO users (email) VALUES ('a@alpha.test') RETURNING id),
+		     a AS (INSERT INTO appointments (tenant_id, artist_user_id, service_name, starts_at, ends_at, status, time_set_at, name, phone_e164)
+		           SELECT $1::uuid, id, 'Flash', now(), now() + interval '1 hour', 'expired', now(), 'Bia', '+351911111111' FROM u
+		           RETURNING id, starts_at)
+		INSERT INTO appointment_reminders (tenant_id, appointment_id, kind, starts_at, state)
+		SELECT $1::uuid, id, unnest(ARRAY['h24', 'expired']), starts_at, 'to_send' FROM a`)
+	if both != "expired h24" {
+		t.Fatalf("the rows are %q", both)
+	}
+	if _, err := provider.DownTo(ctx, 30); err != nil {
+		t.Fatal(err)
+	}
+	if got := kinds(""); got != "h24" {
+		t.Errorf("after the undo the rows are %q, want h24", got)
+	}
+	var forced bool
+	if err := d.Owner.QueryRow(ctx, `SELECT relforcerowsecurity FROM pg_class WHERE oid = 'appointment_reminders'::regclass`).Scan(&forced); err != nil || !forced {
+		t.Errorf("row-level security forced %t (%v), want it", forced, err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

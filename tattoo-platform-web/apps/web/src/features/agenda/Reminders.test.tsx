@@ -21,7 +21,7 @@ import {
 import { OVER } from "./sessionHarness.ts";
 
 const AGENDA = "/app/agenda";
-const SEND = "Enviar lembretes";
+const SEND = "Enviar mensagens";
 
 function headings(): string[] {
   return screen.getAllByRole("heading", { level: 2 }).map(({ textContent }) => textContent);
@@ -33,8 +33,8 @@ describe("the reminders to send by hand, on the agenda", () => {
   afterEach(tearDown);
 
   it.each([
-    [1, "1 lembrete por enviar"],
-    [3, "3 lembretes por enviar"],
+    [1, "1 mensagem por enviar"],
+    [3, "3 mensagens por enviar"],
   ])("says how many there are: %i", async (remindersToSend, words) => {
     expect.assertions(3);
 
@@ -76,7 +76,7 @@ describe("the reminders to send by hand, on the agenda", () => {
     await openReminders(answering({ remindersToSend: 2, bookingPauseReason, needsOutcome }), AGENDA);
     await screen.findByText(m.agenda_week_empty());
 
-    expect(headings().slice(0, 3)).toStrictEqual([m.requests_title(), "2 lembretes por enviar", m.agenda_to_close()]);
+    expect(headings().slice(0, 3)).toStrictEqual([m.requests_title(), "2 mensagens por enviar", m.agenda_to_close()]);
   });
 
   it("opens the queue in place, in the address, and closes it back to the button", async () => {
@@ -87,7 +87,7 @@ describe("the reminders to send by hand, on the agenda", () => {
     await card("Vasco Antunes");
 
     expect(history.location.search).toBe("?week=2027-01-14&reminders=open");
-    expect(document.activeElement?.textContent).toBe("1 lembrete por enviar");
+    expect(document.activeElement?.textContent).toBe("1 mensagem por enviar");
     expect(screen.queryByRole("button", { name: SEND })).toBeNull();
 
     press(m.common_close());
@@ -149,9 +149,9 @@ describe("the reminders to send by hand, on the agenda", () => {
     await openReminders(toSend([VASCO]));
     await card("Vasco Antunes");
     press(m.queue_skip());
-    await screen.findByRole("heading", { name: "Lembretes em dia" });
+    await screen.findByRole("heading", { name: "Mensagens em dia" });
     await waitFor(() => {
-      expect(screen.queryByText("1 lembrete por enviar")).toBeNull();
+      expect(screen.queryByText("1 mensagem por enviar")).toBeNull();
     });
     press(m.common_close());
 

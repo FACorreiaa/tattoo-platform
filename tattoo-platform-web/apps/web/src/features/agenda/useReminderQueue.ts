@@ -39,7 +39,7 @@ interface ReminderQueueState extends CardFocus {
 
 /**
  * The queue as it was read when it opened, and which of its cards are done with: set aside here, so that the next one
- * never jumps. It is read again only when "Ver os seguintes" asks for it.
+ * never jumps. It is read again only when "Ver as seguintes" asks for it.
  */
 function useReminderQueue(studioSlug: string): ReminderQueueState {
   const queryClient = useQueryClient();

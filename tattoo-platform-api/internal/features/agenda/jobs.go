@@ -70,7 +70,7 @@ type AgendaTickAllArgs struct{}
 func (AgendaTickAllArgs) Kind() string { return "agenda_tick_all" }
 
 // AgendaTickArgs does what time asks of one studio's agenda: it ends the requests that nobody
-// answered, and queues the reminders that are due.
+// answered, makes a card of those whose client no mail can tell, and queues the reminders that are due.
 type AgendaTickArgs struct {
 	TenantID uuid.UUID `json:"tenant_id"`
 }
@@ -150,9 +150,10 @@ type tickWorker struct {
 }
 
 func (w *tickWorker) Work(ctx context.Context, job *river.Job[AgendaTickArgs]) error {
-	// Each is a transaction of its own, and one that fails does not stop the other.
+	// Each is a transaction of its own, and one that fails does not stop the others.
 	expired := w.svc.expireDue(ctx, job.Args.TenantID)
-	return wrap("tick", errors.Join(expired, w.svc.queueReminders(ctx, job.Args.TenantID)))
+	cards := w.svc.queueExpiredCards(ctx, job.Args.TenantID)
+	return wrap("tick", errors.Join(expired, cards, w.svc.queueReminders(ctx, job.Args.TenantID)))
 }
 
 type purgeAllWorker struct {

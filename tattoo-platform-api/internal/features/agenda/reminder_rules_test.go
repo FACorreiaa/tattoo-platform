@@ -164,7 +164,7 @@ func TestWorthSendingMatchesSQL(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			for _, kind := range []Kind{KindH48, KindH24, KindAftercare} {
+			for _, kind := range []Kind{KindH48, KindH24, KindAftercare, KindExpired} {
 				for _, startsAt := range []time.Time{start, start.Add(time.Hour)} { // the second was moved away
 					if _, err := q.CreateReminder(ctx, sqlc.CreateReminderParams{
 						TenantID: tenant, AppointmentID: id, Kind: string(kind), StartsAt: startsAt, State: reminderToSend,
@@ -217,9 +217,9 @@ func TestWorthSendingMatchesSQL(t *testing.T) {
 				most = max(most, len(listed))
 			}
 		}
-		want := 2 // h48 and h24 of the confirmed session
+		want := 3 // h48 and h24 of the confirmed session, and that the expired one expired
 		if aftercare != "" {
-			want = 4 // and aftercare of that one and the completed one
+			want = 5 // and aftercare of the confirmed one and the completed one
 		}
 		if most != want {
 			t.Errorf("version %d: at most %d were worth sending at once, want %d", version, most, want)
