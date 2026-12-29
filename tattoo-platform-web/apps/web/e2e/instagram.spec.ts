@@ -1,9 +1,9 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { deleteAllPosts, photoOf, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn } from "./support.ts";
 
 // The studio's Instagram, on a phone, against the API's fake one, which takes every post and shows it at once.
@@ -20,13 +20,6 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 // Leaves no Instagram connected, whether or not the test passed.
 test.afterAll(reseed);
 
-/** The page fits the phone, and axe finds nothing serious in either mode. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
-}
-
 function instagram(page: Page): Locator {
   return page.getByRole("region", { name: say("instagram_title"), exact: true });
 }
@@ -34,7 +27,7 @@ function instagram(page: Page): Locator {
 async function connectInstagram(page: Page): Promise<void> {
   await page.goto(STUDIO);
   await expect(instagram(page).getByText(say("instagram_lead"))).toBeVisible();
-  await check(page, "an Instagram to connect");
+  await checkScreen(page, "an Instagram to connect");
   await instagram(page)
     .getByRole("button", { name: say("instagram_connect"), exact: true })
     .click();
@@ -42,7 +35,7 @@ async function connectInstagram(page: Page): Promise<void> {
   await expect(page.getByRole("heading", { name: say("instagram_title"), exact: true })).toBeFocused();
   await expect(page).toHaveURL(new RegExp(`${STUDIO}$`, "u"));
   await expect(instagram(page).getByText(say("instagram_account", { account: INSTAGRAM_ACCOUNT }))).toBeVisible();
-  await check(page, "a connected Instagram");
+  await checkScreen(page, "a connected Instagram");
 }
 
 /** Sends the post of `address`, looks at its preview on the way, and waits for the link to it. */
@@ -57,14 +50,14 @@ async function crosspost(page: Page, address: string): Promise<void> {
   // 3:4 is shown at 4:5, the tallest Instagram takes.
   expect((box?.width ?? 0) / (box?.height ?? 1)).toBeCloseTo(0.8, 1);
   await expect(instagram(page).getByLabel(say("instagram_caption_label"))).toHaveValue("Fineline no braço");
-  await check(page, "a post about to go to Instagram");
+  await checkScreen(page, "a post about to go to Instagram");
   await instagram(page)
     .getByRole("button", { name: say("instagram_send"), exact: true })
     .click();
   const link = instagram(page).getByRole("link", { name: say("instagram_view") });
   await expect(link).toBeVisible({ timeout: JOB_MS });
   await expect(link).toHaveAttribute("href", /^https:\/\/www\.instagram\.com\//u);
-  await check(page, "a post that is on Instagram");
+  await checkScreen(page, "a post that is on Instagram");
 }
 
 test("the owner connects Instagram and publishes a post there once; a photo that is too tall is refused", async ({
@@ -89,7 +82,7 @@ test("the owner connects Instagram and publishes a post there once; a photo that
   await page.goto(`/app/portfolio/${tall}`);
   await expect(instagram(page).getByText(say("instagram_problem_shape", { number: "1" }))).toBeVisible();
   await expect(instagram(page).getByRole("button")).toHaveCount(0);
-  await check(page, "a post Instagram does not take");
+  await checkScreen(page, "a post Instagram does not take");
 
   await page.goto(STUDIO);
   await instagram(page)

@@ -1,12 +1,12 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { chip, choose, filterButton, tile } from "./fixtures/gallery.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { ownValue, styleGroups } from "./fixtures/tags.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The public gallery's filter against the real API, on a phone: chosen in the sheet, held by the URL,
@@ -133,7 +133,7 @@ test("a filter chosen in the sheet shows the matching post by its cover, and sur
   await filterButton(page).click();
   const sheet = page.getByRole("dialog", { name: say("studio_gallery_filter_title") });
   await expect(sheet.getByRole("button", { name: MYTH, exact: true })).toBeVisible();
-  expect(await seriousViolations(page), "axe on the filter sheet").toStrictEqual([]);
+  await checkScreen(page, "the filter sheet");
   await sheet.getByRole("button", { name: say("studio_gallery_filter_close") }).click();
   await expect(sheet).toHaveCount(0);
   await expect(filterButton(page)).toBeFocused();
@@ -152,7 +152,7 @@ test("a filter chosen in the sheet shows the matching post by its cover, and sur
   };
   await shows();
   await expect(page.getByRole("status")).toHaveText(say("studio_gallery_shown", { count: "1" }));
-  expect(await seriousViolations(page), "axe on the filtered gallery").toStrictEqual([]);
+  await checkScreen(page, "the filtered gallery");
   await page.reload();
   await shows();
 
@@ -186,7 +186,7 @@ test("a combination nothing matches says so, and 'Limpar filtros' brings the gal
   await expect(page.getByRole("status")).toHaveText(say("studio_gallery_empty"));
   await expect(page.getByRole("status")).toBeVisible();
   await expect(tile(page, POST_A)).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on the empty gallery").toStrictEqual([]);
+  await checkScreen(page, "the empty gallery");
 
   await page.getByRole("button", { name: say("studio_gallery_clear_filters") }).click();
   for (const name of [POST_A, POST_B, POST_C, POST_D]) {
@@ -252,7 +252,7 @@ test("a post's tags lead to the filtered gallery, and a photo's Tipo is shown", 
   await expect(page.locator("main").getByText(HEALED, { exact: true })).toBeVisible();
   const link = page.getByRole("list", { name: say("post_styles_public") }).getByRole("link", { name: MYTH });
   await expectTall([link]);
-  expect(await seriousViolations(page), "axe on a tagged post").toStrictEqual([]);
+  await checkScreen(page, "a tagged post");
 
   await link.click();
   await expect(page).toHaveURL(filtered(MYTH));

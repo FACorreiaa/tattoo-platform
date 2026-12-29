@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn } from "./support.ts";
 
 const say = copy("pt-PT");
@@ -139,13 +139,13 @@ test("the owner records a €400 session and the client's badge follows; the ran
   const title = page.getByRole("heading", { level: 1 }).locator("..");
   await expect(title.getByText(tierName, { exact: true })).toBeVisible();
   await expect(page.getByTestId("event-row").first()).toContainText(say("event_kind_session"));
-  expect(await seriousViolations(page), "axe on the client page with activity").toStrictEqual([]);
+  await checkScreen(page, "the client page with activity");
 
   await page.goto("/app/vip");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("vip_title"));
   await expect(page.getByRole("link", { name: CLIENT })).toBeVisible();
   await expect(page.getByRole("table", { name: say("distribution_caption") })).toBeAttached();
-  expect(await seriousViolations(page), "axe on /app/vip").toStrictEqual([]);
+  await checkScreen(page, "/app/vip");
 
   await page.getByRole("radio", { name: say("vip_view_tattooed") }).click();
   await expect(page.getByRole("radio", { name: say("vip_view_tattooed") })).toBeChecked();
@@ -154,7 +154,7 @@ test("the owner records a €400 session and the client's badge follows; the ran
   await page.getByRole("link", { name: say("tiers_edit") }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("tiers_title"));
   await expect(page.getByRole("button", { name: say("tiers_save") })).toBeVisible();
-  expect(await seriousViolations(page), "axe on /app/vip/tiers").toStrictEqual([]);
+  await checkScreen(page, "/app/vip/tiers");
   await page.getByRole("link", { name: say("tiers_back") }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("vip_title"));
 });

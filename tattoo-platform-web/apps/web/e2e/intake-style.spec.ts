@@ -1,11 +1,11 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, portraitJpeg, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { styleGroups } from "./fixtures/tags.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The intake's first step (Phase 2b): the studio's own work in a style, before a visitor asks for one. The
@@ -63,7 +63,7 @@ test("a visitor sees the studio's work in a style before asking for it", async (
     expect(await confirm.boundingBox(), "the buttons, once the pictures are there").toStrictEqual(before);
     const widths = await visitor.evaluate(() => [document.documentElement.scrollWidth, screen.width]);
     expect(widths[0], "the page, which only the row of pictures scrolls in").toBe(widths[1]);
-    expect(await seriousViolations(visitor), "axe on a style's work").toStrictEqual([]);
+    await checkScreen(visitor, "a style's work");
 
     // Each post opens beside the form, which stays.
     const opened = phone.waitForEvent("page");

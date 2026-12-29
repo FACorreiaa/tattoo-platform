@@ -1,8 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn, studioDay, typeDate } from "./support.ts";
 
 // The agenda (Phase 2c): a service and hours of the owner's, then one session from booked to paid, on a phone.
@@ -23,13 +23,6 @@ const DAY = studioDay(-2 * DAYS_IN_WEEK - new Date(`${studioDay(0)}T00:00:00Z`).
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 // Puts the studio's services, hours and sessions back, whether or not the test passed.
 test.afterAll(reseed);
-
-/** The page fits the phone, and axe finds nothing serious in either mode. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
-}
 
 function button(page: Page, key: string): Locator {
   return page.getByRole("button", { name: say(key), exact: true });
@@ -85,7 +78,7 @@ async function bookNewContact(page: Page): Promise<void> {
   await button(page, "session_contact_new").click();
   await field(page, "client_name_label").fill(CLIENT);
   await field(page, "client_email_label").fill(`agenda-${RUN}@example.test`);
-  await check(page, "a new session");
+  await checkScreen(page, "a new session");
   await book(page, "10:00");
   await page.waitForURL(SESSION_PAGE);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(CLIENT);
@@ -104,7 +97,7 @@ async function bookSameSlot(page: Page): Promise<void> {
   await expect(field(page, "session_time")).toBeFocused();
   await expect(field(page, "session_time")).toHaveValue("11:00");
   await expect(field(page, "session_client_label")).toHaveValue("Beatriz Santos");
-  await check(page, "a taken hour");
+  await checkScreen(page, "a taken hour");
 }
 
 /** Opens the session from the week it is in. */
@@ -112,7 +105,7 @@ async function openFromWeek(page: Page): Promise<void> {
   await page.goto(`/app/agenda?week=${DAY}`);
   const row = page.getByRole("main").getByRole("link", { name: CLIENT });
   await expect(row).toHaveCount(1);
-  await check(page, "the week");
+  await checkScreen(page, "the week");
   await row.click();
   await page.waitForURL(SESSION_PAGE);
 }
@@ -121,7 +114,7 @@ async function move(page: Page): Promise<void> {
   await button(page, "session_move").click();
   await expect(field(page, "session_time")).toHaveValue("10:00");
   await field(page, "session_time").fill("12:00");
-  await check(page, "moving a session");
+  await checkScreen(page, "moving a session");
   await button(page, "agenda_artist_save").click();
   await expect(page.getByText(say("session_moved"))).toBeVisible();
   // Until 13:30, past the hours of the day.
@@ -133,12 +126,12 @@ async function complete(page: Page): Promise<void> {
   await button(page, "agenda_status_completed").click();
   await expect(field(page, "session_paid_label")).toHaveValue("90");
   await field(page, "session_paid_label").fill("120");
-  await check(page, "completing a session");
+  await checkScreen(page, "completing a session");
   await button(page, "agenda_artist_save").click();
   await expect(button(page, "session_fix_no_show")).toBeVisible();
   // The pressed button has gone, so what was done has the focus.
   await expect(page.locator(":focus")).toHaveText(/^Sessão feita\..*120\s€/u);
-  await check(page, "a completed session");
+  await checkScreen(page, "a completed session");
 }
 
 test("a session is booked, moved and paid, and is on the client's page", async ({ page }) => {
@@ -149,7 +142,7 @@ test("a session is booked, moved and paid, and is on the client's page", async (
   await bookNewContact(page);
   await bookSameSlot(page);
   await openFromWeek(page);
-  await check(page, "a session's page");
+  await checkScreen(page, "a session's page");
   await move(page);
   await complete(page);
 

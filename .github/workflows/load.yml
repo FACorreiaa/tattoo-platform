@@ -1,0 +1,89 @@
+name: Load and page speed
+
+# Slower and less steady than CI, so not on every pull request: when these files change, or by hand. Each job makes
+# a database of its own on the runner; nothing here knows production.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tattoo-platform-api/load/**"
+      - "tattoo-platform-web/apps/web/e2e/*.speed.ts"
+      - "tattoo-platform-web/apps/web/playwright.speed.config.ts"
+      - ".github/workflows/load.yml"
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PGPASSWORD: postgres
+
+jobs:
+  load:
+    name: API under load
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tattoo-platform-api/go.mod
+          cache-dependency-path: tattoo-platform-api/go.sum
+      - name: Install k6
+        run: go install go.k6.io/k6/v2@v2.4.0
+      # The limits of apps/tattoo/data/postgres.yaml in the infra repo. Not a service: those take no arguments.
+      - name: Postgres as in production
+        run: |
+          docker run -d --name postgres --memory 512m -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 \
+            postgres:18 -c max_connections=60 -c shared_buffers=128MB
+          timeout 60 sh -c 'until pg_isready -q -h localhost -U postgres; do sleep 1; done'
+      - run: tattoo-platform-api/load/run.sh
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
+
+  speed:
+    name: Public pages on 4G
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tattoo-platform-api/go.mod
+          cache-dependency-path: tattoo-platform-api/go.sum
+      - name: Install task
+        run: go install github.com/go-task/task/v3/cmd/task@v3.55.0
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          working-directory: tattoo-platform-web
+          cache: true
+      - name: Database, roles and migrations
+        run: |
+          set -euo pipefail
+          cp tattoo-platform-api/.env.example tattoo-platform-api/.env
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f tattoo-platform-api/db/bootstrap/roles.sql
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE tattoo OWNER app_owner"
+          task migrate
+      - run: vp run -r build
+        working-directory: tattoo-platform-web
+      - run: vp exec playwright install --with-deps chromium
+        working-directory: tattoo-platform-web/apps/web
+      - run: vp run web#speed
+        working-directory: tattoo-platform-web

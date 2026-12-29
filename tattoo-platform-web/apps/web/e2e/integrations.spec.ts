@@ -1,8 +1,8 @@
 import type { Locator, Page, Route } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn, studioDay } from "./support.ts";
 
 // An artist's own Google Calendar, on a phone, against the API's fake one: everybody who connects has the same three
@@ -28,13 +28,6 @@ const FRIDAY = 5;
 test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 // Puts the studio's sessions back, and leaves no calendar connected, whether or not the test passed.
 test.afterAll(reseed);
-
-/** The page fits the phone, and axe finds nothing serious in either mode. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
-}
 
 function card(page: Page): Locator {
   return page.getByRole("region", { name: say("calendar_title"), exact: true });
@@ -113,7 +106,7 @@ async function blocksFromGoogle(page: Page, day: string): Promise<number> {
 async function connect(page: Page): Promise<void> {
   await page.goto(SETTINGS);
   await expect(card(page).getByText(say("calendar_lead_permission"))).toBeVisible();
-  await check(page, "a calendar to connect");
+  await checkScreen(page, "a calendar to connect");
   await cardButton(page, "calendar_connect").click();
   await expect(card(page).getByText(say("calendar_said_connected"))).toBeVisible();
   await expectFocusOnCard(page);
@@ -129,7 +122,7 @@ async function choosePersonal(page: Page): Promise<void> {
   await card(page).getByRole("checkbox", { name: PERSONAL.name }).click();
   await cardButton(page, "agenda_artist_save").click();
   await expect(card(page).getByText(say("calendar_choice_saved"))).toBeVisible();
-  await check(page, "a connected calendar");
+  await checkScreen(page, "a connected calendar");
 }
 
 /** The week says whose the busy time is, and that it is not time off. */
@@ -141,7 +134,7 @@ async function expectInWeek(page: Page, day: string): Promise<void> {
     .filter({ hasText: say("agenda_block_google") });
   await expect(busy.first()).toContainText(/10:00\s–\s12:00/u);
   await expect(page.getByRole("main").getByText(say("agenda_block"), { exact: true })).toHaveCount(0);
-  await check(page, "a week with a busy time from Google");
+  await checkScreen(page, "a week with a busy time from Google");
 }
 
 /** The seed's own request, at 16:00: nothing is on it, so nothing but the confirmation is said. */
@@ -158,7 +151,7 @@ async function disconnect(page: Page): Promise<void> {
   await cardButton(page, "calendar_disconnect").click();
   const dialog = page.getByRole("dialog", { name: say("calendar_disconnect_title") });
   await expect(dialog.getByText(say("calendar_disconnect_studios"))).toBeVisible();
-  await check(page, "disconnecting");
+  await checkScreen(page, "disconnecting");
   await dialog.getByRole("button", { name: say("calendar_disconnect"), exact: true }).click();
   await expect(card(page).getByText(say("calendar_said_disconnected"))).toBeVisible();
   await expectFocusOnCard(page);
@@ -230,7 +223,7 @@ test("the card says in plain words what does not work", async ({ page }) => {
     await page.route(CONNECTION, answer(connection));
     await page.goto(SETTINGS);
     await expect(card(page).getByText(say(says))).toBeVisible();
-    await check(page, what);
+    await checkScreen(page, what);
     // oxlint-enable no-await-in-loop
   }
   // The last connection stands while its calendars do not come.
@@ -239,7 +232,7 @@ test("the card says in plain words what does not work", async ({ page }) => {
   await page.reload();
   await expect(card(page).getByText(say("calendar_list_failed"))).toBeVisible();
   await expect(cardButton(page, "calendar_disconnect")).toBeVisible();
-  await check(page, "calendars that do not load");
+  await checkScreen(page, "calendars that do not load");
 });
 
 test("an access that ended is said on the agenda, with the way to the card", async ({ page }) => {
@@ -248,7 +241,7 @@ test("an access that ended is said on the agenda, with the way to the card", asy
   await page.route(CONNECTION, answer({ ...CONNECTED, status: "needs_reauth" }));
   await page.goto("/app/agenda");
   await expect(page.getByText(say("calendar_banner"))).toBeVisible();
-  await check(page, "the agenda with a broken connection");
+  await checkScreen(page, "the agenda with a broken connection");
   await page.getByRole("link", { name: say("calendar_reconnect"), exact: true }).click();
   await expect(cardButton(page, "calendar_reconnect")).toBeVisible();
   await expectFocusOnCard(page);

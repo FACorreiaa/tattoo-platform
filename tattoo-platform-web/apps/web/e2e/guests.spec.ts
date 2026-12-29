@@ -5,6 +5,7 @@ import { expect, test } from "@playwright/test";
 
 import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, navLinks, signIn, studioDay, switcher, switchStudio, typeDate } from "./support.ts";
 
 const say = copy("pt-PT");
@@ -48,7 +49,7 @@ test("the owner sees the demo studio's guest spots grouped by where they stand",
   await expect(next.getByText(say("guest_status_invited")).first()).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: say("invite_title") })).toBeVisible();
   await expect(page.getByLabel(say("window_time_zone_label"))).toHaveValue("Europe/Lisbon");
-  expect(await seriousViolations(page), "axe on /app/guests").toStrictEqual([]);
+  await checkScreen(page, "/app/guests");
 });
 
 test("the guest sees only their own clients, and switches to their studio and back", async ({ page }) => {
@@ -65,13 +66,13 @@ test("the guest sees only their own clients, and switches to their studio and ba
     ASSIGNED.map((name) => expect(page.getByTestId("client-row").filter({ hasText: name })).toBeVisible()),
   );
   await expect(page.getByText(NOT_ASSIGNED)).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on the guest's clients").toStrictEqual([]);
+  await checkScreen(page, "the guest's clients");
 
   await switcher(page, say, DEMO_STUDIO).click();
   const own = page.getByRole("menuitemradio", { name: GUEST_STUDIO });
   await expect(own).toContainText(say("member_role_owner"));
   await expect(page.getByRole("menuitemradio", { name: DEMO_STUDIO })).toHaveAttribute("aria-checked", "true");
-  expect(await seriousViolations(page), "axe with the studio menu open").toStrictEqual([]);
+  await checkScreen(page, "the studio menu open");
   await own.click();
   await expect(switcher(page, say, GUEST_STUDIO)).toBeVisible();
   // A switch made here is not a switch from another tab.
@@ -124,7 +125,7 @@ async function ownerInvites(owner: Page, journey: Journey): Promise<void> {
   const href = (await seeded.getAttribute("href")) ?? "";
   journey.ownerClientId = CLIENT_PAGE.exec(href)?.groups?.["id"] ?? "";
   expect(journey.ownerClientId, "a seeded client's id").not.toBe("");
-  expect(await seriousViolations(owner), "axe on the owner's client search").toStrictEqual([]);
+  await checkScreen(owner, "the owner's client search");
 
   await owner.goto("/app/guests");
   await owner.getByLabel(say("invite_email_label")).fill(journey.email);
@@ -133,7 +134,7 @@ async function ownerInvites(owner: Page, journey: Journey): Promise<void> {
   await typeDate(owner, say("invite_ends_label"), studioDay(2));
   await owner.getByRole("button", { name: say("invite_submit") }).click();
   await expect(owner.getByText(say("invite_sent", { email: journey.email }))).toBeVisible();
-  expect(await seriousViolations(owner), "axe on /app/guests after inviting").toStrictEqual([]);
+  await checkScreen(owner, "/app/guests after inviting");
 }
 
 /**
@@ -146,35 +147,35 @@ async function guestAccepts(guest: Page, journey: Journey): Promise<void> {
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText(DEMO_STUDIO);
   await expect(guest.getByText(say("spot_invited"))).toBeVisible();
   await expect(switcher(guest, say, DEMO_STUDIO)).toHaveCount(0);
-  expect(await seriousViolations(guest), "axe on the invitation").toStrictEqual([]);
+  await checkScreen(guest, "the invitation");
 
   await guest.getByRole("button", { name: say("spot_accept") }).click();
   // The home: the studio's name, the guest's newest posts (none yet), then their clients.
   await expect(guest.getByRole("heading", { level: 2, name: say("clients_title") })).toBeVisible();
   await expect(guest.getByText(say("clients_empty"))).toBeVisible();
   expect(await navLinks(guest, say)).toStrictEqual(GUEST_NAV);
-  expect(await seriousViolations(guest), "axe on the guest's empty client list").toStrictEqual([]);
+  await checkScreen(guest, "the guest's empty client list");
 }
 
 /** Step 3: the guest creates "Rui Guest" and sees exactly that one client; the nav has no Guests item. */
 async function guestCreatesClient(guest: Page, journey: Journey): Promise<void> {
   await guest.getByRole("link", { name: say("clients_new") }).click();
   await guest.waitForURL("**/app/clients/new");
-  expect(await seriousViolations(guest), "axe on the guest's new-client form").toStrictEqual([]);
+  await checkScreen(guest, "the guest's new-client form");
   await guest.getByLabel(say("client_name_label")).fill(GUEST_CLIENT);
   await guest.getByLabel(say("client_phone_label")).fill("+44 7700 900112");
   await guest.getByRole("button", { name: say("client_create") }).click();
   await guest.waitForURL(CLIENT_PAGE);
   journey.guestClientId = CLIENT_PAGE.exec(new URL(guest.url()).pathname)?.groups?.["id"] ?? "";
   await expect(guest.getByRole("heading", { level: 1 })).toHaveText(GUEST_CLIENT);
-  expect(await seriousViolations(guest), "axe on the guest's client page").toStrictEqual([]);
+  await checkScreen(guest, "the guest's client page");
 
   await guest.getByRole("link", { name: say("clients_back") }).click();
   await guest.waitForURL("**/app/clients");
   await expect(guest.getByTestId("client-row")).toHaveText([GUEST_CLIENT]);
   await expect(guest.locator(`a[href="/app/clients/${journey.guestClientId}"]`)).toBeVisible();
   expect(await navLinks(guest, say)).toStrictEqual(GUEST_NAV);
-  expect(await seriousViolations(guest), "axe on the guest's one client").toStrictEqual([]);
+  await checkScreen(guest, "the guest's one client");
 }
 
 /** Step 4: a client of the owner's, opened by its address, does not exist for the guest. */
@@ -182,7 +183,7 @@ async function guestCannotOpenOwnerClient(guest: Page, journey: Journey): Promis
   await guest.goto(`/app/clients/${journey.ownerClientId}`);
   await expect(guest.getByText(say("client_not_found"))).toBeVisible();
   await expect(guest.getByText(NOT_ASSIGNED)).toHaveCount(0);
-  expect(await seriousViolations(guest), "axe on the guest's not-found client").toStrictEqual([]);
+  await checkScreen(guest, "the guest's not-found client");
   await guest.goto("/app");
   await expect(guest.getByTestId("client-row")).toHaveText([GUEST_CLIENT]);
 }
@@ -196,7 +197,7 @@ async function ownerCancels(owner: Page, journey: Journey): Promise<void> {
   await cancel.click();
   const dialog = owner.getByRole("dialog", { name: say("guest_cancel_title", { name: journey.guestName }) });
   await expect(dialog).toBeVisible();
-  expect(await seriousViolations(owner), "axe on the cancel dialog").toStrictEqual([]);
+  await checkScreen(owner, "the cancel dialog");
   await dialog.getByRole("button", { name: say("guest_cancel_keep") }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cancel).toBeFocused();
@@ -211,7 +212,7 @@ async function ownerCancels(owner: Page, journey: Journey): Promise<void> {
   const past = owner.getByRole("region", { name: say("guests_group_past") });
   await expect(past.getByText(journey.email)).toBeVisible();
   await expect(past.getByRole("heading", { name: say("guests_group_past") })).toBeFocused();
-  expect(await seriousViolations(owner), "axe on /app/guests after cancelling").toStrictEqual([]);
+  await checkScreen(owner, "/app/guests after cancelling");
 }
 
 /** Step 6: the guest reloads and is told the spot was cancelled; no client data reaches the page. */
@@ -227,7 +228,7 @@ async function guestSeesCancelled(guest: Page): Promise<void> {
   await expect(guest.getByText(say("spot_cancelled"))).toBeVisible();
   await expect(guest.getByTestId("client-row")).toHaveCount(0);
   await expect(guest.getByText(GUEST_CLIENT)).toHaveCount(0);
-  expect(await seriousViolations(guest), "axe on the cancelled spot").toStrictEqual([]);
+  await checkScreen(guest, "the cancelled spot");
   expect(clientAnswers, "the gated console asks for no clients").toStrictEqual([]);
 
   const direct = await guest.request.get("/api/clients");
@@ -239,7 +240,7 @@ async function guestSeesCancelled(guest: Page): Promise<void> {
 async function ownerKeepsClient(owner: Page, journey: Journey): Promise<void> {
   await owner.goto(`/app/clients/${journey.guestClientId}`);
   await expect(owner.getByRole("heading", { level: 1 })).toHaveText(GUEST_CLIENT);
-  expect(await seriousViolations(owner), "axe on the owner's view of the guest's client").toStrictEqual([]);
+  await checkScreen(owner, "the owner's view of the guest's client");
 }
 
 const VIEWPORTS = [

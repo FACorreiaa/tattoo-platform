@@ -79,6 +79,10 @@ does it itself: with `WEB_DIR` set, `internal/platform/webapp` sends `/api/...` 
 (optional, a theme name such as `cyberpunk`) replaces the shell's `data-theme` once at boot, so
 one image serves any theme (DESIGN.md section 3).
 
+**The cover comes first.** The shell of `/{slug}` also carries a preload of the photo the page leads with. The page
+itself learns its address only once the app and the studio's data are here, with the gallery's photos right behind
+it; on 4G that was 2.3 s to the largest paint, and 1.0 s with the preload (`vp run web#speed`).
+
 **Shared links.** The apps that preview a link (WhatsApp, Instagram, iMessage) run no script, so
 `webapp` writes the title, the description and the `og:` tags into the shell of the public
 pages: `/{slug}`, `/{slug}/p/{id}`, `/{slug}/intake` and `/{slug}/poll/{id}`. What they say comes
@@ -249,9 +253,11 @@ staff-only reads, in `insights/read.go` and `insights/requests.go`, serve the co
 
 - `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
   `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
-  month; `never` is left out). It runs `insights.Engagement` again per client and month over
-  the activities up to that day, signals and non-voided ledger events alike, loaded by the
-  same helper as the job, so the history is as the job would have said it then. It also
+  month; `never` is left out). `insights.StatusesOn` gives each client's twelve statuses in one
+  pass; a test holds it to what `insights.Engagement` says for each day, so the history is as
+  the job would have said it then. A status needs only the first and the last activity of each
+  month, so Postgres reduces the signals and the non-voided ledger events to those
+  (`ListSignalSpans`, `ListLedgerSpans`), the ledger's months cut at midnight in the studio's zone. It also
   returns the 10 most viewed styles of the last 90 days (attributed days with a view, how
   many clients, and anonymous views from `style_view_daily`), the 10 most viewed posts of the
   same 90 days, counted the same way (`post_view` signals and `post_view_daily`; a deleted
@@ -838,6 +844,8 @@ is configuration plus a `main`.
   six mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail, the calendar's and
   Instagram's reconnect mails) snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is
   an ordinary failure instead.
+- **No JIT.** `db.Open` turns Postgres's JIT off for every connection. Row-level security makes the
+  planner expect long queries, and compiling one took 20 to 30 ms where running it took 6.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 15, so 5 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods

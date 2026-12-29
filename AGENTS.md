@@ -479,6 +479,12 @@ llm, imaging); do not create them before a task needs them.
   connection, a deploy that took the file away) then replaces the whole page with the error page, and
   `lazy` keeps the failure, so no retry helps. Load it with `useChunk` (`apps/web/src/lib/useChunk.ts`)
   and leave the part out, or say that it is missing with a link that opens the page again (`LatePart`).
+- **Changing the cover's `sizes` in one place.** The server writes a preload of the studio page's cover into the HTML
+  (`heroPicture` in `internal/features/sharing`); the page's `<img>` and its own preload use `heroSizes`
+  (`publicImage.ts`). When they differ, every visitor downloads the cover twice and nothing fails but
+  `vp run web#speed`. Change them together.
+- **Adding a screen without its sweep.** `e2e/every-screen.spec.ts` lists every route and fails for one it does not
+  know. A journey's own screens call `checkScreen` (`e2e/reflow.ts`), not axe alone.
 - **Assuming one studio per user.** A user can have zero or several memberships. Zero must
   render a "no studio yet" state, not an error.
 - **Adding a key to one locale.** CI fails. pt-PT is the base, not English.
@@ -505,6 +511,7 @@ task dev        # api on :8080, web on :5173
 task dev:api    # api only
 task dev:web    # web only
 task test
+task load       # the API under load, on this machine's Postgres only
 task lint
 
 # API, one package
@@ -515,6 +522,7 @@ cd tattoo-platform-web && vp install
 vp check && vp test
 vp run web#dev
 vp run web#e2e      # needs API and seed running
+vp run web#speed    # the public pages on 4G; after vp run web#build
 vp run ready        # fmt + lint + test + build
 ```
 

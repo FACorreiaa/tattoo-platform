@@ -11,7 +11,7 @@ type Copy = (key: string, values?: Readonly<Record<string, string>>) => string;
 
 const DEMO_OWNER = "demo@estudio.test";
 /** On whichever port the web app runs. */
-const LINK = /http:\/\/localhost:\d+\/auth\/verify\?token=[\w-]+/u;
+const LINK = /https?:\/\/localhost:\d+\/auth\/verify\?token=[\w-]+/u;
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
 /** Campaign mail is sent by a background job; the Phase 1 exit criterion gives it 10 s. */
 const CAMPAIGN_MAIL_MS = 10_000;
@@ -203,8 +203,20 @@ function contextOptions(options: MaybeOptions): BrowserContextOptions {
   return Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined));
 }
 
+/** The id of the first service that a visitor can book at the demo studio. */
+async function bookableService(request: APIRequestContext): Promise<string> {
+  const response = await request.get("/api/public/studios/demo/booking");
+  const body: unknown = await response.json();
+  const id = /"services":\[\{[^}]*"id":"(?<id>[\w-]+)"/u.exec(JSON.stringify(body))?.groups?.["id"];
+  if (id === undefined) {
+    throw new Error(`the demo studio has nothing to book: GET /booking answered ${response.status()}`);
+  }
+  return id;
+}
+
 export type { Copy, Locale, Outbox };
 export {
+  bookableService,
   campaignCounts,
   clientIdByName,
   contextOptions,

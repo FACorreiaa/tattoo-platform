@@ -32,3 +32,18 @@ func TestOpenSetsPoolSize(t *testing.T) {
 		t.Errorf("MaxConns with 0 = %d, want pgx's default", got)
 	}
 }
+
+// Postgres compiles a query it thinks is long, which took 20 to 30 ms of one that runs in 6.
+func TestOpenTurnsJITOff(t *testing.T) {
+	d := testdb.New(t)
+	url := d.Runtime.Config().ConnString()
+	pool, err := db.Open(t.Context(), url, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	var jit string
+	if err := pool.QueryRow(t.Context(), "SHOW jit").Scan(&jit); err != nil || jit != "off" {
+		t.Errorf("jit = %q, %v, want off", jit, err)
+	}
+}

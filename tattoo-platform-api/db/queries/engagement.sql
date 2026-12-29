@@ -125,6 +125,24 @@ WHERE e.kind <> 'void'
   AND NOT EXISTS (SELECT 1 FROM client_events v
                   WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id);
 
+-- name: ListSignalSpans :many
+-- Each client's first and last signal in each part of the time up to today, the parts starting on the days of
+-- starts: a row or so per client and month, where ListEngagementSignals gives every signal.
+SELECT client_id, min(day)::date AS first_day, max(day)::date AS last_day
+FROM client_signals
+WHERE day <= sqlc.arg(today)::date
+GROUP BY client_id, width_bucket(day, sqlc.arg(starts)::date[]);
+
+-- name: ListLedgerSpans :many
+-- The same for the ledger events that ListEngagementLedger gives, up to the instant before. starts are instants, so
+-- that no event's own time has to be turned into the studio's day.
+SELECT e.client_id, min(e.occurred_at)::timestamptz AS first_at, max(e.occurred_at)::timestamptz AS last_at
+FROM client_events e
+WHERE e.kind <> 'void' AND e.occurred_at < sqlc.arg(before)::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM client_events v
+                  WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id)
+GROUP BY e.client_id, width_bucket(e.occurred_at, sqlc.arg(starts)::timestamptz[]);
+
 -- name: ListRequestOutcomes :many
 -- The studio's tattoo requests since @since, and where each stands now, with nothing about who sent
 -- it. booked is the rule of PilotWeeks: a session that was not called off, or the status booked.

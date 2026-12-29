@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { deleteAllPosts, landscapeJpeg, signedInStudio, uploadImage } from "./fixtures/images.ts";
 import { ownValue, styleGroups } from "./fixtures/tags.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn, switcher, switchStudio } from "./support.ts";
 
 // The post editor's tags (one picker per group) and each photo's Tipo, against the real API: an owner's
@@ -88,7 +88,7 @@ test("a post is tagged in two groups and a photo given a Tipo, kept on reload, a
   await saveDraft(page);
   await page.reload();
   await expect(badge).toBeVisible();
-  expect(await seriousViolations(page), "axe on the editor with tags").toStrictEqual([]);
+  await checkScreen(page, "the editor with tags");
 
   const remove = page.getByRole("button", { name: say("post_tags_remove", { name: RETIRED }) });
   await remove.focus();

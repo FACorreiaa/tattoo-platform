@@ -108,7 +108,7 @@ function Combobox<Option extends ComboboxOption>({
     input.current?.setAttribute("aria-expanded", String(isOpen));
   }, [isOpen]);
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       <span aria-hidden="true" className="text-sm font-medium text-muted-foreground">
         {label}
       </span>

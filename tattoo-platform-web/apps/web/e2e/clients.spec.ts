@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn } from "./support.ts";
 
 const say = copy("pt-PT");
@@ -22,7 +22,7 @@ test("the owner creates a client, finds her, edits her, assigns the guest, expor
   await page.waitForURL("**/app/clients/new");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_new"));
   await expect(page.getByLabel(say("client_phone_label"))).toHaveValue("+351 ");
-  expect(await seriousViolations(page), "axe on /app/clients/new").toStrictEqual([]);
+  await checkScreen(page, "/app/clients/new");
 
   await page.getByLabel(say("client_name_label")).fill("Ana Teste");
   await page.getByLabel(say("client_phone_label")).fill("+44 7700 900111");
@@ -31,7 +31,7 @@ test("the owner creates a client, finds her, edits her, assigns the guest, expor
   const clientPath = new URL(page.url()).pathname;
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ana Teste");
   await expect(page.getByText("+447700900111")).toBeVisible();
-  expect(await seriousViolations(page), "axe on the client page").toStrictEqual([]);
+  await checkScreen(page, "the client page");
 
   await page.getByRole("link", { name: say("clients_back") }).click();
   await page.waitForURL("**/app/clients");
@@ -40,14 +40,14 @@ test("the owner creates a client, finds her, edits her, assigns the guest, expor
   const row = page.locator(`a[href="${clientPath}"]`);
   await expect(row).toBeVisible();
   await expect(page.getByText("Beatriz Santos")).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on the search").toStrictEqual([]);
+  await checkScreen(page, "the search");
   await row.click();
   await page.waitForURL(`**${clientPath}`);
 
   await page.getByRole("button", { name: say("client_edit") }).click();
   const instagram = page.getByLabel(say("client_instagram_label"));
   await instagram.fill("@Ana.Teste.E2E");
-  expect(await seriousViolations(page), "axe on the edit form").toStrictEqual([]);
+  await checkScreen(page, "the edit form");
   await page.getByRole("button", { name: say("client_save") }).click();
   await expect(page.getByText("@ana.teste.e2e")).toBeVisible();
   await expect(page.getByText("+447700900111")).toBeVisible();
@@ -58,7 +58,7 @@ test("the owner creates a client, finds her, edits her, assigns the guest, expor
   await assign.selectOption(guestOption ?? "");
   await page.getByRole("button", { name: say("client_assign_submit") }).click();
   await expect(page.getByRole("button", { name: say("client_unassign_named", { email: GUEST }) })).toBeVisible();
-  expect(await seriousViolations(page), "axe with the guest assigned").toStrictEqual([]);
+  await checkScreen(page, "the guest assigned");
 
   const file = page.waitForEvent("download");
   await page.getByRole("button", { name: say("client_export") }).click();
@@ -72,11 +72,11 @@ test("the owner creates a client, finds her, edits her, assigns the guest, expor
   await page.getByRole("button", { name: say("client_erase") }).click();
   const dialog = page.getByRole("dialog", { name: say("client_erase_title") });
   await expect(dialog.getByText(say("client_erase_totals"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the deletion").toStrictEqual([]);
+  await checkScreen(page, "the deletion");
   await dialog.getByRole("button", { name: say("client_erase_confirm") }).click();
   await page.waitForURL("**/app/clients");
   await expect(page.getByText(say("client_erased"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the list after the deletion").toStrictEqual([]);
+  await checkScreen(page, "the list after the deletion");
   await expect(page.locator(`a[href="${clientPath}"]`)).toHaveCount(0);
   await page.goto(clientPath);
   await expect(page.getByText(say("client_not_found"))).toBeVisible();

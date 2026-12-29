@@ -166,6 +166,7 @@ From the repo root:
 | `task dev:api` | Run the API only |
 | `task dev:web` | Run the web app only |
 | `task test` | API tests with the race detector, including the tenant isolation suite |
+| `task load` | The API under a minute of load, on a database of its own with three large studios (5000 clients, 100 000 things they did). Fails when a request fails, when 95% of any kind of read take over 150 ms, or of any write over 300 ms. Needs `k6`, and `TEST_DATABASE_URL` on this machine: it refuses any other. A busy machine gives wrong times |
 | `task lint` | golangci-lint (with the `pgxpool` depguard rule) and gofumpt for the API; oxlint, oxfmt and the i18n key check for the web |
 
 In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager directly
@@ -178,12 +179,14 @@ In `tattoo-platform-web/`, use the Vite+ CLI and never the package manager direc
 | `vp test` | Unit tests |
 | `vp run web#dev` | Web dev server only |
 | `vp run web#e2e` | Playwright end-to-end tests at a phone viewport. Needs a migrated database, `task` on `PATH` (it reseeds) and Chromium (`vp exec playwright install chromium` in `apps/web`); starts the API and web servers unless they are running |
+| `vp run web#speed` | How soon the largest thing on each public page shows, on a phone with 4G: over 2 seconds fails. Needs `vp run web#build` first, and what `web#e2e` needs |
 | `vp run ready` | i18n key check, format, lint, type checks, tests, build and the bundle budget in one go |
 | `vp run check:bundle` | First-load JS per route after a build; fails if `/$slug` is over 102 KiB, `/u/$token` over 130 KiB or `/app` over 200 KiB gzipped |
 
 CI runs on pull requests and pushes to `main`: `ci-api.yml` (generated-code drift, tests with
 `-race` against Postgres 18 and 19 (19 may fail), build, lint) and `ci-web.yml` (lint, types, unit tests, i18n keys,
 API-client drift, build with the route tree and bundle budget, e2e on a freshly seeded database).
+`load.yml` runs the load and page-speed tests, when their own files change or by hand.
 
 ## Repo layout
 

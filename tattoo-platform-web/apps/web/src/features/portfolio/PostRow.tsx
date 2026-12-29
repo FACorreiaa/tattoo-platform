@@ -31,7 +31,7 @@ function PostRow({ post }: { post: Post }): ReactElement {
       <Link
         to="/app/portfolio/$postId"
         params={params}
-        className="group flex min-h-14 items-center gap-4 py-3 transition-colors duration-fast ease-out hover:bg-card"
+        className="group flex min-h-14 flex-wrap items-center gap-4 py-3 transition-colors duration-fast ease-out hover:bg-card"
       >
         <UploadThumb item={thumb} className="size-14" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">

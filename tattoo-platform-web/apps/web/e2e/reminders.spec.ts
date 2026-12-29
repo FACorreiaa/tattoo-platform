@@ -1,8 +1,8 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, signIn } from "./support.ts";
 
 // The reminders to send by hand (Phase 2c), on a phone: the seed's one, from the agenda to WhatsApp to sent.
@@ -18,28 +18,6 @@ test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
 // The one reminder is there again, and nothing another spec left to send: whatever ran before, and whatever fails here.
 test.beforeAll(reseed);
 test.afterAll(reseed);
-
-/** The page fits the phone, and axe finds nothing serious in either mode. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
-}
-
-/** On the smallest phone, at twice the text size, nothing sticks out sideways. */
-async function checkLarge(page: Page, what: string): Promise<void> {
-  const phone = page.viewportSize() ?? { width: 390, height: 844 };
-  await page.setViewportSize({ width: 320, height: 800 });
-  const large = await page.addStyleTag({ content: "html { font-size: 200% }" });
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-  expect(wide, `${what} at twice the text size`).toBeLessThanOrEqual(320);
-  await large.evaluate((style) => {
-    if (style instanceof HTMLStyleElement) {
-      style.remove();
-    }
-  });
-  await page.setViewportSize(phone);
-}
 
 function button(page: Page, key: string): Locator {
   return page.getByRole("button", { name: say(key), exact: true });
@@ -59,7 +37,7 @@ test("staff send a reminder by WhatsApp, and the queue is up to date", async ({ 
   await page.waitForURL("**/app");
   await page.goto("/app/agenda");
   await expect(page.getByRole("heading", { name: ONE_TO_SEND, exact: true })).toBeVisible();
-  await check(page, "the agenda with a reminder to send");
+  await checkScreen(page, "the agenda with a reminder to send");
 
   await button(page, "reminders_send").click();
   const card = page.getByRole("article", { name: CLIENT });
@@ -68,13 +46,11 @@ test("staff send a reminder by WhatsApp, and the queue is up to date", async ({ 
   await page.reload();
   await expect(card.getByText(say("reminder_h24"), { exact: true })).toBeVisible();
   await expect(card.getByText(SERVICE)).toContainText("17:00");
-  await check(page, "a reminder");
-  await checkLarge(page, "a reminder");
+  await checkScreen(page, "a reminder");
 
   await button(page, "session_message_prepare").click();
   const path = await linkIn(card.getByRole("link"));
-  await check(page, "a reminder's message");
-  await checkLarge(page, "a reminder's message");
+  await checkScreen(page, "a reminder's message");
   const theirs = await context.newPage();
   await theirs.goto(path);
   await expect(theirs.getByText(SERVICE, { exact: true })).toBeVisible();
@@ -83,7 +59,7 @@ test("staff send a reminder by WhatsApp, and the queue is up to date", async ({ 
   await button(page, "reminder_sent").click();
   await expect(page.getByRole("heading", { name: say("reminders_done") })).toBeFocused();
   await expect(page.getByText(ONE_TO_SEND, { exact: true })).toHaveCount(0);
-  await check(page, "the end of the queue");
+  await checkScreen(page, "the end of the queue");
   await button(page, "common_close").click();
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(button(page, "reminders_send")).toHaveCount(0);

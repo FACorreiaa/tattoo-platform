@@ -3,6 +3,8 @@ package insights_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -15,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"tt-platform-api/internal/db/sqlc"
+	"tt-platform-api/internal/features/insights"
 	"tt-platform-api/internal/platform/rls"
 )
 
@@ -194,6 +197,77 @@ func TestOverviewMonths(t *testing.T) {
 		if m.Month != w.month || (counts{m.New, m.Active, m.Fading, m.Lost}) != w.c {
 			t.Errorf("month %d = %+v, want %s %+v", i, m, w.month, w.c)
 		}
+	}
+}
+
+// The months say what Engagement says of each client on each month's last day, also for what was done in the last
+// or the first minutes of a month in Lisbon, an hour ahead of UTC in summer.
+func TestOverviewMonthsAtTheEdges(t *testing.T) {
+	s := newSiteAt(t, func() time.Time { return readNow })
+	lisbon, err := time.LoadLocation("Europe/Lisbon")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var edges []time.Time
+	for _, first := range []time.Time{
+		time.Date(2024, 3, 1, 0, 0, 0, 0, lisbon), time.Date(2026, 1, 1, 0, 0, 0, 0, lisbon), time.Date(2026, 4, 1, 0, 0, 0, 0, lisbon),
+		time.Date(2026, 7, 1, 0, 0, 0, 0, lisbon), time.Date(2026, 11, 1, 0, 0, 0, 0, lisbon), time.Date(2026, 12, 18, 0, 0, 0, 0, lisbon),
+	} {
+		edges = append(edges, first.Add(-time.Minute), first, first.AddDate(0, 0, 12))
+	}
+	today := day("2026-12-17")
+	want := make([]insights.MonthCounts, 12)
+	rnd := rand.New(rand.NewPCG(3, 4)) // the same clients on every run
+	for n := range 40 {
+		client := s.client(t, s.a, fmt.Sprintf("Client %d", n))
+		var acts []insights.Activity
+		at := make([]time.Time, rnd.IntN(4))
+		for i := range at {
+			at[i] = edges[rnd.IntN(len(edges))]
+		}
+		if n == 0 {
+			// Active at the end of March by its last evening alone. April's first minute is still March in UTC, and
+			// months cut there would give the 1st and that minute as March's first and last.
+			at = []time.Time{
+				time.Date(2024, 3, 1, 12, 0, 0, 0, lisbon), time.Date(2026, 3, 1, 12, 0, 0, 0, lisbon),
+				time.Date(2026, 3, 31, 20, 0, 0, 0, lisbon), time.Date(2026, 4, 1, 0, 1, 0, 0, lisbon),
+			}
+		}
+		for _, at := range at {
+			on := day(at.Format(time.DateOnly))
+			if n == 0 || rnd.IntN(2) == 0 {
+				s.event(t, s.a, client, "session", at, nil)
+			} else {
+				s.signal(t, s.a, client, "link_open", nil, at.Format(time.DateOnly))
+			}
+			acts = append(acts, insights.Activity{Kind: "session", Day: on})
+		}
+		for i := range want {
+			asOf := time.Date(2026, time.Month(i+2), 0, 0, 0, 0, 0, time.UTC)
+			if asOf.After(today) {
+				asOf = today
+			}
+			want[i].Month = asOf.Format("2006-01")
+			_, status, _, _ := insights.Engagement(slices.DeleteFunc(slices.Clone(acts), func(a insights.Activity) bool { return a.Day.After(asOf) }), asOf)
+			switch status {
+			case insights.StatusNew:
+				want[i].New++
+			case insights.StatusActive:
+				want[i].Active++
+			case insights.StatusFading:
+				want[i].Fading++
+			case insights.StatusLost:
+				want[i].Lost++
+			case insights.StatusNever:
+			}
+		}
+	}
+	got, err := s.svc.Overview(t.Context(), rls.System(s.a.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Months, want) {
+		t.Errorf("months\n got %+v\nwant %+v", got.Months, want)
 	}
 }
 

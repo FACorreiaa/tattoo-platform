@@ -1,9 +1,9 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio, uploadImage } from "./fixtures/images.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, navLinks, signIn } from "./support.ts";
 
 // The console home: the navigation leads with the day's work, and so does the home, before the studio's newest
@@ -103,7 +103,7 @@ test("the home names the studio, links to its page, and shows the six newest pub
   const today = page.getByRole("region", { name: say("agenda_today"), exact: true });
   await expect(today.getByRole("link")).toHaveCount(4);
   await expect(page.getByTestId("client-row")).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
+  await checkScreen(page, "/app");
   await page.close();
 });
 

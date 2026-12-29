@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy } from "./support.ts";
 
 // What each studio sets for its own intake (Phase 2b): the budgets to choose from and its privacy text. The seed
@@ -51,7 +51,7 @@ test("the budgets are the studio's own, and an earlier choice stays", async ({ p
     say("intake_budget_unsure"),
   ]);
   await expect(chips.nth(1)).toBeChecked();
-  expect(await seriousViolations(page), "axe on the budgets").toStrictEqual([]);
+  await checkScreen(page, "the budgets");
 });
 
 test("a visitor reads the studio's privacy text and comes back to the form", async ({ page }) => {
@@ -62,7 +62,7 @@ test("a visitor reads the studio's privacy text and comes back to the form", asy
   await button.click();
   const dialog = page.getByRole("dialog", { name: say("intake_privacy") });
   await expect(dialog.getByText("estúdio de demonstração")).toBeVisible();
-  expect(await seriousViolations(page), "axe on the seeded text").toStrictEqual([]);
+  await checkScreen(page, "the seeded text");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(button).toBeFocused();
@@ -88,5 +88,5 @@ test("a long privacy text scrolls inside the dialog, as it was typed", async ({ 
   await expect.poll(() => text.evaluate((region) => region.scrollTop)).toBeGreaterThan(0);
   await expect(dialog.getByRole("heading", { name: say("intake_privacy") })).toBeInViewport({ ratio: 1 });
   await expect(dialog.getByRole("button", { name: say("common_close") })).toBeInViewport({ ratio: 1 });
-  expect(await seriousViolations(page), "axe on a long text").toStrictEqual([]);
+  await checkScreen(page, "a long text");
 });

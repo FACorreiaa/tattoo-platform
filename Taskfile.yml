@@ -85,6 +85,12 @@ tasks:
       - task: lint:api
       - task: lint:web
 
+  load:
+    desc: The API under load, on a database of its own (needs k6 and TEST_DATABASE_URL, on this machine)
+    dir: tattoo-platform-api
+    cmds:
+      - load/run.sh
+
   lint:api:
     dir: tattoo-platform-api
     cmds:

@@ -68,6 +68,52 @@ type PostViews struct {
 	AnonymousViews  int
 }
 
+// loadSpans is each client's activities as far as StatusesOn can tell them apart: the first and the last of each
+// month that begins on starts, and of the time before, up to today. A studio with years of work has hundreds of
+// thousands of activities, and a status needs no others. The clients who did nothing are left out.
+func (s *Service) loadSpans(ctx context.Context, scope rls.Scope, loc *time.Location, starts []time.Time, today time.Time) (map[uuid.UUID][]Activity, error) {
+	midnight := func(day time.Time) time.Time {
+		return time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	}
+	instants := make([]time.Time, len(starts))
+	for i, start := range starts {
+		instants[i] = midnight(start)
+	}
+	acts := map[uuid.UUID][]Activity{}
+	err := s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
+		signals, err := q.ListSignalSpans(ctx, sqlc.ListSignalSpansParams{Today: today, Starts: starts})
+		if err != nil {
+			return err
+		}
+		for _, r := range signals {
+			acts[r.ClientID] = append(acts[r.ClientID], Activity{Day: dateOnly(r.FirstDay)}, Activity{Day: dateOnly(r.LastDay)})
+		}
+		ledger, err := q.ListLedgerSpans(ctx, sqlc.ListLedgerSpansParams{Before: midnight(today.AddDate(0, 0, 1)), Starts: instants})
+		if err != nil {
+			return err
+		}
+		for _, r := range ledger {
+			acts[r.ClientID] = append(acts[r.ClientID], Activity{Day: dateIn(loc, r.FirstAt)}, Activity{Day: dateIn(loc, r.LastAt)})
+		}
+		return nil
+	})
+	return acts, err
+}
+
+func (c *MonthCounts) count(status Status) {
+	switch status {
+	case StatusNew:
+		c.New++
+	case StatusActive:
+		c.Active++
+	case StatusFading:
+		c.Fading++
+	case StatusLost:
+		c.Lost++
+	case StatusNever:
+	}
+}
+
 // Overview counts the studio's clients by status for each of the last 12 months, and lists
 // its most viewed styles. A month's statuses are Engagement as of its last day (today for the
 // current month) over the activities up to that day, signals and non-voided ledger events
@@ -78,40 +124,24 @@ func (s *Service) Overview(ctx context.Context, scope rls.Scope) (Overview, erro
 		return Overview{}, wrap("overview", err)
 	}
 	today := studio{Loc: loc}.today(s.now())
-	clientIDs, acts, err := s.loadActivities(ctx, scope, loc)
+	out := Overview{Months: make([]MonthCounts, overviewMonths)}
+	starts := make([]time.Time, overviewMonths) // each month's first day
+	days := make([]time.Time, overviewMonths)   // each month's last day, today for the current one
+	for i := range days {
+		starts[i] = time.Date(today.Year(), today.Month()+time.Month(i+1-overviewMonths), 1, 0, 0, 0, 0, time.UTC)
+		out.Months[i].Month = starts[i].Format("2006-01")
+		if days[i] = starts[i].AddDate(0, 1, -1); days[i].After(today) {
+			days[i] = today
+		}
+	}
+	acts, err := s.loadSpans(ctx, scope, loc, starts, today)
 	if err != nil {
 		return Overview{}, wrap("overview", err)
 	}
-	out := Overview{Months: make([]MonthCounts, 0, overviewMonths)}
-	firstOfMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
-	for i := overviewMonths - 1; i >= 0; i-- {
-		start := firstOfMonth.AddDate(0, -i, 0)
-		asOf := start.AddDate(0, 1, -1)
-		if asOf.After(today) {
-			asOf = today
+	for _, spans := range acts {
+		for i, status := range StatusesOn(spans, days) {
+			out.Months[i].count(status)
 		}
-		mc := MonthCounts{Month: start.Format("2006-01")}
-		for _, id := range clientIDs {
-			var upTo []Activity
-			for _, a := range acts[id] {
-				if !a.Day.After(asOf) {
-					upTo = append(upTo, a)
-				}
-			}
-			_, status, _, _ := Engagement(upTo, asOf)
-			switch status {
-			case StatusNew:
-				mc.New++
-			case StatusActive:
-				mc.Active++
-			case StatusFading:
-				mc.Fading++
-			case StatusLost:
-				mc.Lost++
-			case StatusNever:
-			}
-		}
-		out.Months = append(out.Months, mc)
 	}
 	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
 		at, err := q.LatestEngagementComputedAt(ctx)

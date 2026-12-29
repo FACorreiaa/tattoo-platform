@@ -242,6 +242,48 @@ func (q *Queries) ListEngagementSignals(ctx context.Context) ([]ListEngagementSi
 	return items, nil
 }
 
+const listLedgerSpans = `-- name: ListLedgerSpans :many
+SELECT e.client_id, min(e.occurred_at)::timestamptz AS first_at, max(e.occurred_at)::timestamptz AS last_at
+FROM client_events e
+WHERE e.kind <> 'void' AND e.occurred_at < $1::timestamptz
+  AND NOT EXISTS (SELECT 1 FROM client_events v
+                  WHERE v.tenant_id = e.tenant_id AND v.voids_event_id = e.id AND v.client_id = e.client_id)
+GROUP BY e.client_id, width_bucket(e.occurred_at, $2::timestamptz[])
+`
+
+type ListLedgerSpansParams struct {
+	Before time.Time
+	Starts []time.Time
+}
+
+type ListLedgerSpansRow struct {
+	ClientID uuid.UUID
+	FirstAt  time.Time
+	LastAt   time.Time
+}
+
+// The same for the ledger events that ListEngagementLedger gives, up to the instant before. starts are instants, so
+// that no event's own time has to be turned into the studio's day.
+func (q *Queries) ListLedgerSpans(ctx context.Context, arg ListLedgerSpansParams) ([]ListLedgerSpansRow, error) {
+	rows, err := q.db.Query(ctx, listLedgerSpans, arg.Before, arg.Starts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLedgerSpansRow{}
+	for rows.Next() {
+		var i ListLedgerSpansRow
+		if err := rows.Scan(&i.ClientID, &i.FirstAt, &i.LastAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRecentSignals = `-- name: ListRecentSignals :many
 SELECT tenant_id, id, client_id, kind, style_id, subject_id, day, occurred_at
 FROM client_signals
@@ -327,6 +369,46 @@ func (q *Queries) ListRequestOutcomes(ctx context.Context, since time.Time) ([]L
 			&i.Zone,
 			&i.Booked,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSignalSpans = `-- name: ListSignalSpans :many
+SELECT client_id, min(day)::date AS first_day, max(day)::date AS last_day
+FROM client_signals
+WHERE day <= $1::date
+GROUP BY client_id, width_bucket(day, $2::date[])
+`
+
+type ListSignalSpansParams struct {
+	Today  time.Time
+	Starts []time.Time
+}
+
+type ListSignalSpansRow struct {
+	ClientID uuid.UUID
+	FirstDay time.Time
+	LastDay  time.Time
+}
+
+// Each client's first and last signal in each part of the time up to today, the parts starting on the days of
+// starts: a row or so per client and month, where ListEngagementSignals gives every signal.
+func (q *Queries) ListSignalSpans(ctx context.Context, arg ListSignalSpansParams) ([]ListSignalSpansRow, error) {
+	rows, err := q.db.Query(ctx, listSignalSpans, arg.Today, arg.Starts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSignalSpansRow{}
+	for rows.Next() {
+		var i ListSignalSpansRow
+		if err := rows.Scan(&i.ClientID, &i.FirstDay, &i.LastDay); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

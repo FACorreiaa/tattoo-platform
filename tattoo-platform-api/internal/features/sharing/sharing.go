@@ -152,6 +152,7 @@ func (s *Service) page(ctx context.Context, k kind, slug string, id uuid.UUID) (
 		p.Title, p.Description = msg.text("share.poll.title", st.Name), msg.text("share.poll.description")
 	default:
 		p.Title, p.Description = st.Name, st.Profile.Bio
+		p.First = heroPicture(st)
 	}
 	if p.Description = shorten(p.Description); p.Description == "" {
 		p.Description = msg.text("share.studio.description", st.Name)
@@ -163,6 +164,31 @@ func (s *Service) page(ctx context.Context, k kind, slug string, id uuid.UUID) (
 	}
 	p.Image, p.ImageWidth, p.ImageHeight, p.ImageAlt = s.baseURL+img.Path, img.Width, img.Height, img.Alt
 	return p, msg.err
+}
+
+// heroPicture is the photo the studio's page leads with, as the web app asks for it: srcSet and heroSizes of
+// publicImage.ts, which must say the same. Below 64rem the photo fills a crop of 16:9, and below 40rem of 4:5, so one
+// wider than the crop is drawn wider than the screen.
+func heroPicture(st tenancy.PublicPage) webapp.Picture {
+	c := st.Cover
+	if c == nil || len(c.Variants) == 0 || c.Width <= 0 || c.Height <= 0 {
+		return webapp.Picture{}
+	}
+	set := make([]string, 0, len(c.Variants))
+	for _, v := range c.Variants {
+		set = append(set, fmt.Sprintf("%s %dw", media.PublicPath(st.Slug, c.MediaID, v.Box, v.Ext), v.Width))
+	}
+	// The width drawn, in hundredths of the screen's, rounded up.
+	drawn := func(cropWidth, cropHeight int) int {
+		over := cropWidth * c.Height
+		return max(100, (100*cropHeight*c.Width+over-1)/over)
+	}
+	sizes := "(min-width: 64rem) 59vw, "
+	tablet, phone := drawn(16, 9), drawn(4, 5)
+	if tablet != phone {
+		sizes += fmt.Sprintf("(min-width: 40rem) %dvw, ", tablet)
+	}
+	return webapp.Picture{SrcSet: strings.Join(set, ", "), Sizes: sizes + fmt.Sprintf("%dvw", phone)}
 }
 
 // studioImage is the studio's cover, else its newest published photo, else its card.

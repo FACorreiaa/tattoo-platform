@@ -1,10 +1,10 @@
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { coverJpeg, deleteAllPosts, landscapeJpeg, setProfile, signedInStudio } from "./fixtures/images.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn, switcher, switchStudio } from "./support.ts";
 
 // Portfolio posts and the studio profile, made in the console as a person would: files picked in the
@@ -92,7 +92,7 @@ test("an empty portfolio says so in one sentence, with one button", async () => 
 
   await expect(page.getByText(say("portfolio_empty"))).toBeVisible();
   await expect(page.getByRole("link", { name: say("portfolio_new") })).toHaveCount(1);
-  expect(await seriousViolations(page), "axe on the empty portfolio").toStrictEqual([]);
+  await checkScreen(page, "the empty portfolio");
   await page.close();
 });
 
@@ -124,7 +124,7 @@ test("a draft with three images: Publicar waits while one processes, and the dra
   await expect(imageRows(page)).toHaveCount(3);
   await expect(page.getByText(say("media_processing"))).toHaveCount(1);
   await expect(page.getByRole("button", { name: say("post_publish") })).toBeDisabled();
-  expect(await seriousViolations(page), "axe on the editor").toStrictEqual([]);
+  await checkScreen(page, "the editor");
 
   await page.getByLabel(say("post_title_label")).fill(TITLE);
   await page.getByRole("button", { name: say("post_save_draft") }).click();
@@ -199,13 +199,13 @@ test("on a desktop, the list shows the post's row with its state, and the editor
   await expect(row).toContainText(say("post_state_unpublished"));
   await expect(row.locator("img")).toHaveJSProperty("complete", true);
   await expect(page.getByRole("link", { name: say("portfolio_new") })).toHaveCount(1);
-  expect(await seriousViolations(page), "axe on the portfolio list").toStrictEqual([]);
+  await checkScreen(page, "the portfolio list");
 
   await row.click();
   await expect(imageRows(page)).toHaveCount(3);
   await expect(page.getByLabel(say("post_image_alt_label", { number: "1" }))).toHaveValue(FIRST_ALT);
   await expect(page.getByRole("button", { name: say("post_publish") })).toBeEnabled();
-  expect(await seriousViolations(page), "axe on the editor, desktop").toStrictEqual([]);
+  await checkScreen(page, "the editor, desktop");
   await desktop.close();
 });
 
@@ -230,7 +230,7 @@ test("on a desktop, the studio's bio, an Instagram link and a cover set in /app/
   await expect(save).toBeEnabled({ timeout: 20_000 });
   await save.click();
   await expect(page.getByText(say("profile_saved"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on /app/studio").toStrictEqual([]);
+  await checkScreen(page, "/app/studio");
 
   await page.getByRole("link", { name: say("profile_view_page") }).click();
   await expect(page).toHaveURL("/demo");

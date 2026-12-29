@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Draft } from "./campaignSteps.ts";
 import { CAMPAIGN_PAGE, composeDraft, eligible, runTag, send, termValue } from "./campaignSteps.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import {
   campaignCounts,
   clientIdByName,
@@ -74,9 +74,9 @@ test.describe("Phase 1 exit journeys", () => {
     const promo = tieredPromo(tag);
     await composeDraft(page, promo);
     expect(await eligible(page), "Gold and Black clients with email consent").toBe(3);
-    expect(await seriousViolations(page), "axe on the draft and its preview").toStrictEqual([]);
+    await checkScreen(page, "the draft and its preview");
     await send(page, promo.name, 3);
-    expect(await seriousViolations(page), "axe on the sent campaign").toStrictEqual([]);
+    await checkScreen(page, "the sent campaign");
 
     const gold = await emailWithSubject(page.request, GOLD.email, `Gold: 10% de desconto (${tag})`);
     expect(gold.text).toContain("Gold");
@@ -123,21 +123,21 @@ test.describe("Phase 1 exit journeys", () => {
       expect(href.startsWith(WA_ME), `card ${index}'s link ${href} starts ${WA_ME}`).toBe(true);
       if (index === 1) {
         // oxlint-disable-next-line eslint/no-await-in-loop -- once, on the first card
-        expect(await seriousViolations(page), "axe on the queue").toStrictEqual([]);
+        await checkScreen(page, "the queue");
       }
       // The link opens WhatsApp in a new tab; the test never follows it, it only marks the card.
       // oxlint-disable-next-line eslint/no-await-in-loop -- as above
       await card.getByRole("button", { name: say("queue_mark_sent") }).click();
     }
     await expect(page.getByRole("heading", { level: 2, name: say("queue_done") })).toBeVisible();
-    expect(await seriousViolations(page), "axe on the finished queue").toStrictEqual([]);
+    await checkScreen(page, "the finished queue");
 
     await page.getByRole("link", { name: say("queue_back") }).click();
     await expect(page.getByRole("heading", { level: 2, name: say("campaign_counts_title") })).toBeVisible();
     await expect.poll(() => termValue(page, say("campaign_counts_sent"))).toBe(queued);
     // A count of zero is left out, so an emptied queue has no "Na fila" at all.
     await expect(page.getByRole("term").filter({ hasText: say("campaign_counts_queued") })).toHaveCount(0);
-    expect(await seriousViolations(page), "axe on the worked campaign").toStrictEqual([]);
+    await checkScreen(page, "the worked campaign");
   });
 
   // On the phone the product is designed for first: the default project (playwright.config.ts).
@@ -174,20 +174,20 @@ test.describe("Phase 1 exit journeys", () => {
       });
       await client.goto(link ?? "");
       await expect(question).toBeVisible();
-      expect(await seriousViolations(client), "axe on the unsubscribe question").toStrictEqual([]);
+      await checkScreen(client, "the unsubscribe question");
       await client.reload();
       await expect(question).toBeVisible();
 
       // Opening and reloading only read: the console still shows the consent granted.
       await page.goto(`/app/clients/${await clientIdByName(page.request, GOLD.name)}`);
       await expect(emailConsentOf(page)).toContainText(say("consent_status_granted"));
-      expect(await seriousViolations(page), "axe on the client's consent").toStrictEqual([]);
+      await checkScreen(page, "the client's consent");
 
       await client.getByRole("button", { name: say("unsubscribe_confirm") }).click();
       await expect(
         client.getByRole("heading", { level: 1, name: say("unsubscribe_done_email", { studio: DEMO_STUDIO }) }),
       ).toBeVisible();
-      expect(await seriousViolations(client), "axe on the unsubscribe confirmation").toStrictEqual([]);
+      await checkScreen(client, "the unsubscribe confirmation");
     } finally {
       await visitor.close();
     }
@@ -228,7 +228,7 @@ test.describe("Phase 1 exit journeys", () => {
     await expect(open).toBeVisible();
     await expect(card.getByRole("link", { name: say("queue_open_whatsapp") })).toHaveCount(0);
     await expect(card.getByText(PHONE)).toBeVisible();
-    expect(await seriousViolations(page), "axe on a {page} card").toStrictEqual([]);
+    await checkScreen(page, "a {page} card");
 
     // The press opens a tab and sends it to wa.me, with the personal link in place of `{page}`.
     const [tab] = await Promise.all([page.waitForEvent("popup"), open.click()]);
@@ -257,13 +257,13 @@ test.describe("Phase 1 exit journeys", () => {
     const links = await navLinks(page, say);
     expect(links).not.toContain(say("nav_vip"));
     expect(links).not.toContain(say("nav_campaigns"));
-    expect(await seriousViolations(page), "axe on the guest's console").toStrictEqual([]);
+    await checkScreen(page, "the guest's console");
 
     await page.goto("/app/vip");
     await expect(page.getByText(say("forbidden_for_guest"))).toBeVisible();
-    expect(await seriousViolations(page), "axe on /app/vip for a guest").toStrictEqual([]);
+    await checkScreen(page, "/app/vip for a guest");
     await page.goto("/app/campaigns");
     await expect(page.getByText(say("forbidden_for_guest"))).toBeVisible();
-    expect(await seriousViolations(page), "axe on /app/campaigns for a guest").toStrictEqual([]);
+    await checkScreen(page, "/app/campaigns for a guest");
   });
 });

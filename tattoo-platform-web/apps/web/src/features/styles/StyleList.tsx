@@ -10,7 +10,7 @@ import type { Reorder } from "./useReorder.ts";
 import { useValueOrder } from "./useValueOrder.ts";
 import { ValueActions } from "./ValueActions.tsx";
 
-const ROW = "flex min-h-11 items-center gap-2 border-b border-border py-2";
+const ROW = "flex min-h-11 flex-wrap items-center gap-2 border-b border-border py-2";
 const NAME = "min-w-0 flex-1 text-base break-words";
 
 interface RowProps {
@@ -29,7 +29,7 @@ function OwnerRow({ studioSlug, style, index, count, reorder, targets }: RowProp
       <span data-testid="style-name" className={NAME}>
         {style.name}
       </span>
-      <div className="flex shrink-0 gap-2">
+      <div className="flex max-w-full shrink-0 flex-wrap gap-2">
         <Arrows
           kind="style"
           id={style.id}
