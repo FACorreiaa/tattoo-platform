@@ -603,7 +603,11 @@ suite with zero serious or critical violations.
 - **Language.** `<html lang>` follows the active locale, and it updates when the locale
   switcher changes.
 - **Zoom and reflow.** Usable at 320 px wide and at 200% text size, with no horizontal
-  scrolling.
+  scrolling. So a label, a badge and a button's text wrap; nothing is `whitespace-nowrap` outside a strip that
+  scrolls on its own.
+- **Checked on every screen.** `e2e/every-screen.spec.ts` opens each route: axe in every theme and mode, reflow,
+  every control reached with Tab, in sight and with its ring, and nothing moving under reduced motion. A new route
+  fails it until it is listed. It does not hear a screen reader, or hold a real phone.
 - **Motion.** See section 10.
 
 ## 12. Do and don't

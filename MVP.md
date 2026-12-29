@@ -136,7 +136,8 @@ becomes of them, and what sessions bring in.
 - [ ] *(after the pilot goal, with the shop)* Live Stripe
 - [x] GDPR export and erase per client, the owner alone, on the client's page. The erase takes past sessions and amounts too. *(It does not reach the backups: ARCHITECTURE.md, Data model, Phase 2c)*
 - [x] Alerts for jobs that give up, mail that fails and queues that stand still: the app's log lines (PR #58). *(They ring only once the infra rules are provisioned, after the release)*
-- [ ] Load test and accessibility pass
+- [ ] Accessibility pass: every screen in the browser suite, with axe, large text on a small phone, the keyboard alone and reduced motion. *(Not a screen reader, nor a real iPhone: by hand)*
+- [ ] Load test: the API on large studios (`task load`) and the public pages on 4G (`vp run web#speed`), against the spec's limits
 - [ ] One real artist using it every week in production. Three studios exist, one of them the platform team's own test
 - [ ] Delete old requests by themselves: 12 months after the last change, for those with no client. Nothing is due before 2027-12-23
 - [x] Second beta studio, `hugorochabeta`, created on 2026-12-23
