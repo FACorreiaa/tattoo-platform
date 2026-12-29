@@ -10,7 +10,8 @@
     "build": "vp build",
     "preview": "vp preview",
     "test": "vp test",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "speed": "playwright test -c playwright.speed.config.ts"
   },
   "dependencies": {
     "@fontsource-variable/bodoni-moda": "5.3.1",

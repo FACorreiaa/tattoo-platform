@@ -11,7 +11,7 @@ type Copy = (key: string, values?: Readonly<Record<string, string>>) => string;
 
 const DEMO_OWNER = "demo@estudio.test";
 /** On whichever port the web app runs. */
-const LINK = /http:\/\/localhost:\d+\/auth\/verify\?token=[\w-]+/u;
+const LINK = /https?:\/\/localhost:\d+\/auth\/verify\?token=[\w-]+/u;
 const PLACEHOLDER = /\{(?<name>\w+)\}/gu;
 /** Campaign mail is sent by a background job; the Phase 1 exit criterion gives it 10 s. */
 const CAMPAIGN_MAIL_MS = 10_000;
