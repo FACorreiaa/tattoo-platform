@@ -201,7 +201,7 @@ func TestOverviewMonths(t *testing.T) {
 }
 
 // The months say what Engagement says of each client on each month's last day, also for what was done in the last
-// or the first minutes of a month in Lisbon, an hour ahead of UTC in summer, today, and not before tomorrow.
+// or the first minutes of a month in Lisbon, an hour ahead of UTC in summer.
 func TestOverviewMonthsAtTheEdges(t *testing.T) {
 	s := newSiteAt(t, func() time.Time { return readNow })
 	lisbon, err := time.LoadLocation("Europe/Lisbon")
