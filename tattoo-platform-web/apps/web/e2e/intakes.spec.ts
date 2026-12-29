@@ -1,11 +1,11 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { landscapeJpeg, signedInStudio } from "./fixtures/images.ts";
 import type { Lead } from "./fixtures/intakes.ts";
 import { newLeads, submitLead, unusedPhone } from "./fixtures/intakes.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, navLinks, signIn, studioDay, switcher, switchStudio, typeDate } from "./support.ts";
 
 // The studio's side of the intake (Phase 2b): the inbox, a request's card and the owner's rules, on a phone and on
@@ -44,23 +44,17 @@ function filter(page: Page, key: string): ReturnType<Page["getByRole"]> {
   return page.getByRole("radiogroup", { name: say("inbox_filter_label") }).getByRole("radio", { name: say(key) });
 }
 
-async function noSideways(page: Page): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, "the page does not scroll sideways").toBe(0);
-}
-
 /** Opens the lead from the home, and checks what the visitor gave and the way to answer. */
 async function openFromHome(page: Page, lead: Lead): Promise<void> {
   await page.goto("/app");
   const fresh = page.getByRole("region", { name: say("inbox_home_title") });
   await expect(fresh.getByRole("link", { name: lead.name })).toBeVisible();
-  expect(await seriousViolations(page), "axe on the home with new requests").toStrictEqual([]);
+  await checkScreen(page, "the home with new requests");
   await fresh.getByRole("link", { name: say("inbox_home_all") }).click();
   await page.waitForURL("**/app/intakes");
   await expect(filter(page, "inbox_filter_new")).toBeChecked();
   await expect(row(page, lead)).toContainText(`${say("intake_zone_forearm")} · ~14 cm`);
-  await noSideways(page);
-  expect(await seriousViolations(page), "axe on the inbox").toStrictEqual([]);
+  await checkScreen(page, "the inbox");
   await row(page, lead).click();
   await page.waitForURL(CARD_PAGE);
 }
@@ -79,8 +73,7 @@ async function checkCard(page: Page, lead: Lead): Promise<void> {
     new RegExp(String.raw`^https://wa\.me/${lead.phone.slice(1)}\?text=`, "u"),
   );
   await expect(reply).toHaveAttribute("target", "_blank");
-  await noSideways(page);
-  expect(await seriousViolations(page), "axe on the card").toStrictEqual([]);
+  await checkScreen(page, "the card");
 }
 
 async function becomeClient(page: Page, lead: Lead): Promise<void> {
@@ -106,8 +99,7 @@ async function bookSession(page: Page, lead: Lead): Promise<void> {
   await page.getByLabel(say("session_service_label")).selectOption({ label: "Flash pequeno" });
   await typeDate(page, say("session_day"), studioDay(30));
   await page.getByLabel(say("session_time")).fill("21:00");
-  await noSideways(page);
-  expect(await seriousViolations(page), "axe on a session for a request").toStrictEqual([]);
+  await checkScreen(page, "a session for a request");
   await page.getByRole("button", { name: say("session_book") }).click();
   await expect(page.getByText(say("session_booked"))).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(lead.name);
@@ -117,7 +109,7 @@ async function bookSession(page: Page, lead: Lead): Promise<void> {
   await expect(page.getByRole("link", { name: /^Sessão: .*21:00$/u })).toBeVisible();
   // Booked by the session itself: the card no longer offers to.
   await expect(page.getByRole("link", { name: say("session_book") })).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on a booked request").toStrictEqual([]);
+  await checkScreen(page, "a booked request");
 }
 
 /** Erases the request whose card is open: it leaves the inbox it was opened from, and its image cannot be read. */
@@ -128,7 +120,7 @@ async function erase(page: Page, lead: Lead): Promise<void> {
   await page.getByRole("button", { name: say("inbox_delete") }).click();
   const dialog = page.getByRole("dialog", { name: say("inbox_delete_title") });
   await expect(dialog).toContainText(lead.name);
-  expect(await seriousViolations(page), "axe on the delete dialog").toStrictEqual([]);
+  await checkScreen(page, "the delete dialog");
   await dialog.getByRole("button", { name: say("inbox_delete_confirm") }).click();
   await page.waitForURL("**/app/intakes?status=replied");
   await expect(page.getByText(say("inbox_deleted"))).toBeFocused();
@@ -200,8 +192,7 @@ test("the owner's rules are the form's at once", async ({ page, request }) => {
   await page.goto("/app/studio");
   await page.getByLabel(say("rules_minimum")).fill("75,50");
   await page.getByRole("checkbox", { name: say("intake_zone_ribs"), exact: true }).click();
-  await noSideways(page);
-  expect(await seriousViolations(page), "axe on the rules").toStrictEqual([]);
+  await checkScreen(page, "the rules");
   await page.getByRole("button", { name: say("rules_save") }).click();
   await expect(page.getByText(say("rules_saved"))).toBeVisible();
 

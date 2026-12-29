@@ -1,9 +1,9 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { landscapeJpeg, signedInStudio } from "./fixtures/images.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { clientIdByName, contextOptions, copy, signIn } from "./support.ts";
 
 // The public intake form (Phase 2b), on a phone, against the seeded demo studio: no fingers, and a minimum
@@ -202,7 +202,7 @@ test("a zone the studio does not tattoo ends at its step, politely", async ({ pa
   await expect(heading(page, "intake_declined_title", { studio: STUDIO_NAME })).toBeVisible();
   const zone = say("intake_zone_fingers");
   await expect(page.getByText(say("intake_declined_placement", { zone }))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the decline screen").toStrictEqual([]);
+  await checkScreen(page, "the decline screen");
   await page.getByRole("link", { name: say("post_back", { studio: STUDIO_NAME }) }).click();
   await page.waitForURL("**/demo");
 });
@@ -229,11 +229,11 @@ test("a client on their personal link is greeted, gives no contact, and the lead
     await expect(heading(visitor, "intake_known_hello", { name: CLIENT.firstName })).toBeVisible();
     await expect(visitor.getByLabel(say("intake_name_label"))).toHaveCount(0);
     await expect(visitor.getByLabel(say("intake_phone_label"))).toHaveCount(0);
-    expect(await seriousViolations(visitor), "axe on a known client's contact step").toStrictEqual([]);
+    await checkScreen(visitor, "a known client's contact step");
     await goOn(visitor);
     await visitor.getByRole("button", { name: say("intake_submit") }).click();
     await expect(heading(visitor, "intake_sent_title")).toBeVisible();
-    expect(await seriousViolations(visitor), "axe on the confirmation").toStrictEqual([]);
+    await checkScreen(visitor, "the confirmation");
   } finally {
     await phone.close();
   }
@@ -258,7 +258,7 @@ test("a refused send shows why, on the screen the visitor is looking at", async 
   await page.getByRole("button", { name: say("intake_submit") }).click();
   const refused = page.getByRole("alert").filter({ hasText: say("intake_error_too_many") });
   await expect(refused).toBeInViewport({ ratio: 1 });
-  expect(await seriousViolations(page), "axe on a refused summary").toStrictEqual([]);
+  await checkScreen(page, "a refused summary");
 
   // A refusal that belongs to another step is in view there too.
   answer = { status: 422, code: "contact_required" };
@@ -271,28 +271,28 @@ test("a refused send shows why, on the screen the visitor is looking at", async 
 test("every step passes axe in light and dark", async ({ page }) => {
   await page.goto(FORM);
   await expect(heading(page, "intake_step_style")).toBeVisible();
-  expect(await seriousViolations(page), "axe on the styles").toStrictEqual([]);
+  await checkScreen(page, "the styles");
   await passStyle(page);
   await expect(heading(page, "intake_step_idea")).toBeVisible();
   // With its errors showing: the most there is on a step.
   await goOn(page);
   await expect(page.getByText(say("intake_idea_error"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the idea").toStrictEqual([]);
+  await checkScreen(page, "the idea");
   await fillIdea(page);
   await goOn(page);
   await fillPlacement(page);
-  expect(await seriousViolations(page), "axe on the placement").toStrictEqual([]);
+  await checkScreen(page, "the placement");
   await goOn(page);
   await fillSize(page);
-  expect(await seriousViolations(page), "axe on the size and budget").toStrictEqual([]);
+  await checkScreen(page, "the size and budget");
   await goOn(page);
   await expect(heading(page, "intake_step_contact")).toBeVisible();
   await goOn(page);
   await expect(page.getByText(say("intake_name_error"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the contact").toStrictEqual([]);
+  await checkScreen(page, "the contact");
   await page.getByLabel(say("intake_name_label")).fill("Rita Visitante");
   await page.getByLabel(say("intake_instagram_label")).fill("rita.visitante");
   await goOn(page);
   await expect(heading(page, "intake_step_summary")).toBeVisible();
-  expect(await seriousViolations(page), "axe on the summary").toStrictEqual([]);
+  await checkScreen(page, "the summary");
 });

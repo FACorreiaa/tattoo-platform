@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { landscapeJpeg, publishPost, signedInStudio } from "./fixtures/images.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The personal link, end to end (Phase 2d): the owner copies a client's link from the client page, the
@@ -92,7 +92,7 @@ test("a client follows their personal link, accepts, views a tagged post, and th
       await visitor.waitForURL("**/demo");
       const notice = visitor.getByText(say("visitor_notice_title", { studio: STUDIO_NAME }));
       await expect(notice).toBeVisible();
-      expect(await seriousViolations(visitor), "axe on the consent notice").toStrictEqual([]);
+      await checkScreen(visitor, "the consent notice");
       await visitor.getByRole("button", { name: say("visitor_notice_accept") }).click();
       await expect(notice).toHaveCount(0);
       await expect(visitor.getByRole("button", { name: say("visitor_withdraw") })).toBeVisible();

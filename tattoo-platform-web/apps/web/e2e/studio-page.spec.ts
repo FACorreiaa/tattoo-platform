@@ -1,7 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import {
   coverJpeg,
@@ -14,6 +13,7 @@ import {
   signedInStudio,
   uploadImage,
 } from "./fixtures/images.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The demo studio's public page with a real profile and gallery, made through the API as its owner
@@ -247,7 +247,7 @@ test("a post page shows every image in order, the caption's lines and the credit
     "Primeira sessão em outubro.\nSegunda em dezembro, já cicatrizada.",
   );
   await expect(page.getByText(say("post_credit", { credit: GUEST }))).toBeVisible();
-  expect(await seriousViolations(page), "axe on a post page").toStrictEqual([]);
+  await checkScreen(page, "a post page");
 });
 
 test("'Ver mais' shows only past 12 posts, and loads the rest", async ({ page }) => {
@@ -279,7 +279,7 @@ test("a studio with no profile and no posts shows its name and no gallery", asyn
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Outro Estúdio");
   await expect(page.locator("main img")).toHaveCount(0);
   await expect(page.getByRole("region", { name: say("studio_gallery_title") })).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on /outro").toStrictEqual([]);
+  await checkScreen(page, "/outro");
 });
 
 test("an unknown studio or post, or a malformed post id, gets the not-found page", async ({ page }) => {

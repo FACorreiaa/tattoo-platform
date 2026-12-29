@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { copy, navLinks, signIn, switcher, switchStudio } from "./support.ts";
 
 // The "Etiquetas" screen (gallery tags, Task 6) and the client page's interest and personal link (Phase
@@ -103,10 +103,10 @@ test("the owner sees the studio's groups with their controls, and the client pag
   await expect(photo.getByText(say("styles_group_photo_hint"))).toBeVisible();
   await photo.getByRole("button", { name: say("styles_actions", { name: "Tipo" }) }).click();
   await expect(page.getByRole("menuitem")).toHaveText([say("styles_group_rename")]);
-  expect(await seriousViolations(page), "axe with a menu open").toStrictEqual([]);
+  await checkScreen(page, "a menu open");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on /app/styles").toStrictEqual([]);
+  await checkScreen(page, "/app/styles");
 
   await page.goto(`/app/clients/${await anyClientId(page.request)}`);
 
@@ -114,7 +114,7 @@ test("the owner sees the studio's groups with their controls, and the client pag
   await expect(page.getByRole("heading", { level: 3, name: say("client_styles_title") })).toBeVisible();
   await expect(page.getByRole("button", { name: say("client_link_copy") })).toBeVisible();
   await expect(page.getByRole("button", { name: say("client_link_revoke") })).toBeVisible();
-  expect(await seriousViolations(page), "axe on the client page").toStrictEqual([]);
+  await checkScreen(page, "the client page");
 });
 
 test("the owner adds a group and a value, moves one in, and archives and restores the group", async ({ page }) => {
@@ -142,17 +142,17 @@ test("the owner adds a group and a value, moves one in, and archives and restore
   await page.getByRole("menuitem", { name: say("styles_move_short") }).press("Enter");
   await moving.getByRole("combobox", { name: say("styles_move_to") }).selectOption({ label: GROUP });
   await expect(group.getByText("Romano", { exact: true })).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on the move dialog").toStrictEqual([]);
+  await checkScreen(page, "the move dialog");
   await moving.getByRole("button", { name: say("styles_move_short") }).click();
   await expect(group.getByText("Romano", { exact: true })).toBeVisible();
   await expect(actions("Romano")).toBeFocused();
-  expect(await seriousViolations(page), "axe with the new group").toStrictEqual([]);
+  await checkScreen(page, "the new group");
 
   await actions(GROUP).click();
   await page.getByRole("menuitem", { name: say("styles_group_archive") }).click();
   const dialog = page.getByRole("dialog", { name: say("styles_group_archive_title", { name: GROUP }) });
   await expect(dialog.getByText(say("styles_group_archive_body"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the archive dialog").toStrictEqual([]);
+  await checkScreen(page, "the archive dialog");
   await dialog.getByRole("button", { name: say("styles_archive_confirm") }).click();
   await expect(group).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: say("styles_title") })).toBeFocused();

@@ -1,9 +1,9 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { deleteAllPosts, landscapeJpeg, publishPost, signedInStudio, uploadImage } from "./fixtures/images.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // Deleting a post from the console's editor, behind a confirm: a draft leaves the list, a published post
@@ -54,7 +54,7 @@ async function deleteFromEditor(page: Page): Promise<void> {
   await page.getByRole("button", { name: say("post_delete") }).click();
   const dialog = page.getByRole("dialog", { name: say("post_delete_title") });
   await expect(dialog).toBeVisible();
-  expect(await seriousViolations(page), "axe on the delete dialog").toStrictEqual([]);
+  await checkScreen(page, "the delete dialog");
   await dialog.getByRole("button", { name: say("post_delete_confirm") }).click();
   await expect(page).toHaveURL("/app/portfolio");
 }

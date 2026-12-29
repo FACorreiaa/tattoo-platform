@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import type { Studio } from "./fixtures/images.ts";
 import { signedInStudio } from "./fixtures/images.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The public poll page, as someone arriving from an Instagram story sees it: no session, no personal
@@ -56,13 +56,13 @@ test("a visitor votes with an Instagram handle, and is thanked", async ({ browse
   await expect(page.getByRole("radio")).toHaveCount(OPTIONS.length);
   // Who sees the vote is said under the handle, before anything is sent.
   await expect(page.getByText(say("public_poll_handle_hint"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the poll").toStrictEqual([]);
+  await checkScreen(page, "the poll");
 
   // Nothing chosen, nothing typed: the form says what is missing, in words, and sends nothing.
   await page.getByRole("button", { name: say("public_poll_submit") }).click();
   await expect(page.getByText(say("public_poll_error_option"))).toBeVisible();
   await expect(page.getByText(say("public_poll_error_handle"))).toBeVisible();
-  expect(await seriousViolations(page), "axe on the poll with its errors").toStrictEqual([]);
+  await checkScreen(page, "the poll with its errors");
 
   await page.getByRole("radio", { name: CHOSEN }).click();
   await page.getByLabel(say("public_poll_handle_label")).fill("@E2E.Votante");
@@ -74,7 +74,7 @@ test("a visitor votes with an Instagram handle, and is thanked", async ({ browse
   expect(vote.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("public_poll_thanks_title"));
   await expect(page.getByRole("radio")).toHaveCount(0);
-  expect(await seriousViolations(page), "axe on the thank-you").toStrictEqual([]);
+  await checkScreen(page, "the thank-you");
 
   await page.getByRole("link", { name: say("public_poll_studio_link", { studio: STUDIO_NAME }) }).click();
   await expect(page).toHaveURL(/\/demo$/u);
@@ -85,5 +85,5 @@ test("a poll that does not exist gets the not-found page", async ({ page }) => {
   await page.goto("/demo/poll/50000000-0000-4000-8000-000000000001");
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("public_poll_not_found_title"));
-  expect(await seriousViolations(page), "axe on a missing poll").toStrictEqual([]);
+  await checkScreen(page, "a missing poll");
 });

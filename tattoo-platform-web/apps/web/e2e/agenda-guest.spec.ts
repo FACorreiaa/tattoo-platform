@@ -1,8 +1,8 @@
 import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn, studioDay, switcher, switchStudio } from "./support.ts";
 
 // A guest artist in the agenda (Phase 2c), on a phone: the owner opens their hours, a visitor asks them for a time
@@ -32,29 +32,6 @@ function chips(page: Page, key: string): Locator {
   return page.getByRole("radiogroup", { name: say(key) }).getByRole("radio");
 }
 
-/** The page fits the phone, and axe finds nothing serious in either mode. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
-}
-
-/** The same, and on the smallest phone at twice the text size the page's own content does not stick out sideways. */
-async function checkLarge(page: Page, what: string): Promise<void> {
-  await check(page, what);
-  await page.setViewportSize({ width: 320, height: 800 });
-  const large = await page.addStyleTag({ content: "html { font-size: 200% }" });
-  const content = page.getByRole("main");
-  const over = await content.evaluate((main) => main.scrollWidth - main.clientWidth);
-  expect(over, `${what} does not scroll sideways with large text`).toBe(0);
-  await large.evaluate((style) => {
-    if (style instanceof HTMLStyleElement) {
-      style.remove();
-    }
-  });
-  await page.setViewportSize({ width: 390, height: 844 });
-}
-
 /** Someone else's phone. */
 async function phoneOf(browser: Browser, testInfo: TestInfo): Promise<Page> {
   const context = await browser.newContext(contextOptions(testInfo.project.use));
@@ -73,7 +50,7 @@ function guestLine(page: Page): Locator {
 async function openHours(page: Page): Promise<void> {
   await page.goto("/app/guests");
   await expect(page.getByRole("link", { name: say("guest_hours_named", { name: NAME }) }).first()).toBeVisible();
-  await check(page, "the guest spots");
+  await checkScreen(page, "the guest spots");
   await page
     .getByRole("link", { name: say("guest_hours_named", { name: NAME }) })
     .first()
@@ -85,7 +62,7 @@ async function openHours(page: Page): Promise<void> {
   await panel.getByRole("button", { name: new RegExp(`^${add}$`, "iu") }).click();
   await panel.getByRole("button", { name: say("agenda_artist_save"), exact: true }).click();
   await expect(panel.getByText(say("agenda_artist_saved"))).toBeVisible();
-  await check(page, "the guest's hours");
+  await checkScreen(page, "the guest's hours");
 }
 
 /** Asks the guest for the first hour of the one day they work. */
@@ -95,7 +72,7 @@ async function askGuest(page: Page): Promise<void> {
     .getByRole("link", { name: say("studio_guest_book_named", { artist: NAME }), exact: true })
     .click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("book_with", { artist: NAME }));
-  await checkLarge(page, "what to ask a guest for");
+  await checkScreen(page, "what to ask a guest for");
   await page.getByRole("link", { name: SERVICE }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("book_title", { service: SERVICE }));
   await expect(page.getByRole("radio", { name: NAME })).toBeChecked();
@@ -104,7 +81,7 @@ async function askGuest(page: Page): Promise<void> {
   await chips(page, "book_time_label").first().click();
   await page.getByLabel(say("intake_name_label"), { exact: true }).fill(VISITOR.name);
   await page.getByLabel(say("book_email_label"), { exact: true }).fill(VISITOR.email);
-  await check(page, "the form for a guest");
+  await checkScreen(page, "the form for a guest");
   await button(page, "book_submit").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("book_sent_title"));
 }
@@ -136,7 +113,7 @@ test("a visitor books a guest artist, who confirms it and sees when the owner is
     .getByRole("link", { name: say("studio_guest_ask_named", { artist: NAME }), exact: true })
     .click();
   await expect(visitor.getByText(`${DEMO_STUDIO} · ${NAME}`)).toBeVisible();
-  await check(visitor, "the intake for a guest");
+  await checkScreen(visitor, "the intake for a guest");
 
   await openHours(page);
   await askGuest(visitor);
@@ -145,14 +122,14 @@ test("a visitor books a guest artist, who confirms it and sees when the owner is
   const confirm = guest.getByRole("button", { name: say("request_confirm_named", { name: VISITOR.name }) });
   await expect(confirm).toBeVisible();
   await expect(guest.getByRole("link", { name: say("session_new") })).toHaveCount(0);
-  await checkLarge(guest, "a guest's request");
+  await checkScreen(guest, "a guest's request");
   await confirm.click();
   await expect(guest.locator(":focus")).toContainText(VISITOR.name);
   // The seed's session of tomorrow is the owner's.
   await guest.goto(`/app/agenda?week=${studioDay(1)}`);
   await expect(guest.getByText(say("agenda_occupied"), { exact: true }).first()).toBeVisible();
   await expect(guest.getByText("Vasco Antunes")).toHaveCount(0);
-  await checkLarge(guest, "a guest's week");
+  await checkScreen(guest, "a guest's week");
 
   await guest.goto("/app/clients");
   await guest.getByRole("link", { name: VISITOR.name }).click();

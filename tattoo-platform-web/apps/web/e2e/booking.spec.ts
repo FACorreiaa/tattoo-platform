@@ -1,8 +1,8 @@
 import type { Browser, Locator, Page, TestInfo } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, DEMO_OWNER, latestEmail, signIn } from "./support.ts";
 
 // Booking in public (Phase 2c), on a phone, against the seeded demo studio: it takes bookings with one artist,
@@ -34,13 +34,6 @@ function bookLink(page: Page, service: string): Locator {
 
 async function expectTitle(page: Page, key: string, values?: Readonly<Record<string, string>>): Promise<void> {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say(key, values));
-}
-
-/** Nothing sticks out sideways, and no serious violation, in both modes. */
-async function check(page: Page, what: string): Promise<void> {
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(wide, `${what} does not scroll sideways`).toBe(0);
-  expect(await seriousViolations(page), `axe on ${what}`).toStrictEqual([]);
 }
 
 /** Another visitor's phone. */
@@ -78,7 +71,7 @@ async function sendTakenThenNext(page: Page): Promise<void> {
   // The times were read again, and the focus is still on why nothing was sent.
   await expect(page.locator(":focus")).toHaveText(say("book_slot_taken"));
   await expect(page.getByLabel(say("book_email_label"), { exact: true })).toHaveValue(LATE.email);
-  await check(page, "a taken hour");
+  await checkScreen(page, "a taken hour");
   await chips(page, "book_time_label").first().click();
   await button(page, "book_submit").click();
   await expectTitle(page, "book_sent_title");
@@ -135,7 +128,7 @@ async function openWithoutCancel(page: Page, url: string): Promise<void> {
   await page.goto(url);
   await expectTitle(page, "manage_confirmed_title");
   await expect(page.getByText(say("manage_cancel_missing"))).toBeVisible();
-  await check(page, "a session without the way to cancel");
+  await checkScreen(page, "a session without the way to cancel");
   await page.unroute(code);
   await page.getByRole("link", { name: say("common_reload") }).click();
   await expect(button(page, "manage_cancel_session")).toBeVisible();
@@ -149,15 +142,15 @@ async function sendForm(page: Page): Promise<void> {
   await chips(page, "form_adult_label").getByText(say("form_yes"), { exact: true }).click();
   await page.getByLabel(say("form_idea_label"), { exact: true }).fill(IDEA);
   await page.getByLabel(say("form_width_label"), { exact: true }).fill("6,5");
-  await check(page, "the form before a session");
+  await checkScreen(page, "the form before a session");
   await button(page, "form_submit").click();
   // Nothing goes before the policies are accepted.
   await expect(page.locator(":focus")).toHaveRole("checkbox");
-  await check(page, "a form without a yes to the policies");
+  await checkScreen(page, "a form without a yes to the policies");
   await page.getByRole("checkbox", { name: say("form_policies_accept") }).click();
   await button(page, "form_submit").click();
   await expect(page.getByText(say("form_sent"))).toBeVisible();
-  await check(page, "a session with its form sent");
+  await checkScreen(page, "a session with its form sent");
 }
 
 /** The studio reads the form on the session's page. */
@@ -165,13 +158,13 @@ async function readForm(page: Page, session: string): Promise<void> {
   await page.goto(session);
   const form = page.getByRole("region", { name: say("session_form_title") });
   await expect(form.getByText(IDEA)).toBeVisible();
-  await check(page, "a session's page with its form");
+  await checkScreen(page, "a session's page with its form");
 }
 
 /** Calls the session off through its link; the page then says so, and the focus is on it. */
 async function cancel(page: Page): Promise<void> {
   await button(page, "manage_cancel_session").click();
-  await check(page, "cancelling a session");
+  await checkScreen(page, "cancelling a session");
   await button(page, "manage_cancel_confirm").click();
   await expectTitle(page, "manage_cancelled_title");
   await expect(page.locator(":focus")).toHaveText(say("manage_cancelled_title"));
@@ -201,19 +194,19 @@ test("a visitor asks for an hour, the studio confirms it, and the visitor's link
   await fill(late, LATE);
   const day = await wholeDay(visitor).textContent();
   const hour = await chips(visitor, "book_time_label").first().textContent();
-  await check(visitor, "the form");
+  await checkScreen(visitor, "the form");
   await button(visitor, "book_submit").click();
   const { url, token } = await privateLink(visitor);
   await expect(visitor.getByText(say("book_sent_email", { email: FIRST.email }))).toBeVisible();
   expect(await kept(visitor)).not.toContain(token);
-  await check(visitor, "a sent request");
+  await checkScreen(visitor, "a sent request");
   await sendTakenThenNext(late);
 
   const session = await confirmInTheConsole(page);
 
   asked.length = 0;
   await openWithoutCancel(visitor, url);
-  await check(visitor, "a confirmed session");
+  await checkScreen(visitor, "a confirmed session");
   await sendForm(visitor);
   await readForm(page, session);
   await cancel(visitor);
@@ -257,7 +250,7 @@ test("a link that opens nothing says so in the same words, whatever was wrong wi
   await expectTitle(page, "manage_missing_title");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
   await expect(page.locator('meta[name="referrer"]')).toHaveAttribute("content", "same-origin");
-  await check(page, "a link that opens nothing");
+  await checkScreen(page, "a link that opens nothing");
 });
 
 test("with booking closed, nothing can be booked and the policies stay", async ({ browser, page }, testInfo) => {
@@ -275,7 +268,7 @@ test("with booking closed, nothing can be booked and the policies stay", async (
   await expect(bookLink(visitor, SERVICE)).toHaveCount(0);
   await button(visitor, "offer_policies").click();
   await expect(visitor.getByText(say("offer_min_age", { age: "18" }))).toBeVisible();
-  await check(visitor, "the services of a studio closed to bookings");
+  await checkScreen(visitor, "the services of a studio closed to bookings");
 
   await visitor.goto("/demo/book?service=any");
   await expectTitle(visitor, "book_closed_title", { studio: "Estúdio Tinta Demo" });

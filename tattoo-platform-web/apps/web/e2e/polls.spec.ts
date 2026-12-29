@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import { contextOptions, copy, signIn } from "./support.ts";
 
 // The poll journey, as the owner runs it from the phone the console is designed for first: make a poll,
@@ -30,7 +30,7 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await page.goto("/app/polls");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("polls_title"));
   await page.getByRole("button", { name: say("polls_new") }).click();
-  expect(await seriousViolations(page), "axe on the poll editor").toStrictEqual([]);
+  await checkScreen(page, "the poll editor");
   await page.getByRole("button", { name: say("poll_editor_create") }).click();
   await expect(page.getByText(say("poll_error_question"))).toBeVisible();
   await page.getByLabel(say("poll_editor_question_label")).fill(question);
@@ -56,7 +56,7 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   await expect(page.getByText(say("poll_closes_on", { date: day }))).toBeVisible();
   const link = await page.getByRole("textbox", { name: say("poll_link_field") }).inputValue();
   expect(new URL(link).pathname).toBe(`/demo/poll/${pollId}`);
-  expect(await seriousViolations(page), "axe on the open poll").toStrictEqual([]);
+  await checkScreen(page, "the open poll");
 
   // Vote: a follower's own phone, with no session.
   const phone = await browser.newContext({
@@ -79,7 +79,7 @@ test("create, open, vote from a phone, see the voter and add them as a client", 
   const row = voters.getByRole("listitem").filter({ hasText: handle });
   await expect(row).toContainText("Votante E2E");
   await expect(row).toContainText(say("poll_voter_chose", { option: "Cobras" }));
-  expect(await seriousViolations(page), "axe on the results").toStrictEqual([]);
+  await checkScreen(page, "the results");
 
   // Add as client: the button gives way to a link to the new client.
   await row.getByRole("button", { name: say("poll_voter_add") }).click();

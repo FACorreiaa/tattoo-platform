@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "@playwright/test";
 
-import { seriousViolations } from "./axe.ts";
 import { reseed } from "./global-setup.ts";
+import { checkScreen } from "./reflow.ts";
 import type { Locale } from "./support.ts";
 import { copy, DEMO_OWNER, followLink, LOCALES, latestEmail, nextEmail, signIn } from "./support.ts";
 
@@ -30,7 +30,7 @@ async function signInIn(page: Page, locale: Locale): Promise<void> {
   await expect(page.locator("html")).toHaveAttribute("lang", locale);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("login_title"));
 
-  expect(await seriousViolations(page), "axe on /login").toStrictEqual([]);
+  await checkScreen(page, "/login");
 
   const before = await latestEmail(page.request, DEMO_OWNER);
   await page.getByLabel(say("login_email_label")).fill(DEMO_OWNER);
@@ -50,7 +50,7 @@ async function signInIn(page: Page, locale: Locale): Promise<void> {
 
   await page.goto(email.link);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("verify_ready_title"));
-  expect(await seriousViolations(page), "axe on /auth/verify").toStrictEqual([]);
+  await checkScreen(page, "/auth/verify");
   await page.getByRole("button", { name: say("verify_sign_in") }).click();
 }
 
@@ -63,7 +63,7 @@ async function expectDemoConsole(page: Page, locale: Locale): Promise<void> {
   // The home: the studio's name, the day, its newest posts.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(DEMO_STUDIO);
   await expect(page.getByRole("region", { name: say("agenda_today"), exact: true })).toBeVisible();
-  expect(await seriousViolations(page), "axe on /app").toStrictEqual([]);
+  await checkScreen(page, "/app");
 
   await page.goto("/app/clients");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(say("clients_title"));
