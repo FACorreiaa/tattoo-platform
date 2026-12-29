@@ -7,8 +7,8 @@ import { cn } from "@/lib/cn.ts";
 
 const badgeVariants = cva(
   // Ours (DESIGN.md section 8, Badge): text-xs, weight 600, caps tracking, uppercase, `radius-sm` (no pills),
-  // 2 px by 8 px. Badges are not interactive.
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-xs font-semibold tracking-caps whitespace-nowrap uppercase [&>svg]:pointer-events-none [&>svg]:size-3",
+  // 2 px by 8 px. Badges are not interactive. A long one wraps, not shadcn's `whitespace-nowrap`.
+  "inline-flex w-fit max-w-full shrink-0 items-center justify-center gap-1 overflow-hidden rounded-sm border border-transparent px-2 py-0.5 text-center text-xs font-semibold tracking-caps wrap-anywhere uppercase [&>svg]:pointer-events-none [&>svg]:size-3",
   {
     variants: {
       variant: {

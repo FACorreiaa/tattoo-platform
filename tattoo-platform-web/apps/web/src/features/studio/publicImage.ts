@@ -23,7 +23,8 @@ const HERO_SPLIT = "(min-width: 64rem) 59vw";
  * The hero's `sizes` for this cover. Below `lg`, `object-cover` fills the box, so the image is drawn
  * max(viewport width, box height × the cover's width / height) wide: a landscape cover in the phone's 4:5
  * crop is about twice the screen's width, and asking for less would stretch a smaller variant over it.
- * The preload uses the same string, or the browser fetches the cover twice.
+ * The preloads use the same string, or the browser fetches the cover twice: loadStudio.ts, and the one the server
+ * writes into the page (heroPicture in the API's internal/features/sharing). Change them together.
  */
 function heroSizes(image: PublicImage): string {
   const slots = HERO_CROPS.map(({ media, boxHeight, boxWidth }) => ({

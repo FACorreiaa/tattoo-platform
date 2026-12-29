@@ -26,7 +26,7 @@ function RankingTable({ items }: { items: readonly EngagementItem[] }): ReactEle
         {items.map((item) => (
           <TableRow key={item.clientId}>
             <ClientCell item={item} />
-            <TableCell className="whitespace-normal">
+            <TableCell>
               <StatusBadge state={ENGAGEMENT_BADGES[item.status]}>{ENGAGEMENT_LABELS[item.status]()}</StatusBadge>
             </TableCell>
             <TableCell className={NUMBER}>{formatNumber(item.score)}</TableCell>

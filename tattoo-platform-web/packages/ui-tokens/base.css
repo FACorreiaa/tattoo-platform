@@ -222,6 +222,14 @@
   stroke-width: 1.5;
 }
 
+/* A long word of a heading, or an email address in a sentence, can be wider than a small phone with large text: it
+ * breaks rather than push the page sideways. */
+@layer base {
+  :where(h1, h2, h3, p) {
+    overflow-wrap: anywhere;
+  }
+}
+
 /* The one shared focus ring (DESIGN.md sections 11 and 13). The 2px gap keeps it visible on any fill. */
 @layer base {
   :focus-visible {

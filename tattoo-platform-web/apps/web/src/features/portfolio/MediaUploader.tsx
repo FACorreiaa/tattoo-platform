@@ -121,9 +121,9 @@ function MediaUploader({
       {items.length > 0 && (
         <ol aria-label={listLabel} className="flex flex-col divide-y divide-border border-y border-border">
           {items.map((item, index) => (
-            <li key={item.id} className="flex items-start gap-4 py-4">
+            <li key={item.id} className="flex flex-wrap items-start gap-4 py-4">
               <UploadThumb item={item} />
-              <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <div className="flex min-w-0 flex-1 basis-40 flex-col gap-3">
                 <UploadStatus item={item} onPollAgain={pollAgain} />
                 {renderItem(item, index)}
               </div>

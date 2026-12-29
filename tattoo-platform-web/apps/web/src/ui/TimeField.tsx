@@ -48,7 +48,7 @@ function TimeField({
     [onChange],
   );
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("flex min-w-0 flex-col gap-2", className)}>
       <Label htmlFor={ids.control}>{label}</Label>
       <Input
         id={ids.control}

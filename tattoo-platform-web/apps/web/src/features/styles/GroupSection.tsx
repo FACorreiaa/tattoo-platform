@@ -48,12 +48,12 @@ function GroupSection({
   );
   return (
     <section aria-labelledby={headingId} className={SECTION}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <h2 id={headingId} tabIndex={-1} className={SECTION_TITLE}>
           {group.name}
         </h2>
         {canEdit ? (
-          <div className="flex shrink-0 gap-2">
+          <div className="flex max-w-full shrink-0 flex-wrap gap-2">
             {isPhoto ? undefined : (
               <Arrows
                 kind="group"
