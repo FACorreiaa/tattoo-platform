@@ -254,9 +254,10 @@ staff-only reads, in `insights/read.go` and `insights/requests.go`, serve the co
 - `GET /insights/overview`: for each of the last 12 calendar months, how many clients were
   `new`, `active`, `fading` or `lost` as of the month's last day (today for the current
   month; `never` is left out). `insights.StatusesOn` gives each client's twelve statuses in one
-  pass over their activities, signals and non-voided ledger events alike, loaded by the same
-  helper as the job; a test holds it to what `insights.Engagement` says for each day, so the
-  history is as the job would have said it then. It also
+  pass; a test holds it to what `insights.Engagement` says for each day, so the history is as
+  the job would have said it then. A status needs only the first and the last activity of each
+  month, so Postgres reduces the signals and the non-voided ledger events to those
+  (`ListSignalSpans`, `ListLedgerSpans`), the ledger's months cut at midnight in the studio's zone. It also
   returns the 10 most viewed styles of the last 90 days (attributed days with a view, how
   many clients, and anonymous views from `style_view_daily`), the 10 most viewed posts of the
   same 90 days, counted the same way (`post_view` signals and `post_view_daily`; a deleted
@@ -843,6 +844,8 @@ is configuration plus a `main`.
   six mail jobs (sign-in links, campaign mail, new-lead mail, appointment mail, the calendar's and
   Instagram's reconnect mails) snooze for it, which spends no attempt. A 429 for a spent daily or monthly quota is
   an ordinary failure instead.
+- **No JIT.** `db.Open` turns Postgres's JIT off for every connection. Row-level security makes the
+  planner expect long queries, and compiling one took 20 to 30 ms where running it took 6.
 - **Connections.** Workers and HTTP requests share one pool of `DB_MAX_CONNS` (20). With
   every queue busy the workers hold 15, so 5 are left for requests; raise it with the
   queue sizes. River's listener takes one more, outside the pool. A rollout runs two pods
