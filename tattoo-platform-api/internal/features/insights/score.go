@@ -1,6 +1,9 @@
 package insights
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // Status is where a client stands with the studio, from their first and last activity.
 type Status string
@@ -81,16 +84,44 @@ func Engagement(acts []Activity, today time.Time) (score int, status Status, fir
 	for _, n := range views {
 		score += min(n, viewCapPerDay)
 	}
-	sinceFirst, sinceLast := t-dayNumber(first), t-dayNumber(last)
+	return score, statusSince(t-dayNumber(first), t-dayNumber(last)), first, last
+}
+
+// statusSince is the status of a client whose first and last activity were that many days ago.
+func statusSince(first, last int) Status {
 	switch {
-	case sinceFirst < newDays:
-		status = StatusNew
-	case sinceLast < newDays:
-		status = StatusActive
-	case sinceLast <= fadingDays:
-		status = StatusFading
+	case first < newDays:
+		return StatusNew
+	case last < newDays:
+		return StatusActive
+	case last <= fadingDays:
+		return StatusFading
 	default:
-		status = StatusLost
+		return StatusLost
 	}
-	return score, status, first, last
+}
+
+// StatusesOn is the status acts give on each of days, which are in order, each day counting only what was
+// done by then: what Engagement says for each, in one pass over acts.
+func StatusesOn(acts []Activity, days []time.Time) []Status {
+	type span struct{ first, last int }
+	on := make([]int, len(days))
+	spans := make([]span, len(days))
+	for i, day := range days {
+		on[i] = dayNumber(day)
+		spans[i] = span{first: math.MaxInt, last: math.MinInt}
+	}
+	for _, a := range acts {
+		d := dayNumber(a.Day)
+		for i := len(on) - 1; i >= 0 && d <= on[i]; i-- {
+			spans[i] = span{first: min(spans[i].first, d), last: max(spans[i].last, d)}
+		}
+	}
+	out := make([]Status, len(days))
+	for i, s := range spans {
+		if out[i] = StatusNever; s.first != math.MaxInt {
+			out[i] = statusSince(on[i]-s.first, on[i]-s.last)
+		}
+	}
+	return out
 }

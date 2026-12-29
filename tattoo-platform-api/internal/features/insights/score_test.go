@@ -1,6 +1,7 @@
 package insights_test
 
 import (
+	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -61,5 +62,41 @@ func TestEngagementFirstAndLast(t *testing.T) {
 	_, _, first, last := insights.Engagement([]insights.Activity{b, a}, today)
 	if !first.Equal(a.Day) || !last.Equal(b.Day) {
 		t.Fatalf("first %v last %v, want %v %v", first, last, a.Day, b.Day)
+	}
+}
+
+// The overview works out twelve statuses of a client in one pass; each must be the one Engagement gives.
+func TestStatusesOnAgreesWithEngagement(t *testing.T) {
+	today := time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)
+	days := make([]time.Time, 0, 12)
+	for i := range 11 {
+		days = append(days, time.Date(2026, time.Month(i+2), 0, 0, 0, 0, 0, time.UTC))
+	}
+	days = append(days, today)
+	rnd := rand.New(rand.NewPCG(1, 2)) // the same cases on every run
+	seen := map[insights.Status]int{}
+	for range 500 {
+		acts := make([]insights.Activity, rnd.IntN(4))
+		for i := range acts {
+			// Up to 500 days back, and up to 10 days ahead: a session dated tomorrow counts tomorrow.
+			acts[i] = insights.Activity{Kind: "session", Day: today.AddDate(0, 0, 10-rnd.IntN(510))}
+		}
+		got := insights.StatusesOn(acts, days)
+		for i, day := range days {
+			var upTo []insights.Activity
+			for _, a := range acts {
+				if !a.Day.After(day) {
+					upTo = append(upTo, a)
+				}
+			}
+			_, want, _, _ := insights.Engagement(upTo, day)
+			if got[i] != want {
+				t.Fatalf("on %s: %s, want %s for %v", day.Format(time.DateOnly), got[i], want, acts)
+			}
+			seen[want]++
+		}
+	}
+	if len(seen) != 5 {
+		t.Errorf("the cases cover %v, want all five statuses", seen)
 	}
 }

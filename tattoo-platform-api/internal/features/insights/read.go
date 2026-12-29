@@ -68,6 +68,20 @@ type PostViews struct {
 	AnonymousViews  int
 }
 
+func (c *MonthCounts) count(status Status) {
+	switch status {
+	case StatusNew:
+		c.New++
+	case StatusActive:
+		c.Active++
+	case StatusFading:
+		c.Fading++
+	case StatusLost:
+		c.Lost++
+	case StatusNever:
+	}
+}
+
 // Overview counts the studio's clients by status for each of the last 12 months, and lists
 // its most viewed styles. A month's statuses are Engagement as of its last day (today for the
 // current month) over the activities up to that day, signals and non-voided ledger events
@@ -82,36 +96,20 @@ func (s *Service) Overview(ctx context.Context, scope rls.Scope) (Overview, erro
 	if err != nil {
 		return Overview{}, wrap("overview", err)
 	}
-	out := Overview{Months: make([]MonthCounts, 0, overviewMonths)}
+	out := Overview{Months: make([]MonthCounts, overviewMonths)}
 	firstOfMonth := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, time.UTC)
-	for i := overviewMonths - 1; i >= 0; i-- {
-		start := firstOfMonth.AddDate(0, -i, 0)
-		asOf := start.AddDate(0, 1, -1)
-		if asOf.After(today) {
-			asOf = today
+	days := make([]time.Time, overviewMonths) // each month's last day, today for the current one
+	for i := range days {
+		start := firstOfMonth.AddDate(0, i+1-overviewMonths, 0)
+		out.Months[i].Month = start.Format("2006-01")
+		if days[i] = start.AddDate(0, 1, -1); days[i].After(today) {
+			days[i] = today
 		}
-		mc := MonthCounts{Month: start.Format("2006-01")}
-		for _, id := range clientIDs {
-			var upTo []Activity
-			for _, a := range acts[id] {
-				if !a.Day.After(asOf) {
-					upTo = append(upTo, a)
-				}
-			}
-			_, status, _, _ := Engagement(upTo, asOf)
-			switch status {
-			case StatusNew:
-				mc.New++
-			case StatusActive:
-				mc.Active++
-			case StatusFading:
-				mc.Fading++
-			case StatusLost:
-				mc.Lost++
-			case StatusNever:
-			}
+	}
+	for _, id := range clientIDs {
+		for i, status := range StatusesOn(acts[id], days) {
+			out.Months[i].count(status)
 		}
-		out.Months = append(out.Months, mc)
 	}
 	err = s.db.WithTenant(ctx, scope, func(q *sqlc.Queries) error {
 		at, err := q.LatestEngagementComputedAt(ctx)
