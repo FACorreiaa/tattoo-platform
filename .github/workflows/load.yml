@@ -11,6 +11,10 @@ on:
       - "tattoo-platform-api/load/**"
       - "tattoo-platform-web/apps/web/e2e/*.speed.ts"
       - "tattoo-platform-web/apps/web/playwright.speed.config.ts"
+      # What the server and the build tell the browser to load first.
+      - "tattoo-platform-api/internal/platform/webapp/**"
+      - "tattoo-platform-web/apps/web/pageFiles.ts"
+      - "tattoo-platform-web/apps/web/vite.config.ts"
       - ".github/workflows/load.yml"
 
 concurrency:

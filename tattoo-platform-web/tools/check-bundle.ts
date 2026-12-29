@@ -185,7 +185,27 @@ const rows = ROUTES.map((route) => {
   };
 });
 
+/**
+ * The build's list for the server (`pageFiles` in apps/web/pageFiles.ts) names what a first visit to the page loads, all
+ * of it and nothing else. When it does not, the page still works, only slower, and nothing else would say so.
+ */
+function checkPageFiles(): void {
+  const path = fileURLToPath(new URL("page-files.json", distDirectory));
+  const listed: unknown = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
+  const always = staticClosure(entryKeys);
+  const chunks = staticClosure(keysFor("src/routes/$slug.book.tsx"));
+  const files = [...chunks].filter((key) => !always.has(key)).map((key) => manifest[key]?.file ?? key);
+  const wanted = JSON.stringify({ "/$slug/book": files.toSorted() });
+  if (JSON.stringify(listed) !== wanted) {
+    console.error(
+      `page-files.json is not what /$slug/book loads.\n  it says ${JSON.stringify(listed)}\n  want    ${wanted}`,
+    );
+    process.exit(1);
+  }
+}
+
 console.table(rows);
+checkPageFiles();
 if (breaches.length > 0) {
   console.error(`Bundle budget exceeded:\n${breaches.map((line) => `  ${line}`).join("\n")}`);
   process.exit(1);
