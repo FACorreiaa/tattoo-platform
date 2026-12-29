@@ -51,6 +51,19 @@ const ZE: Reminder = {
   endsAt: "2027-01-03T11:00:00Z",
 };
 
+/** A request that expired, from someone who gave only their Instagram. */
+const BIA: Reminder = {
+  id: "70000000-0000-4000-8000-000000000004",
+  kind: "expired",
+  appointmentId: "60000000-0000-4000-8000-000000000014",
+  artistId: VASCO.artistId,
+  clientName: "Bia Reis",
+  instagram: "bia.reis",
+  serviceName: "Flash pequeno",
+  startsAt: "2027-01-05T10:00:00Z",
+  endsAt: "2027-01-05T11:00:00Z",
+};
+
 const TEXT = "Olá, Vasco. Demo lembra-te da tua sessão.";
 const PREPARED = json(OK, { text: TEXT, whatsappUrl: WHATSAPP });
 
@@ -133,6 +146,7 @@ function times(seen: readonly SeenRequest[], key: string): number {
 }
 
 export {
+  BIA,
   card,
   expectFocusOn,
   mark,

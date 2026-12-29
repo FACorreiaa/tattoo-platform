@@ -2074,7 +2074,7 @@ export interface paths {
         };
         /**
          * The reminders to send by hand (staff only)
-         * @description The reminders whose client has no email, or whose mail did not go through, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare 72 hours after its end, or while the studio has no aftercare text. remindersToSend of listAgenda is how many there are.
+         * @description The reminders whose client has no email, or whose mail did not go through, and the requests that expired whose client has no email, for sessions of any artist: the first session first, at most 200. One leaves the list when it is marked, when its session moves or is called off, and when it would come too late: h48 24 hours before the session, h24 at its start, aftercare and expired 72 hours after its end, and aftercare while the studio has no aftercare text. remindersToSend of listAgenda is how many there are.
          */
         get: operations["listReminderQueue"];
         put?: never;
@@ -4033,10 +4033,10 @@ export interface components {
             whatsappUrl?: string;
         };
         /**
-         * @description 48 or 24 hours before the session, or how to look after the tattoo once it is over.
+         * @description 48 or 24 hours before the session, or how to look after the tattoo once it is over. expired: the request ended with no answer from the studio, and its client has no email to be told by.
          * @enum {string}
          */
-        ReminderKind: "h48" | "h24" | "aftercare";
+        ReminderKind: "h48" | "h24" | "aftercare" | "expired";
         Reminder: {
             /** Format: uuid */
             id: string;
@@ -4048,6 +4048,8 @@ export interface components {
             clientName: string;
             /** @description Absent when neither the session nor its client has one. */
             phone?: string;
+            /** @description The handle, without the @. Absent when neither the session nor its client has one. */
+            instagram?: string;
             serviceName: string;
             /** Format: date-time */
             startsAt: string;

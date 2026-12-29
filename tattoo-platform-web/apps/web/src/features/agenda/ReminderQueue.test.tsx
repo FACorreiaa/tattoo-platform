@@ -10,6 +10,7 @@ import { READ_AGENDA } from "./agendaPagesHarness.ts";
 import type { Reminder } from "./reminderQueries.ts";
 import { ReminderQueue } from "./ReminderQueue.tsx";
 import {
+  BIA,
   card,
   expectFocusOn,
   mark,
@@ -33,8 +34,8 @@ import { WHATSAPP } from "./sessionHarness.ts";
 const PREPARE = "Preparar mensagem";
 const SENT = "Enviado";
 const SKIP = "Saltar";
-const DONE = "Lembretes em dia";
-const NOT_NEEDED = "Vasco Antunes: este lembrete já não precisa de ser enviado.";
+const DONE = "Mensagens em dia";
+const NOT_NEEDED = "Vasco Antunes: esta mensagem já não precisa de ser enviada.";
 const SERVER_ERROR = json(500, {});
 /** The class of the one vermilion button of a screen. */
 const INK = /(?:^|\s)bg-primary(?:\s|$)/u;
@@ -60,6 +61,15 @@ describe(ReminderQueue, () => {
     [VASCO, ["Lembrete de 24 horas", "Flash pequeno · terça-feira, 5 de janeiro, 17:00 – 18:00", "+351912345678"]],
     [NOA, ["Lembrete de 48 horas", "Sessão longa · quarta-feira, 6 de janeiro, 11:00 – 13:30"]],
     [ZE, ["Cuidados depois da sessão", "Flash pequeno · domingo, 3 de janeiro, 11:00 – 12:00", "+351912345678"]],
+    [BIA, ["Pedido que expirou sem resposta", "Flash pequeno · terça-feira, 5 de janeiro, 11:00 – 12:00", "@bia.reis"]],
+    [
+      { ...BIA, phone: "+351912345678" },
+      [
+        "Pedido que expirou sem resposta",
+        "Flash pequeno · terça-feira, 5 de janeiro, 11:00 – 12:00",
+        "+351912345678 · @bia.reis",
+      ],
+    ],
   ] satisfies [Reminder, string[]][])("says who, what and when, in the studio's time: %o", async (reminder, facts) => {
     expect.assertions(2);
 
@@ -107,7 +117,7 @@ describe(ReminderQueue, () => {
 
     expect(bodies(seen, mark(VASCO))).toStrictEqual([{ state: "done" }]);
     expect(screen.getByText("2 de 2")).toBeDefined();
-    await expect(screen.findByRole("heading", { name: "1 lembrete por enviar" })).resolves.toBeDefined();
+    await expect(screen.findByRole("heading", { name: "1 mensagem por enviar" })).resolves.toBeDefined();
 
     wait();
     press(SKIP);
@@ -117,7 +127,7 @@ describe(ReminderQueue, () => {
 
     // The line and "2 de 2" are both gone.
     await waitFor(() => {
-      expect(screen.queryByText(/ de 2$|lembretes? por enviar$/u)).toBeNull();
+      expect(screen.queryByText(/ de 2$|mensage(?:m|ns) por enviar$/u)).toBeNull();
     });
 
     // Set aside here: the queue itself is read once.
@@ -254,7 +264,7 @@ describe(ReminderQueue, () => {
     // After its own one retry.
     const retry = await screen.findByRole("button", { name: m.common_retry() }, { timeout: 3000 });
 
-    expect(screen.getByRole("alert").textContent).toBe("Não foi possível carregar os lembretes.");
+    expect(screen.getByRole("alert").textContent).toBe("Não foi possível carregar as mensagens.");
 
     fireEvent.click(retry);
 
@@ -266,7 +276,7 @@ describe(ReminderQueue, () => {
 
     await openReminders(toSend([]));
 
-    await expect(screen.findByText("Não há lembretes para enviar.")).resolves.toBeDefined();
+    await expect(screen.findByText("Não há mensagens para enviar.")).resolves.toBeDefined();
     expect(screen.getByRole("button", { name: m.common_close() })).toBeDefined();
   });
 });

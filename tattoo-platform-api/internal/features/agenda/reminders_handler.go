@@ -31,6 +31,9 @@ func (h *Handler) ListReminderQueue(ctx context.Context, _ api.ListReminderQueue
 		if r.Phone != "" {
 			card.Phone = &r.Phone
 		}
+		if r.Instagram != "" {
+			card.Instagram = &r.Instagram
+		}
 		out.Reminders = append(out.Reminders, card)
 	}
 	return out, nil

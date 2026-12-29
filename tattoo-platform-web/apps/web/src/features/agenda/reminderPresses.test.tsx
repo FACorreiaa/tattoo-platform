@@ -25,7 +25,7 @@ import {
 const PREPARE = "Preparar mensagem";
 const SENT = "Enviado";
 const SKIP = "Saltar";
-const DONE = "Lembretes em dia";
+const DONE = "Mensagens em dia";
 
 /** The queue of Vasco and Noa at Vasco's card, where `key` answers `answer`. */
 async function open(routes: Routes = {}): Promise<{ seen: Awaited<ReturnType<typeof openReminders>>["seen"] }> {

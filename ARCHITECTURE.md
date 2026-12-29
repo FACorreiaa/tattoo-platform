@@ -1033,6 +1033,12 @@ is configuration plus a `main`.
     limit snoozes and spends no try. `openReminder` writes the message with a new link and changes no
     state; `markReminder` stores `done` or `skipped`. A card leaves the list while it is not worth
     sending.
+  - *A request that expired* and whose client has no email is a card too, kind `expired`, in the same table: no mail
+    tells them, and no other list of the console has the request any more. It is no reminder (`Kind.reminds`): with
+    an email the client gets the `expired` mail, as before. After `expireDue` the tick makes the cards from what is
+    stored (`CreateExpiredCards`), at any hour, so a request that a write or a pod on the previous image marked gets
+    one as well. It stays until 72 hours after the end of the time that was asked for, because a request can end two
+    hours before that time, in the night.
   - Delivery is at least once. The state is stored after the send, in up to 3 tries; if none is stored,
     the row stays `queued` and the next tick mails it again.
 - **Connected calendars** (`calendars/jobs.go`, queue `integrations`, but for the mail). No transaction is
