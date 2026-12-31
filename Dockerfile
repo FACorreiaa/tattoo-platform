@@ -26,7 +26,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/server ./cmd/migrate \
     ./cmd/create-studio ./cmd/add-member ./cmd/pilot-report
 
-FROM alpine:3.20.2
+FROM alpine:3.25.1
 # Certificates for TLS to the mail provider.
 RUN apk add --no-cache ca-certificates
 WORKDIR /app
