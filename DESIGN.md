@@ -240,7 +240,7 @@ Sizes are in rem so they follow the visitor's browser setting. Body is never bel
 - **The display face starts at `text-2xl`.** Below that its hairlines break up on a dark
   background. Use weight 500 at every size, with `tracking-display`.
 - The UI face uses weights 400 (body), 500 (labels, buttons) and 600 (titles, emphasis).
-- Display italic may carry one emphasised word in a title. Never a whole paragraph.
+- No italic in titles: the display face is upright everywhere (owner, 2027-01-02: the UI rules in `AGENTS.md`).
 - Light text on dark looks heavier and tighter than the reverse: keep body at weight 400,
   and never go below the line heights in the table.
 - Prose measure is at most `container-prose` (about 65 to 75 characters).
@@ -433,16 +433,17 @@ On the agenda's settings, between the artist's own hours and their time off, for
 studio that cannot connect one sees nothing, not even the heading, and neither does an artist whose
 connection could not be read: nobody knows yet whether there is one. Only who came for the card, from Google
 or by the banner's link, is told that it failed. Its buttons are secondary and ghost,
-because "Guardar" for the hours is the page's primary.
+because "Guardar horário" for the hours is the page's primary. (Buttons name what they save. The labels in this
+section and in the Instagram one are drafts; the screens say "Guardar" until UIX-001 in `docs/BACKLOG.md` is done.)
 
 - **Not connected.** Three short lines in `muted-foreground` (where the sessions go, what stops being offered
   online, that Google will ask) and a secondary "Ligar Google Calendar".
 - **Connected.** The account, then "Última leitura" in the studio's time zone; the calendars as checkboxes
-  under "Bloqueiam a tua agenda" with a ghost "Guardar"; a ghost "Desligar" last. The calendars come from
+  under "Bloqueiam a tua agenda" with a ghost "Guardar calendários"; a ghost "Desligar Google Calendar" last. The calendars come from
   Google, so they load, fail and are asked for again by themselves, with the rest in place.
 - **On its way.** A calendar still being made, or not read yet, is a plain line in `muted-foreground`. It is
   never an error, and the line goes by itself: the card looks again for a minute after connecting and after
-  "Guardar", without touching what is being ticked, the focus or what was announced.
+  "Guardar calendários", without touching what is being ticked, the focus or what was announced.
 - **Asked for again.** What could not be read keeps its reason and "Tentar outra vez", pending, until the
   answer; then the heading has the focus.
 - **Something to put right.** The warning icon, what does not work and what it means online, then what to do:
@@ -460,7 +461,7 @@ because "Guardar" for the hours is the page's primary.
 For the owner alone, and nothing at all where the studio cannot have one.
 
 - **The card,** last on `/app/studio`, follows Google Calendar's: not connected, connected, an access that ended,
-  what just happened, disconnecting. Its buttons are secondary and ghost: the page's primary is "Guardar".
+  what just happened, disconnecting. Its buttons are secondary and ghost: the page's primary is "Guardar estúdio".
 - **The panel,** last on a post that is published. "Publicar no Instagram" (secondary) opens the form in place:
   every photo in the shape Instagram gives it, a caption of its own with its count, the account it goes to, and
   "Publicar agora" (secondary, as "Guardar alterações" is the primary) with a ghost "Cancelar". Each time
